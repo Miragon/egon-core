@@ -99,6 +99,7 @@ function listCommentScanFiles(): string[] {
 function listDocumentationFiles(): string[] {
     return [
         "AGENTS.md",
+        "GLOSSARY.md",
         "README.md",
         ...listFilesUnder(
             [".agents", ".claude/rules", ".github", "docs", "src"],

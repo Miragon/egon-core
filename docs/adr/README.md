@@ -6,7 +6,7 @@ before making a structural change.
 
 | Topic                                                   | Covers                                                                                       | Decisions     |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------- |
-| [Foundations](foundations.md)                           | Scope, license, relationship to upstream egon.io                                             | FND-1 – FND-3 |
+| [Foundations](foundations.md)                           | Scope, license, relationship to upstream egon.io, glossary                                   | FND-1 – FND-4 |
 | [Architecture](architecture.md)                         | Code layout, dependency rules, runtime invariants, domain objects                            | ARC-1 – ARC-7 |
 | [Public API](public-api.md)                             | The `EgonClient` contract: surface, events, side effects                                     | API-1 – API-3 |
 | [Story documents](documents.md)                         | EGN format, import, export, visual export                                                    | DOC-1 – DOC-3 |

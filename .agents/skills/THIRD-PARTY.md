@@ -33,7 +33,7 @@ Upstream prescribes one numbered ADR file per decision and replaces a changed
 decision with a new file. This repository keeps decisions in topic files with
 stable IDs and edits them in place (`docs/adr/README.md`), and records them
 with its own `adr` skill. The edits remove the upstream ADR procedure and add
-two rules that are specific to this repository.
+the rules for this repository's glossary (ADR FND-4).
 
 1. `ADR-FORMAT.md` is deleted.
 2. `SKILL.md`, frontmatter `description`: the trigger "or recording or editing
@@ -50,13 +50,28 @@ two rules that are specific to this repository.
    of a real trade-off) is removed, because `docs/adr/README.md` records a
    decision when any one of its criteria holds. The link to `ADR-FORMAT.md` is
    gone with it.
-5. `SKILL.md`, new last section "In this repository" with two rules. The first:
-   notation terms follow the vocabulary published by the authors of Domain
-   Storytelling, and where the code uses another word, the glossary term wins,
-   and the code is renamed when a domain-object refactor (ADR ARC-7) touches
-   it, not in a separate sweep (ADR FND-3). The second: the glossary will be a
-   single root `GLOSSARY.md`, created when the first term is resolved, with no
-   `GLOSSARY-MAP.md`.
+5. `SKILL.md`, new last section "In this repository". It opens with two
+   sentences: the first names ADR FND-4 as the source of the rules, and the
+   second says to follow them whenever an entry is added or changed. Seven
+   rules follow:
+    - One glossary: a single `GLOSSARY.md` at the repository root and no
+      `GLOSSARY-MAP.md`, because the repository is one bounded context
+      (ADR ARC-1).
+    - What gets an entry: the notation, the story level, and the editor and
+      its integration, in words a domain expert or a host integrator would
+      say. diagram-js's own words get no entry.
+    - Notation terms follow the vocabulary published by the authors of Domain
+      Storytelling.
+    - For a concept the notation does not name, the public API's word is the
+      term, unless that word is ambiguous. Where a notation term differs from
+      a frozen public identifier, the glossary uses the notation term, and the
+      identifier is renamed at the next planned breaking release.
+    - An entry names a concept, not a class. The glossary lists no identifiers
+      and has no "code alias" line.
+    - Where an identifier disagrees with the glossary, the glossary term wins.
+      The identifier is renamed when a domain-object refactor (ADR ARC-7)
+      touches it, not in a separate sweep (ADR FND-3).
+    - Spelling: "work object", "domain story" and "color".
 
 `GLOSSARY-FORMAT.md` and the `agents/` directory are unedited.
 

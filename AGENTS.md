@@ -2,12 +2,12 @@
 
 ## What this is
 
-A [diagram-js](https://github.com/bpmn-io/diagram-js) plugin for Domain
-Storytelling diagrams — the standalone core extracted from
+The standalone core for drawing and editing domain stories, built on
+[diagram-js](https://github.com/bpmn-io/diagram-js) and extracted from
 [WPS/egon.io](https://github.com/WPS/egon.io). It must stay **host-independent**:
 the core owns canvas, model, and domain logic; persistence, dialogs,
 notifications, and file downloads belong to hosts (VS Code webview today, the
-WPS web app as the end goal). `EgonClient` is the public API; consumers import
+WPS web app as the end goal). `EgonClient` is the public API; hosts import
 only from `src/index.ts`.
 
 ## Commands
@@ -75,6 +75,20 @@ Use the `tdd` skill (`.agents/skills/tdd/`) for any behaviour change under
 - `.claude/settings.json` holds the permissions and hooks: locks that must
   not depend on the model.
 - Vendored third-party skills are listed in `.agents/skills/THIRD-PARTY.md`.
+
+## Language (ADR FND-4)
+
+The project's terms are defined in the root `GLOSSARY.md`.
+
+- Use its terms in code, tests, docs, issues and PRs. Do not use a word that
+  an entry lists under _Avoid_ for that entry's concept; it stays free for
+  any other meaning and as part of another term.
+- An existing identifier that disagrees with the glossary is renamed when a
+  domain-object refactor touches it, not in a sweep (ADR FND-3).
+- Change the glossary through the `domain-modeling` skill
+  (`.agents/skills/domain-modeling/`).
+
+@GLOSSARY.md
 
 ## Delivery: trunk-based (ADR ENG-4)
 
