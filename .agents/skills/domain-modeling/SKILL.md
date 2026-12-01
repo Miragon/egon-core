@@ -69,5 +69,12 @@ The `adr` skill and `docs/adr/README.md` decide whether a decision needs a recor
 
 ## In this repository
 
-- **Notation terms come from the notation's authors.** Notation terms follow the vocabulary published by the authors of Domain Storytelling. Where the code uses another word, the glossary term wins, and the code is renamed when a domain-object refactor (ADR ARC-7) touches it, not in a separate sweep (ADR FND-3).
-- **One glossary.** This repository is one bounded context (ADR ARC-1). Its glossary is a single `GLOSSARY.md` at the repository root, created when the first term is resolved. Do not create a `GLOSSARY-MAP.md`.
+ADR FND-4 sets the rules for this repository's glossary. Follow them whenever you add or change an entry.
+
+- **One glossary.** This repository is one bounded context (ADR ARC-1). Its glossary is the `GLOSSARY.md` at the repository root. Do not create a `GLOSSARY-MAP.md`.
+- **What gets an entry.** The glossary covers the notation, the story level, and the editor and its integration, in words a domain expert or a host integrator would say. diagram-js's own words (shape, business object, element registry) get no entry.
+- **Notation terms come from the notation's authors.** A term for something the notation names follows the vocabulary published by the authors of Domain Storytelling.
+- **The public API's word names everything else.** For a concept the notation does not name, the term is the word the public API uses, unless that word is ambiguous. Where a notation term differs from a frozen public identifier, the glossary uses the notation term, and the identifier is renamed at the next planned breaking release.
+- **Concepts, not classes.** An entry names a concept, and it stays when a class is named after that concept. A name that only a class carries, planned or existing, gets no entry. The glossary lists no identifiers and has no "code alias" line.
+- **Code follows the glossary.** Where an identifier disagrees with the glossary, the glossary term wins. The identifier is renamed when a domain-object refactor (ADR ARC-7) touches it, not in a separate sweep (ADR FND-3).
+- **Spelling.** Write "work object" (two words, no hyphen), "domain story" (lowercase) and "color".

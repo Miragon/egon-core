@@ -1,7 +1,7 @@
 # Foundations
 
-What egon-core is, which license it uses, and how it relates to upstream
-egon.io.
+What egon-core is, which license it uses, how it relates to upstream egon.io,
+and where its language is defined.
 
 ## <a id="fnd-1"></a>FND-1 — Extract a standalone, host-independent modeling core
 
@@ -91,10 +91,10 @@ the public API. Neither depends on matching source.
 **Decision.**
 
 - **We own the code and every name in it.** Identifiers follow the project's
-  own domain language, also in files that came from upstream. A root
-  `GLOSSARY.md` will record that language; the file is not in the repository
-  yet. Existing identifiers are renamed when a domain-object refactor
-  ([ARC-7](architecture.md#arc-7)) touches them, not in a separate sweep.
+  own domain language, also in files that came from upstream. The root
+  `GLOSSARY.md` records that language ([FND-4](#fnd-4)). Existing identifiers
+  are renamed when a domain-object refactor ([ARC-7](architecture.md#arc-7))
+  touches them, not in a separate sweep.
 - **Notation terms follow the vocabulary published by the authors of Domain
   Storytelling**, not upstream's identifiers.
 - **There are no sync rounds.** There is no synced-through baseline, no
@@ -129,6 +129,10 @@ the public API. Neither depends on matching source.
   naming rules in one code base, split along a mapping that no longer exists.
   ARC-7 moves logic out of exactly those files, so nobody could tell which
   rule applies to the moved code.
+- **Rename every identifier in one sweep:** the domain-object refactors
+  ([ARC-7](architecture.md#arc-7)) replace or move the code that carries the
+  old names, so a sweep would rename code that is about to be rewritten, in a
+  diff too large for a small PR ([ENG-4](engineering-practices.md#eng-4)).
 
 **Consequences.**
 
@@ -147,3 +151,117 @@ the public API. Neither depends on matching source.
   a while the code and the domain language disagree.
 - The source grows apart from egon.io's. Adopting the core upstream therefore
   means embedding the package, not merging source.
+
+## <a id="fnd-4"></a>FND-4 — One glossary is the project's language; code and prose follow it
+
+- Status: accepted
+- History: 2026-12-01 decided
+- Enforced by: nothing enforces the vocabulary; review does. Rule K in
+  `src/architecture.spec.ts` scans `GLOSSARY.md` only for issue and PR
+  references ([ENG-5](engineering-practices.md#eng-5)).
+
+**Context.** Before the glossary, the project had no written vocabulary. The
+code had several words for one concept and one word for several concepts.
+Found in `src` on 2026-12-01:
+
+- Work object is written at least five ways: `workObject`, `workobject`,
+  `WORKOBJECT`, "work-object" and "work object".
+- `type` holds three things: the full type string of an element, which for an
+  actor or a work object ends in the icon name (`domainStory:actorPerson`);
+  the prefix of that string (`ElementTypes.ACTOR`); and, in `actorType` and
+  `workObjectType`, the icon name alone.
+- Two predicates are named `isConnection`. The one from diagram-js tests for
+  waypoints, so it is true for every line. The one in
+  `story/domain/elementPredicates.ts` is true only for the dashed line of an
+  annotation and false for an activity.
+- "Step" means one activity that starts at an actor ("story step" in
+  `activityNumbering.ts`) and also one stop of a replay (`ReplayStep`), which
+  shows every activity that shares a number.
+- One store of icon artwork is `catalog` in the public `IconConfiguration`,
+  `customIcons` in the service that holds it, and "pool" in that service's
+  comments.
+
+Two further forces: domain objects that own invariants
+([ARC-7](architecture.md#arc-7)) are named after concepts, so each concept
+needs exactly one name, and since [FND-3](#fnd-3) every name is ours to
+choose.
+
+**Decision.** `GLOSSARY.md` at the repository root defines the project's
+terms. Code, tests, documentation, issues and pull requests use its terms. A
+word that an entry lists under _Avoid_ is not used for that entry's concept.
+It stays free for any other meaning, such as "shape" for a diagram-js shape or
+"open" and "save" for what a host does, and as part of another term. The terms
+live in the glossary, not in this decision. `AGENTS.md` imports the file, so
+every agent session loads it.
+
+These rules govern the glossary:
+
+- **Scope.** It has three clusters: the notation, the story level, and the
+  editor and its integration. An entry is a word that a domain expert or a
+  host integrator would say. diagram-js's own words (shape, business object,
+  element registry) get no entry.
+- **Notation terms follow the vocabulary published by the authors of Domain
+  Storytelling** ([FND-3](#fnd-3)).
+- **The public API's word names everything else.** For a concept the notation
+  does not name, the word of the public API ([API-1](public-api.md#api-1)) is
+  the term, unless that word is ambiguous. Where a notation term differs from
+  a frozen public identifier, the glossary uses the notation term, and the
+  identifier is renamed at the next planned breaking release.
+- **Concepts, not classes.** An entry names a concept, and it stays when a
+  class is named after that concept. A name that only a class carries,
+  planned or existing, gets no entry.
+- **Code follows the glossary.** An identifier that disagrees with it is
+  renamed when a domain-object refactor touches it, not in a sweep
+  ([FND-3](#fnd-3)). The glossary lists no identifiers and has no "code
+  alias" line.
+- **One file.** There is one root `GLOSSARY.md` and no `GLOSSARY-MAP.md`,
+  because the repository is one bounded context
+  ([ARC-1](architecture.md#arc-1)).
+- **Spelling in prose.** Write "work object" (two words, no hyphen), "domain
+  story" (lowercase) and "color".
+
+**Rejected alternatives.**
+
+- **Keep the code's current words as the glossary:** this would record the
+  ambiguity, not remove it. "Step" and `type` would each be an entry with
+  several meanings.
+- **List code identifiers as aliases in the glossary:** the glossary would
+  become a map of today's code and go stale with every rename. The one reason
+  for aliases was keeping names equal to upstream's, and FND-3 removed it.
+- **One glossary per feature folder:** the features are modules of one
+  bounded context ([ARC-1](architecture.md#arc-1)). Separate glossaries would
+  let one word mean different things in two folders.
+- **Put the glossary under `docs/`:** the skill that maintains it and the
+  import in `AGENTS.md` expect it at the root. A root file is also what a new
+  contributor finds first.
+
+**Consequences.**
+
+- Each concept has one name, and a contributor, a reviewer or an agent looks
+  it up in one file.
+- For a while the code and the glossary disagree. An identifier changes only
+  when a refactor reaches it, and until then a reader has to translate. The
+  examples in the context are still in the code.
+- Several public identifiers differ from the glossary and wait for a breaking
+  release. This decision does not list them all. Examples:
+  `ReplayState.activityNumber` holds what the glossary calls a sequence
+  number; `name` and `originalName` on `LabelEntry` and `LabelRename` hold
+  labels; the `defaultIcons` export of `egon-core/icons` holds what the
+  glossary calls starter icons, the word [ICO-5](icons.md#ico-5) already
+  uses, and the `EgonClientConfig.defaultIcons` option carries the same
+  avoided word. Starter icons is a deliberate exception: the term departs
+  from the public API's word although the notation does not name the concept.
+- The keys of the EGN file are never renamed to match the glossary. File
+  compatibility is a hard promise ([FND-3](#fnd-3)), and the public
+  `DomainStoryDocument` type has exactly the shape of the file
+  ([DOC-1](documents.md#doc-1)). `businessObjects` therefore stays, although
+  the glossary says element record, and there the code and the glossary
+  disagree for good.
+- Prose written before the glossary, in this log and elsewhere, still uses
+  avoided words such as "consumer", "plugin" and "work-object". This decision
+  schedules no correction for it.
+- The glossary is loaded into every agent session, so each entry costs
+  context on every task ([ENG-6](engineering-practices.md#eng-6)). The scope
+  rule limits that cost.
+- An avoided word in a new identifier or a new paragraph is caught in review or
+  not at all.
