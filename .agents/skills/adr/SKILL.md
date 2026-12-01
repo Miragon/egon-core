@@ -55,9 +55,10 @@ decision, stated as a decision>` section. It takes the next free number in
   its topic. IDs are never reused or renumbered. Cite decisions by ID
   (`ADR ARC-7`) in code comments, tests, and docs.
 - **Follow the format.** A `Status` line (`accepted` | `proposed`), a
-  `History` line (dated entries with PR references), an optional
-  `Enforced by` line, and then **Context**, **Decision**, optional **Rejected
-  alternatives**, and **Consequences**.
+  `History` line (dated entries that say what changed and why, with no issue
+  or PR references, ADR ENG-5), an optional `Enforced by` line, and then
+  **Context**, **Decision**, optional **Rejected alternatives**, and
+  **Consequences**.
 - **Extend or change before you add.** If the new decision refines an
   existing one, edit that decision in place so it states what is in force now,
   and append a dated `History` entry. Do not leave superseded wording behind.

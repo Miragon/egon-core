@@ -1,0 +1,38 @@
+---
+paths:
+    - "src/**/infrastructure/**/*"
+---
+
+# Infrastructure layer: diagram-js, DOM and SVG adapters
+
+The import and module-scope bullets bind production files only. The
+architecture rules skip `__tests__/`, so a spec imports its test runner, the
+shared harness and the code it exercises (ADR ARC-2).
+
+- Translate, do not decide: notation policy and pure geometry belong in the
+  domain (ADR ARC-3).
+- Add no import of `story/domain/elementPredicates`; its allowlist only
+  shrinks. A new adapter gets a domain-facing decision API instead
+  (ADR ARC-3, architecture rule J).
+- Apply domain decisions in a command handler or command interceptor, so undo
+  stays with the diagram-js command stack. Build the snapshots a decision
+  needs per command, not per render (ADR ARC-7).
+- Drawing is a read: no file under `renderer/` mutates an element, its
+  business object or a service that records state. Model writes belong to
+  commands, import repair or the export projection (ADR ARC-4, rule I).
+- Keep mutable state on didi-instantiated classes, never at module scope, and
+  do not query the global document for instance-scoped work (ADR ARC-5,
+  rule H).
+- Import another feature only through its `domain/**` or its `service` barrel
+  (ADR ARC-1, rule F).
+- Start every behaviour change with a failing spec. Wiring, type-only changes
+  and presentation with no independent expected value are exempt
+  (ADR TST-5).
+- Behaviour that makes `canvas.addShape` or `canvas.addConnection` run gets a
+  `*.browser.spec.ts` against real diagram-js. Do not mock diagram-js to keep
+  such a spec in the unit tier. Code that never touches the canvas stays in
+  the unit tier (ADR TST-2, ADR TST-5).
+- `yarn test` skips browser specs, so run `yarn test:browser` after a change
+  here (ADR TST-1).
+- Follow the `tdd` skill for the procedure, unless the change is exempt
+  (ADR TST-5, ADR ENG-6).

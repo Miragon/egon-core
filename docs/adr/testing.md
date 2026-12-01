@@ -1,14 +1,16 @@
 # Testing
 
-Test tiers, coverage, the domain mutation gate, and how the published package
-is validated.
+Test tiers, coverage, the domain mutation gate, test-first, and how the
+published package is validated.
 
 ## <a id="tst-1"></a>TST-1 — Two test tiers with merged, per-layer coverage gates
 
 - Status: accepted
 - History: 2026-07-24 decided (ADR 0013); 2026-09-14 Vitest 4 provider and
   explicit coverage inputs (ADR 0036); 2026-10-26 coverage merges both tiers
-  and gates each layer, the exclusions are explicit
+  and gates each layer, the exclusions are explicit; 2026-12-01 the unit
+  project is no longer described as the place where ports and diagram-js are
+  mocked, because [TST-5](#tst-5) decides test doubles per layer
 - Enforced by: `coverage.thresholds` in `vite.config.mts`, checked by the CI
   `test` job
 
@@ -30,7 +32,8 @@ empty, so test helpers and fixtures counted as production code.
 
 - There are two Vitest projects:
     - `unit` runs under jsdom and is the default for `yarn test` and
-      `test:watch`. Ports and diagram-js are mocked here.
+      `test:watch`. It never runs the real canvas. What a spec may replace
+      with a test double depends on its layer ([TST-5](#tst-5)).
     - `browser` runs headless Chromium through `@vitest/browser-playwright` and
       includes only `*.browser.spec.ts` files. It runs alone with
       `yarn test:browser`.
@@ -210,7 +213,9 @@ also pass while the package itself is broken, for example through:
 ## <a id="tst-4"></a>TST-4 — Gate domain code on per-file mutation scores
 
 - Status: accepted
-- History: 2026-10-26 decided (ADR 0041); Stryker setup and rollout pending
+- History: 2026-10-26 decided (ADR 0041); Stryker setup and rollout pending;
+  2026-12-01 the test-first rule moved to [TST-5](#tst-5), which applies it
+  to every layer
 - Enforced by: the per-file gate script and a raw-source rule for disable
   comments in `src/architecture.spec.ts`. Neither is in the repository yet.
 
@@ -254,10 +259,9 @@ is the quality gate for `src/**/domain/**` only.
   annotate the line with
   `// Stryker disable next-line <Mutator>[,<Mutator>]: <reason>`. Block-wide,
   file-wide, and `all` disables are not allowed in domain code.
-- **Test-first.** A domain change starts with a failing spec: a new object
-  starts with its specification, and a bug fix with its regression test. No
-  tool can prove test-first. Surviving mutants are the evidence that code was
-  written ahead of its tests.
+- **Test-first.** Domain code follows the test-first rule that applies to
+  every layer ([TST-5](#tst-5)). No tool can prove test-first. Surviving
+  mutants are the evidence that code was written ahead of its tests.
 - **Where it runs.**
     - Locally, use incremental runs for the TDD loop.
     - In CI, every PR gets a full, non-incremental domain run plus the gate, as
@@ -291,3 +295,101 @@ is the quality gate for `src/**/domain/**` only.
   three pinned dev dependencies.
 - Production code carries a reviewed comment for each annotated equivalent
   mutant.
+
+## <a id="tst-5"></a>TST-5 — Every behaviour change starts with a failing spec, in the tier its layer dictates
+
+- Status: accepted
+- History: 2026-12-01 decided; replaces the domain-only test-first rule that
+  [TST-4](#tst-4) and [ARC-7](architecture.md#arc-7) used to state
+- Enforced by: review only. No tool proves the order in which a spec and its
+  code were written. Once the per-file mutation gate ([TST-4](#tst-4)) is in
+  the repository, surviving mutants expose domain code written ahead of its
+  specs.
+
+**Context.** Test-first was recorded for domain code only ([TST-4](#tst-4),
+[ARC-7](architecture.md#arc-7)), although most of the repository's
+logic-bearing defects and their fixes sit in service and infrastructure code.
+TST-4 already names the incentive problem: keeping logic out of `domain/`
+avoids the gate. A domain-only test-first rule adds the same incentive.
+
+The specs in the layer folders at `bff224f`:
+
+| Layer and tier          | Specs | Test doubles | Call assertions | Expectations |
+| ----------------------- | ----- | ------------ | --------------- | ------------ |
+| domain, unit            | 17    | 0            | 0               | 238          |
+| service, unit           | 11    | 62           | 56              | 344          |
+| service, browser        | 10    | 24           | 40              | 349          |
+| infrastructure, unit    | 31    | 112          | 131             | 652          |
+| infrastructure, browser | 16    | 6            | 4               | 572          |
+
+A single browser spec runs in a few seconds. Infrastructure behaviour can
+therefore be specified first against the real canvas with almost no test
+doubles. The mock-heavy unit specs are the cost [TST-1](#tst-1) already
+rejected: unit-only coverage "rewarded mocking diagram-js over driving it".
+
+**Decision.**
+
+- **Spec first, in every layer.** A behaviour change starts with a failing
+  spec that fails for the intended reason. A bug fix starts with its
+  regression test ([ENG-4](engineering-practices.md#eng-4)).
+- **One behaviour per cycle.** Each red-green cycle adds one behaviour, and
+  refactoring happens on green. A rule matrix whose expected verdicts come
+  from the notation may be written as one table.
+- **Independent expected values.** An expected value comes from an
+  independent source: a literal, a worked example, or the notation. It is
+  never recomputed the way the code computes it.
+- **Assert outcomes.** A spec asserts outcomes through the subject's public
+  interface. It asserts on calls only where the call itself is the contract,
+  for example event order.
+- **Tier and test doubles follow the layer.**
+    - `domain/`: unit tier, no test doubles, mutation-gated per file
+      ([TST-4](#tst-4)).
+    - `service/`: unit tier, unless the spec makes the canvas run
+      ([TST-2](#tst-2)); then it is a browser spec. Ports are replaced by
+      in-memory fakes with real semantics where such fakes exist, and
+      otherwise by test doubles at the port only. Specs assert outcomes.
+    - `infrastructure/`: behaviour that makes `canvas.addShape` or
+      `canvas.addConnection` run gets a browser spec against real diagram-js,
+      booted through `createTestDiagram()` or `createTestModeler()`
+      ([TST-2](#tst-2)). diagram-js is not mocked to keep such a spec in the
+      unit tier. Code that never touches the canvas stays in the unit tier.
+- **Exempt.** Wiring (didi module definitions, re-exports, composition
+  roots), type-only changes, and presentation with no independent expected
+  value, for example a stroke width or a corner radius, where a spec could
+  only repeat the constant from the code. The browser specs of the behaviour
+  they serve cover them.
+- **No new gate.** The mutation gate stays domain-only ([TST-4](#tst-4)). No
+  tool enforces test-first. Review does, and in the domain surviving mutants
+  are the evidence.
+
+**Rejected alternatives.**
+
+- **Test-first for the domain only (the previous wording):** most defects sit
+  outside the domain, and the rule rewards keeping logic out of `domain/`.
+- **Mock diagram-js in the unit tier:** such a spec asserts the calls the
+  code makes, not what the canvas does. TST-1 rejected the incentive, and
+  [TST-2](#tst-2) rejected mocking away the thing under test.
+- **A hook or CI check that enforces spec-before-code:** no tool can prove
+  the order, and a gate on touched spec files misfires on refactors and
+  wiring.
+- **Extend the mutation gate beyond the domain:** [TST-4](#tst-4) gives the
+  numbers. Most of that code is reachable only from the browser tier, which
+  costs too much per mutant.
+
+**Consequences.**
+
+- The rule is the same in every layer, so keeping logic out of `domain/` no
+  longer avoids test-first. It still avoids the mutation gate
+  ([TST-4](#tst-4)).
+- A red-green cycle in infrastructure takes a few seconds per browser spec
+  and needs Chromium installed locally ([TST-1](#tst-1)).
+- Outside the domain nothing measures compliance. Until the Stryker setup
+  lands ([TST-4](#tst-4)), the same holds inside it. This is accepted.
+- The exemptions need judgement, and "no independent expected value" can be
+  stretched. Review decides.
+- The decision governs changes. It does not by itself rewrite the existing
+  unit specs that mock diagram-js; [TST-2](#tst-2) allows moving them to the
+  browser tier.
+- The `tdd` skill carries the procedure, and the path rules repeat the
+  per-layer constraints ([ENG-6](engineering-practices.md#eng-6)). Both
+  change in the same PR as this decision.

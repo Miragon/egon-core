@@ -101,7 +101,10 @@ function listDocumentationFiles(): string[] {
         "AGENTS.md",
         "README.md",
         "SYNC.md",
-        ...listFilesUnder([".agents", ".github", "docs", "src"], /\.md$/),
+        ...listFilesUnder(
+            [".agents", ".claude/rules", ".github", "docs", "src"],
+            /\.md$/,
+        ),
     ];
 }
 

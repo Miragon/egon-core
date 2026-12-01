@@ -12,7 +12,7 @@ before making a structural change.
 | [Story documents](documents.md)                         | EGN format, import, export, visual export                                                    | DOC-1 – DOC-3 |
 | [Icons](icons.md)                                       | Icon names, content safety, selection, artwork, starters                                     | ICO-1 – ICO-5 |
 | [Editor features](editor-features.md)                   | Alignment, color picking, label renames, replay                                              | EDT-1 – EDT-4 |
-| [Testing](testing.md)                                   | Test tiers, coverage, installed-package journeys, mutation gate                              | TST-1 – TST-4 |
+| [Testing](testing.md)                                   | Test tiers, coverage, installed-package journeys, mutation gate, test-first                  | TST-1 – TST-5 |
 | [Engineering practices](engineering-practices.md)       | Toolchain, formatting, Node and demo routing, trunk-based delivery, comments, agent guidance | ENG-1 – ENG-6 |
 | [Release and distribution](release-and-distribution.md) | Package contents, release process                                                            | REL-1 – REL-2 |
 
