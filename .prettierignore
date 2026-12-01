@@ -18,3 +18,12 @@ LICENSE
 
 # Vendored upstream test fixtures — kept byte-for-byte as Egon.io wrote them.
 src/__tests__/fixtures
+
+# Vendored upstream skills — kept byte-for-byte as their authors wrote them,
+# so a re-sync diff shows only the edits listed in .agents/skills/THIRD-PARTY.md.
+.agents/skills/grilling
+.agents/skills/grill-with-docs
+.agents/skills/codebase-design
+.agents/skills/improve-codebase-architecture
+.agents/skills/domain-modeling
+.agents/skills/LICENSE.mattpocock-skills
