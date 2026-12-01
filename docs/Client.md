@@ -86,7 +86,9 @@ untrusted at runtime, even when a caller has typed the value as
 `DomainStoryDocument`. It accepts the current EGN v4 envelope and the supported
 legacy `domain`/`dst` and bare-array formats. Historical type/icon spelling,
 BPMN leftovers, annotation heights, missing activity numbers, dangling edges,
-and invalid group parents are repaired as documented by `import.repaired`.
+and invalid group parents are repaired on import. Only connections that were
+removed for a missing end are reported, through `import.repaired`; every other
+repair is silent.
 Malformed records, duplicate or reserved ids, unsupported element families,
 invalid metadata/scope, non-finite geometry, non-positive supplied dimensions,
 and retained connections with fewer than two valid waypoints are rejected.

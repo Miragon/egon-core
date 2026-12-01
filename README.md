@@ -4,8 +4,8 @@ A [diagram-js](https://github.com/bpmn-io/diagram-js)-based rendering and
 modeling plugin for [Domain Storytelling](https://domainstorytelling.org/)
 diagrams. It is the standalone core extracted from
 [egon.io](https://github.com/WPS/egon.io) — the domain-story editor — and
-provides an embeddable client (`EgonClient`) plus the underlying diagram-js
-module (`EgonPlugin`).
+provides an embeddable client (`EgonClient`). The underlying diagram-js module
+is internal and is not exported.
 
 ## Install
 
