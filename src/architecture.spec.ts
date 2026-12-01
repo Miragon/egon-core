@@ -88,7 +88,10 @@ function listCommentScanFiles(): string[] {
         "eslint.config.mjs",
         "playwright.config.ts",
         "vite.config.mts",
-        ...listFilesUnder(["src", "demo", "scripts"], /\.(tsx?|mts|mjs)$/),
+        ...listFilesUnder(
+            [".claude/hooks", "src", "demo", "scripts"],
+            /\.(tsx?|mts|mjs)$/,
+        ),
     ];
 }
 

@@ -22,3 +22,6 @@ coverage
 /playwright-report/
 /test-results/
 /blob-report/
+
+# Claude Code personal overrides stay local; the shared settings are .claude/settings.json
+/.claude/settings.local.json

@@ -1,7 +1,7 @@
 # Engineering practices
 
-The toolchain, code formatting, local runtime, and how work is delivered to
-`main`.
+The toolchain, code formatting, local runtime, how work is delivered to
+`main`, and how coding agents are guided.
 
 ## <a id="eng-1"></a>ENG-1 — Use a standalone toolchain with exact pins
 
@@ -254,3 +254,103 @@ Please and is exempt.
 - Reading a fix's history means `git log -L` or `git blame`, not the comment.
 - The rule matches `#` plus up to five digits, so a comment or doc that
   needs a short hex colour has to spell it with six digits.
+
+## <a id="eng-6"></a>ENG-6 — Agent guidance is layered: ADRs decide, path rules constrain, skills hold procedures, permissions and hooks lock
+
+- Status: accepted
+- History: 2026-12-01 decided; the path rules, the vendored skills, and the
+  stop hook are not in the repository yet
+- Enforced by: the permissions and hooks in `.claude/settings.json`
+
+**Context.** Claude Code is this repository's primary coding agent.
+
+- `.claude/skills` was one symlink with the target `.agents/skills`. The
+  target resolved to `.claude/.agents/skills`, which does not exist, so Claude
+  Code loaded no skill from this repository. Claude Code documents a symlink
+  for a single `<skill-name>` entry, not for the `skills` directory.
+- `AGENTS.md` is loaded in every session. A per-layer rule written there costs
+  context on every task, including tasks that never touch that layer.
+- Guidance that the model reads is advice. A constraint such as the npm ban
+  ([ENG-1](#eng-1)) holds only if something outside the model applies it.
+- An upstream skill pack (`mattpocock/skills`, MIT) was evaluated. Some of its
+  skills are procedures this repository lacked. Others contradict decisions
+  recorded here.
+
+**Decision.** Guidance is layered by mechanism. Each layer holds one kind of
+content:
+
+| Mechanism                                        | Holds                                                 | Takes effect                                       |
+| ------------------------------------------------ | ----------------------------------------------------- | -------------------------------------------------- |
+| ADRs in `docs/adr/`                              | decisions and their reasons; the only source of truth | when read                                          |
+| `AGENTS.md`                                      | repo-wide facts every session needs; tool-neutral     | every session                                      |
+| Path-scoped rules in `.claude/rules/*.md`        | short per-layer constraints, each citing decision IDs | when Claude reads, writes or edits a matching file |
+| Skills in `.agents/skills/<name>/`               | procedures                                            | when invoked or matched by description             |
+| Permissions and hooks in `.claude/settings.json` | locks that must not depend on the model               | always                                             |
+
+- **Path rules.** A rule file names its files in YAML frontmatter (`paths:`).
+  There is one rule for each layer (`domain/`, `service/`,
+  `infrastructure/`) and one for browser specs. A rule states constraints and
+  cites the decisions that own them. It does not repeat their reasons. Rule
+  files are documentation, so they carry no issue or PR references
+  ([ENG-5](#eng-5)).
+- **Skills.** A skill lives in `.agents/skills/<name>/` and is linked from
+  `.claude/skills/<name>`, one link per skill.
+- **Third-party skills.** They are vendored at a pinned commit and are not
+  installed as a plugin. `.agents/skills/THIRD-PARTY.md` lists each one with
+  its source, commit, license, and local edits. A vendored skill stays
+  byte-for-byte identical to its source except for the edits listed there.
+- **Permissions.**
+    - npm and npx are denied ([ENG-1](#eng-1)).
+    - Claude asks before it edits `src/architecture.spec.ts`
+      ([ARC-2](architecture.md#arc-2)), `vite.config.mts` (the coverage
+      thresholds, [TST-1](testing.md#tst-1)), or `mutation-baseline.json`
+      ([TST-4](testing.md#tst-4); the file arrives with the mutation gate and
+      is not in the repository yet).
+    - Edits to `CHANGELOG.md` and `.release-please-manifest.json` are denied
+      ([REL-2](release-and-distribution.md#rel-2)).
+- **Hooks.**
+    - After each file edit, the edited file is formatted with Prettier
+      ([ENG-2](#eng-2)).
+    - Before Claude stops, if files under `src/` differ from `origin/main`,
+      committed or not, and that state has not been checked yet, typecheck,
+      lint, and the architecture spec run. A failure is handed back to Claude
+      once for each state of those files.
+- **No hook enforces test-first.** No tool can prove the order, and a gate
+  misfires on refactors and wiring.
+
+**Rejected alternatives.**
+
+- **Install the upstream pack as a plugin:**
+    - Individual plugin skills cannot be hidden.
+    - Its ADR format, one numbered file per decision, contradicts
+      [this log](README.md#how-this-log-works).
+    - Its `tdd` skill drops the refactor step and asks the user to confirm
+      test seams. [TST-4](testing.md#tst-4) removes equivalent mutants by
+      simplifying the code, and [TST-2](testing.md#tst-2) already decides the
+      tier and the harness.
+    - A plugin updates itself, so guidance would change without a reviewed
+      diff.
+- **Keep all guidance in `AGENTS.md`:** every session would pay for every
+  layer's rules, and the repo-wide facts would be harder to find among them.
+- **A hook that blocks production edits until a spec changed:** it cannot
+  tell a behaviour change from a refactor or from wiring, and it proves only
+  that a spec file was touched.
+- **One symlink for the whole `.claude/skills` directory:** Claude Code
+  documents a symlink for a single skill entry only, so a directory link
+  relies on behaviour that is not documented. The earlier link was broken,
+  so it shows nothing about a correct one, and none was tested.
+
+**Consequences.**
+
+- Rules, permissions, and hooks are specific to Claude Code. Other agents see
+  `AGENTS.md`, the ADRs, and the skills. CI stays the gate for every
+  contributor, whatever tool they use.
+- A rule can drift from its decision. Each rule therefore cites decision IDs,
+  and it changes in the same PR as the decision.
+- A rule whose YAML frontmatter does not parse is applied to every file, and
+  nothing reports it.
+- Permission rules guard against slips. They are not a security boundary.
+- The hooks cost well under a second per edit, and a few seconds per stop
+  when source files changed.
+- Updating a vendored skill is a manual, reviewed change to the skill and to
+  `THIRD-PARTY.md`.
