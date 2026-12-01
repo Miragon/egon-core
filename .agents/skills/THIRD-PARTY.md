@@ -50,14 +50,15 @@ two rules that are specific to this repository.
    of a real trade-off) is removed, because `docs/adr/README.md` records a
    decision when any one of its criteria holds. The link to `ADR-FORMAT.md` is
    gone with it.
-5. `SKILL.md`, new last section "In this repository" with two rules:
-   upstream egon.io names are recorded on a `_Code alias_:` line instead of
-   under `_Avoid_`, and the glossary will be a single root `GLOSSARY.md`,
-   created when the first term is resolved, with no `GLOSSARY-MAP.md`. The
-   first rule defines the line (its position, its value format, an example
-   entry) and names it as the one exception to the upstream sentence on
-   implementation details and to the `_Avoid_` rule in `GLOSSARY-FORMAT.md`,
-   which stays unedited.
+5. `SKILL.md`, new last section "In this repository" with two rules. The first:
+   notation terms follow the vocabulary published by the authors of Domain
+   Storytelling, and where the code uses another word, the glossary term wins,
+   and the code is renamed when a domain-object refactor (ADR ARC-7) touches
+   it, not in a separate sweep (ADR FND-3). The second: the glossary will be a
+   single root `GLOSSARY.md`, created when the first term is resolved, with no
+   `GLOSSARY-MAP.md`.
+
+`GLOSSARY-FORMAT.md` and the `agents/` directory are unedited.
 
 ### Everything else stays byte-for-byte
 

@@ -239,8 +239,7 @@ describe("copy-paste integration (browser)", () => {
     });
 
     it("a cancelled paste leaves no residue and does not poison the next one", () => {
-        // Deviation from upstream: an Escaped paste must not bleed its colour
-        // into the next create.
+        // An Escaped paste must not bleed its colour into the next create.
         modeler = bootWithManualDragging();
         const coloured = addActor(modeler, {
             point: { x: 150, y: 150 },

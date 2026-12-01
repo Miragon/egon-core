@@ -55,37 +55,95 @@ code we did not write.
   GPL-3.0-compatible. Bundled third-party code ships its license notice
   ([REL-1](release-and-distribution.md#rel-1)).
 
-## <a id="fnd-3"></a>FND-3 — Own the extracted code; port upstream fixes deliberately
+## <a id="fnd-3"></a>FND-3 — Own the code and its names; stay compatible with egon.io through files and the public API
 
 - Status: accepted
 - History: 2026-07-20 decided as part of the extraction (ADR 0002); naming and
-  porting conventions added with ADRs 0008, 0011, 0012 and 0015
+  porting conventions added with ADRs 0008, 0011, 0012 and 0015; 2026-12-01
+  sync rounds, the upstream-to-local path mapping in `SYNC.md`, the rule to
+  match upstream names and the preference for upstream's approach and
+  dependency versions dropped, because upstream had changed no mapped path
+  since the last baseline, 30 fixes existed only here, and a naming rule tied
+  to upstream contradicts one domain language
+- Enforced by: `FormatCompatibilityMatrix.browser.spec.ts`,
+  `ExportFileParser.spec.ts` and `RenderFreeRoundTrip.browser.spec.ts` for
+  file compatibility ([DOC-1](documents.md#doc-1)). Nothing enforces the rest.
 
-**Context.** The extraction is a fork, not a dependency. egon.io keeps
-evolving and fixes bugs that the two code bases share. After the restructuring
-(ARC-1), a mechanical sync is impossible.
+**Context.** The extraction is a fork, not a dependency. The restructuring
+([ARC-1](architecture.md#arc-1)) ruled out a mechanical merge, so upstream
+fixes were ported by hand in sync rounds against a recorded baseline, and
+arbitrary names were kept equal to upstream's so that the diffs stayed
+readable. Measured on 2026-12-01:
+
+- Since the baseline of 2026-07-23, upstream `main` has 5 commits. None of
+  them touches a path that was mapped to this repository.
+- The only completed sync round is the initial one after the extraction.
+- 30 fixes exist here and not upstream.
+
+Two further forces: the rich domain model ([ARC-7](architecture.md#arc-7))
+moves logic out of the files that still have upstream's shape, so a
+line-for-line comparison loses its value, and a rule that ties names to
+upstream contradicts naming the code in one shared domain language.
+
+Users depend on their files, which must open in both editors. Hosts depend on
+the public API. Neither depends on matching source.
 
 **Decision.**
 
-- We own the extracted code. Upstream fixes are ported by hand in sync rounds.
-  `SYNC.md` records the synced-through baseline, the upstream→local path
-  mapping, and the round process. A PR that moves or renames modules updates
-  the mapping in the same PR.
-- Where a name is arbitrary, match upstream (classes, methods, CSS classes) so
-  sync diffs stay reviewable.
-- Prefer upstream's proven approach and dependency versions to a hand-rolled
-  divergence (for example align-to-origin,
-  [EDT-1](editor-features.md#edt-1)).
-- Port upstream module-level state as an injected per-instance service, never
-  as module globals ([ARC-5](architecture.md#arc-5)).
-- Local-only structure, such as the pure grammar in `story/domain`, may use
-  local names. `SYNC.md` notes that it has no upstream counterpart.
+- **We own the code and every name in it.** Identifiers follow the project's
+  own domain language, also in files that came from upstream. A root
+  `GLOSSARY.md` will record that language; the file is not in the repository
+  yet. Existing identifiers are renamed when a domain-object refactor
+  ([ARC-7](architecture.md#arc-7)) touches them, not in a separate sweep.
+- **Notation terms follow the vocabulary published by the authors of Domain
+  Storytelling**, not upstream's identifiers.
+- **There are no sync rounds.** There is no synced-through baseline, no
+  upstream-to-local path mapping, and no round process. `SYNC.md` is deleted,
+  and git history is its archive (`git show ec9061e:SYNC.md`).
+- **File compatibility is a hard promise.** egon-core reads every supported
+  egon.io file version and writes files that egon.io can open
+  ([DOC-1](documents.md#doc-1)). The promise is about user data, not about
+  source code.
+- **Hosts integrate through the public API and the file format.** Using the
+  core in the WPS web app remains the goal ([FND-1](#fnd-1)). Upstream
+  adoption is welcome, but it is not a design constraint: a host, egon.io
+  included, embeds the core through `EgonClient`
+  ([API-1](public-api.md#api-1)) and exchanges files. It does not need
+  matching source.
+- **Code can still be ported from upstream, case by case.** It must be
+  GPL-compatible ([FND-2](#fnd-2)). Module-level state in ported code becomes
+  an injected per-instance service, never a module global
+  ([ARC-5](architecture.md#arc-5)).
+
+**Rejected alternatives.**
+
+- **Keep the sync rounds:** every module move had to update the mapping and
+  every rename had to respect upstream's names, while upstream changed no
+  mapped path. The fixes ran the other way.
+- **Keep `SYNC.md` as a frozen record:** a file that nobody updates goes
+  stale with the first rename, and it reads as an instruction to resume the
+  rounds. Git history keeps the same text unchanged, and the file-format
+  facts it carried now live in [DOC-1](documents.md#doc-1) and
+  [DOC-2](documents.md#doc-2).
+- **Keep upstream names only in the formerly mapped files:** this leaves two
+  naming rules in one code base, split along a mapping that no longer exists.
+  ARC-7 moves logic out of exactly those files, so nobody could tell which
+  rule applies to the moved code.
 
 **Consequences.**
 
-- Upstream improvements arrive only when someone ports them. The `SYNC.md`
-  baseline shows how far behind we are.
-- Each deliberate divergence must be recorded, either in `SYNC.md` or in the
-  decision that caused it, so that a later sync does not undo it. One example
-  is the `mask-image` icon CSS
-  ([ICO-1](icons.md#ico-1)).
+- Renames and module moves carry no sync cost.
+- An upstream fix no longer arrives by process. Somebody has to notice it and
+  port it as an ordinary bug fix, so a bug that both code bases share can stay
+  here longer.
+- The record of the 30 local fixes lives in git history and in the specs that
+  lock them. No document lists them, so offering them upstream means
+  collecting them from history.
+- File compatibility is guarded by specs, not by shared source, and no test
+  runs egon.io's own importer on a file written here
+  ([DOC-1](documents.md#doc-1)). A new upstream file version is noticed only
+  when someone adds its fixture.
+- Identifiers taken from upstream stay until a refactor touches them, so for
+  a while the code and the domain language disagree.
+- The source grows apart from egon.io's. Adopting the core upstream therefore
+  means embedding the package, not merging source.

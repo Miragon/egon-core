@@ -299,8 +299,8 @@ export class DiagramJsModelerAdapter implements ModelerPort {
 
     fitToScreen(): void {
         this.alignToOrigin();
-        // upstream: fitStoryToScreen calls canvas._fitViewport({ x: 0, y: 0 });
-        // zoom("fit-viewport", center) is its public equivalent.
+        // Any center object makes diagram-js centre the story; without one, a
+        // story that already fits stays pinned to the canvas origin.
         this.getCanvas().zoom("fit-viewport", { x: 0, y: 0 });
     }
 

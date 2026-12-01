@@ -69,15 +69,5 @@ The `adr` skill and `docs/adr/README.md` decide whether a decision needs a recor
 
 ## In this repository
 
-- **Upstream names stay.** The published Domain Storytelling terms of the notation and the names in upstream-mapped files (see `SYNC.md`) are kept. Where the glossary prefers another word for a concept whose code name comes from upstream egon.io, record the upstream name on a `_Code alias_:` line under the term instead of listing it under `_Avoid_`. Renaming mapped code raises the cost of every sync round (ADR FND-3).
-  - The line is the one exception to "devoid of implementation details" above and to the `_Avoid_` rule in [GLOSSARY-FORMAT.md](./GLOSSARY-FORMAT.md). Nothing else about the code goes into the glossary.
-  - It is the last line of the entry, after `_Avoid_` when the term has both. Write each upstream identifier exactly as the mapped code spells it, in backticks, separated by commas.
-  - A code alias is not a word to avoid. It is expected in upstream-mapped code and in sync diffs, so do not challenge it there. Prose and conversation use the glossary term. Naming in code follows ADR FND-3.
-
-  ```md
-  **{Term}**:
-  {A one or two sentence description of the term}
-  _Avoid_: {other words for the concept}
-  _Code alias_: `{upstreamIdentifier}`, `{AnotherUpstreamIdentifier}`
-  ```
+- **Notation terms come from the notation's authors.** Notation terms follow the vocabulary published by the authors of Domain Storytelling. Where the code uses another word, the glossary term wins, and the code is renamed when a domain-object refactor (ADR ARC-7) touches it, not in a separate sweep (ADR FND-3).
 - **One glossary.** This repository is one bounded context (ADR ARC-1). Its glossary is a single `GLOSSARY.md` at the repository root, created when the first term is resolved. Do not create a `GLOSSARY-MAP.md`.

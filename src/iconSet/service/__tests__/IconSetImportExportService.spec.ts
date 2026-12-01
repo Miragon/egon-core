@@ -95,8 +95,7 @@ describe("IconSetImportExportService dot-named icons", () => {
 });
 
 /**
- * A half-empty icon set is legal here, unlike upstream, which always has the
- * default set loaded; the populated half must survive export.
+ * A half-empty icon set is legal; the populated half must survive export.
  */
 describe("IconSetImportExportService half-empty icon sets", () => {
     let dictionaryService: IconDictionaryService;

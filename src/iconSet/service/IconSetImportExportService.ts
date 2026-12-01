@@ -100,9 +100,7 @@ export class IconSetImportExportService {
 
         let iconSetConfiguration;
 
-        // `||`, unlike upstream's `&&`: upstream always has the default set
-        // loaded, but here a set with only actors or only work objects is
-        // legal.
+        // `||`, not `&&`: a set with only actors or only work objects is legal.
         if (actors.length > 0 || workObjects.length > 0) {
             iconSetConfiguration = this.createConfigFromDictionaries(
                 actors,

@@ -10,15 +10,11 @@ import {
 } from "../domain/importRepair";
 
 /**
- * Facade over `domain/importRepair` that keeps upstream's method names, so sync
- * rounds can diff it line for line (see SYNC.md). The last two methods have no
- * upstream counterpart.
+ * Facade over `domain/importRepair`: the rules live in the domain functions, so
+ * no logic belongs here.
  */
 export class ImportRepairService {
-    /**
-     * Diverges from upstream, which returns a discarded boolean: the
-     * {@link PrunedStory} lets a host warn the user about the loss.
-     */
+    /** The {@link PrunedStory} lets a host warn the user about the loss. */
     checkForUnreferencedElementsInActivitiesAndRepair(
         elements: readonly BusinessObject[],
     ): PrunedStory {

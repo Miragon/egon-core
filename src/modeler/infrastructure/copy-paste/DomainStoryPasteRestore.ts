@@ -25,7 +25,7 @@ function isPasteInteraction(event: any): boolean {
  * Height needs no stash: diagram-js copies it onto the descriptor and the
  * element factory honours it.
  *
- * Known limitation (as upstream): `copyPaste.paste({ element, point })` skips
+ * Known limitation: `copyPaste.paste({ element, point })` skips
  * the create interaction, so the stash is never applied.
  */
 export class DomainStoryPasteRestore {
@@ -36,8 +36,8 @@ export class DomainStoryPasteRestore {
     private pasteText: string[] = [];
 
     constructor(private readonly eventBus: EventBus) {
-        // Deviation from upstream, which only cleared on `create.end`: an
-        // Escape-cancelled paste would leak its stash into the next one.
+        // Clearing only on `create.end` would let an Escape-cancelled paste
+        // leak its stash into the next one.
         eventBus.on("copyPaste.pasteElements", () => this.resetStashes());
 
         eventBus.on("copyPaste.pasteElement", HIGH_PRIORITY, (event: any) =>
@@ -70,8 +70,8 @@ export class DomainStoryPasteRestore {
     }
 
     private createEnd(event: any) {
-        // Deviation from upstream, whose `!this.pasteColor` is never true for an
-        // array, so plain palette-creates got `pickedColor = undefined`.
+        // `.length`, because `!this.pasteColor` is never true for an array and
+        // plain palette-creates would get `pickedColor = undefined`.
         if (!this.pasteColor.length) return;
 
         for (const elementsKey in event.elements) {

@@ -1,7 +1,7 @@
 /**
  * The story's framing: granularity, current vs. target state, and digital
- * detail, persisted since EGN v4.0.0. Ported verbatim from upstream: the enum
- * values are the exact on-disk tokens.
+ * detail, persisted since EGN v4.0.0. The enum values are the exact on-disk
+ * tokens.
  */
 export interface Scope {
     granularity?: Granularity_Grain | Granularity_Goal;

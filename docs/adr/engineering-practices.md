@@ -128,9 +128,8 @@ and a privileged port.
 ([REL-2](release-and-distribution.md#rel-2)), so every merge reaches the VS
 Code host, and later the WPS web app, with the next release. The domain-model
 rework reshapes the core over many weeks ([ARC-7](architecture.md#arc-7)). Long-lived
-branches would conflict with each other and with upstream sync rounds
-(`SYNC.md`), and would integrate late. Three existing decisions constrain
-where a flag can live:
+branches would conflict with each other and would integrate late. Three
+existing decisions constrain where a flag can live:
 
 - Any option on `EgonClientConfig` is a public promise
   ([API-1](public-api.md#api-1)).
@@ -183,8 +182,7 @@ then, no flag code exists.
 **Rejected alternatives.**
 
 - **Long-lived feature branches per phase:** late integration, merge
-  conflicts with sibling work and upstream syncs, and reviews too large to
-  read.
+  conflicts with sibling work, and reviews too large to read.
 - **Host-facing runtime flags in `EgonClientConfig`:** each flag would be a
   semver promise on a frozen API, and hosts would see half-finished behavior.
 - **Build-time flags (Vite `define`):** one published build serves all hosts,
@@ -197,8 +195,7 @@ then, no flag code exists.
 
 **Consequences.**
 
-- Diffs stay small, `main` is always releasable, and sync rounds rebase onto
-  current code.
+- Diffs stay small, and `main` is always releasable.
 - Existing architecture rules already enforce the key constraints. Domain
   purity keeps the registry out of `domain/`, and the public-surface freeze
   keeps it out of `src/index.ts`.
@@ -212,7 +209,9 @@ then, no flag code exists.
 ## <a id="eng-5"></a>ENG-5 — Comments explain why; no issue or PR references
 
 - Status: accepted
-- History: 2026-10-26 decided
+- History: 2026-10-26 decided; 2026-12-01 the exception that kept upstream
+  method names in comments removed, because there are no sync rounds left to
+  pair them for ([FND-3](foundations.md#fnd-3))
 - Enforced by: rule K in `src/architecture.spec.ts`
 
 **Context.** Comments had grown into multi-paragraph change logs. About one
@@ -231,7 +230,6 @@ pull requests.
 These stay:
 
 - ADR IDs (`ADR ARC-4`), as [the log](README.md#decision-ids) requires.
-- Upstream method names, so sync rounds can pair renamed methods (`SYNC.md`).
 - The spec header that explains a spec's tier ([TST-2](testing.md#tst-2)).
 - Pragmas and their reasons (`Stryker disable`, `eslint-disable`).
 - JSDoc on the public surface, because it ships in the `.d.ts`.

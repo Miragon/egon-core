@@ -44,7 +44,6 @@ export class DomainStoryReplaceOption {
         return replaceOption;
     }
 
-    /** Upstream copy-pastes the `replace-with-actor-` prefix here (SYNC.md). */
     workObjectReplaceOptions(name: string) {
         const workObjects = this.iconDictionaryService.getIconsAssignedAs(
             ElementTypes.WORKOBJECT,

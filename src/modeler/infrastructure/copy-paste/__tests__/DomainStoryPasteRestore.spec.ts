@@ -8,8 +8,8 @@ import { ElementTypes } from "../../../../story/domain/elementTypes";
 
 /**
  * Drives a real EventBus with synthetic copy-paste events, no diagram bootstrap.
- * The "palette create" and "cancelled paste" cases lock the two deviations from
- * upstream.
+ * The "palette create" and "cancelled paste" cases lock the length guard and
+ * the stash reset.
  */
 
 const ACTOR_TYPE = ElementTypes.ACTOR + "Person";

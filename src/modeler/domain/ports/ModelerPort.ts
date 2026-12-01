@@ -68,8 +68,8 @@ export interface ModelerPort {
     alignToOrigin(): void;
 
     /**
-     * Align to origin, then fit the story into the canvas (upstream:
-     * `fitStoryToScreen`). May fire story-changed because it aligns first.
+     * Align to origin, then fit the story into the canvas. May fire
+     * story-changed because it aligns first.
      */
     fitToScreen(): void;
 

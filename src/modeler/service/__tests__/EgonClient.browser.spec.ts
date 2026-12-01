@@ -25,7 +25,7 @@ import { defaultIcons } from "../../../icons";
 
 /**
  * The public API on the real adapters. `EgonClient.spec.ts` proves routing
- * only; this pins the behaviour hosts depend on and upstream syncs break.
+ * only; this pins the behaviour hosts depend on.
  *
  * Browser tier (ADR TST-2): `import()` reaches `canvas.addShape`, which needs
  * `SVGSVGElement.createSVGTransform`, and viewbox maths needs a real `getBBox`

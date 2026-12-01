@@ -6,15 +6,17 @@ renames, and replay.
 ## <a id="edt-1"></a>EDT-1 — Bundle align-to-origin; alignment is an explicit host action
 
 - Status: accepted
-- History: 2026-07-23 decided (ADR 0011)
+- History: 2026-07-23 decided (ADR 0011); 2026-12-01 the pinned version is
+  no longer tied to the one upstream ships, because upstream's dependency
+  versions are no longer a rule ([FND-3](foundations.md#fnd-3))
 
 **Context.** Stories can contain elements at negative coordinates, and
 external tools break when they re-export such stories. Upstream bundles `@bpmn-io/align-to-origin` and aligns the
 story before fitting it to the screen. Hosts here had only raw viewbox access.
 `align()` runs through the command stack, so it fires `story.changed`.
 
-**Decision.** Bundle `@bpmn-io/align-to-origin`, pinned to the exact version
-upstream ships. `EgonClient` exposes two methods:
+**Decision.** Bundle `@bpmn-io/align-to-origin`, pinned to an exact version
+([ENG-1](engineering-practices.md#eng-1)). `EgonClient` exposes two methods:
 
 - `alignToOrigin()` moves the contents to positive coordinates. Hosts call it
   when downstream tools need positive coordinates.
@@ -30,8 +32,8 @@ The core never aligns implicitly ([API-3](public-api.md#api-3)).
   save loop.
 - **Expose only `fitToScreen()`:** a host doing a headless export needs to
   align without zooming.
-- **Reimplement the alignment:** this would diverge from upstream
-  ([FND-3](foundations.md#fnd-3)).
+- **Reimplement the alignment:** the library already does this and is proven
+  in upstream's editor.
 - **Call the private `canvas._fitViewport`:** the public `zoom` call behaves
   the same and is typed.
 
@@ -43,7 +45,7 @@ The core never aligns implicitly ([API-3](public-api.md#api-3)).
 - The dependency is MIT-licensed and has no peer dependencies. It ships no
   types, so an ambient declaration lives in `src/types/AlignToOrigin.d.ts`.
 - It has not been maintained since 2021. This is accepted because upstream
-  runs the same version against current diagram-js.
+  ran the same version against a current diagram-js when this was decided.
 - Its `alignOnSave` hook listens for an event that only bpmn-js fires, so it
   does nothing here.
 
