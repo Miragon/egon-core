@@ -74,6 +74,7 @@ Use the `tdd` skill (`.agents/skills/tdd/`) for any behaviour change under
   `.claude/skills/<name>`. A new skill needs its own link.
 - `.claude/settings.json` holds the permissions and hooks: locks that must
   not depend on the model.
+- Vendored third-party skills are listed in `.agents/skills/THIRD-PARTY.md`.
 
 ## Delivery: trunk-based (ADR ENG-4)
 

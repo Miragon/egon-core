@@ -258,8 +258,7 @@ Please and is exempt.
 ## <a id="eng-6"></a>ENG-6 — Agent guidance is layered: ADRs decide, path rules constrain, skills hold procedures, permissions and hooks lock
 
 - Status: accepted
-- History: 2026-12-01 decided; the vendored skills and the stop hook are not
-  in the repository yet
+- History: 2026-12-01 decided; the stop hook is not in the repository yet
 - Enforced by: the permissions and hooks in `.claude/settings.json`
 
 **Context.** Claude Code is this repository's primary coding agent.
