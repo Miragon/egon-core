@@ -42,24 +42,38 @@ labelDictionary/ shared/`, each feature with up to three layers (`domain/`,
 - Multi-instance safety: no module-level mutable state (ADR ARC-5, rule H).
   State lives on didi-instantiated services.
 
-## Domain code: test-first, mutation-gated
+## Test-first in every layer; mutation gate on the domain
 
-Use the `domain-tdd` skill (`.agents/skills/domain-tdd/`) for any change
-under `**/domain/**`.
+Use the `tdd` skill (`.agents/skills/tdd/`) for any behaviour change under
+`src/`.
 
-- **Test-first.** Write the failing spec before the code. A bug fix starts
-  with its regression test.
+- **Test-first in every layer** (ADR TST-5). Write the failing spec before
+  the code. A bug fix starts with its regression test. Wiring (didi module
+  definitions, re-exports, composition roots), type-only changes, and
+  presentation with no independent expected value are exempt; the browser
+  specs of the behaviour they serve must stay green.
+- **The canvas decides the tier, the layer decides the test doubles**
+  (ADR TST-2, ADR TST-5). Domain specs are unit specs without test doubles.
+  Service specs replace ports only. A service or infrastructure spec that
+  makes the canvas run is a browser spec against real diagram-js, not a unit
+  spec that mocks it.
 - **Domain objects own invariants and return decisions** (ADR ARC-7).
   Infrastructure applies those decisions through diagram-js commands, so
   undo stays with diagram-js.
-- **Mutation gate per file** (ADR TST-4; tooling not yet in place).
-    - A new domain file needs a 100% Stryker score.
-    - An existing file must not fall below its floor in
-      `mutation-baseline.json`, and floors only go up.
-    - Remove equivalent mutants by simplifying the code first. Otherwise mark
-      them `// Stryker disable next-line <Mutator>: <reason>`.
-- **Mutation testing covers only domain code.** Service and infrastructure
-  code get normal unit or browser tests.
+- **Mutation gate on domain files only** (ADR TST-4; tooling not yet in
+  place). The `tdd` skill has the scores and the procedure. Service and
+  infrastructure code are held by their layer's coverage threshold
+  (ADR TST-1).
+
+## Agent guidance (ADR ENG-6)
+
+- ADRs in `docs/adr/` decide. Guidance that restates a decision cites its ID
+  and changes in the same PR as the decision.
+- `.claude/rules/` holds path-scoped, per-layer constraints for Claude Code.
+- Skills are procedures in `.agents/skills/<name>/`, linked per skill from
+  `.claude/skills/<name>`. A new skill needs its own link.
+- `.claude/settings.json` holds the permissions and hooks: locks that must
+  not depend on the model.
 
 ## Delivery: trunk-based (ADR ENG-4)
 

@@ -258,8 +258,8 @@ Please and is exempt.
 ## <a id="eng-6"></a>ENG-6 — Agent guidance is layered: ADRs decide, path rules constrain, skills hold procedures, permissions and hooks lock
 
 - Status: accepted
-- History: 2026-12-01 decided; the path rules, the vendored skills, and the
-  stop hook are not in the repository yet
+- History: 2026-12-01 decided; the vendored skills and the stop hook are not
+  in the repository yet
 - Enforced by: the permissions and hooks in `.claude/settings.json`
 
 **Context.** Claude Code is this repository's primary coding agent.
@@ -316,7 +316,7 @@ content:
       lint, and the architecture spec run. A failure is handed back to Claude
       once for each state of those files.
 - **No hook enforces test-first.** No tool can prove the order, and a gate
-  misfires on refactors and wiring.
+  misfires on refactors and wiring ([TST-5](testing.md#tst-5)).
 
 **Rejected alternatives.**
 
@@ -334,7 +334,7 @@ content:
   layer's rules, and the repo-wide facts would be harder to find among them.
 - **A hook that blocks production edits until a spec changed:** it cannot
   tell a behaviour change from a refactor or from wiring, and it proves only
-  that a spec file was touched.
+  that a spec file was touched ([TST-5](testing.md#tst-5)).
 - **One symlink for the whole `.claude/skills` directory:** Claude Code
   documents a symlink for a single skill entry only, so a directory link
   relies on behaviour that is not documented. The earlier link was broken,

@@ -343,7 +343,9 @@ successful swap or by destruction. A failed import does not invalidate it.
 ## <a id="arc-7"></a>ARC-7 — Domain objects own invariants and return decisions; diagram-js stays the system of record
 
 - Status: accepted
-- History: 2026-10-26 decided (ADR 0040)
+- History: 2026-10-26 decided (ADR 0040); 2026-12-01 test-first is no longer
+  stated here as a domain-only rule, because
+  [TST-5](testing.md#tst-5) applies it to every layer
 
 **Context.** The domain layers were a functional core of interfaces and free
 functions, and no domain object owned an invariant. An architecture review
@@ -383,8 +385,9 @@ functions to objects that protect an invariant.
   functions.
 - **Upstream names survive moves.** Logic moved out of an upstream-mapped file
   keeps upstream's names where they exist, and `SYNC.md` records where it went.
-- **Test-first and mutation-gated.** Domain objects are written test-first and
-  gated per file ([TST-4](testing.md#tst-4)). Unfinished objects land through
+- **Test-first and mutation-gated.** Domain objects are written test-first,
+  as code in every layer is ([TST-5](testing.md#tst-5)), and are gated per
+  file ([TST-4](testing.md#tst-4)). Unfinished objects land through
   trunk-based delivery without flags in the domain
   ([ENG-4](engineering-practices.md#eng-4)).
 
