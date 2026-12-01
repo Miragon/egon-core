@@ -671,6 +671,8 @@ describe("architecture", () => {
         const ticketReference =
             /(?<!&)#\d{1,5}\b|github\.com\/[^\s/]+\/[^\s/]+\/(?:issues|pull)\//;
 
+        // Parsing every source file is slow on a loaded CI runner, so this
+        // scan gets the same timeout as the graph build above.
         it("no code comment cites an issue or pull request", () => {
             const offenders = listCommentScanFiles().flatMap((file) =>
                 commentsIn(file)
@@ -682,7 +684,7 @@ describe("architecture", () => {
                 `comments explain why, not which ticket; git history links ` +
                     `the PR (ADR ENG-5)`,
             ).toEqual([]);
-        });
+        }, 60_000);
 
         it("no documentation file cites an issue or pull request", () => {
             const offenders = listDocumentationFiles().flatMap((file) =>
