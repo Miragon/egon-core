@@ -35,8 +35,7 @@ dictionary keys, export files, and the `addIcon` API.
 - **Strip dots everywhere:** this still loses information. Sanitizing storage
   keys is the root cause, not the fix.
 - **Escape selectors with `CSS.escape`:** the classes are valid but
-  unreadable, and they diverge from upstream's class names
-  ([FND-3](foundations.md#fnd-3)).
+  unreadable.
 
 **Consequences.**
 

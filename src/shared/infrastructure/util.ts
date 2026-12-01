@@ -26,7 +26,6 @@ export function isCustomSvgIcon(icon: string) {
 
 /**
  * The text-annotation bracket: top serif, a spine of `height`, bottom serif.
- * Equals upstream's getScaledPath output for the only arguments it ever got.
  */
 export function getAnnotationBracketSvg(height: number) {
     return `m 0, 0 m 10,0 l -10,0 l 0,${height} l 10,0`;

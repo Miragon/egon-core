@@ -6,7 +6,12 @@ visual exports.
 ## <a id="doc-1"></a>DOC-1 — Read every historical EGN shape; write only v4.0.0
 
 - Status: accepted
-- History: 2026-07-22 decided (ADR 0007)
+- History: 2026-07-22 decided (ADR 0007); 2026-12-01 compatibility with
+  egon.io stated as a promise and the element-level rules of a written file
+  added, because the document that carried them was deleted
+  ([FND-3](foundations.md#fnd-3))
+- Enforced by: `FormatCompatibilityMatrix.browser.spec.ts`,
+  `ExportFileParser.spec.ts`, `RenderFreeRoundTrip.browser.spec.ts`
 
 **Context.** Upstream Egon.io changed its export format several times:
 
@@ -22,6 +27,10 @@ That needs a deliberate compatibility policy, not piecemeal fixes.
 
 **Decision.**
 
+- File compatibility is a promise to users: egon-core reads every supported
+  egon.io file version, which means every shape listed above, and writes
+  files that egon.io can open. The promise holds however far the source
+  diverges from egon.io's ([FND-3](foundations.md#fnd-3)).
 - Import normalizes every known shape through one `ExportFileParser`, ported
   from upstream. A payload it does not recognize throws instead of producing
   an empty story.
@@ -32,6 +41,19 @@ That needs a deliberate compatibility policy, not piecemeal fixes.
 - Story-level metadata lives in a session-scoped
   `DomainStoryPropertiesService`, because the element registry cannot hold
   story fields.
+
+A written file follows these element-level rules:
+
+- **Group membership is `parent`.** A member carries the id of its group in
+  `parent`. An element at the root has no `parent`. `children` is never
+  written, because diagram-js owns that inverse collection.
+- **"No number" is `null`.** The editor writes `"number": null` for an
+  activity that does not start at an actor. It never writes `0`.
+- **Annotations carry `width` and `height` and no `number`.**
+- **`pickedColor` is optional.** It holds the user's choice. When the key is
+  absent, the renderer uses its default, and export never adds one.
+- **No bpmn-js leftovers.** `$type`, `$descriptor` and `di` are never
+  written.
 
 **Rejected alternatives.**
 
@@ -47,9 +69,16 @@ That needs a deliberate compatibility policy, not piecemeal fixes.
   upgraded, not preserved. This is accepted.
 - The public API is coupled to the file shape, so a v5 format would be a
   breaking API change. This is accepted before 1.0.
-- The fixtures in `src/__tests__/fixtures/` (v1.0.0–2.2.0 and 4.0.0) are the
-  executable compatibility contract. Supporting a new version means adding a
-  fixture and a parser branch.
+- The fixtures in `src/__tests__/fixtures/` (v1.0.0–1.5.0, 2.2.0 and 4.0.0)
+  are the executable compatibility contract. Supporting a new version means
+  adding a fixture and a parser branch.
+- `FormatCompatibilityMatrix.browser.spec.ts` imports each fixture into a
+  real canvas and requires the exported elements to equal the file's, apart
+  from the keys import removes. No test runs egon.io's own importer on a file
+  written here. "Egon.io can open it" is checked as "it has the shape egon.io
+  writes".
+- Legacy files carry no title, so they import with an empty one. Deriving a
+  title from the file name is a host concern.
 - New editor guarantees are expressed inside v4 rather than with fields that
   existing v4 readers would not understand. Icon order ([ICO-3](icons.md#ico-3))
   and retained assets ([ICO-4](icons.md#ico-4)) work this way.
@@ -59,7 +88,10 @@ That needs a deliberate compatibility policy, not piecemeal fixes.
 - Status: accepted
 - History: 2026-07-22 parse before clearing (ADR 0007); 2026-07-28 repairs
   reported through `import.repaired` (ADR 0017); 2026-09-08 staged in an
-  isolated session (ADR 0024)
+  isolated session (ADR 0024); 2026-12-01 the repairs for annotation height,
+  group membership and bpmn-js leftovers listed here, because the document
+  that described them was deleted ([FND-3](foundations.md#fnd-3)), and the
+  list completed with the legacy work-object types and icon names
 
 **Context.** Imported files are untrusted and sometimes damaged. Activity
 edges can point at missing elements, which would hand diagram-js connections
@@ -72,10 +104,24 @@ save.
 - Normalize, validate, and repair the data before touching the active editor.
   Pass diagram-js explicit, validated attributes, not a spread of the imported
   record.
-- Repair and continue instead of rejecting:
-    - drop unreferenced connections (`pruneUnreferencedConnections`)
+- Repair and continue instead of rejecting. The pure repair rules live in
+  `story/domain/importRepair.ts`. Import does the following:
+    - drop every connection whose source or target is not a shape in the
+      file (`pruneUnreferencedConnections`)
     - sanitize icon content ([ICO-2](icons.md#ico-2))
-    - fill in missing activity numbers, once
+    - fill in missing numbers of activities that start at an actor, once
+    - in a file of version 0.5 or older, or without a version, rename the
+      work-object types `workObject` to `workObjectDocument` and
+      `workObjectBubble` to `workObjectConversation`
+    - use the hyphenated icon name for a space-separated reference when the
+      exact name is not an available icon and the hyphenated one is
+      ([ICO-1](icons.md#ico-1))
+    - read an annotation's height from `number`, where older files stored it,
+      unless the file also has a `height`, and drop that `number`
+    - restore group membership from `parent`, adding a group before its
+      members; a `parent` that is missing, is not a group, or forms a cycle
+      puts the element at the root and drops the stale id
+    - strip `$type`, `$descriptor`, `di` and `children`
 - Report lossy repairs through the public `import.repaired` event, with
   `{ removedConnectionIds }`. The payload holds ids, not internal objects, and
   arrives before `import()` returns ([API-2](public-api.md#api-2)). The
@@ -102,8 +148,19 @@ save.
 - `ImportRepairData` is part of the compatibility surface. Adding fields (for
   example dropped shapes or reason codes) is safe. Renaming
   `removedConnectionIds` is a breaking change.
-- Sanitization repairs are silent by design ([ICO-2](icons.md#ico-2)). Only
-  structural data loss is reported.
+- Sanitization repairs are silent by design ([ICO-2](icons.md#ico-2)). Of
+  the structural repairs, only dropped connections are reported. A group
+  member that falls back to the root is not.
+- Import keeps the geometry a file states. It does not correct drift that an
+  older editor wrote into the file, such as an activity start point that
+  earlier renders moved.
+- Import does not apply the notation's connection rules
+  ([ARC-3](architecture.md#arc-3)). An edge that an older or hand-edited file
+  contains and the rules forbid, such as an activity that starts or ends at
+  an annotation, is kept, because dropping it would lose the user's data. The
+  editor refuses to reconnect such an activity, so its two ends cannot be
+  dragged. It can still be selected and deleted. No fixture contains such an
+  edge, so no spec covers the import side.
 
 ## <a id="doc-3"></a>DOC-3 — Exports are read-only projections; visual exports render a captured session
 

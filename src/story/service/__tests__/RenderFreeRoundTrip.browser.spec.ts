@@ -11,10 +11,10 @@ import type { DomainStoryDocument } from "../../domain/DomainStoryDocument";
 import { ElementTypes } from "../../domain/elementTypes";
 
 /**
- * What survives a save/open round trip, given that drawing writes nothing to
- * the model. The format-matrix fixtures contain no text annotation and every
- * activity there is already numbered, so these cases build those states
- * instead.
+ * What survives a save/open round trip (ADR DOC-1), given that drawing writes
+ * nothing to the model. The format-matrix fixtures contain no text annotation
+ * and every activity there is already numbered, so these cases build those
+ * states instead.
  *
  * Browser tier (ADR TST-2): `client.import` reaches `canvas.addShape`, hence
  * `SVGSVGElement.createSVGTransform`.

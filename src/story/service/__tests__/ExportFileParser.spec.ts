@@ -49,6 +49,10 @@ const LEGACY_FIXTURES = [
     },
 ] as const;
 
+/**
+ * Reading every historical export shape is a promise to users (ADR DOC-1); a
+ * payload that matches no known shape must throw, not yield an empty story.
+ */
 describe("import compatibility across historical formats", () => {
     it.each(LEGACY_FIXTURES)(
         "normalizes legacy $file into 13 objects, version $version, and a decoded icon set",

@@ -52,8 +52,7 @@ interface ImportRecord extends Record<string, unknown> {
 
 /**
  * Normalizes every on-disk EGN shape into one `{ iconSetConfiguration,
- * domainStory }` pair. Ported from upstream `exportToDomainStory` +
- * `extractIconSet`; the shapes Egon.io has written are:
+ * domainStory }` pair. The shapes Egon.io has written are:
  *
  * - v4.0.0: `{ iconSet, domainStory: { businessObjects, … } }`
  * - ≤3.0.0: `{ domain, dst: [ …elements, {info}, {version} ] }`

@@ -47,9 +47,9 @@ export function approximateArialSize11TextWidthInPixel(text: string) {
 }
 
 /**
- * Port of upstream `dsLabelUtil.js`. Only work objects get suggestions, since
- * actors are meant to be unique. The check repeats inside the handlers because
- * the editing box is recycled and can fire with a stale businessElement.
+ * Only work objects get suggestions, since actors are meant to be unique. The
+ * check repeats inside the handlers because the editing box is recycled and can
+ * fire with a stale businessElement.
  */
 export function createAutocompleteForEdit(
     editingBox: HTMLElement,
@@ -133,7 +133,6 @@ export function createAutocompleteForEdit(
             return;
         }
 
-        // Upstream branches on the deprecated keyCode 40/38.
         if (e.key === "ArrowDown") {
             e.preventDefault();
             currentFocus++;

@@ -92,14 +92,13 @@ Use the `tdd` skill (`.agents/skills/tdd/`) for any behaviour change under
       implementations.
     - Every flag has a removal issue.
 
-## Upstream sync
+## Relationship to upstream (ADR FND-3)
 
-This repo mirrors bug fixes from `WPS/egon.io`. The synced-through baseline,
-the upstream→local path mapping, and the round process live in `SYNC.md`.
-Keep it truthful: a PR that renames, moves, or restructures modules must
-update the mapping table in the same PR; bump the recorded baseline after
-each sync round. Where names are arbitrary, match upstream naming so sync
-diffs stay reviewable.
+This repo is a fork of `WPS/egon.io` that owns its code and every name in it.
+There are no sync rounds. Reading every supported egon.io file version and
+writing files egon.io can open stays a hard promise. A host, egon.io included,
+integrates through `EgonClient` and the file format, not through matching
+source. Upstream adoption is welcome, but it is not a design constraint.
 
 ## Conventions
 

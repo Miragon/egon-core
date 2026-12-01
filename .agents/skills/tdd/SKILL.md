@@ -131,8 +131,6 @@ mutation score could be measured. Never report a score you did not run.
   into a domain object. When old and new behaviour must coexist, write two
   implementations and let the caller choose (see
   `references/feature-flags.md`).
-- **Keep upstream names.** When logic leaves an upstream-mapped file, keep
-  upstream's names and update `SYNC.md` in the same PR.
 
 ### Mutate after green
 
@@ -203,5 +201,4 @@ the fix together. Work that reshapes behaviour across layers is sliced:
       gives a reason; there are no block, file, or `all` disables.
 - [ ] The domain contains no flag, framework type, or `any`-typed snapshot
       field.
-- [ ] `SYNC.md` is updated if logic left an upstream-mapped file.
 - [ ] A lasting design decision got an ADR (`docs/adr/`).

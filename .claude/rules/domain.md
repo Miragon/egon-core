@@ -20,8 +20,6 @@ shared harness and the code it exercises (ADR ARC-2).
   and its caller chooses between two (ADR ENG-4).
 - Keep module scope to pure functions and frozen configuration (ADR ARC-5,
   rule H).
-- When logic leaves an upstream-mapped file, keep upstream's names and record
-  the move in `SYNC.md` (ADR ARC-7).
 - Start every behaviour change with a failing spec, and a bug fix with its
   regression test (ADR TST-5).
 - Specs are unit tier and use no test doubles. Expected values come from a

@@ -15,7 +15,7 @@ invariants that every feature relies on.
 diagram-js feature modules around a shared domain, and a hexagonal client
 context. Code was organized by where it came from in the extraction rather
 than by domain concept. Each concept (icons, labels, the story) was split
-across three places, which also made upstream sync harder to reason about.
+across three places.
 
 **Decision.** Features are top-level folders under `src/`. They are modules
 of **one** bounded context, Domain Storytelling, not separate bounded
@@ -70,8 +70,7 @@ Dependency rules:
 
 **Consequences.**
 
-- Everything about a concept lives under one feature folder, and upstream
-  diffs map onto features (`SYNC.md`).
+- Everything about a concept lives under one feature folder.
 - To give domain code framework access you must add a port and wire it in a
   composition root. This friction is intentional.
 
@@ -264,8 +263,8 @@ instance anyway, so clients contaminated each other.
 - Mutable state lives on didi-instantiated classes, so each injector, and
   therefore each editor session ([ARC-6](#arc-6)), owns its own copy. Module
   scope holds only pure functions and frozen configuration.
-- Upstream module-level state is ported as an injected service
-  ([FND-3](foundations.md#fnd-3)).
+- When code is ported from upstream, its module-level state becomes an
+  injected service ([FND-3](foundations.md#fnd-3)).
 - Instance-scoped work never queries the global document. Replay, for example,
   uses its session's registry and canvas, not document-wide selectors.
 - Rule H bans column-0 `let`/`var`, `const x = new …`, and `const x = []` in
@@ -345,7 +344,10 @@ successful swap or by destruction. A failed import does not invalidate it.
 - Status: accepted
 - History: 2026-10-26 decided (ADR 0040); 2026-12-01 test-first is no longer
   stated here as a domain-only rule, because
-  [TST-5](testing.md#tst-5) applies it to every layer
+  [TST-5](testing.md#tst-5) applies it to every layer; 2026-12-01 the rule
+  that upstream names survive moves replaced by naming in the project's
+  domain language, because there are no sync rounds left to pair the names
+  for ([FND-3](foundations.md#fnd-3))
 
 **Context.** The domain layers were a functional core of interfaces and free
 functions, and no domain object owned an invariant. An architecture review
@@ -364,8 +366,7 @@ found the cost of that:
   drawing wrote to the persisted model.
 
 diagram-js owns element identity, mutation, and undo through its command
-stack. Upstream sync depends on keeping upstream's file and method names
-reviewable ([FND-3](foundations.md#fnd-3)).
+stack.
 
 **Decision.** Domain objects own invariants and return **decisions**: the
 changes a command should make. Infrastructure command handlers and
@@ -383,8 +384,9 @@ functions to objects that protect an invariant.
   label-dictionary projection, `IconCatalog`, and `StoryGraph`.
 - **Classes only for invariants.** Pure functions that own no invariant stay
   functions.
-- **Upstream names survive moves.** Logic moved out of an upstream-mapped file
-  keeps upstream's names where they exist, and `SYNC.md` records where it went.
+- **Names follow the domain language.** A domain object, and the logic that
+  moves into it, is named in the project's own terms, not after the upstream
+  code it replaces ([FND-3](foundations.md#fnd-3)).
 - **Test-first and mutation-gated.** Domain objects are written test-first,
   as code in every layer is ([TST-5](testing.md#tst-5)), and are gated per
   file ([TST-4](testing.md#tst-4)). Unfinished objects land through
@@ -394,15 +396,15 @@ functions to objects that protect an invariant.
 **Rejected alternatives.**
 
 - **A `DomainStory` aggregate that owns elements alongside diagram-js:** every
-  built-in diagram-js command would need two-way synchronization, undo would
-  have to be reimplemented, and upstream sync would become far more expensive.
+  built-in diagram-js command would need two-way synchronization, and undo
+  would have to be reimplemented.
 - **A domain event bus:** the command stack already is the event source. Typing
   the existing events is enough.
 - **Keep the functional core unchanged:** without an owner, invariants keep
   being restated at each call site. That is how the group-source and
   hidden-number bugs slipped through near-total line coverage.
 - **Move ports into an `application/` folder:** a rename with no behavioral
-  gain, which would churn imports and the sync mapping.
+  gain, which would churn imports.
 
 **Consequences.**
 
@@ -415,5 +417,5 @@ functions to objects that protect an invariant.
 - There are two representations, snapshot and element, and their mapping
   lives in infrastructure. The mutation gate does not cover that mapping, so
   it needs its own browser-tier tests ([TST-2](testing.md#tst-2)).
-- Upstream fixes may now land in different local files than before, and
-  `SYNC.md` carries the extra mapping.
+- Logic leaves the files that came from upstream and takes new names, so
+  the code can no longer be compared with egon.io's source line by line.

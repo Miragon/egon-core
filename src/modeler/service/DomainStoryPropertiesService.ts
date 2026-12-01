@@ -3,7 +3,7 @@ import { Scope } from "../../story/domain/scope";
 /**
  * Holds story metadata the element registry cannot express (title,
  * description, scope, imported version), so export can write back what import
- * read. Upstream: PropertiesService.
+ * read.
  */
 export class DomainStoryPropertiesService {
     static $inject: string[] = [];

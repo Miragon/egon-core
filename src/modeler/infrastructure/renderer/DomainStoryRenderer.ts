@@ -381,11 +381,9 @@ export class DomainStoryRenderer extends BaseRenderer {
     }
 
     /**
-     * A copy of the waypoints with either end nudged clear of the source's label
-     * (upstream: `adjustForTextOverlap`). For an imported story `element.waypoints`
-     * is the persisted array, so nudging in place would leak into the saved file.
-     *
-     * Both ends are measured against `source`, as upstream does.
+     * A copy of the waypoints with either end nudged clear of the source's label.
+     * For an imported story `element.waypoints` is the persisted array, so nudging
+     * in place would leak into the saved file.
      */
     private waypointsClearOfSourceLabel(element: Connection): Point[] {
         const source = element.source;
@@ -396,7 +394,7 @@ export class DomainStoryRenderer extends BaseRenderer {
 
         if (waypoints[0] && waypoints[lastIndex] && source && target) {
             // Read back through the array: with a single waypoint both ends are
-            // the same slot and the offset must apply twice, as upstream does.
+            // the same slot, and the offset applies twice.
             waypoints[0] = this.pointClearOfSourceLabel(waypoints[0], source);
             waypoints[lastIndex] = this.pointClearOfSourceLabel(
                 waypoints[lastIndex],
@@ -488,9 +486,9 @@ export class DomainStoryRenderer extends BaseRenderer {
     }
 
     /**
-     * Upstream: `checkIfPointOverlapsText`. Copies via spread so a docking point
-     * keeps its undeclared `original` anchor. Stays out of `story/domain` because
-     * `getLineOffset` measures the rendered label in the DOM.
+     * Copies via spread so a docking point keeps its undeclared `original` anchor.
+     * Stays out of `story/domain` because `getLineOffset` measures the rendered
+     * label in the DOM.
      */
     private pointClearOfSourceLabel(point: Point, source: Element): Point {
         if (point.y > source["y"] + 60) {
