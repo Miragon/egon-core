@@ -25,6 +25,18 @@
                     }
                 ]
             }
+        ],
+        "Stop": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "sh \"${CLAUDE_PROJECT_DIR}/.claude/hooks/run-node.sh\" stop-gate.mjs",
+                        "timeout": 300,
+                        "statusMessage": "Checking changed source files"
+                    }
+                ]
+            }
         ]
     }
 }
