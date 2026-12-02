@@ -72,6 +72,7 @@ describe("Viewport from a host's view state", () => {
             { x: 0, y: NaN, width: 10, height: 10 },
         ],
         ["a width of zero", { x: 0, y: 0, width: 0, height: 10 }],
+        ["a height of zero", { x: 0, y: 0, width: 10, height: 0 }],
         ["a negative height", { x: 0, y: 0, width: 10, height: -1 }],
     ])("rejects %s", (_label, state) => {
         expect(() => Viewport.fromViewState(state)).toThrow(
