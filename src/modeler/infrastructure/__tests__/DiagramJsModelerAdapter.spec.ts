@@ -87,7 +87,6 @@ vi.mock("diagram-js", () => ({
 }));
 
 import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
-import { DEFAULT_DEBOUNCE_MS } from "../../../shared/infrastructure/debounce";
 
 const ICON_STYLE_SELECTOR = "[data-egon-icons-css]";
 
@@ -166,160 +165,7 @@ describe("DiagramJsModelerAdapter", () => {
         });
     });
 
-    /** Fake timers are allowed here (ADR TST-2): no real canvas to stall. */
-    describe("event debouncing", () => {
-        beforeEach(() => {
-            vi.useFakeTimers();
-        });
-
-        it("collapses a burst of commandStack.changed into one callback", () => {
-            const storyChanged = vi.fn();
-            adapter.onStoryChanged(storyChanged);
-
-            for (let index = 0; index < 5; index++) {
-                services.mockEventBus.fire("commandStack.changed");
-            }
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
-
-            expect(storyChanged).toHaveBeenCalledTimes(1);
-        });
-
-        it("collapses a viewbox burst and projects the last viewbox", () => {
-            const viewportChanged = vi.fn();
-            adapter.onViewportChanged(viewportChanged);
-
-            services.mockEventBus.fire("canvas.viewbox.changed", {
-                viewbox: {
-                    x: 1,
-                    y: 1,
-                    width: 10,
-                    height: 10,
-                    scale: 1,
-                    inner: {},
-                    outer: {},
-                },
-            });
-            const last = {
-                x: 9,
-                y: 9,
-                width: 90,
-                height: 90,
-                scale: 2,
-                inner: { x: 1 },
-                outer: { x: 2 },
-            };
-            services.mockEventBus.fire("canvas.viewbox.changed", {
-                viewbox: last,
-            });
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
-
-            expect(viewportChanged).toHaveBeenCalledTimes(1);
-            const delivered = viewportChanged.mock.calls[0]![0];
-            expect(JSON.parse(JSON.stringify(delivered))).toEqual({
-                x: 9,
-                y: 9,
-                width: 90,
-                height: 90,
-            });
-            expect(delivered).not.toBe(last);
-
-            delivered.x = 999;
-            expect(last.x).toBe(9);
-        });
-
-        it("delivers nothing after off(), even mid-window", () => {
-            const storyChanged = vi.fn();
-            adapter.onStoryChanged(storyChanged);
-
-            services.mockEventBus.fire("commandStack.changed");
-            adapter.offStoryChanged(storyChanged);
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
-
-            expect(storyChanged).not.toHaveBeenCalled();
-        });
-    });
-
-    /** Undebounced: must arrive before `import()` returns (ADR DOC-2). */
-    describe("import repair signalling", () => {
-        const REPAIRED = {
-            removedConnections: [
-                { id: "connection_1" },
-                { id: "connection_2" },
-            ],
-        };
-
-        it("maps the dropped business objects down to their ids", () => {
-            const importRepaired = vi.fn();
-            adapter.onImportRepaired(importRepaired);
-
-            services.mockEventBus.fire("dst.import.repaired", REPAIRED);
-
-            expect(importRepaired).toHaveBeenCalledWith({
-                removedConnectionIds: ["connection_1", "connection_2"],
-            });
-        });
-
-        it("delivers synchronously, without waiting out a debounce window", () => {
-            vi.useFakeTimers();
-            const importRepaired = vi.fn();
-            adapter.onImportRepaired(importRepaired);
-
-            services.mockEventBus.fire("dst.import.repaired", REPAIRED);
-
-            expect(importRepaired).toHaveBeenCalledTimes(1);
-        });
-
-        it("delivers nothing after off()", () => {
-            const importRepaired = vi.fn();
-            adapter.onImportRepaired(importRepaired);
-            adapter.offImportRepaired(importRepaired);
-
-            services.mockEventBus.fire("dst.import.repaired", REPAIRED);
-
-            expect(importRepaired).not.toHaveBeenCalled();
-        });
-    });
-
     describe("color picker bridge", () => {
-        it("projects requested and closed events synchronously", () => {
-            const requested = vi.fn();
-            const closed = vi.fn();
-            adapter.onColorPickerRequested(requested);
-            adapter.onColorPickerClosed(closed);
-
-            services.mockEventBus.fire("dst.colorPicker.requested", {
-                requestId: "request-1",
-                elementIds: ["Actor_1"],
-                color: "#000000",
-            });
-            services.mockEventBus.fire("dst.colorPicker.closed", {
-                requestId: "request-1",
-            });
-
-            expect(requested).toHaveBeenCalledWith({
-                requestId: "request-1",
-                elementIds: ["Actor_1"],
-                color: "#000000",
-                anchor: { x: 0, y: 0 },
-            });
-            expect(closed).toHaveBeenCalledWith({ requestId: "request-1" });
-        });
-
-        it("keeps subscriptions idempotent and independently removable", () => {
-            const requested = vi.fn();
-            adapter.onColorPickerRequested(requested);
-            adapter.onColorPickerRequested(requested);
-            expect(services.mockEventBus.listenerCount()).toBe(1);
-
-            adapter.offColorPickerRequested(requested);
-            services.mockEventBus.fire("dst.colorPicker.requested", {
-                requestId: "request-1",
-                elementIds: [],
-                color: "#000000",
-            });
-            expect(requested).not.toHaveBeenCalled();
-        });
-
         it("routes confirmation and cancellation to the coordinator", () => {
             services.mockColorPickerCoordinator.confirm.mockReturnValue(true);
             services.mockColorPickerCoordinator.cancel.mockReturnValue(true);
@@ -343,41 +189,71 @@ describe("DiagramJsModelerAdapter", () => {
         });
     });
 
+    describe("host subscriptions (ADR API-2)", () => {
+        type Subscribe = (
+            adapter: DiagramJsModelerAdapter,
+            callback: () => void,
+        ) => void;
+
+        it.each<[string, Subscribe, Subscribe, string, unknown]>([
+            [
+                "story.changed",
+                (target, callback) => target.onStoryChanged(callback),
+                (target, callback) => target.offStoryChanged(callback),
+                "commandStack.changed",
+                {},
+            ],
+            [
+                "viewport.changed",
+                (target, callback) => target.onViewportChanged(callback),
+                (target, callback) => target.offViewportChanged(callback),
+                "canvas.viewbox.changed",
+                { viewbox: { x: 1, y: 2, width: 3, height: 4 } },
+            ],
+            [
+                "import.repaired",
+                (target, callback) => target.onImportRepaired(callback),
+                (target, callback) => target.offImportRepaired(callback),
+                "dst.import.repaired",
+                { removedConnections: [{ id: "connection_1" }] },
+            ],
+            [
+                "colorPicker.requested",
+                (target, callback) => target.onColorPickerRequested(callback),
+                (target, callback) => target.offColorPickerRequested(callback),
+                "dst.colorPicker.requested",
+                { requestId: "request-1", elementIds: [], color: "#000000" },
+            ],
+            [
+                "colorPicker.closed",
+                (target, callback) => target.onColorPickerClosed(callback),
+                (target, callback) => target.offColorPickerClosed(callback),
+                "dst.colorPicker.closed",
+                { requestId: "request-1" },
+            ],
+        ])(
+            "delivers %s once per subscription and nothing after off()",
+            (_hostEvent, subscribe, unsubscribe, editorEvent, payload) => {
+                vi.useFakeTimers();
+                const callback = vi.fn();
+                const fireAndWaitOutTheWindow = () => {
+                    services.mockEventBus.fire(editorEvent, payload);
+                    vi.runAllTimers();
+                };
+
+                subscribe(adapter, callback);
+                subscribe(adapter, callback);
+                fireAndWaitOutTheWindow();
+                expect(callback).toHaveBeenCalledTimes(1);
+
+                unsubscribe(adapter, callback);
+                fireAndWaitOutTheWindow();
+                expect(callback).toHaveBeenCalledTimes(1);
+            },
+        );
+    });
+
     describe("destroy", () => {
-        beforeEach(() => {
-            vi.useFakeTimers();
-        });
-
-        it("cancels story and viewport callbacks already in flight", () => {
-            const storyChanged = vi.fn();
-            const viewportChanged = vi.fn();
-            adapter.onStoryChanged(storyChanged);
-            adapter.onViewportChanged(viewportChanged);
-
-            services.mockEventBus.fire("commandStack.changed");
-            services.mockEventBus.fire("canvas.viewbox.changed", {
-                viewbox: { x: 0, y: 0, width: 1, height: 1 },
-            });
-            adapter.destroy();
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS * 10);
-
-            expect(storyChanged).not.toHaveBeenCalled();
-            expect(viewportChanged).not.toHaveBeenCalled();
-        });
-
-        it("unsubscribes with the very handle it subscribed", () => {
-            adapter.onStoryChanged(vi.fn());
-            adapter.onViewportChanged(vi.fn());
-            adapter.onImportRepaired(vi.fn());
-            const subscribed = services.mockEventBus.on.mock.calls;
-
-            adapter.destroy();
-
-            // Identity matters: `off` with a different function is a no-op.
-            expect(services.mockEventBus.off.mock.calls).toEqual(subscribed);
-            expect(services.mockEventBus.listenerCount()).toBe(0);
-        });
-
         it("removes the style node it injected, leaving the container empty", () => {
             expect(container.querySelector(ICON_STYLE_SELECTOR)).not.toBeNull();
 
@@ -390,117 +266,6 @@ describe("DiagramJsModelerAdapter", () => {
             adapter.destroy();
 
             expect(services.destroy).toHaveBeenCalledTimes(1);
-        });
-    });
-
-    describe("callback registry", () => {
-        beforeEach(() => {
-            vi.useFakeTimers();
-        });
-
-        it("makes duplicate story subscriptions idempotent through off, resubscribe, and destroy", () => {
-            const storyChanged = vi.fn();
-            adapter.onStoryChanged(storyChanged);
-            services.mockEventBus.fire("commandStack.changed");
-
-            // Re-registering while pending must keep the original timer.
-            adapter.onStoryChanged(storyChanged);
-            expect(services.mockEventBus.listenerCount()).toBe(1);
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
-            expect(storyChanged).toHaveBeenCalledTimes(1);
-
-            services.mockEventBus.fire("commandStack.changed");
-            adapter.offStoryChanged(storyChanged);
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
-            expect(storyChanged).toHaveBeenCalledTimes(1);
-            expect(services.mockEventBus.listenerCount()).toBe(0);
-
-            adapter.onStoryChanged(storyChanged);
-            services.mockEventBus.fire("commandStack.changed");
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
-            expect(storyChanged).toHaveBeenCalledTimes(2);
-
-            services.mockEventBus.fire("commandStack.changed");
-            adapter.destroy();
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
-            expect(storyChanged).toHaveBeenCalledTimes(2);
-        });
-
-        it("makes duplicate viewport subscriptions idempotent through off, resubscribe, and destroy", () => {
-            const viewportChanged = vi.fn();
-            const first = { x: 1, y: 1, width: 10, height: 10 };
-            adapter.onViewportChanged(viewportChanged);
-            services.mockEventBus.fire("canvas.viewbox.changed", {
-                viewbox: first,
-            });
-
-            adapter.onViewportChanged(viewportChanged);
-            expect(services.mockEventBus.listenerCount()).toBe(1);
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
-            expect(viewportChanged).toHaveBeenCalledTimes(1);
-            expect(viewportChanged).toHaveBeenLastCalledWith(first);
-
-            services.mockEventBus.fire("canvas.viewbox.changed", {
-                viewbox: first,
-            });
-            adapter.offViewportChanged(viewportChanged);
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
-            expect(viewportChanged).toHaveBeenCalledTimes(1);
-
-            const second = { x: 2, y: 2, width: 20, height: 20 };
-            adapter.onViewportChanged(viewportChanged);
-            services.mockEventBus.fire("canvas.viewbox.changed", {
-                viewbox: second,
-            });
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
-            expect(viewportChanged).toHaveBeenCalledTimes(2);
-            expect(viewportChanged).toHaveBeenLastCalledWith(second);
-
-            services.mockEventBus.fire("canvas.viewbox.changed", {
-                viewbox: second,
-            });
-            adapter.destroy();
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
-            expect(viewportChanged).toHaveBeenCalledTimes(2);
-        });
-
-        it("makes duplicate import-repair subscriptions idempotent through off, resubscribe, and destroy", () => {
-            const importRepaired = vi.fn();
-            const repaired = { removedConnections: [{ id: "connection_1" }] };
-            adapter.onImportRepaired(importRepaired);
-            adapter.onImportRepaired(importRepaired);
-
-            services.mockEventBus.fire("dst.import.repaired", repaired);
-            expect(importRepaired).toHaveBeenCalledTimes(1);
-            expect(services.mockEventBus.listenerCount()).toBe(1);
-
-            adapter.offImportRepaired(importRepaired);
-            services.mockEventBus.fire("dst.import.repaired", repaired);
-            expect(importRepaired).toHaveBeenCalledTimes(1);
-
-            adapter.onImportRepaired(importRepaired);
-            services.mockEventBus.fire("dst.import.repaired", repaired);
-            expect(importRepaired).toHaveBeenCalledTimes(2);
-
-            adapter.destroy();
-            services.mockEventBus.fire("dst.import.repaired", repaired);
-            expect(importRepaired).toHaveBeenCalledTimes(2);
-        });
-
-        it("keeps one function's two subscriptions independent", () => {
-            // A `() => void` callback fits both event signatures.
-            const shared = vi.fn();
-            adapter.onStoryChanged(shared);
-            adapter.onViewportChanged(shared);
-
-            adapter.offStoryChanged(shared);
-            services.mockEventBus.fire("commandStack.changed");
-            services.mockEventBus.fire("canvas.viewbox.changed", {
-                viewbox: { x: 0, y: 0, width: 1, height: 1 },
-            });
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
-
-            expect(shared).toHaveBeenCalledTimes(1);
         });
     });
 

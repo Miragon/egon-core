@@ -524,41 +524,32 @@ describe("DomainStoryImportService invalid group membership", () => {
 });
 
 describe("DomainStoryImportService repair signalling", () => {
-    it("fires dst.import.repaired with every dropped edge", () => {
+    const DANGLING = () =>
+        storyFile([
+            actor("shape_actor"),
+            activity("connection_1", "shape_actor", "shape_gone"),
+            activity("connection_2", "shape_missing", "shape_actor"),
+        ]);
+
+    it("hands every dropped connection to the caller in the prepared import", () => {
         const harness = makeHarness();
 
-        harness.service.import(
-            storyFile([
-                actor("shape_actor"),
-                activity("connection_1", "shape_actor", "shape_gone"),
-                activity("connection_2", "shape_missing", "shape_actor"),
-            ]),
-        );
+        const prepared = harness.service.prepare(DANGLING());
 
-        const repaired = harness.fired.filter(
-            (call) => call.event === "dst.import.repaired",
-        );
-        expect(repaired).toHaveLength(1);
-        expect(
-            (repaired[0].payload as any).removedConnections.map(
-                (bo: any) => bo.id,
-            ),
-        ).toEqual(["connection_1", "connection_2"]);
-        // Both dangling edges are gone, not only the first.
-        expect(harness.addedSignature()).toEqual(["shape:shape_actor"]);
+        expect(prepared.removedConnections.map((bo) => bo.id)).toEqual([
+            "connection_1",
+            "connection_2",
+        ]);
     });
 
-    it("does not fire dst.import.repaired for a complete story", () => {
+    it("draws without the dropped connections and leaves announcing the repair to the client", () => {
         const harness = makeHarness();
 
-        harness.service.import(
-            storyFile([
-                actor("shape_actor"),
-                workObject("shape_work"),
-                activity("connection_1", "shape_actor", "shape_work"),
-            ]),
-        );
+        harness.service.import(DANGLING());
 
+        // Both dangling connections are gone, not only the first.
+        expect(harness.addedSignature()).toEqual(["shape:shape_actor"]);
+        // The client fires it once, on the session the host listens to.
         expect(
             harness.fired.some((call) => call.event === "dst.import.repaired"),
         ).toBe(false);

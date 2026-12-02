@@ -8,13 +8,11 @@ import {
 } from "../../iconSet/service";
 import { ElementTypes, getIconId } from "../../story/domain/elementTypes";
 import { Dictionary } from "../../story/domain/dictionary";
-import {
-    createDebouncedCallback,
-    hostEventDebounceMs,
-    type DebouncedCallback,
-} from "../../shared/infrastructure/debounce";
-import { reportPostCommitError } from "../../shared/infrastructure/reportError";
-import type { EditorSession, EditorSessionOwner } from "./EditorSessionOwner";
+import { hostEventDebounceMs } from "../../shared/infrastructure/debounce";
+import type { EditorSessionOwner } from "./EditorSessionOwner";
+import { fireEditorEvent } from "./events/editorEvents";
+import { HostEventHub } from "./events/HostEventHub";
+import { iconHostEventChannels } from "./events/hostEventChannels";
 import type { ElementRegistryService } from "../service/ElementRegistryService";
 
 import { IconPort } from "../domain/ports";
@@ -29,21 +27,26 @@ export class DiagramJsIconAdapter implements IconPort {
     private readonly sessionOwner?: EditorSessionOwner;
     private readonly fixedDiagram?: Diagram;
     private readonly stopFollowingPromotions?: () => void;
-    private readonly callbackRegistry: Map<
-        (icons: IconSet) => void,
-        DebouncedCallback
-    > = new Map();
+    private readonly hostEvents: HostEventHub<
+        ReturnType<typeof iconHostEventChannels>
+    >;
 
     constructor(diagramOrOwner: Diagram | EditorSessionOwner) {
         if ("getActiveDiagram" in diagramOrOwner) {
             this.sessionOwner = diagramOrOwner;
-            this.stopFollowingPromotions = diagramOrOwner.onPromotion(
-                (previous, current) =>
-                    this.transferSubscriptions(previous, current),
-            );
         } else {
             this.fixedDiagram = diagramOrOwner;
         }
+        const diagram = this.diagram();
+        this.hostEvents = new HostEventHub(
+            this.eventBus(diagram),
+            iconHostEventChannels(() => this.getIcons()),
+            hostEventDebounceMs(diagram),
+        );
+        this.stopFollowingPromotions = this.sessionOwner?.onPromotion(
+            (_previous, current) =>
+                this.hostEvents.sessionChanged(current.eventBus),
+        );
     }
 
     loadIcons(icons: Partial<IconSetData>): void {
@@ -125,37 +128,16 @@ export class DiagramJsIconAdapter implements IconPort {
     }
 
     onIconsChanged(callback: (icons: IconSet) => void): void {
-        if (this.callbackRegistry.has(callback)) {
-            return;
-        }
-        const wrapped = createDebouncedCallback(() => {
-            try {
-                callback(this.getIcons());
-            } catch (error) {
-                reportPostCommitError(error);
-            }
-        }, hostEventDebounceMs(this.diagram()));
-        this.callbackRegistry.set(callback, wrapped);
-        (this.eventBus().on as any)("dst.config.changed", wrapped);
+        this.hostEvents.subscribe("icons.changed", callback);
     }
 
     offIconsChanged(callback: (icons: IconSet) => void): void {
-        const wrapped = this.callbackRegistry.get(callback);
-        if (wrapped) {
-            (this.eventBus().off as any)("dst.config.changed", wrapped);
-            // Cancel too, or an armed timer still fires after off().
-            wrapped.cancel();
-            this.callbackRegistry.delete(callback);
-        }
+        this.hostEvents.unsubscribe("icons.changed", callback);
     }
 
     /** Must run before the injector is destroyed: callbacks read its services. */
     destroy(): void {
-        this.callbackRegistry.forEach((wrapped) => {
-            (this.eventBus().off as any)("dst.config.changed", wrapped);
-            wrapped.cancel();
-        });
-        this.callbackRegistry.clear();
+        this.hostEvents.destroy();
         this.stopFollowingPromotions?.();
     }
 
@@ -191,14 +173,14 @@ export class DiagramJsIconAdapter implements IconPort {
             });
 
         if (matchingShapes.length > 0) {
-            this.eventBus(diagram).fire("elements.changed", {
+            fireEditorEvent(this.eventBus(diagram), "elements.changed", {
                 elements: matchingShapes,
             });
         }
     }
 
     private fireIconsChangedEvent(diagram: Diagram = this.diagram()): void {
-        this.eventBus(diagram).fire("dst.config.changed", {
+        fireEditorEvent(this.eventBus(diagram), "dst.config.changed", {
             iconSet: this.getIconsFrom(diagram),
         });
     }
@@ -236,16 +218,5 @@ export class DiagramJsIconAdapter implements IconPort {
             actors: config?.actors ?? {},
             workObjects: config?.workObjects ?? {},
         };
-    }
-
-    private transferSubscriptions(
-        previous: EditorSession,
-        current: EditorSession,
-    ): void {
-        this.callbackRegistry.forEach((wrapped) => {
-            (previous.eventBus.off as any)("dst.config.changed", wrapped);
-            wrapped.cancel();
-            (current.eventBus.on as any)("dst.config.changed", wrapped);
-        });
     }
 }

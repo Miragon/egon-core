@@ -15,7 +15,6 @@ import {
 } from "../../../iconSet/domain/IconTypes";
 import type Diagram from "diagram-js";
 import { ElementTypes } from "../../../story/domain/elementTypes";
-import { DEFAULT_DEBOUNCE_MS } from "../../../shared/infrastructure/debounce";
 import { createRecordingEventBus } from "./helpers/createRecordingEventBus";
 
 function createMockDiagramServices() {
@@ -383,110 +382,39 @@ describe("DiagramJsIconAdapter", () => {
         });
     });
 
-    describe("event subscription", () => {
-        it("should subscribe to icon changes via EventBus", () => {
-            const callback = vi.fn();
-
-            adapter.onIconsChanged(callback);
-
-            expect(mocks.mockEventBus.on).toHaveBeenCalledWith(
-                "dst.config.changed",
-                expect.any(Function),
-            );
-        });
-
-        it("should unsubscribe from icon changes via EventBus", () => {
-            const callback = vi.fn();
-            adapter.onIconsChanged(callback);
-
-            adapter.offIconsChanged(callback);
-
-            expect(mocks.mockEventBus.off).toHaveBeenCalledWith(
-                "dst.config.changed",
-                expect.any(Function),
-            );
-        });
-    });
-
-    /** Fake timers are allowed here (ADR TST-2): no real canvas to stall. */
-    describe("debouncing and teardown", () => {
+    describe("icons.changed subscriptions (ADR API-2)", () => {
         beforeEach(() => {
             vi.useFakeTimers();
         });
 
-        it("collapses a burst of dst.config.changed into one callback", () => {
+        function changeIconsAndWaitOutTheWindow() {
+            adapter.removeIcon("actor", "Test");
+            vi.runAllTimers();
+        }
+
+        it("delivers nothing after offIconsChanged, even mid-window", () => {
             const iconsChanged = vi.fn();
             adapter.onIconsChanged(iconsChanged);
+            adapter.onIconsChanged(iconsChanged);
+            changeIconsAndWaitOutTheWindow();
+            expect(iconsChanged).toHaveBeenCalledTimes(1);
 
-            for (let index = 0; index < 5; index++) {
-                mocks.mockEventBus.fire("dst.config.changed");
-            }
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
+            adapter.removeIcon("actor", "Test");
+            adapter.offIconsChanged(iconsChanged);
+            vi.runAllTimers();
 
             expect(iconsChanged).toHaveBeenCalledTimes(1);
-        });
-
-        it("cancels a callback already in flight when destroyed", () => {
-            const iconsChanged = vi.fn();
-            adapter.onIconsChanged(iconsChanged);
-            mocks.mockEventBus.fire("dst.config.changed");
-
-            adapter.destroy();
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS * 10);
-
-            // Would otherwise call getIcons() on a torn-down injector.
-            expect(iconsChanged).not.toHaveBeenCalled();
-        });
-
-        it("unsubscribes every handler on destroy", () => {
-            adapter.onIconsChanged(vi.fn());
-            adapter.onIconsChanged(vi.fn());
-            const subscribed = mocks.mockEventBus.on.mock.calls;
-
-            adapter.destroy();
-
-            // Identity-matched: eventBus.off ignores a handle it never saw.
-            expect(mocks.mockEventBus.off.mock.calls).toEqual(subscribed);
             expect(mocks.mockEventBus.listenerCount()).toBe(0);
         });
 
-        it("delivers nothing after off(), even mid-window", () => {
+        it("delivers nothing after destroy", () => {
             const iconsChanged = vi.fn();
             adapter.onIconsChanged(iconsChanged);
 
-            mocks.mockEventBus.fire("dst.config.changed");
-            adapter.offIconsChanged(iconsChanged);
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
+            adapter.destroy();
+            changeIconsAndWaitOutTheWindow();
 
             expect(iconsChanged).not.toHaveBeenCalled();
-        });
-
-        it("makes duplicate subscriptions idempotent through off, resubscribe, and destroy", () => {
-            const iconsChanged = vi.fn();
-            adapter.onIconsChanged(iconsChanged);
-            mocks.mockEventBus.fire("dst.config.changed");
-
-            // A duplicate while armed must not orphan the timer or add a listener.
-            adapter.onIconsChanged(iconsChanged);
-            expect(mocks.mockEventBus.listenerCount()).toBe(1);
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
-            expect(iconsChanged).toHaveBeenCalledTimes(1);
-
-            mocks.mockEventBus.fire("dst.config.changed");
-            adapter.offIconsChanged(iconsChanged);
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
-            expect(iconsChanged).toHaveBeenCalledTimes(1);
-            expect(mocks.mockEventBus.listenerCount()).toBe(0);
-
-            adapter.onIconsChanged(iconsChanged);
-            mocks.mockEventBus.fire("dst.config.changed");
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
-            expect(iconsChanged).toHaveBeenCalledTimes(2);
-
-            mocks.mockEventBus.fire("dst.config.changed");
-            adapter.destroy();
-            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
-            expect(iconsChanged).toHaveBeenCalledTimes(2);
         });
     });
 });

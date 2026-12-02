@@ -12,6 +12,7 @@ import Palette from "diagram-js/lib/features/palette/Palette";
 import { IconDictionaryService } from "../../../iconSet/service";
 import { ElementTypes } from "../../../story/domain/elementTypes";
 import EventBus from "diagram-js/lib/core/EventBus";
+import { onEditorEvent } from "../events/editorEvents";
 
 export class DomainStoryPaletteProvider implements PaletteProvider {
     static $inject: string[] = [
@@ -35,7 +36,7 @@ export class DomainStoryPaletteProvider implements PaletteProvider {
     ) {
         palette.registerProvider(this);
 
-        eventBus.on("dst.config.changed", () => {
+        onEditorEvent(eventBus, "dst.config.changed", () => {
             // _rebuild, not _update: only _rebuild re-queries the providers and
             // guards against an uninitialized palette.
             // @ts-expect-error palette is not typed correctly

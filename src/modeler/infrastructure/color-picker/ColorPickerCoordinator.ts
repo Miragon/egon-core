@@ -13,6 +13,7 @@ import {
 import { colorIncludesIncomingConnection } from "../../../story/domain/color";
 import { reportPostCommitError } from "../../../shared/infrastructure/reportError";
 import { ColorPickerPreviewState } from "./ColorPickerPreviewState";
+import { fireEditorEvent } from "../events/editorEvents";
 
 interface ActiveColorPickerRequest {
     readonly id: string;
@@ -86,7 +87,7 @@ export class ColorPickerCoordinator {
             if (isHexWithAlpha(color)) color = hexToRGBA(color);
         }
 
-        this.eventBus.fire("dst.colorPicker.requested", {
+        fireEditorEvent(this.eventBus, "dst.colorPicker.requested", {
             requestId: request.id,
             elementIds: [...request.elementIds],
             color,
@@ -196,7 +197,9 @@ export class ColorPickerCoordinator {
 
     private notifyClosed(requestId: string): void {
         if (!this.destroyed) {
-            this.eventBus.fire("dst.colorPicker.closed", { requestId });
+            fireEditorEvent(this.eventBus, "dst.colorPicker.closed", {
+                requestId,
+            });
         }
     }
 }
