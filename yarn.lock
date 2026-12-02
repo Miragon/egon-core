@@ -473,6 +473,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@miragon/modeler-api@npm:2.0.0":
+  version: 2.0.0
+  resolution: "@miragon/modeler-api@npm:2.0.0"
+  checksum: 10c0/88fe66983dab2da2085b422288cba8c36edf5342dad09b131a2d79d0f4109c367f6a0c17a08269221f7f62cae9c2b437fc81930efb164f4cbcc1882be3183dad
+  languageName: node
+  linkType: hard
+
 "@nodelib/fs.scandir@npm:2.1.5":
   version: 2.1.5
   resolution: "@nodelib/fs.scandir@npm:2.1.5"
@@ -2277,6 +2284,7 @@ __metadata:
   dependencies:
     "@bpmn-io/align-to-origin": "npm:0.7.0"
     "@eslint/js": "npm:10.0.1"
+    "@miragon/modeler-api": "npm:2.0.0"
     "@playwright/test": "npm:1.64.0"
     "@types/node": "npm:26.6.4"
     "@typescript/native": "npm:typescript@7.0.2"
