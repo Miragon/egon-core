@@ -246,11 +246,6 @@ async function stageConsumer(root, archivePath, repositoryPackage) {
             "enableTelemetry: false",
             "enableTransparentWorkspaces: false",
             "nodeLinker: node-modules",
-            // The package depends on @miragon/modeler-api from npmjs, which a
-            // global yarn config may map to another registry.
-            "npmScopes:",
-            "    miragon:",
-            '        npmRegistryServer: "https://registry.npmjs.org"',
             "",
         ].join("\n"),
     );

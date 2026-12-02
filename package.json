@@ -54,7 +54,6 @@
     },
     "dependencies": {
         "@bpmn-io/align-to-origin": "0.7.0",
-        "@miragon/modeler-api": "2.0.0",
         "diagram-js": "15.28.1",
         "diagram-js-direct-editing": "3.6.0",
         "didi": "11.0.1",
@@ -67,6 +66,7 @@
     },
     "devDependencies": {
         "@eslint/js": "10.0.1",
+        "@miragon/modeler-api": "2.0.0",
         "@playwright/test": "1.64.0",
         "@types/node": "26.6.4",
         "@typescript/native": "npm:typescript@7.0.2",
