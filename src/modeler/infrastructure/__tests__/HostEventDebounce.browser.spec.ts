@@ -7,6 +7,7 @@ import {
 } from "../../../__tests__/helpers/createTestDiagram";
 import { TEST_ICON_SET } from "../../../__tests__/helpers/testIconSet";
 import { HOST_EVENT_DEBOUNCE_CONFIG } from "../../../shared/infrastructure/debounce";
+import { EgonClient } from "../../service/EgonClient";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import { ElementTypes } from "../../../story/domain/elementTypes";
 
@@ -123,5 +124,48 @@ describe("host event debounce window (browser)", () => {
         expect(storyChanged).not.toHaveBeenCalled();
         expect(viewportChanged).not.toHaveBeenCalled();
         expect(iconsChanged).not.toHaveBeenCalled();
+    });
+
+    describe("without the internal value, as a host boots", () => {
+        let client: EgonClient | undefined;
+        let container: HTMLElement | undefined;
+
+        afterEach(() => {
+            client?.destroy();
+            container?.remove();
+            client = undefined;
+            container = undefined;
+        });
+
+        // `createTestDiagram()` always sets the window, so only a direct boot
+        // reaches the default a host gets.
+        it("holds host callbacks past the next task, then delivers each once", async () => {
+            container = document.createElement("div");
+            container.style.width = "800px";
+            container.style.height = "600px";
+            document.body.appendChild(container);
+            client = await EgonClient.create({ container });
+            client.import(storyAwayFromOrigin());
+            const storyChanged = vi.fn();
+            const viewportChanged = vi.fn();
+            const iconsChanged = vi.fn();
+            client.on("story.changed", storyChanged);
+            client.on("viewport.changed", viewportChanged);
+            client.on("icons.changed", iconsChanged);
+
+            client.alignToOrigin();
+            client.setViewport({ x: 0, y: 0, width: 400, height: 300 });
+            client.loadIcons(TEST_ICON_SET);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            expect(storyChanged).not.toHaveBeenCalled();
+            expect(viewportChanged).not.toHaveBeenCalled();
+            expect(iconsChanged).not.toHaveBeenCalled();
+            await vi.waitFor(() => {
+                expect(storyChanged).toHaveBeenCalledTimes(1);
+                expect(viewportChanged).toHaveBeenCalledTimes(1);
+                expect(iconsChanged).toHaveBeenCalledTimes(1);
+            });
+        });
     });
 });
