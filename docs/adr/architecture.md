@@ -425,8 +425,11 @@ functions to objects that protect an invariant.
 - Status: proposed
 - History: 2026-12-02 decided for the collaborative-modeler contract
   ([API-4](public-api.md#api-4))
-- Changes when accepted: [ARC-6](#arc-6) for imports. Visual export, replay
-  and color picking keep their candidate sessions.
+- Changes when accepted: [ARC-6](#arc-6) and
+  [DOC-2](documents.md#doc-2) for imports,
+  [DOC-3](documents.md#doc-3) and [EDT-2](editor-features.md#edt-2) (what
+  invalidates session-scoped work), and the glossary's Editor session entry.
+  Visual export keeps its candidate session.
 
 **Context.** [ARC-6](#arc-6) promotes a complete candidate session on every
 import, so every import replaces the canvas `<svg>`. Focus, selection and an
@@ -450,10 +453,14 @@ drawing the previous document again when the import throws.
   session. The canvas element, the injector and its subscriptions stay.
 - Before the live canvas is cleared, an open label editor is suspended
   without committing, and a held gesture is cancelled (`dragging.cancel`).
-  The undo history is cleared without an event. A running pan keeps running.
+  The undo history is cleared without a `commandStack.changed` event, so the
+  import adds no undo step and fires no `story.changed`. A running pan keeps
+  running.
+- A successful import invalidates session-scoped work (color-picker
+  requests, replay, pending PNG exports) as the swap did. A rejected import
+  does not.
 - If applying in place throws, the previous document is drawn again in
-  place, and the import is rejected. Only if that also throws is the
-  candidate promoted by the swap of [ARC-6](#arc-6), as the last resort.
+  place, and the import is rejected.
 
 **Rejected alternatives.**
 
@@ -474,6 +481,6 @@ drawing the previous document again when the import throws.
   previous document comes back without its undo history, selection and
   element object identity. This is accepted, because the alternative swap
   disconnects the host.
-- The silent import, the cancelled gesture and the kept pan are behaviour this
-  repository has to build and test in the browser tier; the swap gave the
-  first one for free.
+- The import without a command-stack event, the cancelled gesture and the
+  kept pan are behaviour this repository has to build and test in the browser
+  tier; the swap gave the first one for free.

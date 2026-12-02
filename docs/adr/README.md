@@ -1,7 +1,8 @@
 # Architecture decisions
 
 The decisions that shape egon-core, grouped by topic. Each topic file holds
-the decisions **currently in force** for its area. Read the relevant topic
+the decisions **currently in force** for its area, and the proposed
+decisions that the code does not follow yet, marked by their status. Read the relevant topic
 before making a structural change.
 
 | Topic                                                   | Covers                                                                                        | Decisions     |
@@ -11,7 +12,7 @@ before making a structural change.
 | [Public API](public-api.md)                             | The `EgonClient` contract and the collaborative-modeler facade: surface, events, side effects | API-1 – API-4 |
 | [Story documents](documents.md)                         | EGN format, import, export, visual export                                                     | DOC-1 – DOC-6 |
 | [Icons](icons.md)                                       | Icon names, content safety, selection, artwork, starters                                      | ICO-1 – ICO-7 |
-| [Editor features](editor-features.md)                   | Alignment, color picking, label renames, replay, undo steps                                   | EDT-1 – EDT-5 |
+| [Editor features](editor-features.md)                   | Alignment, color picking, label renames, replay, undo steps                                   | EDT-1 – EDT-6 |
 | [Testing](testing.md)                                   | Test tiers, coverage, installed-package journeys, mutation gate, test-first                   | TST-1 – TST-5 |
 | [Engineering practices](engineering-practices.md)       | Toolchain, formatting, Node and demo routing, trunk-based delivery, comments, agent guidance  | ENG-1 – ENG-6 |
 | [Release and distribution](release-and-distribution.md) | Package contents, release process                                                             | REL-1 – REL-2 |
@@ -40,6 +41,8 @@ takes the next free number in its topic.
 - Status: accepted
 - History: 2026-07-27 decided; 2026-11-02 <what changed and why>
 - Enforced by: <architecture rule, test, or lint rule>, if any
+- Changes when accepted: <decision IDs and what changes>, for a proposed
+  decision
 
 **Context.** The forces at play, stated as neutral facts.
 
@@ -67,7 +70,8 @@ read-only", not "Rendering".
   refactors within existing boundaries, and dependency bumps without
   behavioral consequences do not get an entry.
 - **Write the decision in the same PR as the change**, in the topic it belongs
-  to. Create a new topic only when a decision fits none of the existing ones,
+  to. A decision settled before the work starts may be recorded earlier as
+  `proposed`. Create a new topic only when a decision fits none of the existing ones,
   and add it to the table above.
 - **Change decisions in place.** When the direction changes, rewrite the
   decision so it states what is in force now. Then append a dated `History`

@@ -275,12 +275,13 @@ make every consumer ship that artwork, including hosts with their own catalog.
 - `./icons` is deliberate public surface ([API-1](public-api.md#api-1)). It
   must stay free of framework, DOM, stylesheet, and registration side effects.
 
-## <a id="ico-6"></a>ICO-6 — The icon set is part of the domain story; changing it is a story change
+## <a id="ico-6"></a>ICO-6 — The icon set is part of the story document; changing it is a story change
 
 - Status: proposed
 - History: 2026-12-02 decided
-- Changes when accepted: [API-2](public-api.md#api-2) (`story.changed`
-  also fires for icon-set edits)
+- Changes when accepted: [API-2](public-api.md#api-2) and
+  [API-3](public-api.md#api-3) (`story.changed` also fires for icon-set
+  edits, which add no undo step)
 
 **Context.** The exported story document carries the icon set together with
 the used icons ([ICO-4](#ico-4)), as egon.io's files do. But `loadIcons`,
@@ -294,10 +295,11 @@ requires a change event for every edit that changes the exported text
 
 - The icon set belongs to the story document. Peers that share a story share
   its icon set.
-- An icon-set edit that changes the export fires `story.changed`, debounced
-  like every other `story.changed`, and the contract facade's content change.
-  `icons.changed` still fires as before. An edit that changes nothing fires
-  neither.
+- `loadIcons`, `addIcon`, `removeIcon` and `setIconOrder` fire
+  `story.changed`, debounced like every other `story.changed`, and the
+  contract facade's content change when they actually change the icon set.
+  `icons.changed` still fires as before. A call that leaves the icon set
+  unchanged fires neither.
 
 **Rejected alternatives.**
 
@@ -315,7 +317,8 @@ requires a change event for every edit that changes the exported text
 - Status: proposed
 - History: 2026-12-02 decided
 - Changes when accepted: [ICO-4](#ico-4) (where export fills missing
-  artwork from), [ICO-3](#ico-3) (story documents without an icon set)
+  artwork from), [ICO-3](#ico-3) (story documents without an icon set), and
+  the glossary's Import and Icon catalog entries
 
 **Context.** egon.io writes story documents in which an element refers to an
 icon that the document's icon set lacks. The export then fills that artwork
