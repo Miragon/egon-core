@@ -97,7 +97,7 @@ function renderedArtwork(
     return artworkOf(artwork, icon);
 }
 
-describe("icons saved by SVG editors, opened and saved through EgonClient (browser)", () => {
+describe("icons saved by SVG editors, imported and exported through EgonClient (browser)", () => {
     const diagrams: TestDiagram[] = [];
 
     afterEach(() => {
@@ -111,7 +111,7 @@ describe("icons saved by SVG editors, opened and saved through EgonClient (brows
     }
 
     it.each(EDITOR_ICONS)(
-        "draws and saves the artwork of a $editor icon",
+        "draws and exports the artwork of a $editor icon",
         async (icon) => {
             const diagram = await create();
 
@@ -126,33 +126,35 @@ describe("icons saved by SVG editors, opened and saved through EgonClient (brows
                 icon.artwork.value,
             );
 
-            const saved = diagram.client.export().iconSet;
-            const savedActor = saved.actors["Person"];
-            const savedWorkObject = decodeUtf8Base64(
-                saved.workObjects["Letter"].split(",")[1],
+            const exportedIconSet = diagram.client.export().iconSet;
+            const exportedActor = exportedIconSet.actors["Person"];
+            const exportedWorkObject = decodeUtf8Base64(
+                exportedIconSet.workObjects["Letter"].split(",")[1],
             );
-            for (const savedSvg of [savedActor, savedWorkObject]) {
-                expect(artworkOf(savedSvg, icon)).toBe(icon.artwork.value);
+            for (const exportedSvg of [exportedActor, exportedWorkObject]) {
+                expect(artworkOf(exportedSvg, icon)).toBe(icon.artwork.value);
                 if (icon.embeddedImage) {
-                    expect(embeddedImageOf(savedSvg)).toBe(icon.embeddedImage);
+                    expect(embeddedImageOf(exportedSvg)).toBe(
+                        icon.embeddedImage,
+                    );
                 }
             }
         },
     );
 
     it.each(EDITOR_ICONS)(
-        "keeps the artwork of a $editor icon over a second open and save",
+        "keeps the artwork of a $editor icon over a second import and export",
         async (icon) => {
             const first = await create();
             first.client.import(
                 storyWithEditorIcons(icon.svg, asStoredByEgonIo(icon.svg)),
             );
-            const savedOnce = first.client.export();
+            const exportedOnce = first.client.export();
 
             const second = await create();
-            second.client.import(savedOnce);
+            second.client.import(exportedOnce);
 
-            expect(second.client.export()).toEqual(savedOnce);
+            expect(second.client.export()).toEqual(exportedOnce);
             expect(renderedArtwork(second, "shape_actor", icon)).toBe(
                 icon.artwork.value,
             );

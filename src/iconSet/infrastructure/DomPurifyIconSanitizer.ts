@@ -213,10 +213,10 @@ export class DomPurifyIconSanitizer implements IconSanitizerPort {
 
         // DOMPurify parses an SVG-namespace input as an XML fragment, where an
         // XML declaration or DOCTYPE is illegal; the root alone drops them.
-        const rootMarkup = this.serializer.serializeToString(
+        const rootSvg = this.serializer.serializeToString(
             parsed.documentElement,
         );
-        const purified = this.purifier.sanitize(rootMarkup, {
+        const purified = this.purifier.sanitize(rootSvg, {
             USE_PROFILES: { svg: true, svgFilters: true },
             NAMESPACE: SVG_NAMESPACE,
             ALLOW_ARIA_ATTR: true,
