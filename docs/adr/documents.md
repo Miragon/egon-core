@@ -222,3 +222,128 @@ must work with negative coordinates.
   trade-off as staged imports ([ARC-6](architecture.md#arc-6)).
 - Animated SVG and SVG import stay outside the core API. Downloads and
   progress UI belong to the host.
+
+## <a id="doc-4"></a>DOC-4 — Story documents keep unknown fields at every level
+
+- Status: proposed
+- History: 2026-12-02 decided
+- Changes when accepted: [DOC-2](#doc-2) (what the parser copies)
+
+**Context.** The parser keeps unknown fields on elements, apart from the
+keys that import repair strips, but rebuilds the envelope, `domainStory`, `scope`, `iconSet` and waypoints from the fields it
+knows. A field that a newer egon.io or another tool writes is therefore lost
+when the story document passes through this core. Law L6 of the
+collaborative-modeler contract requires a total export
+([API-4](public-api.md#api-4)). egon.io reads only the fields it knows and
+ignores the rest.
+
+**Decision.**
+
+- An import keeps unknown fields on the envelope, on `domainStory`, on
+  `scope`, on `iconSet`, on elements and on waypoints. An export writes them
+  back unchanged.
+- Known fields are still validated as [DOC-2](#doc-2) describes. An unknown
+  field never makes an import fail, and a known field with an invalid value
+  still does.
+- The keys that [DOC-2](#doc-2) strips (`$type`, `$descriptor`, `di`,
+  `children`) are not unknown fields: an import drops them and an export never
+  writes them ([DOC-1](#doc-1)). Neither does it write the bookkeeping fields
+  diagram-js adds at runtime.
+
+**Consequences.**
+
+- Story documents from newer or other tools pass through without loss.
+- The parser and the export need a pass-through for each level, and specs
+  that prove it per level.
+- An unknown field cannot be edited here, and nothing checks that it stays
+  consistent with the rest of the document.
+
+## <a id="doc-5"></a>DOC-5 — The contract's document text has canonical bytes
+
+- Status: proposed
+- History: 2026-12-02 decided
+- Changes when accepted: [DOC-1](#doc-1) (export sorts `businessObjects` by
+  the code-point order of their ids, not with `localeCompare()`)
+
+**Context.** The collaborative-modeler contract's law L2 requires that an
+exported text imports and exports again to the same bytes. For peers and
+fixtures that run in different runtimes, that holds only if the bytes do not
+depend on the runtime.
+`EgonClient.export()` returns an object, and the host chooses the bytes.
+Elements are sorted with `localeCompare()` without a locale; with ids that
+contain letters, the order then depends on the runtime's locale. egon.io
+writes `JSON.stringify(document, null, 2)` without a trailing newline and
+reads surrounding whitespace without complaint.
+
+**Decision.** The text of the contract's export is:
+
+- JSON with a 2-space indent and one trailing newline;
+- elements sorted by the code-point order of their ids;
+- the envelope keys in a fixed order (`iconSet`, `domainStory`), and the
+  `domainStory` keys in a fixed order (`businessObjects`, `title`,
+  `description`, `version`, `scope`);
+- on each element, the known keys in a fixed order, then unknown keys
+  ([DOC-4](#doc-4)) sorted by code-point order;
+- at every other level (envelope, `domainStory`, `scope`, `iconSet`,
+  waypoints), the known keys in a fixed order, then unknown keys in
+  code-point order. The actor and work-object dictionaries of the icon set
+  keep their palette order ([ICO-3](icons.md#ico-3)).
+
+`EgonClient.export()` keeps returning an object, and the host keeps choosing
+its bytes. Its elements are sorted by the same code-point order, so both
+facades put the elements of a story in the same order.
+
+**Rejected alternatives.**
+
+- **Keep `localeCompare()`:** the bytes would depend on the runtime's locale.
+- **Change the order only in the contract's text:** the two facades would
+  order the same story differently, and the object's order would still
+  depend on the locale once ids contain letters ([DOC-6](#doc-6)).
+- **No trailing newline, like egon.io:** text tools and line merges expect
+  one, and egon.io reads it.
+
+**Consequences.**
+
+- Two peers, or a peer and the next session, produce the same bytes for the
+  same story, so a text merge and a version-control diff see only real
+  changes.
+- A story document from egon.io, imported and exported here, gets a
+  different element order once. Later exports are stable.
+- Hosts of `EgonClient` see a different element order once, wherever
+  `localeCompare()` and code-point order disagree.
+
+## <a id="doc-6"></a>DOC-6 — New element ids are random and wide; existing ids stay
+
+- Status: proposed
+- History: 2026-12-02 decided
+
+**Context.** New element ids are the element type's prefix (`shape_`,
+`connection_`) plus four random digits, as in egon.io. Two peers that create
+an element at the same time collide about once in 10,000 pairs. The
+collaborative-modeler contract recommends ids that do not collide across
+peers and names random ids as one way. egon.io does not check the id format
+on import. Its replay builds unquoted CSS selectors from ids, so an id must be
+a valid CSS identifier. Two of its code paths match ids by substring, so a
+new id must not start with an existing short id.
+
+**Decision.**
+
+- A new id is the prefix plus one random lowercase letter plus eleven random
+  lowercase base36 characters, for example `shape_k3x9q0a7m2bz`.
+- Ids already in a story document are kept as they are. There is no
+  migration.
+
+**Rejected alternatives.**
+
+- **Keep four digits:** collisions between peers are likely enough to merge
+  two elements into one id.
+- **A bare UUID:** it can start with a digit, which breaks egon.io's
+  unquoted CSS selectors.
+
+**Consequences.**
+
+- Concurrent creation by two peers practically never collides.
+- Old and new ids are mixed in one story document. Because the suffix starts
+  with a letter, no new id starts with an id egon.io generated (a prefix plus
+  digits). Ids that other tools wrote are not protected this way.
+- Ids are longer in the file and harder to read aloud.

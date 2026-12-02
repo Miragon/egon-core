@@ -1,20 +1,21 @@
 # Architecture decisions
 
 The decisions that shape egon-core, grouped by topic. Each topic file holds
-the decisions **currently in force** for its area. Read the relevant topic
+the decisions **currently in force** for its area, and the proposed
+decisions that the code does not follow yet, marked by their status. Read the relevant topic
 before making a structural change.
 
-| Topic                                                   | Covers                                                                                       | Decisions     |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------- |
-| [Foundations](foundations.md)                           | Scope, license, relationship to upstream egon.io, glossary                                   | FND-1 – FND-4 |
-| [Architecture](architecture.md)                         | Code layout, dependency rules, runtime invariants, domain objects                            | ARC-1 – ARC-7 |
-| [Public API](public-api.md)                             | The `EgonClient` contract: surface, events, side effects                                     | API-1 – API-3 |
-| [Story documents](documents.md)                         | EGN format, import, export, visual export                                                    | DOC-1 – DOC-3 |
-| [Icons](icons.md)                                       | Icon names, content safety, selection, artwork, starters                                     | ICO-1 – ICO-5 |
-| [Editor features](editor-features.md)                   | Alignment, color picking, label renames, replay                                              | EDT-1 – EDT-4 |
-| [Testing](testing.md)                                   | Test tiers, coverage, installed-package journeys, mutation gate, test-first                  | TST-1 – TST-5 |
-| [Engineering practices](engineering-practices.md)       | Toolchain, formatting, Node and demo routing, trunk-based delivery, comments, agent guidance | ENG-1 – ENG-6 |
-| [Release and distribution](release-and-distribution.md) | Package contents, release process                                                            | REL-1 – REL-2 |
+| Topic                                                   | Covers                                                                                        | Decisions     |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------- |
+| [Foundations](foundations.md)                           | Scope, license, relationship to upstream egon.io, glossary                                    | FND-1 – FND-4 |
+| [Architecture](architecture.md)                         | Code layout, dependency rules, runtime invariants, domain objects                             | ARC-1 – ARC-8 |
+| [Public API](public-api.md)                             | The `EgonClient` contract and the collaborative-modeler facade: surface, events, side effects | API-1 – API-4 |
+| [Story documents](documents.md)                         | EGN format, import, export, visual export                                                     | DOC-1 – DOC-6 |
+| [Icons](icons.md)                                       | Icon names, content safety, selection, artwork, starters                                      | ICO-1 – ICO-7 |
+| [Editor features](editor-features.md)                   | Alignment, color picking, label renames, replay, undo steps                                   | EDT-1 – EDT-6 |
+| [Testing](testing.md)                                   | Test tiers, coverage, installed-package journeys, mutation gate, test-first                   | TST-1 – TST-5 |
+| [Engineering practices](engineering-practices.md)       | Toolchain, formatting, Node and demo routing, trunk-based delivery, comments, agent guidance  | ENG-1 – ENG-6 |
+| [Release and distribution](release-and-distribution.md) | Package contents, release process                                                             | REL-1 – REL-2 |
 
 ## How this log works
 
@@ -40,6 +41,8 @@ takes the next free number in its topic.
 - Status: accepted
 - History: 2026-07-27 decided; 2026-11-02 <what changed and why>
 - Enforced by: <architecture rule, test, or lint rule>, if any
+- Changes when accepted: <decision IDs and what changes>, for a proposed
+  decision
 
 **Context.** The forces at play, stated as neutral facts.
 
@@ -52,8 +55,12 @@ again.
 **Consequences.** Good and bad, with the accepted trade-offs named.
 ```
 
-The status is `accepted` or `proposed`. State each heading as a decision, for
-example "Rendering is read-only", not "Rendering".
+The status is `accepted` or `proposed`. A `proposed` decision is settled but
+not yet in force, because the code does not follow it yet. The PR that makes
+the code follow it sets the status to `accepted` and edits the decisions it
+changes in place. Until then, each proposed decision names the decisions it
+will change. State each heading as a decision, for example "Rendering is
+read-only", not "Rendering".
 
 ### Rules
 
@@ -63,7 +70,8 @@ example "Rendering is read-only", not "Rendering".
   refactors within existing boundaries, and dependency bumps without
   behavioral consequences do not get an entry.
 - **Write the decision in the same PR as the change**, in the topic it belongs
-  to. Create a new topic only when a decision fits none of the existing ones,
+  to. A decision settled before the work starts may be recorded earlier as
+  `proposed`. Create a new topic only when a decision fits none of the existing ones,
   and add it to the table above.
 - **Change decisions in place.** When the direction changes, rewrite the
   decision so it states what is in force now. Then append a dated `History`

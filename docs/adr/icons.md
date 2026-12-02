@@ -274,3 +274,92 @@ make every consumer ship that artwork, including hosts with their own catalog.
   ([TST-3](testing.md#tst-3)). The package archive still includes them.
 - `./icons` is deliberate public surface ([API-1](public-api.md#api-1)). It
   must stay free of framework, DOM, stylesheet, and registration side effects.
+
+## <a id="ico-6"></a>ICO-6 — The icon set is part of the story document; changing it is a story change
+
+- Status: proposed
+- History: 2026-12-02 decided
+- Changes when accepted: [API-2](public-api.md#api-2) and
+  [API-3](public-api.md#api-3) (`story.changed` also fires for icon-set
+  edits, which add no undo step)
+
+**Context.** The exported story document carries the icon set together with
+the used icons ([ICO-4](#ico-4)), as egon.io's files do. But `loadIcons`,
+`addIcon`, `removeIcon` and `setIconOrder` fire only `icons.changed`. A host
+that tracks unsaved changes through `story.changed` misses an icon-set edit,
+although the export changed. The collaborative-modeler contract's law L3
+requires a change event for every edit that changes the exported text
+([API-4](public-api.md#api-4)).
+
+**Decision.**
+
+- The icon set belongs to the story document. Peers that share a story share
+  its icon set.
+- `loadIcons`, `addIcon`, `removeIcon` and `setIconOrder` fire
+  `story.changed`, debounced like every other `story.changed`, and the
+  contract facade's content change when they actually change the icon set.
+  `icons.changed` still fires as before. A call that leaves the icon set
+  unchanged fires neither.
+
+**Rejected alternatives.**
+
+- **Write only the used icons and keep the icon set per user:** a story
+  document would lose the icon set its authors chose, and egon.io's files
+  carry it.
+
+**Consequences.**
+
+- Hosts that save on `story.changed` also save icon-set edits.
+- In a shared story, one author's icon-set edit changes every peer's palette.
+
+## <a id="ico-7"></a>ICO-7 — Icon references resolve from registered icons and the document only
+
+- Status: proposed
+- History: 2026-12-02 decided
+- Changes when accepted: [ICO-4](#ico-4) (where export fills missing
+  artwork from), [ICO-3](#ico-3) (story documents without an icon set get
+  the host's icon set), and
+  the glossary's Import and Icon catalog entries
+
+**Context.** egon.io writes story documents in which an element refers to an
+icon that the document's icon set lacks. The export then fills that artwork
+from the icon catalog, which holds artwork from every story document the
+client imported before. So the same story document exports differently
+depending on what the client showed earlier, and one story's artwork can end
+up in another story document. Separately, when `defaultIcons` is configured,
+importing an old story document that has no icon set leaves the icon set
+empty, so no actors or work objects can be created. egon.io falls back to its
+default icon set in that case.
+
+**Decision.**
+
+- An icon reference that the document's icon set does not resolve is
+  resolved only from icons the host registered (`defaultIcons`, `loadIcons`,
+  `addIcon`) and from the document itself, never from artwork that an earlier
+  story document brought. If none of them has it, the reference stays
+  unresolved, as it would in a fresh client.
+- Importing a story document that has no icon set gives the client the icon
+  set the host chose last: `defaultIcons`, or the icon set of the host's last
+  `loadIcons` call. An icon set that an earlier story document brought is
+  never kept.
+
+**Rejected alternatives.**
+
+- **Keep the current icon set:** after story A with its own icon set, an old
+  story B without one would carry A's icons in its export. B's export would
+  then depend on what the client showed before, which is the leak this
+  decision removes.
+- **Leave the icon set empty, as now:** no actors or work objects could be
+  created in an old story document.
+
+**Consequences.**
+
+- An export depends only on the story document and on what the host
+  registered, which the collaborative-modeler contract's law L2 needs.
+- One story's artwork no longer leaks into another story document.
+- The catalog has to know which artwork the host registered and which a
+  document brought, and the client has to remember the icon set the host
+  chose last.
+- Icon-set edits made in story A (`addIcon`, `removeIcon`, `setIconOrder`)
+  belong to story A ([ICO-6](#ico-6)). They do not carry over to an old story
+  document imported after it.

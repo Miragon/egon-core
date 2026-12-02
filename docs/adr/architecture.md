@@ -419,3 +419,81 @@ functions to objects that protect an invariant.
   it needs its own browser-tier tests ([TST-2](testing.md#tst-2)).
 - Logic leaves the files that came from upstream and takes new names, so
   the code can no longer be compared with egon.io's source line by line.
+
+## <a id="arc-8"></a>ARC-8 — An import is rehearsed in a candidate session, then applied in place
+
+- Status: proposed
+- History: 2026-12-02 decided for the collaborative-modeler contract
+  ([API-4](public-api.md#api-4))
+- Changes when accepted: [ARC-6](#arc-6) and
+  [DOC-2](documents.md#doc-2) for imports,
+  [DOC-3](documents.md#doc-3) and [EDT-2](editor-features.md#edt-2) (what
+  invalidates session-scoped work), and the glossary's Editor session entry.
+  Visual export keeps its candidate session.
+
+**Context.** [ARC-6](#arc-6) promotes a complete candidate session on every
+import, so every import replaces the canvas `<svg>`. Focus, selection and an
+open label editor are lost. The collaborative-modeler contract does not state
+that the canvas element survives an import, but it assumes it: the canvas is
+mounted once, a host hands it focus with `focus()` on the canvas element, and
+a running pan must keep running across an import. The contract's conformance
+kit finds the canvas once per case and then imports again.
+`@miragon/modeler-shell` binds to one diagram-js instance and tears itself
+down on that instance's `diagram.destroy`: zoom, palette, viewport and, in its
+IDE host, the document sync. Every suite renderer imports in place on one
+diagram. They stay atomic by checking the text before the clear, or by
+drawing the previous document again when the import throws.
+
+**Decision.**
+
+- Every import, through `EgonClient` and through the contract alike, first
+  builds the document in a candidate session as [ARC-6](#arc-6) describes. A
+  text or document the candidate rejects leaves the live session untouched.
+- After the candidate succeeds, the import is applied in place to the live
+  session. The canvas element, the injector and its subscriptions stay.
+- Before the live canvas is cleared, an open label editor is suspended
+  without committing, and a held gesture is cancelled (`dragging.cancel`).
+  The undo history is cleared without a `commandStack.changed` event, so the
+  import adds no undo step and fires no `story.changed`. A running pan keeps
+  running.
+- A successful import invalidates session-scoped work (color-picker
+  requests, replay, pending PNG exports) as the swap did. A rejected import
+  does not.
+- If applying in place throws, the previous document is drawn again in
+  place, and the import is rejected.
+- If drawing the previous document again also throws, a candidate session is
+  built from the previous document and promoted as [ARC-6](#arc-6)
+  describes. The import is still rejected, and session-scoped work is
+  invalidated. Only in this case is the canvas element replaced.
+
+**Rejected alternatives.**
+
+- **Keep the swap and carry focus, selection and editors across it:** the
+  shell would disconnect at every import, and the kit's keys and delete legs
+  would keep aiming at a detached canvas.
+- **Import in place without a rehearsal:** a document that throws while it is
+  drawn would leave a partial canvas, the failure [ARC-6](#arc-6) was made to
+  prevent.
+- **Leave the client broken when drawing the previous document again
+  throws:** the host would have to recreate the client, and the user would
+  lose the document they were editing.
+
+**Consequences.**
+
+- Hosts may keep references to the canvas element and the diagram across
+  imports.
+- An import still builds a second session, so the peak memory and work of
+  [ARC-6](#arc-6) stay.
+- In the rare case where applying throws after the rehearsal succeeded, the
+  previous document comes back without its undo history, selection and
+  element object identity. This is accepted, because the alternative swap
+  disconnects the host.
+- In the rarer case where drawing it again throws as well, the canvas element
+  is replaced and a `@miragon/modeler-shell` host disconnects, as on every
+  import under [ARC-6](#arc-6). This is accepted, because it keeps the
+  user's document.
+- If building that last candidate throws too, the import rejects with the
+  error, and the host has to destroy the client and create a new one.
+- The import without a command-stack event, the cancelled gesture and the
+  kept pan are behaviour this repository has to build and test in the browser
+  tier; the swap gave the first one for free.
