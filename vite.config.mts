@@ -13,6 +13,12 @@ const reactColorfulCompat = fileURLToPath(
     ),
 );
 
+/** Specs of the `domain` project, which the `unit` project leaves out. */
+const DOMAIN_SPECS = [
+    "src/**/domain/**/__tests__/**/*.spec.ts",
+    "src/__tests__/builders/__tests__/**/*.spec.ts",
+];
+
 /** Dependencies stay external so consumers dedupe diagram-js and friends. */
 export default defineConfig({
     cacheDir: "node_modules/.vite",
@@ -84,12 +90,17 @@ export default defineConfig({
             transformMixedEsModules: true,
         },
     },
-    // Two tiers (ADR TST-1): `unit` is jsdom with mocked ports; `browser` is
-    // chromium, the only tier where a real EgonClient boot renders (jsdom
-    // cannot compute SVG getBBox).
+    // Two tiers (ADR TST-1). The unit tier is two projects: `domain` runs the
+    // framework-free domain specs under node, `unit` everything else that
+    // needs no canvas under jsdom. `browser` is chromium, the only tier where
+    // a real EgonClient boot renders (jsdom cannot compute SVG getBBox).
     test: {
         globals: true,
         environment: "jsdom",
+        // Spies and global stubs never leak into the next test, so no spec
+        // resets them by hand.
+        restoreMocks: true,
+        unstubGlobals: true,
         server: {
             // Inlined so the React→Preact aliases above also apply in Vitest.
             deps: { inline: ["react-colorful"] },
@@ -110,7 +121,7 @@ export default defineConfig({
             // The coverage-report action reads json-summary and json, which the
             // v8 default omits.
             reporter: ["text", "json-summary", "json"],
-            // Merged coverage of both projects, gated per layer at the measured
+            // Merged coverage of all three projects, gated per layer at the measured
             // value rounded down. Thresholds only ratchet up (ADR TST-1).
             thresholds: {
                 "src/**/domain/**": {
@@ -121,7 +132,7 @@ export default defineConfig({
                 },
                 "src/*/service/**": {
                     statements: 98,
-                    branches: 92,
+                    branches: 93,
                     functions: 99,
                     lines: 98,
                 },
@@ -142,11 +153,28 @@ export default defineConfig({
             {
                 extends: true,
                 test: {
-                    name: "unit",
-                    // `exclude` replaces vitest's defaults, so re-add them
-                    // before subtracting the browser specs.
+                    name: "domain",
+                    // Domain files import no DOM (ADR ARC-1), so their specs
+                    // skip the jsdom setup. The story builder imports only
+                    // domain files, and its spec proves that it runs here.
+                    environment: "node",
+                    include: DOMAIN_SPECS,
+                    // A browser spec under a domain folder runs in chromium only.
                     exclude: [
                         ...configDefaults.exclude,
+                        "**/*.browser.spec.ts",
+                    ],
+                },
+            },
+            {
+                extends: true,
+                test: {
+                    name: "unit",
+                    // `exclude` replaces vitest's defaults, so re-add them
+                    // before subtracting the specs other projects run.
+                    exclude: [
+                        ...configDefaults.exclude,
+                        ...DOMAIN_SPECS,
                         "**/*.browser.spec.ts",
                         // Playwright owns the public-consumer journeys.
                         "demo/__tests__/**",

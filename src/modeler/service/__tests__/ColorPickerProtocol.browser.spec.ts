@@ -98,7 +98,6 @@ describe("client-scoped color picker providers", () => {
     afterEach(() => {
         diagrams.splice(0).forEach((diagram) => diagram.cleanup());
         hosts.splice(0).forEach((host) => host.remove());
-        vi.restoreAllMocks();
     });
 
     it("passes copied request data and cancellation leaves persistence/history unchanged", async () => {

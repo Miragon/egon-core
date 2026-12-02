@@ -19,6 +19,7 @@ import {
     type SvgRepresentation,
 } from "../../../__tests__/fixtures/unicodeIcons";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
+import { aStory } from "../../../__tests__/builders/aStory";
 import { ElementTypes } from "../../../story/domain/elementTypes";
 import type { DomainStoryElementFactory } from "../../infrastructure/element-factory/DomainStoryElementFactory";
 import type { DomainStoryModeling } from "../../infrastructure/modeling/DomainStoryModeling";
@@ -98,40 +99,24 @@ function story(
     names: IconNames,
 ): DomainStoryDocument {
     const source = unicodeIconSource(representation);
-    return {
-        iconSet: {
+    return aStory()
+        .titled(`Unicode ${representation} 🎬`)
+        .described("导演 Сценарий")
+        .actor("unicode_actor", {
+            icon: names.actor,
+            label: "actor",
+            color: ACTOR_COLOR,
+        })
+        .workObject("unicode_work_object", {
+            icon: names.workObject,
+            label: "work object",
+            color: WORK_OBJECT_COLOR,
+        })
+        .toDocument({
             name: `unicode-${representation}`,
             actors: { [names.actor]: source },
             workObjects: { [names.workObject]: source },
-        },
-        domainStory: {
-            title: `Unicode ${representation} 🎬`,
-            description: "导演 Сценарий",
-            version: "4.0.0",
-            businessObjects: [
-                {
-                    id: "unicode_actor",
-                    type: ElementTypes.ACTOR + names.actor,
-                    name: "actor",
-                    x: 100,
-                    y: 100,
-                    width: 75,
-                    height: 75,
-                    pickedColor: ACTOR_COLOR,
-                },
-                {
-                    id: "unicode_work_object",
-                    type: ElementTypes.WORKOBJECT + names.workObject,
-                    name: "work object",
-                    x: 300,
-                    y: 100,
-                    width: 75,
-                    height: 75,
-                    pickedColor: WORK_OBJECT_COLOR,
-                },
-            ],
-        },
-    };
+        });
 }
 
 function decodeSvgDataUrl(dataUrl: string): string {

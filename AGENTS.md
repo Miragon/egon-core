@@ -13,11 +13,14 @@ only from `src/index.ts`.
 ## Commands
 
 - `yarn build` — vite library build (ESM + `.d.ts` via vite-plugin-dts + style.css)
-- `yarn test` / `yarn test:watch` — vitest unit project (jsdom); config lives in `vite.config.mts`
+- `yarn test` / `yarn test:watch` — vitest unit tier: the `domain` project
+  (node, `src/**/domain/**/__tests__/**`) and the `unit` project (jsdom);
+  `yarn test:domain:watch` watches the domain project alone. Config lives in
+  `vite.config.mts`
 - `yarn test:browser` / `yarn test:browser:watch` — vitest browser project
-  (headless chromium, `*.browser.spec.ts`); `yarn test:all` runs both
-  projects without coverage
-- `yarn test:coverage` — unit + browser projects with merged coverage and
+  (headless chromium, `*.browser.spec.ts`); `yarn test:all` runs all
+  three projects without coverage
+- `yarn test:coverage` — domain, unit and browser projects with merged coverage and
   per-layer thresholds (needs `yarn playwright install chromium`).
   `yarn test:coverage:ratchet` raises a layer's threshold once it gains a
   whole point (ADR TST-1); commit that config change with the PR.

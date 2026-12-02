@@ -11,14 +11,14 @@ import {
 } from "../../../__tests__/helpers/testIconSet";
 import { decodeStoryLikeWps } from "../../../__tests__/helpers/wpsSvgDecoder";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { aStory } from "../../../__tests__/builders/aStory";
 
 function commandStackOf(diagram: TestDiagram): CommandStack {
     return diagram.services.get<CommandStack>("commandStack");
 }
 
 /**
- * The outer group of `story()` encloses every other element and label, so it
+ * The outer group of `nestedGroupsStory()` encloses every other element and label, so it
  * alone spans the content: x -160..540, y -100..250. The export adds its
  * default padding of 20 on every side.
  */
@@ -38,133 +38,65 @@ function viewBoxOf(svg: string): {
     return { x, y, width, height };
 }
 
-function story(): DomainStoryDocument {
-    return {
-        iconSet: {
+function nestedGroupsStory(): DomainStoryDocument {
+    const person = { icon: TEST_ICON_NAMES.person };
+    const document = { icon: TEST_ICON_NAMES.document };
+    return aStory()
+        .titled("A & <DST> -- literal –– title")
+        .described("Unicode äöü and </DST> stays data")
+        .actor("actor_a", { ...person, label: "Alice", at: { x: -100, y: 0 } })
+        .workObject("work_a", {
+            ...document,
+            label: "Invoice",
+            at: { x: 100, y: 0 },
+        })
+        .actor("actor_b", { ...person, label: "Bob", at: { x: 300, y: 0 } })
+        .workObject("work_b", {
+            ...document,
+            label: "Receipt",
+            at: { x: 450, y: 0 },
+        })
+        .group(["actor_a", "work_a"], {
+            id: "group_inner",
+            label: "Inner",
+            at: { x: -130, y: -50 },
+            size: { width: 520, height: 230 },
+        })
+        .group(["group_inner"], {
+            id: "group",
+            label: "Boundary",
+            at: { x: -160, y: -100 },
+            size: { width: 700, height: 350 },
+        })
+        .annotation("annotation", {
+            text: "Context",
+            annotates: "actor_a",
+            at: { x: -100, y: 140 },
+            size: { width: 120, height: 45 },
+        })
+        .activity("actor_a", "work_a", {
+            id: "step_1",
+            label: "send",
+            number: 1,
+            multipleNumberAllowed: false,
+        })
+        .activity("work_a", "actor_b", {
+            id: "downstream",
+            label: "deliver",
+            number: null,
+            multipleNumberAllowed: false,
+        })
+        .activity("actor_b", "work_b", {
+            id: "step_2",
+            label: "receive",
+            number: 2,
+            multipleNumberAllowed: false,
+        })
+        .toDocument({
             name: "host-capabilities",
-            actors: TEST_ICON_SET.actors ?? {},
-            workObjects: TEST_ICON_SET.workObjects ?? {},
-        },
-        domainStory: {
-            title: "A & <DST> -- literal –– title",
-            description: "Unicode äöü and </DST> stays data",
-            version: "4.0.0",
-            businessObjects: [
-                {
-                    id: "group",
-                    type: ElementTypes.GROUP,
-                    name: "Boundary",
-                    x: -160,
-                    y: -100,
-                    width: 700,
-                    height: 350,
-                },
-                {
-                    id: "group_inner",
-                    type: ElementTypes.GROUP,
-                    name: "Inner",
-                    x: -130,
-                    y: -50,
-                    width: 520,
-                    height: 230,
-                    parent: "group",
-                },
-                {
-                    id: "actor_a",
-                    type: ElementTypes.ACTOR + TEST_ICON_NAMES.person,
-                    name: "Alice",
-                    x: -100,
-                    y: 0,
-                    width: 75,
-                    height: 75,
-                    parent: "group_inner",
-                },
-                {
-                    id: "work_a",
-                    type: ElementTypes.WORKOBJECT + TEST_ICON_NAMES.document,
-                    name: "Invoice",
-                    x: 100,
-                    y: 0,
-                    width: 75,
-                    height: 75,
-                    parent: "group_inner",
-                },
-                {
-                    id: "actor_b",
-                    type: ElementTypes.ACTOR + TEST_ICON_NAMES.person,
-                    name: "Bob",
-                    x: 300,
-                    y: 0,
-                    width: 75,
-                    height: 75,
-                },
-                {
-                    id: "work_b",
-                    type: ElementTypes.WORKOBJECT + TEST_ICON_NAMES.document,
-                    name: "Receipt",
-                    x: 450,
-                    y: 0,
-                    width: 75,
-                    height: 75,
-                },
-                {
-                    id: "annotation",
-                    type: ElementTypes.TEXTANNOTATION,
-                    name: "Context",
-                    x: -100,
-                    y: 140,
-                    width: 120,
-                    height: 45,
-                },
-                activity("step_1", "actor_a", "work_a", "send", 1, -25, 137),
-                activity(
-                    "downstream",
-                    "work_a",
-                    "actor_b",
-                    "deliver",
-                    null,
-                    175,
-                    337,
-                ),
-                activity("step_2", "actor_b", "work_b", "receive", 2, 375, 487),
-                {
-                    id: "annotation_link",
-                    type: ElementTypes.CONNECTION,
-                    name: "",
-                    source: "actor_a",
-                    target: "annotation",
-                    waypoints: [
-                        { x: -62, y: 75 },
-                        { x: -40, y: 140 },
-                    ],
-                },
-            ],
-        },
-    };
-}
-
-function activity(
-    id: string,
-    source: string,
-    target: string,
-    name: string,
-    number: number | null,
-    startX: number,
-    endX: number,
-) {
-    return {
-        id,
-        type: ElementTypes.ACTIVITY,
-        name,
-        source,
-        target,
-        number,
-        multipleNumberAllowed: false,
-        waypoints: [
-            { x: startX, y: 37 },
-            { x: endX, y: 37 },
-        ],
-    };
+            actors: TEST_ICON_SET.actors,
+            workObjects: TEST_ICON_SET.workObjects,
+        });
 }
 
 async function hasNonWhitePixel(bytes: Uint8Array): Promise<boolean> {
@@ -201,7 +133,7 @@ describe("remaining host capabilities", () => {
 
     it("exports a standalone SVG and decodable PNG without changing the story", async () => {
         diagram = await createTestDiagram();
-        const imported = story();
+        const imported = nestedGroupsStory();
         diagram.client.import(imported);
         diagram.client.setViewport({ x: 100, y: 100, width: 300, height: 200 });
         const before = diagram.client.export();
@@ -251,7 +183,7 @@ describe("remaining host capabilities", () => {
 
     it("cancels PNG work explicitly, on replacement, and on destruction", async () => {
         diagram = await createTestDiagram();
-        diagram.client.import(story());
+        diagram.client.import(nestedGroupsStory());
 
         const explicit = new AbortController();
         const explicitlyCancelled = diagram.client.exportPNG({
@@ -263,7 +195,7 @@ describe("remaining host capabilities", () => {
         });
 
         const replaced = diagram.client.exportPNG();
-        diagram.client.import(story());
+        diagram.client.import(nestedGroupsStory());
         await expect(replaced).rejects.toMatchObject({ name: "AbortError" });
 
         const failedImportSurvivor = diagram.client.exportPNG();
@@ -282,7 +214,7 @@ describe("remaining host capabilities", () => {
 
     it("renames simultaneously as one undoable action and publishes snapshots", async () => {
         diagram = await createTestDiagram();
-        diagram.client.import(story());
+        diagram.client.import(nestedGroupsStory());
         const changed = vi.fn();
         diagram.client.on("labels.changed", changed);
 
@@ -318,7 +250,7 @@ describe("remaining host capabilities", () => {
 
     it("exposes exact icon ordering and cumulative timer-free replay", async () => {
         diagram = await createTestDiagram();
-        diagram.client.import(story());
+        diagram.client.import(nestedGroupsStory());
 
         const config = diagram.client.getIconConfiguration();
         const reversed = [...config.selected.actor].reverse();
@@ -375,11 +307,11 @@ describe("remaining host capabilities", () => {
 
     it("publishes labels and stops replay only after a successful replacement", async () => {
         diagram = await createTestDiagram();
-        diagram.client.import(story());
+        diagram.client.import(nestedGroupsStory());
         const labelsChanged = vi.fn();
         diagram.client.on("labels.changed", labelsChanged);
 
-        diagram.client.import(story());
+        diagram.client.import(nestedGroupsStory());
         expect(labelsChanged).toHaveBeenCalledTimes(1);
         diagram.client.startReplay();
 
@@ -389,7 +321,7 @@ describe("remaining host capabilities", () => {
         expect(diagram.client.getReplayState().active).toBe(true);
         expect(labelsChanged).toHaveBeenCalledTimes(1);
 
-        diagram.client.import(story());
+        diagram.client.import(nestedGroupsStory());
         expect(diagram.client.getReplayState().active).toBe(false);
         expect(labelsChanged).toHaveBeenCalledTimes(2);
     });
@@ -398,8 +330,8 @@ describe("remaining host capabilities", () => {
         diagram = await createTestDiagram();
         const second = await createTestDiagram();
         try {
-            diagram.client.import(story());
-            second.client.import(story());
+            diagram.client.import(nestedGroupsStory());
+            second.client.import(nestedGroupsStory());
 
             diagram.client.startReplay();
 

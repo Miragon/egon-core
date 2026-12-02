@@ -6,6 +6,7 @@ import {
     validateRetainedGeometry,
 } from "../ExportFileParser";
 import { importFixture } from "../../../__tests__/helpers/importFixture";
+import { aStory } from "../../../__tests__/builders/aStory";
 
 /**
  * `stringPayload` marks the v1.x files whose `domain` and `dst` are JSON
@@ -295,115 +296,362 @@ describe("extractIconSetConfiguration", () => {
 });
 
 describe("untrusted import validation", () => {
-    const valid = (): any => ({
-        iconSet: { name: "test", actors: {}, workObjects: {} },
-        domainStory: {
-            title: "title",
-            description: "description",
-            version: "4.0.0",
-            businessObjects: [
-                {
-                    id: "shape_1",
-                    type: "domainStory:actorPerson",
-                    name: "actor",
-                    x: 10,
-                    y: 20,
-                },
-                {
-                    id: "shape_2",
-                    type: "domainStory:workObjectDocument",
-                    name: "document",
-                    x: 100,
-                    y: 20,
-                },
-                {
-                    id: "connection_1",
-                    type: "domainStory:activity",
-                    name: "does",
-                    source: "shape_1",
-                    target: "shape_2",
-                    waypoints: [
-                        { x: 20, y: 30 },
-                        { x: 100, y: 30 },
-                    ],
-                },
-            ],
-        },
-    });
+    /** Mutable on purpose: every row below breaks one field of it. */
+    const validDocument = (): any =>
+        aStory()
+            .titled("title")
+            .described("description")
+            .actor("alice", { label: "actor" })
+            .workObject("invoice", { label: "document" })
+            .activity("alice", "invoice", { label: "does" })
+            .toDocument({
+                name: "test",
+                actors: { Person: "<svg/>" },
+                workObjects: { Document: "<svg/>" },
+            });
 
-    it("rejects duplicate and reserved ids before any repair can hide them", () => {
-        const duplicate = valid();
-        duplicate.domainStory.businessObjects[1].id = "shape_1";
-        expect(() => parseExportFile(duplicate)).toThrow(/shape_1.*duplicate/i);
+    const ALICE = 'domainStory.businessObjects[0] (element "alice")';
+    const INVOICE = 'domainStory.businessObjects[1] (element "invoice")';
+    const ACTIVITY = 'domainStory.businessObjects[2] (element "activity_1")';
 
-        const reserved = valid();
-        reserved.domainStory.businessObjects[0].id = "__implicitroot_0";
-        expect(() => parseExportFile(reserved)).toThrow(
-            /__implicitroot_0.*reserved/i,
-        );
-    });
+    it("accepts the valid document every row starts from", () => {
+        const { domainStory } = parseExportFile(validDocument());
 
-    it("rejects unsupported families and malformed rendering fields with an element id", () => {
-        const family = valid();
-        family.domainStory.businessObjects[0].type = "domainStory:surprise";
-        expect(() => parseExportFile(family)).toThrow(
-            /shape_1.*unsupported element family/i,
-        );
-
-        const coordinate = valid();
-        coordinate.domainStory.businessObjects[0].x = Number.NaN;
-        expect(() => parseExportFile(coordinate)).toThrow(
-            /shape_1.*\.x.*finite number/i,
-        );
-
-        const dimension = valid();
-        dimension.domainStory.businessObjects[0].width = 0;
-        expect(() => parseExportFile(dimension)).toThrow(
-            /shape_1.*\.width.*positive number/i,
-        );
-    });
-
-    it("rejects malformed metadata, scope values, icon dictionaries, and icon sources", () => {
-        const metadata = valid() as any;
-        metadata.domainStory.title = 42;
-        expect(() => parseExportFile(metadata)).toThrow(
-            /domainStory\.title.*string/i,
-        );
-
-        const scope = valid() as any;
-        scope.domainStory.scope = { pointInTime: "eventually" };
-        expect(() => parseExportFile(scope)).toThrow(
-            /scope\.pointInTime.*invalid/i,
-        );
-
-        const dictionary = valid() as any;
-        dictionary.iconSet.actors = [];
-        expect(() => parseExportFile(dictionary)).toThrow(
-            /iconSet\.actors.*object/i,
-        );
-
-        const source = valid() as any;
-        source.iconSet.actors = { Person: 17 };
-        expect(() => parseExportFile(source)).toThrow(
-            /iconSet\.actors.*Person.*string/i,
-        );
-    });
-
-    it("validates retained waypoint geometry but permits malformed dangling edges to be repaired", () => {
-        const malformed = valid() as any;
-        malformed.domainStory.businessObjects[2].waypoints = [{ x: 1, y: 2 }];
-        const parsed = parseExportFile(malformed);
         expect(() =>
-            validateRetainedGeometry(parsed.domainStory.businessObjects),
-        ).toThrow(/connection_1.*at least two waypoints/i);
+            validateRetainedGeometry(domainStory.businessObjects),
+        ).not.toThrow();
+    });
 
-        malformed.domainStory.businessObjects[2].target = "missing";
-        const dangling = parseExportFile(malformed);
-        expect(dangling.domainStory.businessObjects).toHaveLength(3);
+    /** One row per field the parser validates, with the error it reports. */
+    it.each<{ field: string; corrupt: (document: any) => void; error: string }>(
+        [
+            {
+                field: "iconSet",
+                corrupt: (document) => (document.iconSet = 5),
+                error: "iconSet: expected an object",
+            },
+            {
+                field: "iconSet as JSON text",
+                corrupt: (document) => (document.iconSet = "{not json"),
+                error: "iconSet: invalid JSON",
+            },
+            {
+                field: "iconSet.name",
+                corrupt: (document) => (document.iconSet.name = 7),
+                error: "iconSet.name: expected a string",
+            },
+            {
+                field: "iconSet.actors",
+                corrupt: (document) => (document.iconSet.actors = []),
+                error: "iconSet.actors: expected an object",
+            },
+            {
+                field: "iconSet.workObjects",
+                corrupt: (document) => (document.iconSet.workObjects = null),
+                error: "iconSet.workObjects: expected an object",
+            },
+            {
+                field: "an actor icon source",
+                corrupt: (document) => (document.iconSet.actors.Person = 17),
+                error: 'iconSet.actors["Person"]: expected an icon source string',
+            },
+            {
+                field: "a work-object icon source",
+                corrupt: (document) =>
+                    (document.iconSet.workObjects.Document = {}),
+                error: 'iconSet.workObjects["Document"]: expected an icon source string',
+            },
+            {
+                field: "the legacy story as JSON text",
+                corrupt: (document) => {
+                    delete document.domainStory;
+                    document.dst = "[not json";
+                },
+                error: "domainStory: invalid JSON",
+            },
+            {
+                field: "domainStory.title",
+                corrupt: (document) => (document.domainStory.title = 42),
+                error: "domainStory.title: expected a string",
+            },
+            {
+                field: "domainStory.description",
+                corrupt: (document) => (document.domainStory.description = []),
+                error: "domainStory.description: expected a string",
+            },
+            {
+                field: "domainStory.version",
+                corrupt: (document) => (document.domainStory.version = 4),
+                error: "domainStory.version: expected a string",
+            },
+            {
+                field: "domainStory.scope",
+                corrupt: (document) => (document.domainStory.scope = "wide"),
+                error: "domainStory.scope: expected an object",
+            },
+            {
+                field: "domainStory.scope.granularity",
+                corrupt: (document) =>
+                    (document.domainStory.scope = { granularity: "huge" }),
+                error: 'domainStory.scope.granularity: invalid value "huge"',
+            },
+            {
+                field: "domainStory.scope.pointInTime",
+                corrupt: (document) =>
+                    (document.domainStory.scope = {
+                        pointInTime: "eventually",
+                    }),
+                error: 'domainStory.scope.pointInTime: invalid value "eventually"',
+            },
+            {
+                field: "domainStory.scope.domainPurity",
+                corrupt: (document) =>
+                    (document.domainStory.scope = { domainPurity: 1 }),
+                error: "domainStory.scope.domainPurity: invalid value 1",
+            },
+            {
+                field: "an element record",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[0] = "alice"),
+                error: "domainStory.businessObjects[0]: expected an object",
+            },
+            {
+                field: "a missing element id",
+                corrupt: (document) =>
+                    delete document.domainStory.businessObjects[0].id,
+                error: "domainStory.businessObjects[0].id: expected a string",
+            },
+            {
+                field: "an empty element id",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[0].id = ""),
+                error: "domainStory.businessObjects[0].id: expected a non-empty string",
+            },
+            {
+                field: "a duplicate element id",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[1].id = "alice"),
+                error: 'domainStory.businessObjects[1] (element "alice").id: duplicate element id "alice"',
+            },
+            {
+                field: "a reserved element id",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[0].id =
+                        "__implicitroot_0"),
+                error: 'domainStory.businessObjects[0] (element "__implicitroot_0").id: reserved element id "__implicitroot_0"',
+            },
+            {
+                field: "a missing element type",
+                corrupt: (document) =>
+                    delete document.domainStory.businessObjects[0].type,
+                error: "domainStory.businessObjects[0].type: expected a string",
+            },
+            {
+                field: "an element type outside domain stories",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[0].type =
+                        "bpmn:Task"),
+                error: `${ALICE}.type: unsupported element family "bpmn:Task"`,
+            },
+            {
+                field: "an unknown element type",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[0].type =
+                        "domainStory:surprise"),
+                error: `${ALICE}.type: unsupported element family "domainStory:surprise"`,
+            },
+            {
+                field: "a label",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[0].name = 3),
+                error: `${ALICE}.name: expected a string`,
+            },
+            {
+                field: "an annotation text",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[0].text = false),
+                error: `${ALICE}.text: expected a string`,
+            },
+            {
+                field: "a picked color",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[0].pickedColor = 255),
+                error: `${ALICE}.pickedColor: expected a string`,
+            },
+            {
+                field: "the group of a member",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[0].parent = {}),
+                error: `${ALICE}.parent: expected a string`,
+            },
+            {
+                field: "the members of a group",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[0].children = [1]),
+                error: `${ALICE}.children: expected an array of strings`,
+            },
+            {
+                field: "a sequence number",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[2].number = "1"),
+                error: `${ACTIVITY}.number: expected a finite number`,
+            },
+            {
+                field: "the multiple-number allowance",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[2].multipleNumberAllowed =
+                        "yes"),
+                error: `${ACTIVITY}.multipleNumberAllowed: expected a boolean`,
+            },
+            {
+                field: "a missing activity source",
+                corrupt: (document) =>
+                    delete document.domainStory.businessObjects[2].source,
+                error: `${ACTIVITY}.source: expected a string`,
+            },
+            {
+                field: "an empty activity target",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[2].target = ""),
+                error: `${ACTIVITY}.target: expected a non-empty string`,
+            },
+            {
+                field: "a shape x",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[0].x = Number.NaN),
+                error: `${ALICE}.x: expected a finite number`,
+            },
+            {
+                field: "a shape y",
+                corrupt: (document) =>
+                    delete document.domainStory.businessObjects[1].y,
+                error: `${INVOICE}.y: expected a finite number`,
+            },
+            {
+                field: "a shape width",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[0].width = 0),
+                error: `${ALICE}.width: expected a positive number`,
+            },
+            {
+                field: "a shape height",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[1].height = -75),
+                error: `${INVOICE}.height: expected a positive number`,
+            },
+        ],
+    )("rejects a malformed $field", ({ corrupt, error }) => {
+        const document = validDocument();
+        corrupt(document);
+
+        expect(() => parseExportFile(document)).toThrow(new Error(error));
+    });
+
+    /**
+     * Connection geometry is checked only after import repair has dropped
+     * dangling connections, so these rows parse first.
+     */
+    it.each<{ field: string; corrupt: (activity: any) => void; error: string }>(
+        [
+            {
+                field: "waypoint list",
+                corrupt: (activity) => (activity.waypoints = [{ x: 1, y: 2 }]),
+                error: 'element "activity_1".waypoints: retained connections require at least two waypoints',
+            },
+            {
+                field: "missing waypoint list",
+                corrupt: (activity) => delete activity.waypoints,
+                error: 'element "activity_1".waypoints: retained connections require at least two waypoints',
+            },
+            {
+                field: "waypoint",
+                corrupt: (activity) => (activity.waypoints[0] = [175, 137]),
+                error: 'element "activity_1".waypoints[0]: expected an object',
+            },
+            {
+                field: "waypoint x",
+                corrupt: (activity) => (activity.waypoints[0].x = "175"),
+                error: 'element "activity_1".waypoints[0].x: expected a finite number',
+            },
+            {
+                field: "waypoint y",
+                corrupt: (activity) => (activity.waypoints[1].y = Infinity),
+                error: 'element "activity_1".waypoints[1].y: expected a finite number',
+            },
+            {
+                field: "original waypoint",
+                corrupt: (activity) => (activity.waypoints[0].original = 1),
+                error: 'element "activity_1".waypoints[0].original: expected an object',
+            },
+            {
+                field: "original waypoint x",
+                corrupt: (activity) =>
+                    (activity.waypoints[1].original.x = null),
+                error: 'element "activity_1".waypoints[1].original.x: expected a finite number',
+            },
+            {
+                field: "original waypoint y",
+                corrupt: (activity) => delete activity.waypoints[0].original.y,
+                error: 'element "activity_1".waypoints[0].original.y: expected a finite number',
+            },
+        ],
+    )("rejects a malformed retained $field", ({ corrupt, error }) => {
+        const document = validDocument();
+        corrupt(document.domainStory.businessObjects[2]);
+        const { domainStory } = parseExportFile(document);
+
+        expect(() =>
+            validateRetainedGeometry(domainStory.businessObjects),
+        ).toThrow(new Error(error));
+    });
+
+    /**
+     * Import repair may change an element's bounds after parsing, as when a
+     * legacy annotation's sequence number becomes its height, so the parsed
+     * record is corrupted here.
+     */
+    it.each<{ field: string; corrupt: (element: any) => void; error: string }>([
+        {
+            field: "x",
+            corrupt: (element) => (element.x = NaN),
+            error: 'element "invoice".x: expected a finite number',
+        },
+        {
+            field: "y",
+            corrupt: (element) => delete element.y,
+            error: 'element "invoice".y: expected a finite number',
+        },
+        {
+            field: "width",
+            corrupt: (element) => (element.width = 0),
+            error: 'element "invoice".width: expected a positive number',
+        },
+        {
+            field: "height",
+            corrupt: (element) => (element.height = -5),
+            error: 'element "invoice".height: expected a positive number',
+        },
+    ])("rejects a malformed retained element $field", ({ corrupt, error }) => {
+        const { domainStory } = parseExportFile(validDocument());
+        corrupt(domainStory.businessObjects[1]);
+
+        expect(() =>
+            validateRetainedGeometry(domainStory.businessObjects),
+        ).toThrow(new Error(error));
+    });
+
+    it("permits malformed geometry on a dangling connection that repair drops", () => {
+        const document = validDocument();
+        document.domainStory.businessObjects[2].waypoints = [{ x: 1, y: 2 }];
+        document.domainStory.businessObjects[2].target = "missing";
+
+        expect(
+            parseExportFile(document).domainStory.businessObjects,
+        ).toHaveLength(3);
     });
 
     it("drops imported diagram-js bookkeeping while preserving compatible business data", () => {
-        const document = valid() as any;
+        const document = validDocument();
         Object.assign(document.domainStory.businessObjects[0], {
             get: "hostile",
             set: "hostile",

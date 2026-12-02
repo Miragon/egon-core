@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import type { ActivityCanvasObject, CanvasObject } from "../canvasObject";
 import { ElementTypes } from "../elementTypes";
 import { createReplayStory } from "../replay";
+import { aStory } from "../../../__tests__/builders/aStory";
 
+/**
+ * Hand-built canvas objects remain for the malformed shapes the builder
+ * refuses to produce: missing sources, dangling targets and stray attachers.
+ */
 function shape(id: string, type: string): CanvasObject {
     return {
         id,
@@ -66,38 +71,34 @@ describe("createReplayStory", () => {
             "receiver",
         ]);
     });
-    it("returns no steps without finite numbered actor-originating activities", () => {
+    it("returns no steps without finite numbered activities", () => {
         expect(createReplayStory([], [])).toEqual({
             steps: [],
             groupElementIds: [],
         });
 
-        const actor = shape("actor", ElementTypes.ACTOR + "Person");
-        const work = shape("work", ElementTypes.WORKOBJECT + "Document");
-        const unnumbered = activity("unnumbered", actor, work);
-        const nonFinite = activity("non-finite", actor, work, Infinity);
-        const fromWorkObject = activity("from-work", work, actor, 1);
+        const graph = aStory()
+            .actor("actor")
+            .workObject("work")
+            .activity("actor", "work", { id: "unnumbered" })
+            .activity("actor", "work", { id: "non-finite", number: Infinity })
+            .activity("work", "actor", { id: "from-work", number: 1 })
+            .buildGraph();
 
-        expect(
-            createReplayStory(
-                [actor, work, unnumbered, nonFinite, fromWorkObject],
-                [],
-            ).steps,
-        ).toEqual([]);
+        expect(createReplayStory(graph.elements, []).steps).toEqual([]);
     });
 
     it("sorts roots numerically, groups equal numbers, and accumulates", () => {
-        const actor = shape("actor", ElementTypes.ACTOR + "Person");
-        const workA = shape("work-a", ElementTypes.WORKOBJECT + "Document");
-        const workB = shape("work-b", ElementTypes.WORKOBJECT + "Document");
-        const firstParallel = activity("first-b", actor, workB, 1);
-        const second = activity("second", actor, workA, 9);
-        const first = activity("first-a", actor, workA, 1);
+        const graph = aStory()
+            .actor("actor")
+            .workObject("work-a")
+            .workObject("work-b")
+            .activity("actor", "work-a", { id: "second", number: 9 })
+            .activity("actor", "work-b", { id: "first-b", number: 1 })
+            .activity("actor", "work-a", { id: "first-a", number: 1 })
+            .buildGraph();
 
-        const replay = createReplayStory(
-            [actor, workA, workB, second, firstParallel, first],
-            [],
-        );
+        const replay = createReplayStory(graph.elements, []);
 
         expect(replay.steps.map((step) => step.activityNumber)).toEqual([1, 9]);
         expect(replay.steps[0].highlightedElementIds).toEqual([
@@ -113,24 +114,15 @@ describe("createReplayStory", () => {
     });
 
     it("traces downstream work objects, includes annotations, and terminates cycles", () => {
-        const actor = shape("actor", ElementTypes.ACTOR + "Person");
-        const work = shape("work", ElementTypes.WORKOBJECT + "Document");
-        const note = shape("note", ElementTypes.TEXTANNOTATION);
-        const root = activity("root", actor, work, 3);
-        const cycle = activity("cycle", work, work);
-        const noteLink = {
-            id: "note-link",
-            type: ElementTypes.CONNECTION,
-            target: note,
-            businessObject: {},
-        } as unknown as ActivityCanvasObject;
-        actor.outgoing = [...(actor.outgoing ?? []), noteLink];
-        work.outgoing = [...(work.outgoing ?? []), cycle];
+        const graph = aStory()
+            .actor("actor")
+            .workObject("work")
+            .annotation("note", { annotates: "actor" })
+            .activity("actor", "work", { id: "root", number: 3 })
+            .activity("work", "work", { id: "cycle" })
+            .buildGraph();
 
-        const replay = createReplayStory(
-            [actor, work, note, root, cycle, noteLink],
-            [],
-        );
+        const replay = createReplayStory(graph.elements, []);
 
         expect(replay.steps).toHaveLength(1);
         expect(replay.steps[0].visibleElementIds).toEqual(
@@ -139,38 +131,36 @@ describe("createReplayStory", () => {
                 "root",
                 "work",
                 "cycle",
-                "note-link",
+                "annotation_link_1",
                 "note",
             ]),
         );
     });
 
     it("keeps group presentation separate from story steps", () => {
-        const actor = shape("actor", ElementTypes.ACTOR + "Person");
-        const work = shape("work", ElementTypes.WORKOBJECT + "Document");
-        const root = activity("root", actor, work, 1);
-        const group = shape("group", ElementTypes.GROUP);
+        const graph = aStory()
+            .actor("actor")
+            .workObject("work")
+            .activity("actor", "work", { number: 1 })
+            .group([], { id: "group" })
+            .buildGraph();
 
-        const replay = createReplayStory([actor, work, root], [group]);
+        const replay = createReplayStory(graph.elements, graph.groups);
 
         expect(replay.groupElementIds).toEqual(["group"]);
         expect(replay.steps[0].visibleElementIds).not.toContain("group");
     });
 
     it("stops at an actor until that actor's own numbered step", () => {
-        const firstActor = shape("first-actor", ElementTypes.ACTOR + "Person");
-        const secondActor = shape(
-            "second-actor",
-            ElementTypes.ACTOR + "Person",
-        );
-        const work = shape("work", ElementTypes.WORKOBJECT + "Document");
-        const first = activity("first", firstActor, secondActor, 1);
-        const second = activity("second", secondActor, work, 2);
+        const graph = aStory()
+            .actor("first-actor")
+            .actor("second-actor")
+            .workObject("work")
+            .activity("first-actor", "second-actor", { id: "first", number: 1 })
+            .activity("second-actor", "work", { id: "second", number: 2 })
+            .buildGraph();
 
-        const replay = createReplayStory(
-            [firstActor, secondActor, work, first, second],
-            [],
-        );
+        const replay = createReplayStory(graph.elements, []);
 
         expect(replay.steps[0].visibleElementIds).toEqual([
             "first-actor",

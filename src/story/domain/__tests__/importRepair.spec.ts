@@ -10,35 +10,32 @@ import {
 } from "../importRepair";
 import { ElementTypes } from "../elementTypes";
 import { BusinessObject } from "../businessObject";
+import { aStory } from "../../../__tests__/builders/aStory";
 
 const shape = (id: string, type = ElementTypes.ACTOR + "Person") =>
     ({ id, type }) as unknown as BusinessObject;
 
-const activity = (id: string, source: string, target: string) =>
-    ({
-        id,
-        type: ElementTypes.ACTIVITY,
-        source,
-        target,
-    }) as unknown as BusinessObject;
+/**
+ * A story that lost some elements: the connections that pointed at them now
+ * dangle, as they do in a damaged file.
+ */
+const withoutElements = (
+    records: readonly BusinessObject[],
+    ...removedIds: string[]
+): BusinessObject[] =>
+    records.filter((record) => !removedIds.includes(record.id));
 
-/** An annotation edge — classified alongside activities, not as a shape. */
-const annotationEdge = (id: string, source: string, target: string) =>
-    ({
-        id,
-        type: ElementTypes.CONNECTION,
-        source,
-        target,
-    }) as unknown as BusinessObject;
+const ids = (records: readonly BusinessObject[]) =>
+    records.map((record) => record.id);
 
 describe("pruneUnreferencedConnections", () => {
     it("keeps a complete story intact and reports nothing removed", () => {
-        const elements = [
-            shape("a"),
-            shape("b"),
-            activity("e1", "a", "b"),
-            annotationEdge("e2", "b", "a"),
-        ];
+        const elements = aStory()
+            .actor("alice")
+            .workObject("invoice")
+            .activity("alice", "invoice")
+            .annotation("note", { annotates: "invoice" })
+            .build();
 
         const result = pruneUnreferencedConnections(elements);
 
@@ -46,74 +43,120 @@ describe("pruneUnreferencedConnections", () => {
         expect(result.removedConnections).toEqual([]);
     });
 
-    it("drops a single dangling edge", () => {
-        const dangling = activity("e1", "a", "missing");
+    it("drops a single dangling activity", () => {
+        const elements = withoutElements(
+            aStory()
+                .actor("alice")
+                .workObject("gone")
+                .activity("alice", "gone")
+                .build(),
+            "gone",
+        );
 
-        const result = pruneUnreferencedConnections([shape("a"), dangling]);
+        const result = pruneUnreferencedConnections(elements);
 
-        expect(result.elements).toEqual([shape("a")]);
-        expect(result.removedConnections).toEqual([dangling]);
+        expect(ids(result.elements)).toEqual(["alice"]);
+        expect(ids(result.removedConnections)).toEqual(["activity_1"]);
     });
 
-    it("drops every dangling edge, not just the first", () => {
-        const first = activity("e1", "a", "gone1");
-        const second = activity("e2", "a", "gone2");
-        const third = annotationEdge("e3", "gone3", "a");
+    it("drops every dangling connection, not just the first", () => {
+        const elements = withoutElements(
+            aStory()
+                .actor("alice")
+                .workObject("gone1")
+                .workObject("gone2")
+                .activity("alice", "gone1")
+                .activity("alice", "gone2")
+                .annotation("gone3", { annotates: "alice" })
+                .build(),
+            "gone1",
+            "gone2",
+            "gone3",
+        );
 
-        const result = pruneUnreferencedConnections([
-            shape("a"),
-            first,
-            second,
-            third,
+        const result = pruneUnreferencedConnections(elements);
+
+        expect(ids(result.elements)).toEqual(["alice"]);
+        expect(ids(result.removedConnections)).toEqual([
+            "activity_1",
+            "activity_2",
+            "annotation_link_1",
         ]);
-
-        expect(result.elements).toEqual([shape("a")]);
-        expect(result.removedConnections).toEqual([first, second, third]);
     });
 
     it.each([
         {
             position: "at index 0",
-            elements: () => [activity("e1", "gone", "a"), shape("a")],
+            order: (story: BusinessObject[]) => [story[1], story[0]],
         },
         {
             position: "at the tail",
-            elements: () => [shape("a"), activity("e1", "a", "gone")],
+            order: (story: BusinessObject[]) => story,
         },
-    ])("prunes a dangling edge $position", ({ elements }) => {
-        const result = pruneUnreferencedConnections(elements());
+    ])("prunes a dangling activity $position", ({ order }) => {
+        const story = withoutElements(
+            aStory()
+                .actor("alice")
+                .workObject("gone")
+                .activity("alice", "gone")
+                .build(),
+            "gone",
+        );
 
-        expect(result.elements).toEqual([shape("a")]);
+        const result = pruneUnreferencedConnections(order(story));
+
+        expect(ids(result.elements)).toEqual(["alice"]);
         expect(result.removedConnections).toHaveLength(1);
     });
 
     it.each([
-        { broken: "source", edge: () => activity("e1", "gone", "a") },
-        { broken: "target", edge: () => activity("e1", "a", "gone") },
-        { broken: "both ends", edge: () => activity("e1", "gone", "away") },
-    ])("prunes an edge with an unresolvable $broken", ({ edge }) => {
-        const result = pruneUnreferencedConnections([shape("a"), edge()]);
+        { broken: "source", removed: ["alice"] },
+        { broken: "target", removed: ["invoice"] },
+        { broken: "both ends", removed: ["alice", "invoice"] },
+    ])("prunes an activity with an unresolvable $broken", ({ removed }) => {
+        const elements = withoutElements(
+            aStory()
+                .actor("alice")
+                .workObject("invoice")
+                .actor("bob")
+                .activity("alice", "invoice")
+                .build(),
+            ...removed,
+        );
 
-        expect(result.removedConnections).toHaveLength(1);
+        const result = pruneUnreferencedConnections(elements);
+
+        expect(ids(result.removedConnections)).toEqual(["activity_1"]);
     });
 
-    // An edge chained onto another edge would give diagram-js a connection to a
-    // connection.
-    it("does not accept another edge as a valid endpoint", () => {
-        const chained = activity("e2", "e1", "a");
+    // An activity chained onto another activity would give diagram-js a
+    // connection to a connection.
+    it("does not accept another connection as a valid endpoint", () => {
+        const story = aStory()
+            .actor("alice")
+            .actor("bob")
+            .activity("alice", "bob")
+            .build();
+        const chained = {
+            ...story[2],
+            id: "chained",
+            source: "activity_1",
+        } as unknown as BusinessObject;
 
-        const result = pruneUnreferencedConnections([
-            shape("a"),
-            shape("b"),
-            activity("e1", "a", "b"),
-            chained,
-        ]);
+        const result = pruneUnreferencedConnections([...story, chained]);
 
         expect(result.removedConnections).toEqual([chained]);
     });
 
     it("leaves the input array untouched", () => {
-        const elements = [shape("a"), activity("e1", "a", "gone")];
+        const elements = withoutElements(
+            aStory()
+                .actor("alice")
+                .workObject("gone")
+                .activity("alice", "gone")
+                .build(),
+            "gone",
+        );
         const snapshot = [...elements];
 
         pruneUnreferencedConnections(elements);
@@ -347,20 +390,6 @@ const annotation = (id: string, extra: Record<string, unknown> = {}) =>
         ...extra,
     }) as unknown as BusinessObject;
 
-/** An actor-sourced activity, i.e. a numbered story step. */
-const step = (
-    id: string,
-    source: string,
-    number?: number | null,
-): BusinessObject =>
-    ({
-        id,
-        type: ElementTypes.ACTIVITY,
-        source,
-        target: "w1",
-        ...(number === undefined ? {} : { number }),
-    }) as unknown as BusinessObject;
-
 describe("useLegacyAnnotationNumberAsHeight", () => {
     it("moves a legacy `number` into `height` and retires the field", () => {
         const element = annotation("t1", { number: 80 });
@@ -405,63 +434,77 @@ describe("useLegacyAnnotationNumberAsHeight", () => {
 
     it("touches nothing that is not an annotation", () => {
         // An *activity's* number is its sequence number and must survive.
-        const activityStep = step("a1", "actor1", 3);
+        const elements = aStory()
+            .actor("alice")
+            .workObject("invoice")
+            .activity("alice", "invoice", { number: 3 })
+            .build();
 
-        useLegacyAnnotationNumberAsHeight([activityStep]);
+        useLegacyAnnotationNumberAsHeight(elements);
 
-        expect((activityStep as unknown as { number: number }).number).toBe(3);
+        expect(elements[2]).toMatchObject({ number: 3 });
     });
 });
 
+const numbers = (records: readonly BusinessObject[]) =>
+    records.map((record) => (record as { number?: number | null }).number);
+
 describe("numberActivitiesFromActors", () => {
     it("fills the gaps without renumbering the sequence already in the file", () => {
-        const elements = [
-            shape("actor1"),
-            step("a1", "actor1", 1),
-            step("a2", "actor1"),
-            step("a3", "actor1", 3),
-            step("a4", "actor1", null),
-        ];
+        const elements = aStory()
+            .actor("alice")
+            .workObject("invoice")
+            .activity("alice", "invoice", { number: 1 })
+            .activity("alice", "invoice")
+            .activity("alice", "invoice", { number: 3 })
+            .activity("alice", "invoice", { number: null })
+            .build();
 
         numberActivitiesFromActors(elements);
 
-        // 1 and 3 are reserved first, so the unnumbered steps take 2, then 4.
-        expect(elements.map((element) => (element as any).number)).toEqual([
-            undefined,
-            1,
-            2,
-            3,
-            4,
-        ]);
+        // 1 and 3 are reserved first, so the unnumbered activities take 2,
+        // then 4.
+        expect(numbers(elements)).toEqual([undefined, undefined, 1, 2, 3, 4]);
     });
 
-    it("leaves a work-object-sourced activity unnumbered", () => {
-        const response = step("a1", "w1");
-        const elements = [
-            shape("w1", ElementTypes.WORKOBJECT + "Document"),
-            response,
-        ];
+    it("leaves an unnumbered activity unnumbered", () => {
+        const elements = aStory()
+            .actor("alice")
+            .workObject("invoice")
+            .activity("invoice", "alice")
+            .build();
 
         numberActivitiesFromActors(elements);
 
-        expect("number" in response).toBe(false);
+        expect(elements[2]).not.toHaveProperty("number");
     });
 
     it("leaves an activity whose source is not in the story unnumbered", () => {
         // Pruning normally drops these; numbering one inflates the sequence.
-        const dangling = step("a1", "gone");
+        const elements = withoutElements(
+            aStory()
+                .actor("gone")
+                .workObject("invoice")
+                .activity("gone", "invoice")
+                .build(),
+            "gone",
+        );
 
-        numberActivitiesFromActors([dangling]);
+        numberActivitiesFromActors(elements);
 
-        expect("number" in dangling).toBe(false);
+        expect(elements[1]).not.toHaveProperty("number");
     });
 
     it("numbers a story that carries no numbers at all from 1", () => {
-        const first = step("a1", "actor1");
-        const second = step("a2", "actor1");
+        const elements = aStory()
+            .actor("alice")
+            .workObject("invoice")
+            .activity("alice", "invoice")
+            .activity("alice", "invoice")
+            .build();
 
-        numberActivitiesFromActors([shape("actor1"), first, second]);
+        numberActivitiesFromActors(elements);
 
-        expect([(first as any).number, (second as any).number]).toEqual([1, 2]);
+        expect(numbers(elements)).toEqual([undefined, undefined, 1, 2]);
     });
 });

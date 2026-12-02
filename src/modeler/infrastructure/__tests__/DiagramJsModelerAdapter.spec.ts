@@ -103,7 +103,6 @@ describe("DiagramJsModelerAdapter", () => {
     });
 
     afterEach(() => {
-        vi.clearAllMocks();
         vi.useRealTimers();
     });
 

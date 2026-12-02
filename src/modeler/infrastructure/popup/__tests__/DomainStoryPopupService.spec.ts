@@ -101,7 +101,6 @@ describe("DomainStoryPopupService", () => {
         });
         document.body.innerHTML = "";
         vi.useRealTimers();
-        vi.restoreAllMocks();
     });
 
     describe("instance ownership and lifecycle", () => {

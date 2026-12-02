@@ -32,7 +32,6 @@ describe("VersionBoxBanner", () => {
     afterEach(() => {
         destroyCallbacks.splice(0).forEach((destroy) => destroy());
         document.body.innerHTML = "";
-        vi.restoreAllMocks();
     });
 
     it("mounts in an id-free canvas and preserves its existing children", () => {

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Script } from "node:vm";
 import ts from "typescript";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DomainStoryIdFactory } from "../DomainStoryIdFactory";
 
 const factorySource = readFileSync(
@@ -37,10 +37,6 @@ function runFactoryScenario<T>(scenario: string, timeout = 1000): T {
 
 /** Math.random is mocked so seeds are deterministic and collisions on demand. */
 describe("DomainStoryIdFactory", () => {
-    afterEach(() => {
-        vi.restoreAllMocks();
-    });
-
     it("avoids collisions within one instance by walking to the next id", () => {
         vi.spyOn(Math, "random").mockReturnValue(0.0001);
         const factory = new DomainStoryIdFactory();

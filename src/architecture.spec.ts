@@ -364,6 +364,34 @@ describe("architecture", () => {
                     `infrastructure, or feature code`,
             ).toEqual([]);
         });
+
+        // The story builder serves the node `domain` project too (ADR TST-1),
+        // so it is held to the same purity as the domain it builds for.
+        it("the story builder imports only domain files and itself", () => {
+            const builderRoot = "src/__tests__/builders";
+            const offenders = listFilesUnder([builderRoot], /\.ts$/)
+                .filter(
+                    (file) => !file.includes("/__tests__/builders/__tests__/"),
+                )
+                .flatMap((file) =>
+                    importedModules(readSource(file))
+                        .filter((specifier) => {
+                            const resolved = resolveSpecifier(file, specifier);
+                            return (
+                                resolved === null ||
+                                !(
+                                    isDomainFile(resolved) ||
+                                    resolved.startsWith(`${builderRoot}/`)
+                                )
+                            );
+                        })
+                        .map((specifier) => `${file} → ${specifier}`),
+                );
+            expect(
+                offenders,
+                `the story builder must stay usable without a DOM or canvas`,
+            ).toEqual([]);
+        });
     });
 
     // ─── D. Modeler service is framework-free (ADR ARC-1) ───────────────────

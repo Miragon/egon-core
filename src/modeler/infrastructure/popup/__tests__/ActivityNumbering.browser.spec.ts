@@ -26,7 +26,6 @@ describe("activity numbering (browser)", () => {
     afterEach(() => {
         modelers.forEach((modeler) => modeler.cleanup());
         modelers = [];
-        vi.restoreAllMocks();
     });
 
     /** Registers the modeler for teardown; leaked canvases are what cost time. */

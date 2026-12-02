@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type {
     ColorPickerClosedData,
@@ -55,9 +55,23 @@ async function settle(): Promise<void> {
 }
 
 describe("ColorPickerController", () => {
-    afterEach(() => {
-        vi.unstubAllGlobals();
-        vi.restoreAllMocks();
+    it("releases its request listener when the closed listener cannot be installed", () => {
+        const requested = new Set<unknown>();
+        const setupError = new Error("closed listener failed");
+        const port = {
+            onColorPickerRequested: (callback: unknown) =>
+                requested.add(callback),
+            offColorPickerRequested: (callback: unknown) =>
+                requested.delete(callback),
+            onColorPickerClosed: () => {
+                throw setupError;
+            },
+        } as unknown as ModelerPort;
+
+        expect(() => new ColorPickerController(port, vi.fn())).toThrow(
+            setupError,
+        );
+        expect(requested.size).toBe(0);
     });
 
     it.each([

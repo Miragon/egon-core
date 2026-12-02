@@ -14,7 +14,7 @@ import {
     type TestDiagram,
 } from "../../../__tests__/helpers/createTestDiagram";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { aStory } from "../../../__tests__/builders/aStory";
 import type { IconSetData } from "../../domain/IconTypes";
 import type { IconStyleSheetConfig } from "../IconCssInjector";
 
@@ -76,39 +76,14 @@ function story(
     version: ArtworkVersion,
     failingShapeId?: string,
 ): DomainStoryDocument {
-    const iconSet = icons(version);
-    return {
-        iconSet: {
-            name: iconSet.name ?? "",
-            actors: iconSet.actors ?? {},
-            workObjects: iconSet.workObjects ?? {},
-        },
-        domainStory: {
-            title: `story-${version}`,
-            description: "",
-            version: "4.0.0",
-            businessObjects: [
-                {
-                    id: "actor",
-                    type: ElementTypes.ACTOR + PERSON,
-                    name: "actor",
-                    x: 100,
-                    y: 100,
-                    width: 75,
-                    height: 75,
-                },
-                {
-                    id: failingShapeId ?? "work-object",
-                    type: ElementTypes.WORKOBJECT + DOCUMENT,
-                    name: "work object",
-                    x: 300,
-                    y: 100,
-                    width: 75,
-                    height: 75,
-                },
-            ],
-        },
-    };
+    return aStory()
+        .titled(`story-${version}`)
+        .actor("actor", { icon: PERSON, label: "actor" })
+        .workObject(failingShapeId ?? "work-object", {
+            icon: DOCUMENT,
+            label: "work object",
+        })
+        .toDocument(icons(version));
 }
 
 function sessionProbe(): SessionProbe {
@@ -255,7 +230,6 @@ describe.each<HostLayout>(["separate hosts", "shared host"])(
         afterEach(() => {
             diagrams.splice(0).forEach((diagram) => diagram.cleanup());
             hosts.splice(0).forEach((element) => element.remove());
-            vi.restoreAllMocks();
         });
 
         async function createIn(

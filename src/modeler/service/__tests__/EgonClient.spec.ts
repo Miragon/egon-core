@@ -1,698 +1,587 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { EgonClient, type EgonEventName } from "../EgonClient";
+import type { EgonClientConfig } from "../EgonClientConfig";
+import type { ColorPickerProvider } from "../ColorPickerProvider";
+import type { IconSetData, ViewportData } from "../../domain";
+import { aStory } from "../../../__tests__/builders/aStory";
+import { FakeIconPort } from "../../../__tests__/fakes/FakeIconPort";
 import {
-    afterEach,
-    beforeEach,
-    describe,
-    expect,
-    it,
-    type Mock,
-    vi,
-} from "vitest";
-import { EgonClient } from "../EgonClient";
-import { IconPort, ModelerPort } from "../../domain/ports";
-import { EgonClientConfig } from "../EgonClientConfig";
-import {
-    DomainStoryDocument,
-    IconCategory,
-    IconSet,
-    IconSetData,
-    ViewportData,
-} from "../../domain";
+    FakeModelerPort,
+    type FakeModelerEventName,
+} from "../../../__tests__/fakes/FakeModelerPort";
 
-function createMockPorts() {
-    const mockModelerPort: ModelerPort = {
-        import: vi.fn(),
-        export: vi.fn(),
-        exportSVG: vi.fn(),
-        exportPNG: vi.fn(),
-        getLabelDictionary: vi.fn().mockReturnValue({
-            activities: [],
-            workObjects: [],
-        }),
-        renameLabels: vi.fn().mockReturnValue([]),
-        getReplayState: vi.fn(),
-        startReplay: vi.fn(),
-        stopReplay: vi.fn(),
-        nextReplayStep: vi.fn(),
-        previousReplayStep: vi.fn(),
-        seekReplayStep: vi.fn(),
-        setReplayShowGroups: vi.fn(),
-        getViewport: vi
-            .fn()
-            .mockReturnValue({ x: 0, y: 0, width: 100, height: 100 }),
-        setViewport: vi.fn(),
-        alignToOrigin: vi.fn(),
-        fitToScreen: vi.fn(),
-        onStoryChanged: vi.fn(),
-        onViewportChanged: vi.fn(),
-        onImportRepaired: vi.fn(),
-        offStoryChanged: vi.fn(),
-        offViewportChanged: vi.fn(),
-        offImportRepaired: vi.fn(),
-        onLabelsChanged: vi.fn(),
-        offLabelsChanged: vi.fn(),
-        onReplayChanged: vi.fn(),
-        offReplayChanged: vi.fn(),
-        onColorPickerRequested: vi.fn(),
-        onColorPickerClosed: vi.fn(),
-        offColorPickerRequested: vi.fn(),
-        offColorPickerClosed: vi.fn(),
-        confirmPickedColor: vi.fn(),
-        cancelColorPicker: vi.fn(),
-        destroy: vi.fn(),
-    };
+/**
+ * Unit tier: `EgonClient` is the service facade over `ModelerPort` and
+ * `IconPort`, so in-memory fakes replace both and the specs assert what a
+ * host observes through the client (ADR TST-5). The real adapters are
+ * covered by the browser tier.
+ */
 
-    const mockIconPort: IconPort = {
-        loadIcons: vi.fn(),
-        addIcon: vi.fn(),
-        removeIcon: vi.fn(),
-        getIcons: vi.fn().mockReturnValue({ actors: {}, workObjects: {} }),
-        getIconConfiguration: vi.fn(),
-        setIconOrder: vi.fn(),
-        hasIcon: vi.fn(),
-        onIconsChanged: vi.fn(),
-        offIconsChanged: vi.fn(),
-        destroy: vi.fn(),
-    };
-
-    return { mockModelerPort, mockIconPort };
+interface Setup {
+    client: EgonClient;
+    modelerPort: FakeModelerPort;
+    iconPort: FakeIconPort;
 }
 
-describe("EgonClient (Application Service)", () => {
-    let mockModelerPort: ModelerPort;
-    let mockIconPort: IconPort;
-    let client: EgonClient;
-    let container: HTMLElement;
-
-    beforeEach(async () => {
-        container = document.createElement("div");
-        document.body.appendChild(container);
-
-        const ports = createMockPorts();
-        mockModelerPort = ports.mockModelerPort;
-        mockIconPort = ports.mockIconPort;
-
-        const config: EgonClientConfig = {
-            container,
-            width: "100%",
-            height: "100%",
+async function createClient(
+    config: Partial<EgonClientConfig> = {},
+    ports = {
+        modelerPort: new FakeModelerPort(),
+        iconPort: new FakeIconPort(),
+    },
+): Promise<Setup> {
+    const client = await EgonClient.create(
+        {
+            container: document.createElement("div"),
             colorPicker: false,
-        };
+            ...config,
+        },
+        [],
+        ports,
+    );
+    return { client, ...ports };
+}
 
-        client = await EgonClient.create(config, [], {
-            modelerPort: mockModelerPort,
-            iconPort: mockIconPort,
+function failingCreate(
+    config: Partial<EgonClientConfig>,
+    ports: { modelerPort: FakeModelerPort; iconPort: FakeIconPort },
+): Promise<EgonClient> {
+    return EgonClient.create(
+        { container: document.createElement("div"), ...config },
+        [],
+        ports,
+    );
+}
+
+function pendingProvider(
+    result: Promise<string | null> = new Promise(() => {}),
+) {
+    return vi.fn<ColorPickerProvider>(() => ({ result, dispose: vi.fn() }));
+}
+
+/** A step that settles once the client's promise chain has run. */
+function settle(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+const BILLING = aStory()
+    .titled("Billing")
+    .actor("alice", { label: "Alice", at: { x: -50, y: 20 } })
+    .workObject("invoice", { label: "Invoice", at: { x: 150, y: 20 } })
+    .actor("bob", { label: "Bob", at: { x: 350, y: 20 } })
+    .activity("alice", "invoice", { label: "sends", number: 1 })
+    .activity("bob", "invoice", { label: "pays", number: 2 })
+    .group(["alice"], { label: "Customer" })
+    .toDocument({});
+
+const VIEWPORT: ViewportData = { x: 10, y: 20, width: 800, height: 600 };
+
+describe("EgonClient", () => {
+    describe("creation", () => {
+        it("shows the configured viewport", async () => {
+            const { client } = await createClient({ viewport: VIEWPORT });
+
+            expect(client.getViewport()).toEqual(VIEWPORT);
         });
-    });
 
-    afterEach(() => {
-        container.remove();
-        vi.clearAllMocks();
-    });
-
-    describe("constructor with initial viewport", () => {
-        it("should set initial viewport when provided in config", async () => {
-            const initialViewport: ViewportData = {
-                x: 10,
-                y: 20,
-                width: 800,
-                height: 600,
-            };
-            const config: EgonClientConfig = {
-                container,
-                viewport: initialViewport,
-                colorPicker: false,
-            };
-
-            const ports = createMockPorts();
-            // Create client with viewport config to trigger setViewport call
-            await EgonClient.create(config, [], {
-                modelerPort: ports.mockModelerPort,
-                iconPort: ports.mockIconPort,
-            });
-
-            expect(ports.mockModelerPort.setViewport).toHaveBeenCalledWith(
-                initialViewport,
-            );
-        });
-
-        it("preserves setup errors while continuing cleanup after a disposer throws", async () => {
-            const ports = createMockPorts();
+        it("keeps the setup error and still destroys every port when a disposer throws", async () => {
+            const modelerPort = new FakeModelerPort();
+            const iconPort = new FakeIconPort();
             const setupError = new Error("viewport setup failed");
-            const cleanupError = new Error("icon cleanup failed");
-            (ports.mockModelerPort.setViewport as Mock).mockImplementation(
-                () => {
-                    throw setupError;
-                },
-            );
-            (ports.mockIconPort.destroy as Mock).mockImplementation(() => {
-                throw cleanupError;
-            });
+            modelerPort.failNext("setViewport", setupError);
+            iconPort.failNext("destroy", new Error("icon cleanup failed"));
 
             await expect(
-                EgonClient.create(
-                    {
-                        container,
-                        viewport: { x: 1, y: 2, width: 3, height: 4 },
-                        colorPicker: false,
-                    },
-                    [],
-                    {
-                        modelerPort: ports.mockModelerPort,
-                        iconPort: ports.mockIconPort,
-                    },
+                failingCreate(
+                    { viewport: VIEWPORT, colorPicker: false },
+                    { modelerPort, iconPort },
                 ),
             ).rejects.toBe(setupError);
-            expect(ports.mockIconPort.destroy).toHaveBeenCalledOnce();
-            expect(ports.mockModelerPort.destroy).toHaveBeenCalledOnce();
+            expect(iconPort.destroyCalls).toBe(1);
+            expect(modelerPort.destroyCalls).toBe(1);
         });
-    });
 
-    describe("initial icon configuration", () => {
-        const initialIcons: IconSetData = {
-            name: "initial",
-            actors: { Person: '<svg data-icon="person" />' },
-            workObjects: { Document: '<svg data-icon="document" />' },
-        };
+        it("loads the configured icons before create resolves", async () => {
+            const defaultIcons: IconSetData = {
+                name: "initial",
+                actors: { Person: '<svg data-icon="person" />' },
+                workObjects: { Document: '<svg data-icon="document" />' },
+            };
 
-        it("loads a supplied pack exactly once before create resolves", async () => {
-            const ports = createMockPorts();
+            const { client } = await createClient({ defaultIcons });
 
-            const configured = await EgonClient.create(
-                { container, colorPicker: false, defaultIcons: initialIcons },
-                [],
-                {
-                    modelerPort: ports.mockModelerPort,
-                    iconPort: ports.mockIconPort,
-                },
-            );
-
-            expect(ports.mockIconPort.loadIcons).toHaveBeenCalledTimes(1);
-            expect(ports.mockIconPort.loadIcons).toHaveBeenCalledWith(
-                initialIcons,
-            );
-            configured.destroy();
+            expect(client.getIcons()).toEqual({
+                actors: { Person: '<svg data-icon="person" />' },
+                workObjects: { Document: '<svg data-icon="document" />' },
+            });
+            expect(client.getIconConfiguration().name).toBe("initial");
         });
 
         it.each([undefined, false] as const)(
-            "does not load icons when defaultIcons is %s",
+            "starts without icons when defaultIcons is %s",
             async (defaultIcons) => {
-                const ports = createMockPorts();
+                const { client } = await createClient({ defaultIcons });
 
-                const configured = await EgonClient.create(
-                    { container, colorPicker: false, defaultIcons },
-                    [],
-                    {
-                        modelerPort: ports.mockModelerPort,
-                        iconPort: ports.mockIconPort,
-                    },
-                );
-
-                expect(ports.mockIconPort.loadIcons).not.toHaveBeenCalled();
-                configured.destroy();
+                expect(client.getIcons()).toEqual({
+                    actors: {},
+                    workObjects: {},
+                });
             },
         );
 
-        it("destroys both ports and rejects when initial loading fails", async () => {
-            const ports = createMockPorts();
-            const initializationError = new Error("invalid starter pack");
-            const provider = vi.fn(() => ({
-                result: Promise.resolve(null),
-                dispose: vi.fn(),
-            }));
-            (ports.mockIconPort.loadIcons as Mock).mockImplementation(() => {
-                throw initializationError;
-            });
+        it("rejects and releases the ports and the color picker when the icons fail to load", async () => {
+            const modelerPort = new FakeModelerPort();
+            const iconPort = new FakeIconPort();
+            const loadError = new Error("invalid starter pack");
+            iconPort.failNext("loadIcons", loadError);
 
             await expect(
-                EgonClient.create(
+                failingCreate(
                     {
-                        container,
-                        colorPicker: provider,
-                        defaultIcons: initialIcons,
+                        colorPicker: pendingProvider(),
+                        defaultIcons: { actors: { Person: "<svg/>" } },
                     },
-                    [],
-                    {
-                        modelerPort: ports.mockModelerPort,
-                        iconPort: ports.mockIconPort,
-                    },
+                    { modelerPort, iconPort },
                 ),
-            ).rejects.toBe(initializationError);
-            expect(ports.mockIconPort.destroy).toHaveBeenCalledTimes(1);
-            expect(ports.mockModelerPort.destroy).toHaveBeenCalledTimes(1);
-            expect(
-                ports.mockModelerPort.offColorPickerRequested,
-            ).toHaveBeenCalledTimes(1);
-            expect(
-                ports.mockModelerPort.offColorPickerClosed,
-            ).toHaveBeenCalledTimes(1);
+            ).rejects.toBe(loadError);
+            expect(iconPort.destroyed).toBe(true);
+            expect(modelerPort.destroyed).toBe(true);
+            expect(modelerPort.subscriberCount("colorPicker.requested")).toBe(
+                0,
+            );
+            expect(modelerPort.subscriberCount("colorPicker.closed")).toBe(0);
         });
     });
 
-    describe("color picker configuration", () => {
-        it("rolls back a partial controller and all created ports", async () => {
-            const ports = createMockPorts();
+    describe("color picker", () => {
+        it("rolls back a half-installed color picker and every port", async () => {
+            const modelerPort = new FakeModelerPort();
+            const iconPort = new FakeIconPort();
             const setupError = new Error("closed listener failed");
-            (
-                ports.mockModelerPort.onColorPickerClosed as Mock
-            ).mockImplementation(() => {
-                throw setupError;
-            });
+            modelerPort.failNext("onColorPickerClosed", setupError);
 
             await expect(
-                EgonClient.create(
-                    {
-                        container,
-                        colorPicker: () => ({
-                            result: Promise.resolve(null),
-                            dispose: vi.fn(),
-                        }),
-                    },
-                    [],
-                    {
-                        modelerPort: ports.mockModelerPort,
-                        iconPort: ports.mockIconPort,
-                    },
+                failingCreate(
+                    { colorPicker: pendingProvider() },
+                    { modelerPort, iconPort },
                 ),
             ).rejects.toBe(setupError);
-            expect(
-                ports.mockModelerPort.offColorPickerRequested,
-            ).toHaveBeenCalledOnce();
-            expect(ports.mockIconPort.destroy).toHaveBeenCalledOnce();
-            expect(ports.mockModelerPort.destroy).toHaveBeenCalledOnce();
+            expect(modelerPort.subscriberCount("colorPicker.requested")).toBe(
+                0,
+            );
+            expect(iconPort.destroyed).toBe(true);
+            expect(modelerPort.destroyed).toBe(true);
         });
 
-        it("installs the built-in provider when omitted", async () => {
-            const ports = createMockPorts();
-            const configured = await EgonClient.create({ container }, [], {
-                modelerPort: ports.mockModelerPort,
-                iconPort: ports.mockIconPort,
+        it("installs the built-in picker when none is configured", async () => {
+            const { modelerPort } = await createClient({
+                colorPicker: undefined,
             });
 
-            expect(
-                ports.mockModelerPort.onColorPickerRequested,
-            ).toHaveBeenCalledTimes(1);
-            expect(
-                ports.mockModelerPort.onColorPickerClosed,
-            ).toHaveBeenCalledTimes(1);
-            configured.destroy();
+            expect(modelerPort.subscriberCount("colorPicker.requested")).toBe(
+                1,
+            );
+            expect(modelerPort.subscriberCount("colorPicker.closed")).toBe(1);
         });
 
-        it("installs a custom provider through the same controller", async () => {
-            const ports = createMockPorts();
-            const provider = vi.fn(() => ({
-                result: Promise.resolve(null),
-                dispose: vi.fn(),
-            }));
-            const configured = await EgonClient.create(
-                { container, colorPicker: provider },
-                [],
-                {
-                    modelerPort: ports.mockModelerPort,
-                    iconPort: ports.mockIconPort,
-                },
-            );
+        it("paints the elements with the color a custom picker returns", async () => {
+            const provider = pendingProvider(Promise.resolve("#123456"));
+            const { client, modelerPort } = await createClient({
+                colorPicker: provider,
+            });
+            client.import(BILLING);
 
-            expect(
-                ports.mockModelerPort.onColorPickerRequested,
-            ).toHaveBeenCalledTimes(1);
-            configured.destroy();
+            modelerPort.requestColor(["alice", "bob"], "#000000");
+            await settle();
+
+            const colors = client
+                .export()
+                .domainStory.businessObjects.map(
+                    (record) =>
+                        (record as { pickedColor?: string }).pickedColor,
+                );
+            expect(colors).toEqual([
+                "#123456",
+                undefined,
+                "#123456",
+                undefined,
+                undefined,
+                undefined,
+            ]);
         });
 
-        it("does not install a provider controller when disabled", async () => {
-            const ports = createMockPorts();
-            const configured = await EgonClient.create(
-                { container, colorPicker: false },
-                [],
-                {
-                    modelerPort: ports.mockModelerPort,
-                    iconPort: ports.mockIconPort,
-                },
-            );
+        it("leaves color requests unanswered when the picker is disabled", async () => {
+            const { modelerPort } = await createClient({ colorPicker: false });
 
-            expect(
-                ports.mockModelerPort.onColorPickerRequested,
-            ).not.toHaveBeenCalled();
-            expect(
-                ports.mockModelerPort.onColorPickerClosed,
-            ).not.toHaveBeenCalled();
-            configured.destroy();
+            const requestId = modelerPort.requestColor(["alice"]);
+
+            expect(modelerPort.subscriberCount("colorPicker.requested")).toBe(
+                0,
+            );
+            // Still open: nothing confirmed or cancelled it.
+            expect(modelerPort.cancelColorPicker(requestId)).toBe(true);
+        });
+
+        it("stops answering color requests once destroyed", async () => {
+            const { client, modelerPort } = await createClient({
+                colorPicker: pendingProvider(),
+            });
+
+            client.destroy();
+
+            expect(modelerPort.subscriberCount("colorPicker.requested")).toBe(
+                0,
+            );
         });
     });
 
-    describe("document operations", () => {
-        it("should delegate import to modeler port", () => {
-            const doc: DomainStoryDocument = {
-                iconSet: { name: "", actors: {}, workObjects: {} },
-                domainStory: {
-                    businessObjects: [],
-                    title: "",
-                    description: "",
-                    version: "4.0.0",
-                },
-            };
-            client.import(doc);
+    describe("story documents", () => {
+        it("exports the story document it imported", async () => {
+            const { client } = await createClient();
 
-            expect(mockModelerPort.import).toHaveBeenCalledWith(doc);
+            client.import(BILLING);
+
+            expect(client.export()).toEqual(BILLING);
         });
 
-        it("should delegate export to modeler port", () => {
-            const doc: DomainStoryDocument = {
-                iconSet: { name: "", actors: {}, workObjects: {} },
-                domainStory: {
-                    businessObjects: [],
-                    title: "",
-                    description: "",
-                    version: "4.0.0",
-                },
-            };
-            (mockModelerPort.export as Mock).mockReturnValue(doc);
+        it("keeps the previous story when an import is rejected", async () => {
+            const { client, modelerPort } = await createClient();
+            client.import(BILLING);
+            modelerPort.failNext("import", new Error("not a story"));
 
-            const result = client.export();
-
-            expect(result).toEqual(doc);
-            expect(mockModelerPort.export).toHaveBeenCalledTimes(1);
+            expect(() =>
+                client.import(aStory().titled("other").toDocument({})),
+            ).toThrow("not a story");
+            expect(client.export()).toEqual(BILLING);
         });
 
-        it("delegates SVG and adapts AbortSignal before PNG reaches the port", async () => {
-            const svgResult = { svg: "<svg/>", width: 1, height: 1 };
-            const pngResult = {
-                bytes: new Uint8Array([1]),
-                width: 2,
-                height: 2,
-            };
-            (mockModelerPort.exportSVG as Mock).mockResolvedValue(svgResult);
-            (mockModelerPort.exportPNG as Mock).mockResolvedValue(pngResult);
+        it("reports a repaired import before import returns", async () => {
+            const { client, modelerPort } = await createClient();
+            const repaired = vi.fn();
+            client.on("import.repaired", repaired);
+            modelerPort.repairNextImport({
+                removedConnectionIds: ["activity_9"],
+            });
+
+            client.import(BILLING);
+
+            expect(repaired).toHaveBeenCalledWith({
+                removedConnectionIds: ["activity_9"],
+            });
+        });
+
+        it("exports an SVG with the requested padding", async () => {
+            const { client } = await createClient();
+            client.import(aStory().actor("alice").toDocument({}));
+
+            const svg = await client.exportSVG({ padding: 4 });
+
+            expect({ width: svg.width, height: svg.height }).toEqual({
+                width: 83,
+                height: 83,
+            });
+        });
+
+        it("exports a PNG at the requested scale", async () => {
+            const { client } = await createClient();
+            client.import(aStory().actor("alice").toDocument({}));
+
+            const png = await client.exportPNG({ scale: 2, padding: 0 });
+
+            expect({ width: png.width, height: png.height }).toEqual({
+                width: 150,
+                height: 150,
+            });
+        });
+
+        it("cancels a running PNG export when its signal aborts", async () => {
+            const { client } = await createClient();
             const controller = new AbortController();
 
-            await expect(client.exportSVG({ padding: 4 })).resolves.toBe(
-                svgResult,
-            );
-            await expect(
-                client.exportPNG({ scale: 2, signal: controller.signal }),
-            ).resolves.toBe(pngResult);
-            const request = (mockModelerPort.exportPNG as Mock).mock
-                .calls[0][0];
-            expect(request.scale).toBe(2);
-            expect(request).not.toHaveProperty("signal");
-            expect(request.cancellation.aborted).toBe(false);
+            const png = client.exportPNG({ signal: controller.signal });
             controller.abort();
-            expect(request.cancellation.aborted).toBe(true);
+
+            await expect(png).rejects.toMatchObject({ name: "AbortError" });
+        });
+
+        it("does not start a PNG export whose signal already aborted", async () => {
+            const { client } = await createClient();
+
+            await expect(
+                client.exportPNG({ signal: AbortSignal.abort() }),
+            ).rejects.toMatchObject({ name: "AbortError" });
         });
     });
 
-    describe("event subscription", () => {
-        it("should route story.changed to modeler port", () => {
+    describe("host events", () => {
+        const modelerEvents: {
+            event: EgonEventName & FakeModelerEventName;
+            payload: unknown[];
+        }[] = [
+            { event: "story.changed", payload: [] },
+            { event: "viewport.changed", payload: [VIEWPORT] },
+            {
+                event: "import.repaired",
+                payload: [{ removedConnectionIds: ["activity_1"] }],
+            },
+            {
+                event: "labels.changed",
+                payload: [{ activities: [], workObjects: [] }],
+            },
+            {
+                event: "replay.changed",
+                payload: [
+                    {
+                        active: false,
+                        stepIndex: null,
+                        stepCount: 0,
+                        activityNumber: null,
+                        hasGroups: false,
+                        showGroups: false,
+                    },
+                ],
+            },
+        ];
+
+        it.each(modelerEvents)(
+            "delivers $event until the callback is removed",
+            async ({ event, payload }) => {
+                const { client, modelerPort } = await createClient();
+                const callback = vi.fn();
+                const emit = () =>
+                    (
+                        modelerPort.emit as (
+                            name: string,
+                            ...args: unknown[]
+                        ) => void
+                    )(event, ...payload);
+
+                client.on(event, callback);
+                emit();
+                client.off(event, callback);
+                emit();
+
+                expect(callback.mock.calls).toEqual([payload]);
+            },
+        );
+
+        it("delivers icons.changed until the callback is removed", async () => {
+            const { client } = await createClient();
             const callback = vi.fn();
-            client.on("story.changed", callback);
 
-            expect(mockModelerPort.onStoryChanged).toHaveBeenCalledWith(
-                callback,
-            );
-        });
-
-        it("should route viewport.changed to modeler port", () => {
-            const callback = vi.fn();
-            client.on("viewport.changed", callback);
-
-            expect(mockModelerPort.onViewportChanged).toHaveBeenCalledWith(
-                callback,
-            );
-        });
-
-        it("should route import.repaired to modeler port", () => {
-            const callback = vi.fn();
-            client.on("import.repaired", callback);
-
-            expect(mockModelerPort.onImportRepaired).toHaveBeenCalledWith(
-                callback,
-            );
-        });
-
-        it("should route icons.changed to icon port", () => {
-            const callback = vi.fn();
             client.on("icons.changed", callback);
+            client.addIcon("actor", "Person", "<svg/>");
+            client.off("icons.changed", callback);
+            client.addIcon("actor", "Group", "<svg/>");
 
-            expect(mockIconPort.onIconsChanged).toHaveBeenCalledWith(callback);
+            expect(callback.mock.calls).toEqual([
+                [{ actors: { Person: "<svg/>" }, workObjects: {} }],
+            ]);
         });
 
-        it.each([
-            ["labels.changed", "onLabelsChanged"],
-            ["replay.changed", "onReplayChanged"],
-        ] as const)("routes %s to the modeler port", (event, method) => {
+        it("leaves no subscription after two on() calls and one off()", async () => {
+            const { client, modelerPort } = await createClient();
             const callback = vi.fn();
-            client.on(event, callback);
-            expect(mockModelerPort[method]).toHaveBeenCalledWith(callback);
-        });
 
-        it("rejects an unknown event in on without calling a port", () => {
-            const callback = vi.fn();
-            const javascriptClient = client as unknown as {
-                on(event: string, callback: () => void): void;
-            };
-
-            expect(() =>
-                javascriptClient.on("unknown.event", callback),
-            ).toThrow(new TypeError("Unknown Egon event: unknown.event"));
-            expect(mockModelerPort.onStoryChanged).not.toHaveBeenCalled();
-            expect(mockModelerPort.onViewportChanged).not.toHaveBeenCalled();
-            expect(mockModelerPort.onImportRepaired).not.toHaveBeenCalled();
-            expect(mockIconPort.onIconsChanged).not.toHaveBeenCalled();
-        });
-
-        it("should route off story.changed to modeler port", () => {
-            const callback = vi.fn();
+            client.on("story.changed", callback);
+            client.on("story.changed", callback);
             client.off("story.changed", callback);
 
-            expect(mockModelerPort.offStoryChanged).toHaveBeenCalledWith(
-                callback,
-            );
+            expect(modelerPort.subscriberCount("story.changed")).toBe(0);
         });
 
-        it("should route off viewport.changed to modeler port", () => {
-            const callback = vi.fn();
-            client.off("viewport.changed", callback);
+        it.each(["on", "off"] as const)(
+            "rejects an unknown event in %s without subscribing anything",
+            async (method) => {
+                const { client, modelerPort, iconPort } = await createClient();
+                const looseClient = client as unknown as Record<
+                    "on" | "off",
+                    (event: string, callback: () => void) => void
+                >;
 
-            expect(mockModelerPort.offViewportChanged).toHaveBeenCalledWith(
-                callback,
-            );
-        });
-
-        it("should route off import.repaired to modeler port", () => {
-            const callback = vi.fn();
-            client.off("import.repaired", callback);
-
-            expect(mockModelerPort.offImportRepaired).toHaveBeenCalledWith(
-                callback,
-            );
-        });
-
-        it("should route off icons.changed to icon port", () => {
-            const callback = vi.fn();
-            client.off("icons.changed", callback);
-
-            expect(mockIconPort.offIconsChanged).toHaveBeenCalledWith(callback);
-        });
-
-        it.each([
-            ["labels.changed", "offLabelsChanged"],
-            ["replay.changed", "offReplayChanged"],
-        ] as const)("routes off %s to the modeler port", (event, method) => {
-            const callback = vi.fn();
-            client.off(event, callback);
-            expect(mockModelerPort[method]).toHaveBeenCalledWith(callback);
-        });
-
-        it("rejects an unknown event in off without calling a port", () => {
-            const callback = vi.fn();
-            const javascriptClient = client as unknown as {
-                off(event: string, callback: () => void): void;
-            };
-
-            expect(() =>
-                javascriptClient.off("unknown.event", callback),
-            ).toThrow(new TypeError("Unknown Egon event: unknown.event"));
-            expect(mockModelerPort.offStoryChanged).not.toHaveBeenCalled();
-            expect(mockModelerPort.offViewportChanged).not.toHaveBeenCalled();
-            expect(mockModelerPort.offImportRepaired).not.toHaveBeenCalled();
-            expect(mockIconPort.offIconsChanged).not.toHaveBeenCalled();
-        });
+                expect(() =>
+                    looseClient[method]("unknown.event", vi.fn()),
+                ).toThrow(new TypeError("Unknown Egon event: unknown.event"));
+                const subscriptions = modelerEvents.map(({ event }) =>
+                    modelerPort.subscriberCount(event),
+                );
+                expect(subscriptions).toEqual([0, 0, 0, 0, 0]);
+                expect(iconPort.subscriberCount("icons.changed")).toBe(0);
+            },
+        );
     });
 
-    describe("viewport operations", () => {
-        const mockViewport: ViewportData = {
-            x: 10,
-            y: 20,
-            width: 900,
-            height: 700,
-        };
+    describe("viewport", () => {
+        it("shows the viewport it is given", async () => {
+            const { client } = await createClient();
 
-        it("should delegate getViewport to modeler port", () => {
-            (mockModelerPort.getViewport as Mock).mockReturnValue(mockViewport);
-            const result = client.getViewport();
+            client.setViewport(VIEWPORT);
 
-            expect(result).toEqual(mockViewport);
-            expect(mockModelerPort.getViewport).toHaveBeenCalledTimes(1);
+            expect(client.getViewport()).toEqual(VIEWPORT);
         });
 
-        it("should delegate setViewport to modeler port", () => {
-            client.setViewport(mockViewport);
+        it("moves the story to the origin", async () => {
+            const { client } = await createClient();
+            client.import(BILLING);
 
-            expect(mockModelerPort.setViewport).toHaveBeenCalledWith(
-                mockViewport,
-            );
-        });
-
-        it("should delegate alignToOrigin to modeler port", () => {
             client.alignToOrigin();
 
-            expect(mockModelerPort.alignToOrigin).toHaveBeenCalledTimes(1);
+            const [alice] = client.export().domainStory.businessObjects as {
+                x: number;
+                y: number;
+            }[];
+            expect({ x: alice.x, y: alice.y }).toEqual({ x: 40, y: 40 });
         });
 
-        it("should delegate fitToScreen to modeler port", () => {
+        it("fits the aligned story into the view", async () => {
+            const { client } = await createClient();
+            client.import(
+                aStory()
+                    .actor("alice", { at: { x: -50, y: 20 } })
+                    .toDocument({}),
+            );
+
             client.fitToScreen();
 
-            expect(mockModelerPort.fitToScreen).toHaveBeenCalledTimes(1);
+            expect(client.getViewport()).toEqual({
+                x: 0,
+                y: 0,
+                width: 75,
+                height: 75,
+            });
         });
     });
 
-    describe("icon management", () => {
-        const mockIconSet: IconSetData = {
-            actors: { TestActor: "<svg>test</svg>" },
-            workObjects: {},
-        };
+    describe("icons", () => {
+        it("adds and removes icons of the icon set", async () => {
+            const { client } = await createClient();
+            client.loadIcons({ actors: { Person: "<svg/>" } });
 
-        it("should delegate loadIcons to icon port", () => {
-            client.loadIcons(mockIconSet);
+            client.addIcon("workObject", "Document", "<svg id='d'/>");
+            client.removeIcon("actor", "Person");
 
-            expect(mockIconPort.loadIcons).toHaveBeenCalledWith(mockIconSet);
+            expect(client.hasIcon("actor", "Person")).toBe(false);
+            expect(client.hasIcon("workObject", "Document")).toBe(true);
+            expect(client.getIcons()).toEqual({
+                actors: {},
+                workObjects: { Document: "<svg id='d'/>" },
+            });
         });
 
-        it("should delegate addIcon to icon port", () => {
-            const category: IconCategory = "actor";
-            const name = "NewActor";
-            const svg = "<svg>new</svg>";
-            client.addIcon(category, name, svg);
+        it("keeps a new icon order in the icon configuration", async () => {
+            const { client } = await createClient();
+            client.loadIcons({
+                name: "office",
+                actors: { Person: "<svg/>", Group: "<svg/>" },
+            });
 
-            expect(mockIconPort.addIcon).toHaveBeenCalledWith(
-                category,
-                name,
-                svg,
-            );
-        });
+            client.setIconOrder("actor", ["Group", "Person"]);
 
-        it("should delegate removeIcon to icon port", () => {
-            const category: IconCategory = "workObject";
-            const name = "OldObject";
-            client.removeIcon(category, name);
-
-            expect(mockIconPort.removeIcon).toHaveBeenCalledWith(
-                category,
-                name,
-            );
-        });
-
-        it("should delegate getIcons to icon port", () => {
-            const currentIcons: IconSet = {
-                actors: { Existing: "<svg>existing</svg>" },
-                workObjects: {},
-            };
-            (mockIconPort.getIcons as Mock).mockReturnValue(currentIcons);
-            const result = client.getIcons();
-
-            expect(result).toEqual(currentIcons);
-            expect(mockIconPort.getIcons).toHaveBeenCalledTimes(1);
-        });
-
-        it("should delegate hasIcon to icon port", () => {
-            (mockIconPort.hasIcon as Mock).mockReturnValue(true);
-            const result = client.hasIcon("actor", "CheckActor");
-
-            expect(result).toBe(true);
-            expect(mockIconPort.hasIcon).toHaveBeenCalledWith(
-                "actor",
-                "CheckActor",
-            );
-        });
-
-        it("delegates rich configuration and explicit order", () => {
-            const configuration = {
-                name: "set",
-                catalog: {},
-                selected: { actor: [], workObject: [] },
-                used: { actor: [], workObject: [] },
-            };
-            (mockIconPort.getIconConfiguration as Mock).mockReturnValue(
-                configuration,
-            );
-
-            expect(client.getIconConfiguration()).toBe(configuration);
-            client.setIconOrder("actor", ["Person"]);
-            expect(mockIconPort.setIconOrder).toHaveBeenCalledWith("actor", [
+            expect(client.getIconConfiguration().selected.actor).toEqual([
+                "Group",
                 "Person",
             ]);
         });
     });
 
-    describe("labels and replay", () => {
-        it("delegates dictionary reads and batch renames", () => {
-            const dictionary = { activities: [], workObjects: [] };
-            (mockModelerPort.getLabelDictionary as Mock).mockReturnValue(
-                dictionary,
-            );
-            (mockModelerPort.renameLabels as Mock).mockReturnValue(["a"]);
-            const changes = [
-                {
-                    category: "activity" as const,
-                    originalName: "old",
-                    name: "new",
-                },
-            ];
+    describe("label dictionary", () => {
+        it("lists the labels of activities and work objects", async () => {
+            const { client } = await createClient();
+            client.import(BILLING);
 
-            expect(client.getLabelDictionary()).toBe(dictionary);
-            expect(client.renameLabels(changes)).toEqual(["a"]);
-            expect(mockModelerPort.renameLabels).toHaveBeenCalledWith(changes);
+            expect(client.getLabelDictionary()).toEqual({
+                activities: [
+                    { name: "pays", originalName: "pays" },
+                    { name: "sends", originalName: "sends" },
+                ],
+                workObjects: [{ name: "Invoice", originalName: "Invoice" }],
+            });
         });
 
-        it("delegates every replay control and returns port state", () => {
-            const state = {
+        it("renames a label on every activity that carries it", async () => {
+            const { client } = await createClient();
+            client.import(BILLING);
+
+            const renamed = client.renameLabels([
+                {
+                    category: "activity",
+                    originalName: "sends",
+                    name: "submits",
+                },
+            ]);
+
+            expect(renamed).toEqual(["activity_1"]);
+            expect(client.getLabelDictionary().activities).toEqual([
+                { name: "pays", originalName: "pays" },
+                { name: "submits", originalName: "submits" },
+            ]);
+        });
+    });
+
+    describe("replay", () => {
+        it("tells the story one replay step at a time", async () => {
+            const { client } = await createClient();
+            client.import(BILLING);
+
+            expect(client.getReplayState().active).toBe(false);
+            expect(client.startReplay({ showGroups: true })).toEqual({
                 active: true,
                 stepIndex: 0,
-                stepCount: 1,
+                stepCount: 2,
                 activityNumber: 1,
+                hasGroups: true,
+                showGroups: true,
+            });
+            expect(client.nextReplayStep()).toMatchObject({
+                stepIndex: 1,
+                activityNumber: 2,
+            });
+            expect(client.previousReplayStep().stepIndex).toBe(0);
+            expect(client.seekReplayStep(1).stepIndex).toBe(1);
+            expect(client.setReplayShowGroups(false).showGroups).toBe(false);
+            expect(client.stopReplay()).toEqual({
+                active: false,
+                stepIndex: null,
+                stepCount: 0,
+                activityNumber: null,
                 hasGroups: false,
                 showGroups: false,
-            };
-            for (const method of [
-                "getReplayState",
-                "startReplay",
-                "stopReplay",
-                "nextReplayStep",
-                "previousReplayStep",
-                "seekReplayStep",
-                "setReplayShowGroups",
-            ] as const) {
-                (mockModelerPort[method] as Mock).mockReturnValue(state);
-            }
-
-            expect(client.getReplayState()).toBe(state);
-            expect(client.startReplay({ showGroups: true })).toBe(state);
-            expect(client.stopReplay()).toBe(state);
-            expect(client.nextReplayStep()).toBe(state);
-            expect(client.previousReplayStep()).toBe(state);
-            expect(client.seekReplayStep(3)).toBe(state);
-            expect(client.setReplayShowGroups(true)).toBe(state);
-            expect(mockModelerPort.seekReplayStep).toHaveBeenCalledWith(3);
+            });
         });
     });
 
     describe("lifecycle", () => {
-        it("should destroy both ports", () => {
+        it("destroys both ports once, however often it is destroyed", async () => {
+            const { client, modelerPort, iconPort } = await createClient();
+
+            client.destroy();
             client.destroy();
 
-            // Both, not just the modeler: the icon port owns its own
-            // subscriptions and debounce timers.
-            expect(mockIconPort.destroy).toHaveBeenCalledTimes(1);
-            expect(mockModelerPort.destroy).toHaveBeenCalledTimes(1);
+            expect(iconPort.destroyCalls).toBe(1);
+            expect(modelerPort.destroyCalls).toBe(1);
+        });
+
+        // The order is the contract: the modeler port tears down the injector
+        // the icon port still reads while it unsubscribes.
+        it("destroys the icon port before the modeler port", async () => {
+            const { client, modelerPort, iconPort } = await createClient();
+            const iconDestroy = vi.spyOn(iconPort, "destroy");
+            const modelerDestroy = vi.spyOn(modelerPort, "destroy");
+
+            client.destroy();
+
+            expect(iconDestroy.mock.invocationCallOrder[0]).toBeLessThan(
+                modelerDestroy.mock.invocationCallOrder[0],
+            );
+        });
+
+        it("still destroys the modeler port when the icon port fails to", async () => {
+            const { client, modelerPort, iconPort } = await createClient();
+            iconPort.failNext("destroy", new Error("icon cleanup failed"));
+
+            expect(() => client.destroy()).not.toThrow();
+            expect(modelerPort.destroyed).toBe(true);
         });
     });
 });
