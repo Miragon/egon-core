@@ -7,6 +7,8 @@ import { IconSetExportConfiguration } from "../domain/iconSet";
 import { IconSetImportExportService } from "../../iconSet/service";
 import { EgnExportFile, WRITTEN_EGN_VERSION } from "../domain/egnExportFile";
 import type { CanvasObject } from "../domain/canvasObject";
+import type { DomainStoryDocument } from "../domain/DomainStoryDocument";
+import { copyAsJson } from "../../shared/domain/jsonCopy";
 import { isAnnotation } from "../domain/elementPredicates";
 
 const EMPTY_ICON_SET: IconSetExportConfiguration = {
@@ -32,10 +34,14 @@ export class DomainStoryExportService {
         private readonly propertiesService: DomainStoryPropertiesService,
     ) {}
 
-    export(): string {
-        const businessObjects = this.getStory();
-        const exportFile = this.createExportFile(businessObjects);
-        return JSON.stringify(exportFile, null, 2);
+    /**
+     * A plain copy that shares nothing with the live story, so a host may
+     * change it freely and `JSON.stringify` writes the EGN file (ADR DOC-3).
+     */
+    createDocument(): DomainStoryDocument {
+        return copyAsJson<DomainStoryDocument>(
+            this.createExportFile(this.getStory()),
+        );
     }
 
     /** Sorted by id so diffs between saves stay meaningful. */

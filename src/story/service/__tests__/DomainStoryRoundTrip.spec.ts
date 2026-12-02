@@ -50,13 +50,11 @@ describe("v4.0.0 open→save round-trip", () => {
             getUsedIcons: () => ({ actors: [], workObjects: [] }),
         } as unknown as ElementRegistryService;
 
-        const result = JSON.parse(
-            new DomainStoryExportService(
-                registry,
-                iconService,
-                properties,
-            ).export(),
-        );
+        const result = new DomainStoryExportService(
+            registry,
+            iconService,
+            properties,
+        ).createDocument() as any;
 
         expect(Object.keys(result)).toEqual(["iconSet", "domainStory"]);
         expect(result.iconSet.name).toBe("default");
@@ -115,13 +113,11 @@ describe("v4.0.0 open→save round-trip", () => {
             getUsedIcons: () => ({ actors: [], workObjects: [] }),
         } as unknown as ElementRegistryService;
 
-        const result = JSON.parse(
-            new DomainStoryExportService(
-                registry,
-                iconService,
-                properties,
-            ).export(),
-        );
+        const result = new DomainStoryExportService(
+            registry,
+            iconService,
+            properties,
+        ).createDocument() as any;
 
         const exported = result.domainStory.businessObjects.find(
             (bo: any) => bo.id === targetId,

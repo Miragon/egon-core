@@ -42,7 +42,10 @@ import type {
 } from "../../story/domain/replay";
 import { exportStaticSvg } from "./export/StaticSvgExporter";
 import { rasterizePng } from "./export/PngRasterizer";
-import { ReplayController } from "./replay/ReplayController";
+import {
+    ReplayController,
+    replaySessionServices,
+} from "./replay/ReplayController";
 import { fireEditorEvent } from "./events/editorEvents";
 import { HostEventHub } from "./events/HostEventHub";
 import { modelerHostEventChannels } from "./events/hostEventChannels";
@@ -154,10 +157,9 @@ export class DiagramJsModelerAdapter implements ModelerPort {
     }
 
     export(): DomainStoryDocument {
-        const exportService = this.getDiagram().get<DomainStoryExportService>(
-            "domainStoryExportService",
-        );
-        return JSON.parse(exportService.export());
+        return this.getDiagram()
+            .get<DomainStoryExportService>("domainStoryExportService")
+            .createDocument();
     }
 
     async exportSVG(options: SvgExportOptions = {}): Promise<SvgExportResult> {
@@ -457,7 +459,7 @@ export class DiagramJsModelerAdapter implements ModelerPort {
         showGroups = false,
     ): ReplayController {
         return new ReplayController(
-            diagram,
+            replaySessionServices(diagram),
             (state) => this.publishReplayChanged(state),
             showGroups,
         );

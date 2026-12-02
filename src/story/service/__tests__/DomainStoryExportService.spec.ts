@@ -51,13 +51,11 @@ describe("DomainStoryExportService", () => {
             workObjects: {},
         });
 
-        const result = JSON.parse(
-            new DomainStoryExportService(
-                registry,
-                iconService,
-                properties,
-            ).export(),
-        );
+        const result = new DomainStoryExportService(
+            registry,
+            iconService,
+            properties,
+        ).createDocument() as any;
 
         expect(Object.keys(result)).toEqual(["iconSet", "domainStory"]);
         expect(result.iconSet).toEqual({
@@ -79,14 +77,44 @@ describe("DomainStoryExportService", () => {
         ).toBe(true);
     });
 
-    it("omits scope when none was set and defaults to an empty icon set", () => {
-        const result = JSON.parse(
-            new DomainStoryExportService(
-                makeRegistry([]),
-                makeIconService(undefined),
-                new DomainStoryPropertiesService(),
-            ).export(),
+    it("hands out a plain document that shares nothing with the live story", () => {
+        const waypoints = [{ x: 1, y: 2, original: { x: 1, y: 2 } }];
+        const live = {
+            id: "connection_1",
+            type: "domainStory:activity",
+            waypoints,
+            pickedColor: undefined,
+        };
+        const actors = { Person: "<svg/>" };
+        const service = new DomainStoryExportService(
+            makeRegistry([live]),
+            makeIconService({ name: "set", actors, workObjects: {} }),
+            new DomainStoryPropertiesService(),
         );
+
+        const document = service.createDocument() as any;
+        document.domainStory.businessObjects[0].waypoints[0].original.x = 99;
+        document.iconSet.actors.Person = "<changed/>";
+
+        expect(Object.getPrototypeOf(document)).toBe(Object.prototype);
+        expect(document.domainStory.businessObjects[0]).toEqual({
+            id: "connection_1",
+            type: "domainStory:activity",
+            waypoints: [{ x: 1, y: 2, original: { x: 99, y: 2 } }],
+        });
+        expect("pickedColor" in document.domainStory.businessObjects[0]).toBe(
+            false,
+        );
+        expect(waypoints[0]!.original.x).toBe(1);
+        expect(actors.Person).toBe("<svg/>");
+    });
+
+    it("omits scope when none was set and defaults to an empty icon set", () => {
+        const result = new DomainStoryExportService(
+            makeRegistry([]),
+            makeIconService(undefined),
+            new DomainStoryPropertiesService(),
+        ).createDocument() as any;
 
         expect(result.iconSet).toEqual({
             name: "",
@@ -111,13 +139,11 @@ describe("DomainStoryExportService", () => {
             getConfigurationForStoryExport,
         } as unknown as IconSetImportExportService;
 
-        const result = JSON.parse(
-            new DomainStoryExportService(
-                registry,
-                iconService,
-                new DomainStoryPropertiesService(),
-            ).export(),
-        );
+        const result = new DomainStoryExportService(
+            registry,
+            iconService,
+            new DomainStoryPropertiesService(),
+        ).createDocument() as any;
 
         expect(result.iconSet).toEqual({
             name: "retained",
