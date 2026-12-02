@@ -65,7 +65,7 @@ export function modelerHostEventChannels(readLabels: () => LabelDictionary) {
                         const labels = readLabels();
                         const next = JSON.stringify(labels);
                         // A committed import always reports, so a host can
-                        // replace a dictionary view it built for the old story.
+                        // replace a label dictionary view it built for the old story.
                         if (trigger !== "dst.import.committed" && next === last)
                             return;
                         last = next;

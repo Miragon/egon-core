@@ -103,7 +103,9 @@ export class HostEventHub<Channels extends HostEventChannels> {
         name: Name,
         event: EventOf<Channels[Name]>,
     ): void {
-        [...this.registryOf(name).values()].forEach((subscription) =>
+        // Iterates the live registry, as the event bus does for its own
+        // listeners: an off() from inside a callback takes effect at once.
+        this.registryOf(name).forEach((subscription) =>
             subscription.dispatch(event),
         );
     }

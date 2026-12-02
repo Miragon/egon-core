@@ -218,6 +218,32 @@ describe("HostEventHub", () => {
             expect(first.mock.calls[0]![0]).not.toBe(REPLAY_STATE);
             expect(first.mock.calls[0]![0]).not.toBe(second.mock.calls[0]![0]);
         });
+
+        it("skips a replay.changed subscriber that an earlier one unsubscribed in the same delivery", () => {
+            const hub = createModelerHub();
+            const second = vi.fn();
+            const first = vi.fn(() =>
+                hub.unsubscribe("replay.changed", second),
+            );
+            hub.subscribe("replay.changed", first);
+            hub.subscribe("replay.changed", second);
+
+            hub.publish("replay.changed", REPLAY_STATE);
+
+            expect(first).toHaveBeenCalledTimes(1);
+            expect(second).not.toHaveBeenCalled();
+        });
+
+        it("reaches a replay.changed subscriber that an earlier one subscribed in the same delivery", () => {
+            const hub = createModelerHub();
+            const late = vi.fn();
+            const first = vi.fn(() => hub.subscribe("replay.changed", late));
+            hub.subscribe("replay.changed", first);
+
+            hub.publish("replay.changed", REPLAY_STATE);
+
+            expect(late).toHaveBeenCalledWith(REPLAY_STATE);
+        });
     });
 
     describe("labels.changed", () => {
@@ -432,7 +458,7 @@ describe("HostEventHub", () => {
             expect(storyChanged).not.toHaveBeenCalled();
         });
 
-        it("compares labels against the new session's dictionary", () => {
+        it("compares labels against the new session's label dictionary", () => {
             const hub = createModelerHub();
             const labelsChanged = vi.fn();
             hub.subscribe("labels.changed", labelsChanged);
