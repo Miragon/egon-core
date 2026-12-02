@@ -1,4 +1,7 @@
-import type { CollaborativeEnginePort } from "../domain/ports/CollaborativeEnginePort";
+import type {
+    CollaborativeEnginePort,
+    CollaborativeImportData,
+} from "../domain/ports/CollaborativeEnginePort";
 import { Viewport } from "../domain/model/Viewport";
 import {
     formatStoryDocumentText,
@@ -74,9 +77,9 @@ export class CollaborativeClient {
         const engine = this.requireEngine("importing");
         const parsedDocument = parseStoryDocumentText(text);
         this.importing = true;
-        let removedConnectionIds: readonly string[];
+        let imported: CollaborativeImportData;
         try {
-            ({ removedConnectionIds } = engine.import(parsedDocument));
+            imported = engine.import(parsedDocument);
         } finally {
             this.importing = false;
         }
@@ -84,7 +87,10 @@ export class CollaborativeClient {
             engine.fitViewport();
         }
         return {
-            warnings: importWarnings(parsedDocument, removedConnectionIds),
+            warnings: importWarnings(
+                imported.importedVersion,
+                imported.removedConnectionIds,
+            ),
         };
     }
 

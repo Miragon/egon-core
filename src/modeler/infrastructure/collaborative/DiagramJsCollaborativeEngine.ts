@@ -1,9 +1,13 @@
 import type { ModuleDeclaration } from "didi";
 import type EventBus from "diagram-js/lib/core/EventBus";
 
-import type { CollaborativeEnginePort } from "../../domain/ports/CollaborativeEnginePort";
+import type {
+    CollaborativeEnginePort,
+    CollaborativeImportData,
+} from "../../domain/ports/CollaborativeEnginePort";
 import type { ImportRepairData } from "../../domain/ports";
 import type { DomainStoryDocument, ViewportData } from "../../domain";
+import type { DomainStoryPropertiesService } from "../../service/DomainStoryPropertiesService";
 import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
 import { ColorPickerController } from "../color-picker/ColorPickerController";
 import { createDefaultColorPickerProvider } from "../color-picker/DefaultColorPickerProvider";
@@ -52,7 +56,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         }
     }
 
-    import(document: unknown): ImportRepairData {
+    import(document: unknown): CollaborativeImportData {
         let removedConnectionIds: string[] = [];
         const captureRepair = (repair: ImportRepairData): void => {
             removedConnectionIds = repair.removedConnectionIds;
@@ -65,7 +69,10 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         } finally {
             this.modelerAdapter.offImportRepaired(captureRepair);
         }
-        return { removedConnectionIds };
+        return {
+            removedConnectionIds,
+            importedVersion: this.importedVersion(),
+        };
     }
 
     export(): DomainStoryDocument {
@@ -105,6 +112,17 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         this.storyListeners.clear();
         this.colorPickerController.destroy();
         this.modelerAdapter.destroy();
+    }
+
+    /** The version the parser read, which the import stored for the export. */
+    private importedVersion(): string {
+        return this.modelerAdapter
+            .getSessionOwner()
+            .getActiveSession()
+            .diagram.get<DomainStoryPropertiesService>(
+                "domainStoryPropertiesService",
+            )
+            .getVersion();
     }
 
     private followStoryChanges(eventBus: EventBus): void {

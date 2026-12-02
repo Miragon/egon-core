@@ -1,4 +1,4 @@
-import { DomainStory } from "../domain/domainStory";
+import { DomainStory, UNKNOWN_EGN_VERSION } from "../domain/domainStory";
 import { BusinessObject } from "../domain/businessObject";
 import { FileConfiguration } from "../../iconSet/service";
 import {
@@ -126,7 +126,7 @@ export function extractIconSetConfiguration(
 export function extractDomainStory(parsed: unknown): DomainStory {
     const domainStory: DomainStory = {
         businessObjects: [],
-        version: "?",
+        version: UNKNOWN_EGN_VERSION,
         description: "",
         title: "",
     };

@@ -2,6 +2,15 @@ import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocum
 import type { ViewportData } from "../model/Viewport";
 import type { ImportRepairData } from "./ModelerPort";
 
+/** What an import read and what its repair had to drop. */
+export interface CollaborativeImportData extends ImportRepairData {
+    /**
+     * The EGN version the import read the story document as, as the parser
+     * decided it (ADR DOC-1).
+     */
+    importedVersion: string;
+}
+
 /**
  * The editor engine a collaborative client runs on: the same canvas, import
  * and export as `EgonClient`'s, with change delivery that is synchronous
@@ -13,7 +22,7 @@ export interface CollaborativeEnginePort {
      * (ADR DOC-2). Throws when it rejects the document, which then leaves the
      * story, its undo history and the viewport as they were.
      */
-    import(document: unknown): ImportRepairData;
+    import(document: unknown): CollaborativeImportData;
 
     export(): DomainStoryDocument;
 

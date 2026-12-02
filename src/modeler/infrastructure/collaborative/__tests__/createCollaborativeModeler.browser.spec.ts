@@ -86,6 +86,31 @@ describe("createCollaborativeModeler", () => {
         );
     });
 
+    it("names no migration for an EGN 4.0.0 story under a legacy dst key", async () => {
+        const modeler = mountClient();
+        const { iconSet, domainStory } = JSON.parse(buyingACinemaTicket);
+
+        const result = await modeler.importText(
+            JSON.stringify({ domain: iconSet, dst: domainStory }),
+        );
+
+        expect(result.warnings).toEqual([]);
+    });
+
+    it("names the version the import read when legacy elements state two", async () => {
+        const modeler = mountClient();
+        const legacy = {
+            domain: { name: "default", actors: {}, workObjects: {} },
+            dst: [{ info: "" }, { version: "1.5.0" }, { version: "2.2.0" }],
+        };
+
+        const result = await modeler.importText(JSON.stringify(legacy));
+
+        expect(result.warnings).toEqual([
+            "Migrated the story document from EGN 2.2.0 to EGN 4.0.0.",
+        ]);
+    });
+
     // The kit's foreign-content case stops at the first missing field, so it
     // cannot hold the element-level half that already survives.
     it("keeps an element record's unknown field through import and export", async () => {

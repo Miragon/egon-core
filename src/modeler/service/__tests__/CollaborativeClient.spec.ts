@@ -48,6 +48,7 @@ class InMemoryEngine implements CollaborativeEnginePort {
     viewport: ViewportData = { ...INITIAL_VIEWPORT };
     destroyCount = 0;
     removedConnectionIds: string[] = [];
+    importedVersion = "4.0.0";
     rejectNextImport = false;
     changeDuringImport = false;
     private readonly storyListeners = new Set<() => void>();
@@ -64,7 +65,10 @@ class InMemoryEngine implements CollaborativeEnginePort {
             this.emitStoryChanged();
         }
         this.story = document as DomainStoryDocument;
-        return { removedConnectionIds: [...this.removedConnectionIds] };
+        return {
+            removedConnectionIds: [...this.removedConnectionIds],
+            importedVersion: this.importedVersion,
+        };
     }
 
     export(): DomainStoryDocument {
@@ -230,15 +234,12 @@ describe("CollaborativeClient", () => {
             );
         });
 
-        it("resolves with the migration and repair warnings of the import", async () => {
+        it("resolves with the migration and repair warnings of the version and repairs the engine reports", async () => {
             const { client, engine } = attachedSetup();
             engine().removedConnectionIds = ["connection_1"];
-            const legacyText = JSON.stringify({
-                domain: { name: "", actors: {}, workObjects: {} },
-                dst: [{ version: "2.2.0" }],
-            });
+            engine().importedVersion = "2.2.0";
 
-            await expect(client.importText(legacyText)).resolves.toEqual({
+            await expect(client.importText(storyText("A"))).resolves.toEqual({
                 warnings: [
                     "Migrated the story document from EGN 2.2.0 to EGN 4.0.0.",
                     "Dropped the connection connection_1: its source or target is not in the story document.",
