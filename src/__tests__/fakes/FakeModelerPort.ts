@@ -54,6 +54,14 @@ export const INITIAL_FAKE_VIEWPORT: ViewportData = {
 
 const DEFAULT_EXPORT_PADDING = 20;
 const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+const PNG_REQUEST_KEYS: ReadonlySet<string> = new Set<keyof PngExportRequest>([
+    "padding",
+    "background",
+    "includeTitle",
+    "includeDescription",
+    "scale",
+    "cancellation",
+]);
 
 function emptyStory(): DomainStoryDocument {
     return {
@@ -83,7 +91,9 @@ function isConnection(record: BusinessObject): boolean {
  *   visual exports measure it;
  * - replay steps through the story with the domain's replay rules;
  * - subscriptions follow ADR API-2. Events are delivered synchronously, not
- *   debounced, and never after `destroy()`.
+ *   debounced, and never after `destroy()`;
+ * - a PNG export request with a key the port does not define is rejected,
+ *   so a host-side option such as an `AbortSignal` cannot leak through.
  */
 export class FakeModelerPort implements ModelerPort {
     private readonly subscriptions = new Subscriptions<FakeModelerEvents>([
@@ -194,6 +204,14 @@ export class FakeModelerPort implements ModelerPort {
     /** Settles on the next microtask unless the request is cancelled first. */
     exportPNG(request: PngExportRequest = {}): Promise<PngExportResult> {
         this.failures.throwIfArmed("exportPNG");
+        const unknownKey = Object.keys(request).find(
+            (key) => !PNG_REQUEST_KEYS.has(key),
+        );
+        if (unknownKey) {
+            return Promise.reject(
+                new TypeError(`Unknown PNG export request key: ${unknownKey}`),
+            );
+        }
         const scale = request.scale ?? 1;
         const { width, height } = this.exportSize(request.padding);
         const cancellation = request.cancellation;
@@ -313,7 +331,7 @@ export class FakeModelerPort implements ModelerPort {
         this.showViewport(viewport);
     }
 
-    /** Moves the story so its top-left shape corner lies at (0, 0). */
+    /** Moves the story so top-left corner of its elements lies at (0, 0). */
     alignToOrigin(): void {
         this.failures.throwIfArmed("alignToOrigin");
         this.align();
@@ -429,10 +447,13 @@ export class FakeModelerPort implements ModelerPort {
         return true;
     }
 
-    /** Counted before an armed failure throws: the attempt is what matters. */
+    /**
+     * Counted before an armed failure throws: the attempt is what matters.
+     * Subscriptions stay so a spec can see what a caller failed to release;
+     * `emit` delivers nothing once destroyed.
+     */
     destroy(): void {
         this.destroyCount++;
-        this.subscriptions.clear();
         this.failures.throwIfArmed("destroy");
     }
 
@@ -460,20 +481,20 @@ export class FakeModelerPort implements ModelerPort {
         return this.story.domainStory.businessObjects as MutableRecord[];
     }
 
-    private shapes(): MutableRecord[] {
+    private elementsOtherThanConnections(): MutableRecord[] {
         return this.records().filter((record) => !isConnection(record));
     }
 
     private storyBounds(): ViewportData | undefined {
-        const shapes = this.shapes();
-        if (shapes.length === 0) return undefined;
-        const left = Math.min(...shapes.map((shape) => shape.x));
-        const top = Math.min(...shapes.map((shape) => shape.y));
+        const elements = this.elementsOtherThanConnections();
+        if (elements.length === 0) return undefined;
+        const left = Math.min(...elements.map((element) => element.x));
+        const top = Math.min(...elements.map((element) => element.y));
         const right = Math.max(
-            ...shapes.map((shape) => shape.x + (shape.width ?? 0)),
+            ...elements.map((element) => element.x + (element.width ?? 0)),
         );
         const bottom = Math.max(
-            ...shapes.map((shape) => shape.y + (shape.height ?? 0)),
+            ...elements.map((element) => element.y + (element.height ?? 0)),
         );
         return { x: left, y: top, width: right - left, height: bottom - top };
     }

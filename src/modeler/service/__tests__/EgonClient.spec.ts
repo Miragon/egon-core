@@ -174,7 +174,7 @@ describe("EgonClient", () => {
             expect(modelerPort.destroyed).toBe(true);
         });
 
-        it("answers color requests with the built-in picker when none is configured", async () => {
+        it("installs the built-in picker when none is configured", async () => {
             const { modelerPort } = await createClient({
                 colorPicker: undefined,
             });
@@ -380,15 +380,15 @@ describe("EgonClient", () => {
             ]);
         });
 
-        it("delivers once to a callback subscribed twice", async () => {
+        it("leaves no subscription after two on() calls and one off()", async () => {
             const { client, modelerPort } = await createClient();
             const callback = vi.fn();
 
             client.on("story.changed", callback);
             client.on("story.changed", callback);
-            modelerPort.emit("story.changed");
+            client.off("story.changed", callback);
 
-            expect(callback).toHaveBeenCalledOnce();
+            expect(modelerPort.subscriberCount("story.changed")).toBe(0);
         });
 
         it.each(["on", "off"] as const)(

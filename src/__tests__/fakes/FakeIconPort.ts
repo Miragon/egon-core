@@ -137,10 +137,9 @@ export class FakeIconPort implements IconPort {
         this.subscriptions.remove("icons.changed", callback);
     }
 
-    /** Counted before an armed failure throws: the attempt is what matters. */
+    /** Counted before an armed failure throws; subscriptions stay visible. */
     destroy(): void {
         this.destroyCount++;
-        this.subscriptions.clear();
         this.failures.throwIfArmed("destroy");
     }
 

@@ -40,10 +40,6 @@ export class Subscriptions<
         return this.listenersOf(event).size;
     }
 
-    clear(): void {
-        this.listeners.forEach((callbacks) => callbacks.clear());
-    }
-
     private listenersOf(event: keyof Events): Set<unknown> {
         const callbacks = this.listeners.get(event);
         if (!callbacks) {

@@ -54,6 +54,24 @@ describe("FakeModelerPort", () => {
         expect(port.destroyCalls).toBe(1);
     });
 
+    it("keeps the subscriptions a caller left behind when it is destroyed", () => {
+        const port = new FakeModelerPort();
+        port.onColorPickerRequested(vi.fn());
+
+        port.destroy();
+
+        expect(port.subscriberCount("colorPicker.requested")).toBe(1);
+    });
+
+    it("rejects a PNG export request key the port does not define", async () => {
+        const port = new FakeModelerPort();
+        const request = { signal: AbortSignal.abort() } as never;
+
+        await expect(port.exportPNG(request)).rejects.toThrow(
+            new TypeError("Unknown PNG export request key: signal"),
+        );
+    });
+
     it("keeps the story of a failed import", () => {
         const port = new FakeModelerPort();
         const kept = aStory().titled("kept").actor("alice").toDocument({});
