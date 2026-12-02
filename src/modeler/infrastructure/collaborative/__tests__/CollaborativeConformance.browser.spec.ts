@@ -30,113 +30,225 @@ import filingAnInvoice from "./fixtures/filing-an-invoice.egn?raw";
  * helpers, which mount `EgonClient`, do not apply here.
  *
  * A skipped case and an advisory fail like a violated law, unless the case
- * is on `NOT_YET_MET`. That list only shrinks: an entry whose case starts to
- * pass fails the run until the entry is removed.
+ * is on `NOT_YET_MET`. An entry lists every shortfall its case shows, each
+ * with a pattern for the kit's message, so the case fails the run when it
+ * falls short in any other way. The list only shrinks: a listed shortfall
+ * that no longer shows fails the run until it is removed.
  */
 
-type Shortfall = "fails" | "skips" | "advises";
+type ShortfallKind = "fails" | "skips" | "advises";
+
+interface ExpectedShortfall {
+    readonly kind: ShortfallKind;
+    /** Matches the kit's message, so a shortfall for another reason fails the run. */
+    readonly detail: RegExp;
+}
 
 interface NotYetMet {
-    readonly shortfall: Shortfall;
     /** The decision or law gap behind it. */
     readonly reason: string;
+    /** Every shortfall the case shows today; each one must still show. */
+    readonly shortfalls: readonly ExpectedShortfall[];
 }
 
 const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
     // Laws
     "L1: an interaction open during importText never commits": {
-        shortfall: "skips",
+        shortfalls: [
+            {
+                kind: "skips",
+                detail: /^openInteraction is undefined — an interaction open during an import/,
+            },
+        ],
         reason: "the harness has no openInteraction yet: no label-editor driver",
     },
     "L3: config/axis edits fire onContentChanged too, with the export already updated":
         {
-            shortfall: "fails",
+            shortfalls: [
+                {
+                    kind: "fails",
+                    detail: /config mutation "add an actor icon to the icon set" fired no onContentChanged$/,
+                },
+            ],
             reason: "ICO-6 is not built: icon-set edits fire no content change",
         },
     "L5: a host's view change never commits an open interaction": {
-        shortfall: "skips",
+        shortfalls: [
+            {
+                kind: "skips",
+                detail: /^openInteraction is undefined — a host's view change over an open interaction/,
+            },
+        ],
         reason: "the harness has no openInteraction yet: no label-editor driver",
     },
     "L6: foreign content survives an import → export round-trip": {
-        shortfall: "fails",
+        shortfalls: [
+            {
+                kind: "fails",
+                detail: /foreign content was dropped on import → export: '"x-vendor-envelope": "kept"' is missing$/,
+            },
+        ],
         reason: "DOC-4 is not built: unknown fields of the envelope, domainStory, scope and iconSet are dropped",
     },
     // Recommendations (API-4 holds the client to them)
     "L1 (recommended, 1.5): an accepted import cancels a running gesture, its release included, and a rejected one leaves it running":
         {
-            shortfall: "skips",
+            shortfalls: [
+                {
+                    kind: "skips",
+                    detail: /^startGesture is undefined — that an import cancels a running gesture/,
+                },
+            ],
             reason: "the harness has no startGesture yet; ARC-8's gesture cancel is not built",
         },
     "drop (recommended, 1.6): an import from the change listener of a drop waits until the drop has ended, and its Promise settles after the import":
         {
-            shortfall: "skips",
+            shortfalls: [
+                {
+                    kind: "skips",
+                    detail: /^startGesture is undefined — that an import from the change listener of a drop/,
+                },
+            ],
             reason: "the harness has no startGesture yet; there is no import queue",
         },
     "drag start (recommended, 1.6): an import from the selection listener at the start of a move or a palette create runs once the drag has started, and then ends it":
         {
-            shortfall: "skips",
+            shortfalls: [
+                {
+                    kind: "skips",
+                    detail: /^startGesture is undefined — that an import from the selection listener at a drag's start/,
+                },
+            ],
             reason: "the harness has no startGesture yet; there is no import queue",
         },
     "user action (recommended, 1.6): an import from the selection listener of a delete, an undo or a redo waits until the command has finished, and imports keep their call order":
         {
-            shortfall: "advises",
+            shortfalls: [
+                {
+                    kind: "advises",
+                    detail: /^an import met the user's running command: .* the first ran before the command had finished \(the importText call in the change listener replaced the document at once\)/,
+                },
+                {
+                    kind: "skips",
+                    detail: /^the modeler exposes no elements surface \(optional\) — imports from the selection listener during a delete, an undo and a redo were not checked$/,
+                },
+            ],
             reason: "there is no import queue: an import from a change listener replaces the story inside the command",
         },
     "pan (recommended, 1.6): a pan is no gesture, and it runs on through an import from the current view, the one the import left or the one the host restores":
         {
-            shortfall: "skips",
+            shortfalls: [
+                {
+                    kind: "skips",
+                    detail: /^startPan is undefined — that a pan is no gesture/,
+                },
+            ],
             reason: "the harness has no startPan yet; ARC-6 swaps the canvas, ARC-8 keeps it",
         },
     "destroy from a listener (recommended, 1.6): a host may destroy the modeler from its listener at a drag's start, a drop, an Escape, a reveal() or an import, nothing throws, no listener is called afterwards and that import rejects, and a listener unsubscribed during a delivery is not called":
         {
-            shortfall: "skips",
+            shortfalls: [
+                {
+                    kind: "skips",
+                    detail: /^startGesture is undefined — .*; the modeler exposes no elements surface \(optional\) — a destroy\(\) from elements\.onSelection inside reveal\(\) was not checked$/,
+                },
+            ],
             reason: "the harness has no startGesture yet; a destroy is not held until the user's input ends",
         },
     "keys (recommended): a key aimed at the host's controls and editors or at <body> is left alone, a keydown or keyup without a key throws nothing, a key on the focused canvas acts":
         {
-            shortfall: "advises",
+            shortfalls: [
+                {
+                    kind: "advises",
+                    detail: /^keys left the canvas: Backspace on a host <button> next to the canvas stopped its propagation;/,
+                },
+                {
+                    kind: "skips",
+                    detail: /^the modeler exposes no elements surface \(optional\) — that Delete on the focused canvas removes a revealed element was not verified/,
+                },
+            ],
             reason: "keys leave the canvas: a key on a host control next to it has its propagation stopped",
         },
     // Optional surfaces that this conformance level needs
     "interaction (when present, 1.5): active() follows every gesture to its drop and its cancel, never an armed tool, and onChange reports each change once":
         {
-            shortfall: "skips",
+            shortfalls: [
+                {
+                    kind: "skips",
+                    detail: /^the modeler exposes no interaction surface \(optional, 1\.5\) — nothing to verify$/,
+                },
+            ],
             reason: "no interaction surface yet",
         },
     "elements (when present): stable ids across re-imports and unrelated edits, reveal and selection semantics":
         {
-            shortfall: "skips",
+            shortfalls: [
+                {
+                    kind: "skips",
+                    detail: /^the modeler exposes no elements surface \(optional\) — nothing to verify$/,
+                },
+            ],
             reason: "no elements surface yet",
         },
     "elements (when present): ids and names survive export → import, in this and in a fresh instance":
         {
-            shortfall: "skips",
+            shortfalls: [
+                {
+                    kind: "skips",
+                    detail: /^the modeler exposes no elements surface \(optional\) — nothing to verify$/,
+                },
+            ],
             reason: "no elements surface yet",
         },
     "elements (when present, recommended): ids created on two peers at the same time do not collide":
         {
-            shortfall: "skips",
+            shortfalls: [
+                {
+                    kind: "skips",
+                    detail: /^the modeler exposes no elements surface \(optional\) — nothing to verify$/,
+                },
+            ],
             reason: "no elements surface yet; DOC-6's wide ids are not built",
         },
     "elements.bounds (when present): a finite box in diagram coordinates for every listed id, undefined for an unknown one, live after a new element and a move":
         {
-            shortfall: "skips",
+            shortfalls: [
+                {
+                    kind: "skips",
+                    detail: /^the modeler exposes no elements surface \(optional\) — nothing to verify$/,
+                },
+            ],
             reason: "no elements surface yet",
         },
     "contentBounds (when present): a finite box in diagram coordinates around every listed element, live after a new element, unchanged by zoom and scroll":
         {
-            shortfall: "skips",
+            shortfalls: [
+                {
+                    kind: "skips",
+                    detail: /^the modeler exposes no contentBounds \(optional, 1\.3\) — nothing to verify$/,
+                },
+            ],
             reason: "no contentBounds yet",
         },
     // Outside this conformance level for good (API-4)
     "viewer (when shipped): read-only, silent, canonical, fits, reveals, keeps foreign content, unshaken by a rejected import":
         {
-            shortfall: "skips",
+            shortfalls: [
+                {
+                    kind: "skips",
+                    detail: /^createReadonly is undefined — the package ships no viewer mount$/,
+                },
+            ],
             reason: "API-4 leaves the read-only viewer out of this conformance level",
         },
     "appearance (when present, 1.5): a theme is view state, and a theme the modeler does not list draws themes[0], whatever mode the page shows":
         {
-            shortfall: "skips",
+            shortfalls: [
+                {
+                    kind: "skips",
+                    detail: /^the modeler exposes no appearance surface \(optional, 1\.5\) — nothing to verify$/,
+                },
+            ],
             reason: "API-4 leaves the appearance surface out of this conformance level",
         },
 };
@@ -333,20 +445,52 @@ const harness: ConformanceHarness = {
     },
 };
 
-class ConformanceShortfall extends Error {
-    constructor(
-        readonly shortfall: Exclude<Shortfall, "fails">,
-        caseName: string,
-        detail: string,
-    ) {
-        super(
-            `${shortfall === "skips" ? "SKIPPED" : "ADVISORY"} "${caseName}": ${detail}`,
-        );
-    }
+interface ObservedShortfall {
+    readonly kind: ShortfallKind;
+    readonly detail: string;
 }
 
-function shortfallOf(error: unknown): Shortfall {
-    return error instanceof ConformanceShortfall ? error.shortfall : "fails";
+/** Skips and advisories the kit reported, per case name; cases run one at a time. */
+const reportedShortfalls = new Map<string, ObservedShortfall[]>();
+
+function report(caseName: string, shortfall: ObservedShortfall): void {
+    const reported = reportedShortfalls.get(caseName) ?? [];
+    reported.push(shortfall);
+    reportedShortfalls.set(caseName, reported);
+}
+
+async function observeShortfalls(
+    caseName: string,
+    runCase: () => Promise<void>,
+): Promise<ObservedShortfall[]> {
+    reportedShortfalls.delete(caseName);
+    let failure: ObservedShortfall | undefined;
+    try {
+        await runCase();
+    } catch (error) {
+        failure = {
+            kind: "fails",
+            detail: error instanceof Error ? error.message : String(error),
+        };
+    }
+    const reported = reportedShortfalls.get(caseName) ?? [];
+    reportedShortfalls.delete(caseName);
+    return failure ? [...reported, failure] : reported;
+}
+
+function describeShortfalls(shortfalls: readonly ObservedShortfall[]): string {
+    return shortfalls
+        .map(({ kind, detail }) => `- ${kind}: ${detail}`)
+        .join("\n");
+}
+
+function isExpected(
+    observed: ObservedShortfall,
+    expected: ExpectedShortfall,
+): boolean {
+    return (
+        observed.kind === expected.kind && expected.detail.test(observed.detail)
+    );
 }
 
 describe("collaborative-modeler conformance", () => {
@@ -361,32 +505,58 @@ describe("collaborative-modeler conformance", () => {
             const caseName = testName.replace(/^conformance: /, "");
             const notYetMet = NOT_YET_MET[caseName];
             if (!notYetMet) {
-                return it(testName, runCase, CASE_TIMEOUT_MS);
+                return it(
+                    testName,
+                    async () => {
+                        const observed = await observeShortfalls(
+                            caseName,
+                            runCase,
+                        );
+                        expect(
+                            observed,
+                            `the case falls short:\n${describeShortfalls(observed)}`,
+                        ).toEqual([]);
+                    },
+                    CASE_TIMEOUT_MS,
+                );
             }
             return it(
                 `${testName} (not yet met: ${notYetMet.reason})`,
                 async () => {
-                    const outcome = await runCase().then(
-                        () => "passes",
-                        shortfallOf,
+                    const observed = await observeShortfalls(caseName, runCase);
+                    expect(
+                        observed.length,
+                        "the case passes now: remove it from NOT_YET_MET",
+                    ).toBeGreaterThan(0);
+                    const unexpected = observed.filter(
+                        (shortfall) =>
+                            !notYetMet.shortfalls.some((expected) =>
+                                isExpected(shortfall, expected),
+                            ),
                     );
                     expect(
-                        outcome,
-                        outcome === "passes"
-                            ? `the case passes now: remove it from NOT_YET_MET`
-                            : `the case ${outcome} instead: update its NOT_YET_MET entry`,
-                    ).toBe(notYetMet.shortfall);
+                        unexpected,
+                        `the case falls short in a way its NOT_YET_MET entry does not list:\n${describeShortfalls(unexpected)}`,
+                    ).toEqual([]);
+                    const nowMet = notYetMet.shortfalls.filter(
+                        (expected) =>
+                            !observed.some((shortfall) =>
+                                isExpected(shortfall, expected),
+                            ),
+                    );
+                    expect(
+                        nowMet.map(({ kind, detail }) => `${kind}: ${detail}`),
+                        "these shortfalls are gone: remove them from the NOT_YET_MET entry",
+                    ).toEqual([]);
                 },
                 CASE_TIMEOUT_MS,
             );
         },
         {
-            onSkip: (caseName, reason) => {
-                throw new ConformanceShortfall("skips", caseName, reason);
-            },
-            onAdvisory: (caseName, advice) => {
-                throw new ConformanceShortfall("advises", caseName, advice);
-            },
+            onSkip: (caseName, reason) =>
+                report(caseName, { kind: "skips", detail: reason }),
+            onAdvisory: (caseName, advice) =>
+                report(caseName, { kind: "advises", detail: advice }),
         },
     );
 

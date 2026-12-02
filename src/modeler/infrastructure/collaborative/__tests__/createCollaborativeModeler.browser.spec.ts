@@ -86,6 +86,25 @@ describe("createCollaborativeModeler", () => {
         );
     });
 
+    // The kit's foreign-content case stops at the first missing field, so it
+    // cannot hold the element-level half that already survives.
+    it("keeps an element record's unknown field through import and export", async () => {
+        const modeler = mountClient();
+        const document = JSON.parse(buyingACinemaTicket);
+        document.domainStory.businessObjects.find(
+            (element: { id: string }) => element.id === "shape_1001",
+        )["x-vendor-element"] = "kept";
+
+        await modeler.importText(JSON.stringify(document));
+
+        const exported = JSON.parse(modeler.exportText());
+        expect(
+            exported.domainStory.businessObjects.find(
+                (element: { id: string }) => element.id === "shape_1001",
+            )["x-vendor-element"],
+        ).toBe("kept");
+    });
+
     it("mounts only into an HTML element", () => {
         const modeler = createCollaborativeModeler();
         const svgHost = document.createElementNS(
