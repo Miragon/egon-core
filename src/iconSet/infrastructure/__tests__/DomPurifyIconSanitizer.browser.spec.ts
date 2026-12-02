@@ -72,7 +72,9 @@ describe("DomPurifyIconSanitizer with icons saved by SVG editors (browser)", () 
         (icon) => {
             const safe = sanitizer.sanitize(icon.svg);
 
-            expect(safe).not.toMatch(/sodipodi|inkscape:|foreignObject|<div/);
+            expect(safe).not.toMatch(
+                /sodipodi|inkscape:|rdf:|cc:|dc:|foreignObject|<div/,
+            );
         },
     );
 

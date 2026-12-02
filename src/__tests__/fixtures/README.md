@@ -33,4 +33,4 @@ the story is imported onto a live canvas.
 | --------------------------- | ------------------------------ | ------------------------------------------------------------------ |
 | `egn_cinema_story.egn.json` | new `{ iconSet, domainStory }` | The Domain Storytelling "cinema" example (4 shapes, 3 activities). |
 | `unicodeIcons.ts`           | reusable SVG fixture           | Unicode metadata/text, safe attributes, and deterministic geometry. |
-| `editorIcons.ts`            | reusable SVG fixtures          | Hand-written Inkscape, Illustrator and draw.io style icons, and hostile DOCTYPEs. |
+| `editorIcons.ts`            | reusable SVG fixtures          | Hand-written Inkscape, Illustrator, draw.io, Sketch and Batik style icons, and hostile DOCTYPEs. |
