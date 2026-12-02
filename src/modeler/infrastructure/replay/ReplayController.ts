@@ -12,6 +12,7 @@ import {
     type ReplayStory,
 } from "../../../story/domain/replay";
 import { ColorPickerCoordinator } from "../color-picker/ColorPickerCoordinator";
+import { offEditorEvent, onEditorEvent } from "../events/editorEvents";
 
 const HIDDEN_MARKER = "egon-replay-hidden";
 const CURRENT_MARKER = "egon-replay-current";
@@ -196,13 +197,21 @@ export class ReplayController {
     private listenForCommands(): void {
         if (this.commandListening) return;
         this.commandListening = true;
-        (this.eventBus.on as any)("commandStack.changed", this.commandChanged);
+        onEditorEvent(
+            this.eventBus,
+            "commandStack.changed",
+            this.commandChanged,
+        );
     }
 
     private stopListeningForCommands(): void {
         if (!this.commandListening) return;
         this.commandListening = false;
-        (this.eventBus.off as any)("commandStack.changed", this.commandChanged);
+        offEditorEvent(
+            this.eventBus,
+            "commandStack.changed",
+            this.commandChanged,
+        );
     }
 
     private publishIfChanged(previous: ReplayState): ReplayState {

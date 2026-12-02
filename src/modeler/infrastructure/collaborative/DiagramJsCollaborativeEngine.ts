@@ -11,6 +11,11 @@ import type { DomainStoryPropertiesService } from "../../service/DomainStoryProp
 import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
 import { ColorPickerController } from "../color-picker/ColorPickerController";
 import { createDefaultColorPickerProvider } from "../color-picker/DefaultColorPickerProvider";
+import {
+    offEditorEvent,
+    onEditorEvent,
+    type EditorEventListener,
+} from "../events/editorEvents";
 
 /**
  * `EgonClient`'s engine for the collaborative client: the same adapter and
@@ -44,7 +49,8 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         // An import replaces the session, and with it the command stack.
         this.stopFollowingPromotions = sessionOwner.onPromotion(
             (previous, current) => {
-                previous.eventBus.off(
+                offEditorEvent(
+                    previous.eventBus,
                     "commandStack.changed",
                     this.onCommandStackChanged,
                 );
@@ -102,10 +108,11 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
 
     destroy(): void {
         this.stopFollowingPromotions();
-        this.modelerAdapter
-            .getSessionOwner()
-            .getActiveSession()
-            .eventBus.off("commandStack.changed", this.onCommandStackChanged);
+        offEditorEvent(
+            this.modelerAdapter.getSessionOwner().getActiveSession().eventBus,
+            "commandStack.changed",
+            this.onCommandStackChanged,
+        );
         this.storyListeners.clear();
         this.colorPickerController.destroy();
         this.modelerAdapter.destroy();
@@ -123,14 +130,19 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     }
 
     private followStoryChanges(eventBus: EventBus): void {
-        eventBus.on("commandStack.changed", this.onCommandStackChanged);
+        onEditorEvent(
+            eventBus,
+            "commandStack.changed",
+            this.onCommandStackChanged,
+        );
     }
 
-    private readonly onCommandStackChanged = (event: unknown): void => {
-        // Clearing the history is housekeeping, not a change of the story.
-        if ((event as { trigger?: string }).trigger === "clear") {
-            return;
-        }
-        [...this.storyListeners].forEach((listener) => listener());
-    };
+    private readonly onCommandStackChanged: EditorEventListener<"commandStack.changed"> =
+        (event) => {
+            // Clearing the history is housekeeping, not a change of the story.
+            if (event.trigger === "clear") {
+                return;
+            }
+            [...this.storyListeners].forEach((listener) => listener());
+        };
 }

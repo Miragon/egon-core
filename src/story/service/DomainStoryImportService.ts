@@ -163,14 +163,6 @@ export class DomainStoryImportService {
 
         this.versionBanner.show(prepared.metadata.version);
 
-        // Internal half of the public `import.repaired` event (ADR DOC-2), so a
-        // host can tell the user the file was lossy.
-        if (prepared.removedConnections.length > 0) {
-            this.eventBus.fire("dst.import.repaired", {
-                removedConnections: prepared.removedConnections,
-            });
-        }
-
         // The element registry holds only diagram elements, so story metadata
         // would otherwise be lost on the next export.
         this.propertiesService.setProperties(
