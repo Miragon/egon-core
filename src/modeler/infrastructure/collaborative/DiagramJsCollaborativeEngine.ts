@@ -33,27 +33,24 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
             "100%",
             additionalModules,
         );
-        try {
-            const sessionOwner = this.modelerAdapter.getSessionOwner();
-            this.colorPickerController = new ColorPickerController(
-                this.modelerAdapter,
-                createDefaultColorPickerProvider(container),
-            );
-            this.followStoryChanges(sessionOwner.getActiveSession().eventBus);
-            // An import replaces the session, and with it the command stack.
-            this.stopFollowingPromotions = sessionOwner.onPromotion(
-                (previous, current) => {
-                    previous.eventBus.off(
-                        "commandStack.changed",
-                        this.onCommandStackChanged,
-                    );
-                    this.followStoryChanges(current.eventBus);
-                },
-            );
-        } catch (error) {
-            this.modelerAdapter.destroy();
-            throw error;
-        }
+        // Only listener registrations follow, so no rollback of the adapter
+        // is needed: none of them can throw.
+        const sessionOwner = this.modelerAdapter.getSessionOwner();
+        this.colorPickerController = new ColorPickerController(
+            this.modelerAdapter,
+            createDefaultColorPickerProvider(container),
+        );
+        this.followStoryChanges(sessionOwner.getActiveSession().eventBus);
+        // An import replaces the session, and with it the command stack.
+        this.stopFollowingPromotions = sessionOwner.onPromotion(
+            (previous, current) => {
+                previous.eventBus.off(
+                    "commandStack.changed",
+                    this.onCommandStackChanged,
+                );
+                this.followStoryChanges(current.eventBus);
+            },
+        );
     }
 
     import(document: unknown): CollaborativeImportData {

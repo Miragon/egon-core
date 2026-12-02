@@ -2,7 +2,12 @@ import type { CollaborativeModeler } from "@miragon/modeler-api";
 import { attachedHost } from "@miragon/modeler-api/conformance";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createCollaborativeModeler } from "../createCollaborativeModeler";
+import type CommandStack from "diagram-js/lib/command/CommandStack";
+
+import {
+    createCollaborativeModeler,
+    type CollaborativeClientOptions,
+} from "../createCollaborativeModeler";
 import { importFixture } from "../../../../__tests__/helpers/importFixture";
 import buyingACinemaTicket from "./fixtures/buying-a-cinema-ticket.egn?raw";
 
@@ -15,8 +20,10 @@ import buyingACinemaTicket from "./fixtures/buying-a-cinema-ticket.egn?raw";
 
 const mounted: { modeler: CollaborativeModeler; host: HTMLElement }[] = [];
 
-function mountClient(): CollaborativeModeler {
-    const modeler = createCollaborativeModeler();
+function mountClient(
+    options: CollaborativeClientOptions = {},
+): CollaborativeModeler {
+    const modeler = createCollaborativeModeler(options);
     const host = attachedHost();
     modeler.attachTo(host);
     mounted.push({ modeler, host });
@@ -128,6 +135,58 @@ describe("createCollaborativeModeler", () => {
                 (element: { id: string }) => element.id === "shape_1001",
             )["x-vendor-element"],
         ).toBe("kept");
+    });
+
+    it("clearing the undo history is no content change", () => {
+        const commandStacks: CommandStack[] = [];
+        const modeler = mountClient({
+            additionalModules: [
+                {
+                    __init__: ["historyProbe"],
+                    historyProbe: [
+                        "factory",
+                        [
+                            "commandStack",
+                            (commandStack: CommandStack) => {
+                                commandStacks.push(commandStack);
+                                return {};
+                            },
+                        ],
+                    ],
+                },
+            ],
+        });
+        let contentChanges = 0;
+        modeler.onContentChanged(() => {
+            contentChanges += 1;
+        });
+
+        commandStacks.forEach((commandStack) => commandStack.clear());
+
+        expect(commandStacks).toHaveLength(1);
+        expect(contentChanges).toBe(0);
+    });
+
+    it("mounts into an HTML element of another window", async () => {
+        const frame = document.createElement("iframe");
+        document.body.appendChild(frame);
+        const frameDocument = frame.contentDocument!;
+        const host = frameDocument.createElement("div");
+        Object.assign(host.style, { width: "800px", height: "600px" });
+        frameDocument.body.appendChild(host);
+        const modeler = createCollaborativeModeler();
+
+        try {
+            modeler.attachTo(host);
+            await modeler.importText(buyingACinemaTicket);
+
+            expect(JSON.parse(modeler.exportText()).domainStory.title).toBe(
+                JSON.parse(buyingACinemaTicket).domainStory.title,
+            );
+        } finally {
+            modeler.destroy();
+            frame.remove();
+        }
     });
 
     it("mounts only into an HTML element", () => {

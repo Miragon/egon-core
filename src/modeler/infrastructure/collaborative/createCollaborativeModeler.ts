@@ -40,7 +40,7 @@ export function createCollaborativeModeler(
         },
         fitOnImport: options.fitOnImport ?? true,
         mountEngine: (host) => {
-            if (!(host instanceof HTMLElement)) {
+            if (!isHtmlElement(host)) {
                 throw new TypeError(
                     "The collaborative client mounts into an HTML element",
                 );
@@ -52,4 +52,11 @@ export function createCollaborativeModeler(
         },
         reportError: reportPostCommitError,
     });
+}
+
+const XHTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
+
+/** By namespace, since every window has its own `HTMLElement` constructor. */
+function isHtmlElement(host: Element): host is HTMLElement {
+    return host.namespaceURI === XHTML_NAMESPACE;
 }
