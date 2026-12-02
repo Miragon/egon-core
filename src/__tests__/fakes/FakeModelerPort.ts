@@ -11,8 +11,6 @@ import type {
 } from "../../modeler/domain/export/VisualExport";
 import type { ViewportData } from "../../modeler/domain/model/Viewport";
 import type {
-    ColorPickerClosedData,
-    ColorPickerRequestData,
     ImportRepairData,
     ModelerPort,
 } from "../../modeler/domain/ports/ModelerPort";
@@ -34,8 +32,6 @@ type FakeModelerEvents = {
     "import.repaired": (repair: ImportRepairData) => void;
     "labels.changed": (labels: LabelDictionary) => void;
     "replay.changed": (state: ReplayState) => void;
-    "colorPicker.requested": (request: ColorPickerRequestData) => void;
-    "colorPicker.closed": (closed: ColorPickerClosedData) => void;
 };
 
 export type FakeModelerEventName = keyof FakeModelerEvents;
@@ -83,12 +79,14 @@ function isConnection(record: BusinessObject): boolean {
 }
 
 /**
- * An in-memory `ModelerPort` for service specs (ADR TST-5). It holds one
- * story document instead of a canvas:
+ * An in-memory `ModelerPort` for service specs (ADR TST-5), with every role
+ * a host test double implements and no color-picker bridge, which
+ * `FakeColorPickerBridge` adds. It holds one story document instead of a
+ * canvas:
  * - import replaces the story whole, or not at all when it fails, and
  *   reports a repair a spec announced with `repairNextImport`;
- * - align, fit, label renames and picked colors change that story, and the
- *   visual exports measure it;
+ * - align, fit, label renames and the colors the bridge paints change that
+ *   story, and the visual exports measure it;
  * - replay steps through the story with the domain's replay rules;
  * - subscriptions follow ADR API-2. Events are delivered synchronously, not
  *   debounced, and never after `destroy()`;
@@ -102,8 +100,6 @@ export class FakeModelerPort implements ModelerPort {
         "import.repaired",
         "labels.changed",
         "replay.changed",
-        "colorPicker.requested",
-        "colorPicker.closed",
     ]);
     private readonly failures = new InjectedFailures<keyof ModelerPort>();
     private story = emptyStory();
@@ -113,8 +109,6 @@ export class FakeModelerPort implements ModelerPort {
     private replayActive = false;
     private replayStepIndex: number | null = null;
     private replayShowsGroups = false;
-    private readonly openColorRequests = new Map<string, readonly string[]>();
-    private colorRequestCount = 0;
     private destroyCount = 0;
 
     // --- Spec controls ---
@@ -142,22 +136,17 @@ export class FakeModelerPort implements ModelerPort {
         return this.subscriptions.count(event);
     }
 
-    /** A user opens the color picker on these elements; returns the request id. */
-    requestColor(
-        elementIds: readonly string[],
-        color = "#000000",
-        anchor = { x: 0, y: 0 },
-    ): string {
-        this.colorRequestCount++;
-        const requestId = `color_request_${this.colorRequestCount}`;
-        this.openColorRequests.set(requestId, [...elementIds]);
-        this.emit("colorPicker.requested", {
-            requestId,
-            elementIds: [...elementIds],
-            color,
-            anchor,
-        });
-        return requestId;
+    /**
+     * What a confirmed color does to the story: every listed element gets the
+     * picked color, then the story changed. `FakeColorPickerBridge` calls it.
+     */
+    paint(elementIds: readonly string[], color: string): void {
+        this.records()
+            .filter((record) => elementIds.includes(record.id))
+            .forEach((record) => {
+                record.pickedColor = color;
+            });
+        this.emit("story.changed");
     }
 
     get destroyed(): boolean {
@@ -387,66 +376,6 @@ export class FakeModelerPort implements ModelerPort {
         this.unsubscribe("offReplayChanged", "replay.changed", callback);
     }
 
-    onColorPickerRequested(
-        callback: (request: ColorPickerRequestData) => void,
-    ): void {
-        this.subscribe(
-            "onColorPickerRequested",
-            "colorPicker.requested",
-            callback,
-        );
-    }
-
-    onColorPickerClosed(
-        callback: (closed: ColorPickerClosedData) => void,
-    ): void {
-        this.subscribe("onColorPickerClosed", "colorPicker.closed", callback);
-    }
-
-    offColorPickerRequested(
-        callback: (request: ColorPickerRequestData) => void,
-    ): void {
-        this.unsubscribe(
-            "offColorPickerRequested",
-            "colorPicker.requested",
-            callback,
-        );
-    }
-
-    offColorPickerClosed(
-        callback: (closed: ColorPickerClosedData) => void,
-    ): void {
-        this.unsubscribe(
-            "offColorPickerClosed",
-            "colorPicker.closed",
-            callback,
-        );
-    }
-
-    // --- Color picker ---
-
-    /** Paints the request's elements; false for a request that is not open. */
-    confirmPickedColor(requestId: string, color: string): boolean {
-        this.failures.throwIfArmed("confirmPickedColor");
-        const elementIds = this.openColorRequests.get(requestId);
-        if (!elementIds) return false;
-        this.records()
-            .filter((record) => elementIds.includes(record.id))
-            .forEach((record) => {
-                record.pickedColor = color;
-            });
-        this.closeColorRequest(requestId);
-        this.emit("story.changed");
-        return true;
-    }
-
-    cancelColorPicker(requestId: string): boolean {
-        this.failures.throwIfArmed("cancelColorPicker");
-        if (!this.openColorRequests.has(requestId)) return false;
-        this.closeColorRequest(requestId);
-        return true;
-    }
-
     /**
      * Counted before an armed failure throws: the attempt is what matters.
      * Subscriptions stay so a spec can see what a caller failed to release;
@@ -596,10 +525,5 @@ export class FakeModelerPort implements ModelerPort {
             this.emit("replay.changed", after);
         }
         return after;
-    }
-
-    private closeColorRequest(requestId: string): void {
-        this.openColorRequests.delete(requestId);
-        this.emit("colorPicker.closed", { requestId });
     }
 }

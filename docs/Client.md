@@ -46,7 +46,8 @@ static create(
 `additionalModules` accepts extra diagram-js
 [`ModuleDeclaration`](https://github.com/nikku/didi)s. `ports` is intended for
 testing — when supplied, the client uses the injected `modelerPort`/`iconPort`
-instead of creating diagram-js adapters.
+instead of creating diagram-js adapters (see
+[Test doubles through `ports`](#test-doubles-through-ports)).
 
 Each additional-module instance belongs to one editor session. Import creates a
 new instance for its candidate, including candidates that ultimately fail.
@@ -69,6 +70,45 @@ the same option. Initialization uses the normal icon sanitization and loading
 pipeline before `create()` resolves. If it fails, creation disposes the new
 client and rejects. Later `loadIcons()` calls and document imports replace this
 initial selection normally; removed starters do not return automatically.
+
+### Test doubles through `ports`
+
+```ts
+interface EgonClientPorts {
+    modelerPort: ModelerPort;
+    iconPort: IconPort;
+    colorPickerBridge?: ColorPickerBridgePort; // internal; omit it
+}
+```
+
+`ModelerPort` is the sum of role interfaces, all exported from `egon-core`,
+plus `destroy()`:
+
+| Role                  | Methods                                                                                                                                                              |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `StoryDocumentPort`   | `import`, `export`, `onStoryChanged`/`offStoryChanged`, `onImportRepaired`/`offImportRepaired`                                                                       |
+| `VisualExportPort`    | `exportSVG`, `exportPNG`                                                                                                                                             |
+| `ViewportPort`        | `getViewport`, `setViewport`, `alignToOrigin`, `fitToScreen`, `onViewportChanged`/`offViewportChanged`                                                               |
+| `LabelDictionaryPort` | `getLabelDictionary`, `renameLabels`, `onLabelsChanged`/`offLabelsChanged`                                                                                           |
+| `ReplayPort`          | `getReplayState`, `startReplay`, `stopReplay`, `nextReplayStep`, `previousReplayStep`, `seekReplayStep`, `setReplayShowGroups`, `onReplayChanged`/`offReplayChanged` |
+
+`IconPort` covers the icon set and `icons.changed`. `EgonClient` routes each
+host event to the role that owns it, so a double's `on*`/`off*` pair should
+follow the [event rules](#events): idempotent per callback, and one `off*`
+removes the subscription.
+
+The color-picker bridge is internal and not exported. Leave
+`colorPickerBridge` out: the client then opens no color picker, whatever
+`colorPicker` says. No provider is called and the built-in picker is not
+loaded. Test a `ColorPickerProvider` with a client created without `ports`.
+
+Migrating a double written for 0.3: delete `onColorPickerRequested`,
+`onColorPickerClosed`, `offColorPickerRequested`, `offColorPickerClosed`,
+`confirmPickedColor` and `cancelColorPicker`; the client no longer calls them.
+A class that keeps them still compiles, but an object literal typed as
+`ModelerPort` fails TypeScript's excess-property check until they are gone.
+Code that called them through a `ModelerPort` no longer compiles. Clients
+created without `ports` behave as before.
 
 ## Document operations
 

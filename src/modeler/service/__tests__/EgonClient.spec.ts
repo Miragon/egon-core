@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { EgonClient, type EgonEventName } from "../EgonClient";
+import {
+    EgonClient,
+    type EgonClientPorts,
+    type EgonEventName,
+} from "../EgonClient";
 import type { EgonClientConfig } from "../EgonClientConfig";
 import type { ColorPickerProvider } from "../ColorPickerProvider";
 import type { IconSetData, ViewportData } from "../../domain";
 import { aStory } from "../../../__tests__/builders/aStory";
+import { FakeColorPickerBridge } from "../../../__tests__/fakes/FakeColorPickerBridge";
 import { FakeIconPort } from "../../../__tests__/fakes/FakeIconPort";
 import {
     FakeModelerPort,
@@ -12,25 +17,27 @@ import {
 } from "../../../__tests__/fakes/FakeModelerPort";
 
 /**
- * Unit tier: `EgonClient` is the service facade over `ModelerPort` and
- * `IconPort`, so in-memory fakes replace both and the specs assert what a
- * host observes through the client (ADR TST-5). The real adapters are
- * covered by the browser tier.
+ * Unit tier: `EgonClient` is the service facade over `ModelerPort`,
+ * `IconPort` and the internal color-picker bridge, so in-memory fakes
+ * replace them and the specs assert what a host observes through the client
+ * (ADR TST-5). By default the specs pass the ports a host test double
+ * passes, without the bridge. The real adapters are covered by the browser
+ * tier.
  */
 
-interface Setup {
-    client: EgonClient;
+interface FakePorts extends EgonClientPorts {
     modelerPort: FakeModelerPort;
     iconPort: FakeIconPort;
+    colorPickerBridge?: FakeColorPickerBridge;
 }
 
-async function createClient(
+async function createClient<Ports extends FakePorts>(
     config: Partial<EgonClientConfig> = {},
     ports = {
         modelerPort: new FakeModelerPort(),
         iconPort: new FakeIconPort(),
-    },
-): Promise<Setup> {
+    } as Ports,
+): Promise<Ports & { client: EgonClient }> {
     const client = await EgonClient.create(
         {
             container: document.createElement("div"),
@@ -43,9 +50,19 @@ async function createClient(
     return { client, ...ports };
 }
 
+/** The ports of the diagram-js default: the modeler bridges its own picker. */
+function portsWithBridge() {
+    const modelerPort = new FakeModelerPort();
+    return {
+        modelerPort,
+        iconPort: new FakeIconPort(),
+        colorPickerBridge: new FakeColorPickerBridge(modelerPort),
+    };
+}
+
 function failingCreate(
     config: Partial<EgonClientConfig>,
-    ports: { modelerPort: FakeModelerPort; iconPort: FakeIconPort },
+    ports: FakePorts,
 ): Promise<EgonClient> {
     return EgonClient.create(
         { container: document.createElement("div"), ...config },
@@ -131,10 +148,9 @@ describe("EgonClient", () => {
         );
 
         it("rejects and releases the ports and the color picker when the icons fail to load", async () => {
-            const modelerPort = new FakeModelerPort();
-            const iconPort = new FakeIconPort();
+            const ports = portsWithBridge();
             const loadError = new Error("invalid starter pack");
-            iconPort.failNext("loadIcons", loadError);
+            ports.iconPort.failNext("loadIcons", loadError);
 
             await expect(
                 failingCreate(
@@ -142,57 +158,63 @@ describe("EgonClient", () => {
                         colorPicker: pendingProvider(),
                         defaultIcons: { actors: { Person: "<svg/>" } },
                     },
-                    { modelerPort, iconPort },
+                    ports,
                 ),
             ).rejects.toBe(loadError);
-            expect(iconPort.destroyed).toBe(true);
-            expect(modelerPort.destroyed).toBe(true);
-            expect(modelerPort.subscriberCount("colorPicker.requested")).toBe(
-                0,
-            );
-            expect(modelerPort.subscriberCount("colorPicker.closed")).toBe(0);
+            expect(ports.iconPort.destroyed).toBe(true);
+            expect(ports.modelerPort.destroyed).toBe(true);
+            expect(
+                ports.colorPickerBridge.subscriberCount(
+                    "colorPicker.requested",
+                ),
+            ).toBe(0);
+            expect(
+                ports.colorPickerBridge.subscriberCount("colorPicker.closed"),
+            ).toBe(0);
         });
     });
 
     describe("color picker", () => {
         it("rolls back a half-installed color picker and every port", async () => {
-            const modelerPort = new FakeModelerPort();
-            const iconPort = new FakeIconPort();
+            const ports = portsWithBridge();
             const setupError = new Error("closed listener failed");
-            modelerPort.failNext("onColorPickerClosed", setupError);
+            ports.colorPickerBridge.failNext("onColorPickerClosed", setupError);
 
             await expect(
-                failingCreate(
-                    { colorPicker: pendingProvider() },
-                    { modelerPort, iconPort },
-                ),
+                failingCreate({ colorPicker: pendingProvider() }, ports),
             ).rejects.toBe(setupError);
-            expect(modelerPort.subscriberCount("colorPicker.requested")).toBe(
-                0,
-            );
-            expect(iconPort.destroyed).toBe(true);
-            expect(modelerPort.destroyed).toBe(true);
+            expect(
+                ports.colorPickerBridge.subscriberCount(
+                    "colorPicker.requested",
+                ),
+            ).toBe(0);
+            expect(ports.iconPort.destroyed).toBe(true);
+            expect(ports.modelerPort.destroyed).toBe(true);
         });
 
         it("installs the built-in picker when none is configured", async () => {
-            const { modelerPort } = await createClient({
-                colorPicker: undefined,
-            });
-
-            expect(modelerPort.subscriberCount("colorPicker.requested")).toBe(
-                1,
+            const { colorPickerBridge } = await createClient(
+                { colorPicker: undefined },
+                portsWithBridge(),
             );
-            expect(modelerPort.subscriberCount("colorPicker.closed")).toBe(1);
+
+            expect(
+                colorPickerBridge.subscriberCount("colorPicker.requested"),
+            ).toBe(1);
+            expect(
+                colorPickerBridge.subscriberCount("colorPicker.closed"),
+            ).toBe(1);
         });
 
         it("paints the elements with the color a custom picker returns", async () => {
             const provider = pendingProvider(Promise.resolve("#123456"));
-            const { client, modelerPort } = await createClient({
-                colorPicker: provider,
-            });
+            const { client, colorPickerBridge } = await createClient(
+                { colorPicker: provider },
+                portsWithBridge(),
+            );
             client.import(BILLING);
 
-            modelerPort.requestColor(["alice", "bob"], "#000000");
+            colorPickerBridge.requestColor(["alice", "bob"], "#000000");
             await settle();
 
             const colors = client
@@ -212,28 +234,52 @@ describe("EgonClient", () => {
         });
 
         it("leaves color requests unanswered when the picker is disabled", async () => {
-            const { modelerPort } = await createClient({ colorPicker: false });
-
-            const requestId = modelerPort.requestColor(["alice"]);
-
-            expect(modelerPort.subscriberCount("colorPicker.requested")).toBe(
-                0,
+            const { colorPickerBridge } = await createClient(
+                { colorPicker: false },
+                portsWithBridge(),
             );
+
+            const requestId = colorPickerBridge.requestColor(["alice"]);
+
+            expect(
+                colorPickerBridge.subscriberCount("colorPicker.requested"),
+            ).toBe(0);
             // Still open: nothing confirmed or cancelled it.
-            expect(modelerPort.cancelColorPicker(requestId)).toBe(true);
+            expect(colorPickerBridge.cancelColorPicker(requestId)).toBe(true);
         });
 
         it("stops answering color requests once destroyed", async () => {
-            const { client, modelerPort } = await createClient({
-                colorPicker: pendingProvider(),
-            });
+            const { client, colorPickerBridge } = await createClient(
+                { colorPicker: pendingProvider() },
+                portsWithBridge(),
+            );
 
             client.destroy();
 
-            expect(modelerPort.subscriberCount("colorPicker.requested")).toBe(
-                0,
-            );
+            expect(
+                colorPickerBridge.subscriberCount("colorPicker.requested"),
+            ).toBe(0);
         });
+
+        // A host test double implements only ModelerPort and IconPort; the
+        // bridge is internal, so without it no picker is ever opened.
+        it.each([
+            ["the built-in picker", undefined],
+            ["a custom picker", pendingProvider()],
+        ])(
+            "works on host ports without a color-picker bridge when %s is configured",
+            async (_case, colorPicker) => {
+                const { client, modelerPort } = await createClient({
+                    colorPicker,
+                });
+
+                client.import(BILLING);
+                client.destroy();
+
+                expect(modelerPort.destroyed).toBe(true);
+                expect(colorPicker ?? vi.fn()).not.toHaveBeenCalled();
+            },
+        );
     });
 
     describe("story documents", () => {
@@ -391,18 +437,32 @@ describe("EgonClient", () => {
             expect(modelerPort.subscriberCount("story.changed")).toBe(0);
         });
 
-        it.each(["on", "off"] as const)(
-            "rejects an unknown event in %s without subscribing anything",
-            async (method) => {
+        // Names every object inherits, so an event lookup by key cannot
+        // mistake them for events.
+        const unknownEvents = [
+            "unknown.event",
+            "toString",
+            "constructor",
+            "__proto__",
+            "hasOwnProperty",
+        ];
+
+        it.each(
+            (["on", "off"] as const).flatMap((method) =>
+                unknownEvents.map((event) => ({ method, event })),
+            ),
+        )(
+            "rejects the unknown event $event in $method without subscribing anything",
+            async ({ method, event }) => {
                 const { client, modelerPort, iconPort } = await createClient();
                 const looseClient = client as unknown as Record<
                     "on" | "off",
                     (event: string, callback: () => void) => void
                 >;
 
-                expect(() =>
-                    looseClient[method]("unknown.event", vi.fn()),
-                ).toThrow(new TypeError("Unknown Egon event: unknown.event"));
+                expect(() => looseClient[method](event, vi.fn())).toThrow(
+                    new TypeError(`Unknown Egon event: ${event}`),
+                );
                 const subscriptions = modelerEvents.map(({ event }) =>
                     modelerPort.subscriberCount(event),
                 );

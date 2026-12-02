@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { aStory } from "../../builders/aStory";
 import { FakeIconPort } from "../FakeIconPort";
+import { FakeColorPickerBridge } from "../FakeColorPickerBridge";
 import { FakeModelerPort } from "../FakeModelerPort";
 import {
     FakeEditorSessionPort,
@@ -65,11 +66,11 @@ describe("FakeModelerPort", () => {
 
     it("keeps the subscriptions a caller left behind when it is destroyed", () => {
         const port = new FakeModelerPort();
-        port.onColorPickerRequested(vi.fn());
+        port.onReplayChanged(vi.fn());
 
         port.destroy();
 
-        expect(port.subscriberCount("colorPicker.requested")).toBe(1);
+        expect(port.subscriberCount("replay.changed")).toBe(1);
     });
 
     it("rejects a PNG export request key the port does not define", async () => {
@@ -113,6 +114,45 @@ describe("FakeModelerPort", () => {
             y: 37.5,
             original: { x: 75, y: 37.5 },
         });
+    });
+});
+
+describe("FakeColorPickerBridge", () => {
+    it("paints the elements of a confirmed request in its modeler's story, closes the request, and reports the change", () => {
+        const modeler = new FakeModelerPort();
+        modeler.import(aStory().actor("alice").actor("bob").toDocument({}));
+        const bridge = new FakeColorPickerBridge(modeler);
+        const closed = vi.fn();
+        const storyChanged = vi.fn();
+        bridge.onColorPickerClosed(closed);
+        modeler.onStoryChanged(storyChanged);
+        const requestId = bridge.requestColor(["alice"]);
+
+        expect(bridge.confirmPickedColor(requestId, "#123456")).toBe(true);
+
+        const colors = modeler
+            .export()
+            .domainStory.businessObjects.map(
+                (record) => (record as { pickedColor?: string }).pickedColor,
+            );
+        expect(colors).toEqual(["#123456", undefined]);
+        expect(closed).toHaveBeenCalledWith({ requestId });
+        expect(storyChanged).toHaveBeenCalledOnce();
+        expect(bridge.confirmPickedColor(requestId, "#123456")).toBe(false);
+        expect(bridge.cancelColorPicker(requestId)).toBe(false);
+    });
+
+    it("delivers no color-picker events once its modeler is destroyed", () => {
+        const modeler = new FakeModelerPort();
+        const bridge = new FakeColorPickerBridge(modeler);
+        const requested = vi.fn();
+        bridge.onColorPickerRequested(requested);
+
+        modeler.destroy();
+        bridge.requestColor(["alice"]);
+
+        expect(requested).not.toHaveBeenCalled();
+        expect(bridge.subscriberCount("colorPicker.requested")).toBe(1);
     });
 });
 

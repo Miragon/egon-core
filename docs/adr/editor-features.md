@@ -54,7 +54,9 @@ The core never aligns implicitly ([API-3](public-api.md#api-3)).
 - Status: accepted
 - History: 2026-09-11 client-scoped requests and passive previews (ADR 0026);
   2026-09-13 bundled default picker and provider contract replace the public
-  request protocol (ADR 0038)
+  request protocol (ADR 0038); 2026-12-02 the bridge between coordinator and
+  controller became its own internal port, optional for injected ports
+  ([API-1](public-api.md#api-1))
 
 **Context.** Color picking first used document-level `openColorPicker`,
 `defaultColor`, and `pickedColor` events with no client identity. Two modelers
@@ -81,6 +83,12 @@ story dirty, add undo entries, and break [ARC-4](architecture.md#arc-4).
 - A per-client controller validates hex, RGB, and RGBA results. It handles
   aborting, disposes each handle exactly once, contains provider errors, and
   rejects late results.
+- The controller reaches the coordinator through an internal
+  `ColorPickerBridgePort`, which the diagram-js modeler adapter implements.
+  It is not part of `ModelerPort`. When a host passes its own ports to
+  `EgonClient.create` without `colorPickerBridge`, no controller is created:
+  `colorPicker` has no effect, no provider is called and the built-in picker
+  is not loaded.
 - An internal coordinator, scoped to the editor session, records the exact
   selected elements when the color action is clicked. It accepts a result only
   while those elements and the selection are unchanged. Only one request is
@@ -115,6 +123,11 @@ story dirty, add undo entries, and break [ARC-4](architecture.md#arc-4).
   Preact.
 - **Show a disabled color action:** an action known to do nothing is
   misleading and inaccessible.
+- **A no-op bridge for injected ports:** it would load the built-in picker
+  for requests that never come. Leaving the controller out shows the same to
+  the host with less work.
+- **Reject injected ports without a bridge unless `colorPicker` is `false`:**
+  every host test double would have to name an internal concern.
 
 **Consequences.**
 

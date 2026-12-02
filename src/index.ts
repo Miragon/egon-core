@@ -12,9 +12,15 @@ export type {
     ColorPickerRequest,
 } from "./modeler/service/ColorPickerProvider";
 
-// Ports, for injecting test doubles into EgonClient.create.
+// Ports, for injecting test doubles into EgonClient.create. ModelerPort is
+// the sum of its roles (ADR API-1).
 export type {
     ModelerPort,
+    StoryDocumentPort,
+    VisualExportPort,
+    ViewportPort,
+    LabelDictionaryPort,
+    ReplayPort,
     // Payload of the `import.repaired` event (ADR DOC-2).
     ImportRepairData,
 } from "./modeler/domain/ports/ModelerPort";

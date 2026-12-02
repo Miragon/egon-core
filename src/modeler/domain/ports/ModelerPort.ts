@@ -23,39 +23,37 @@ export interface ImportRepairData {
     removedConnectionIds: string[];
 }
 
-/** Internal provider request scoped to one EgonClient instance. */
-export interface ColorPickerRequestData {
-    requestId: string;
-    elementIds: readonly string[];
-    color: string;
-    anchor: { readonly x: number; readonly y: number };
-}
-
-/** Identifies the provider handle that should be retired. */
-export interface ColorPickerClosedData {
-    requestId: string;
-}
-
-export interface ModelerPort {
+/**
+ * Importing and exporting the story document. `story.changed` and
+ * `import.repaired` belong here: a host saves on the first and warns before a
+ * save on the second.
+ */
+export interface StoryDocumentPort {
     /** Import an untrusted domain story document atomically. */
     import(document: DomainStoryDocument): void;
 
     export(): DomainStoryDocument;
 
+    /**
+     * Every `on*` of a port is idempotent per callback; one matching `off*`
+     * removes it, including a pending debounced delivery (ADR API-2).
+     */
+    onStoryChanged(callback: () => void): void;
+    offStoryChanged(callback: () => void): void;
+
+    /** Fires at most once per `import()`, and only when damage was repaired. */
+    onImportRepaired(callback: (repair: ImportRepairData) => void): void;
+    offImportRepaired(callback: (repair: ImportRepairData) => void): void;
+}
+
+/** Images of the domain story; reading them never changes it (ADR API-3). */
+export interface VisualExportPort {
     exportSVG(options?: SvgExportOptions): Promise<SvgExportResult>;
     exportPNG(options?: PngExportRequest): Promise<PngExportResult>;
+}
 
-    getLabelDictionary(): LabelDictionary;
-    renameLabels(changes: LabelRenameBatch): readonly string[];
-
-    getReplayState(): ReplayState;
-    startReplay(options?: ReplayStartOptions): ReplayState;
-    stopReplay(): ReplayState;
-    nextReplayStep(): ReplayState;
-    previousReplayStep(): ReplayState;
-    seekReplayStep(index: number): ReplayState;
-    setReplayShowGroups(value: boolean): ReplayState;
-
+/** What part of the canvas is shown, and where the story sits on it. */
+export interface ViewportPort {
     /** Returns a fresh object containing exactly `{ x, y, width, height }`. */
     getViewport(): ViewportData;
 
@@ -73,42 +71,44 @@ export interface ModelerPort {
      */
     fitToScreen(): void;
 
-    /**
-     * Every `on*` is idempotent per callback; one matching `off*` removes it,
-     * including a pending debounced delivery.
-     */
-    onStoryChanged(callback: () => void): void;
     /** Receives a fresh object containing exactly `{ x, y, width, height }`. */
     onViewportChanged(callback: (viewport: ViewportData) => void): void;
-
-    /** Fires at most once per `import()`, and only when damage was repaired. */
-    onImportRepaired(callback: (repair: ImportRepairData) => void): void;
-
-    offStoryChanged(callback: () => void): void;
     offViewportChanged(callback: (viewport: ViewportData) => void): void;
-    offImportRepaired(callback: (repair: ImportRepairData) => void): void;
+}
+
+/** The label dictionary and renames through it (ADR EDT-3). */
+export interface LabelDictionaryPort {
+    getLabelDictionary(): LabelDictionary;
+    renameLabels(changes: LabelRenameBatch): readonly string[];
 
     onLabelsChanged(callback: (labels: LabelDictionary) => void): void;
     offLabelsChanged(callback: (labels: LabelDictionary) => void): void;
+}
+
+/** Headless replay; the host runs the timers (ADR EDT-4). */
+export interface ReplayPort {
+    getReplayState(): ReplayState;
+    startReplay(options?: ReplayStartOptions): ReplayState;
+    stopReplay(): ReplayState;
+    nextReplayStep(): ReplayState;
+    previousReplayStep(): ReplayState;
+    seekReplayStep(index: number): ReplayState;
+    setReplayShowGroups(value: boolean): ReplayState;
+
     onReplayChanged(callback: (state: ReplayState) => void): void;
     offReplayChanged(callback: (state: ReplayState) => void): void;
+}
 
-    /** Synchronous; the per-client controller bridges provider lifecycle with them. */
-    onColorPickerRequested(
-        callback: (request: ColorPickerRequestData) => void,
-    ): void;
-    onColorPickerClosed(
-        callback: (closed: ColorPickerClosedData) => void,
-    ): void;
-    offColorPickerRequested(
-        callback: (request: ColorPickerRequestData) => void,
-    ): void;
-    offColorPickerClosed(
-        callback: (closed: ColorPickerClosedData) => void,
-    ): void;
-
-    confirmPickedColor(requestId: string, color: string): boolean;
-    cancelColorPicker(requestId: string): boolean;
-
+/**
+ * Everything `EgonClient` asks of the editor for one domain story, one role
+ * per interface (ADR API-1). The color-picker bridge is not part of it.
+ */
+export interface ModelerPort
+    extends
+        StoryDocumentPort,
+        VisualExportPort,
+        ViewportPort,
+        LabelDictionaryPort,
+        ReplayPort {
     destroy(): void;
 }

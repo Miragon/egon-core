@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { aStory } from "../../../__tests__/builders/aStory";
-import { FakeModelerPort } from "../../../__tests__/fakes/FakeModelerPort";
+import { FakeColorPickerBridge } from "../../../__tests__/fakes/FakeColorPickerBridge";
 import { RecordingErrorReporter } from "../../../__tests__/fakes/RecordingErrorReporter";
 import type {
     ColorPickerHandle,
@@ -20,29 +20,31 @@ function deferred<T>() {
 }
 
 function setup(provider: ColorPickerProvider) {
-    const port = new FakeModelerPort();
-    port.import(aStory().actor("shape_alice").toDocument({}));
+    const bridge = new FakeColorPickerBridge();
+    bridge.modeler.import(aStory().actor("shape_alice").toDocument({}));
     const errors = new RecordingErrorReporter();
-    const controller = new ColorPickerController(port, provider, errors);
+    const controller = new ColorPickerController(bridge, provider, errors);
     const closedRequests: string[] = [];
-    port.onColorPickerClosed(({ requestId }) => closedRequests.push(requestId));
+    bridge.onColorPickerClosed(({ requestId }) =>
+        closedRequests.push(requestId),
+    );
     const pickedColor = () =>
         (
-            port
+            bridge.modeler
                 .export()
                 .domainStory.businessObjects.find(
                     (record) =>
                         (record as { id?: string }).id === "shape_alice",
                 ) as { pickedColor?: string }
         ).pickedColor;
-    const openRequest = () => port.requestColor(["shape_alice"]);
+    const openRequest = () => bridge.requestColor(["shape_alice"]);
     // The modeler closes a request on its own, as an import or another
     // request does (ADR EDT-2).
     const closeFromModeler = (requestId: string) =>
-        port.cancelColorPicker(requestId);
+        bridge.cancelColorPicker(requestId);
     return {
         controller,
-        port,
+        bridge,
         errors,
         closedRequests,
         pickedColor,
@@ -58,19 +60,19 @@ async function settle(): Promise<void> {
 
 describe("ColorPickerController", () => {
     it("releases its request listener when the closed listener cannot be installed", () => {
-        const port = new FakeModelerPort();
+        const bridge = new FakeColorPickerBridge();
         const setupError = new Error("closed listener failed");
-        port.failNext("onColorPickerClosed", setupError);
+        bridge.failNext("onColorPickerClosed", setupError);
 
         expect(
             () =>
                 new ColorPickerController(
-                    port,
+                    bridge,
                     vi.fn(),
                     new RecordingErrorReporter(),
                 ),
         ).toThrow(setupError);
-        expect(port.subscriberCount("colorPicker.requested")).toBe(0);
+        expect(bridge.subscriberCount("colorPicker.requested")).toBe(0);
     });
 
     it.each([
@@ -127,7 +129,7 @@ describe("ColorPickerController", () => {
         const requestId = subject.openRequest();
 
         subject.closeFromModeler(requestId);
-        subject.port.emit("colorPicker.closed", { requestId });
+        subject.bridge.emit("colorPicker.closed", { requestId });
         choice.resolve("#ff0000");
         await settle();
 
@@ -204,7 +206,7 @@ describe("ColorPickerController", () => {
             result: choice.promise,
             dispose: () => calls.push("dispose"),
         }));
-        subject.port.onColorPickerClosed(() => calls.push("cancel"));
+        subject.bridge.onColorPickerClosed(() => calls.push("cancel"));
         subject.openRequest();
 
         subject.controller.destroy();
@@ -215,11 +217,11 @@ describe("ColorPickerController", () => {
         expect(subject.pickedColor()).toBeUndefined();
     });
 
-    describe("against a port that fails", () => {
-        function withFakePort(provider: ColorPickerProvider) {
-            const port = new FakeModelerPort();
+    describe("against a bridge that fails", () => {
+        function withFakeBridge(provider: ColorPickerProvider) {
+            const bridge = new FakeColorPickerBridge();
             const errors = new RecordingErrorReporter();
-            return { port, errors, provider };
+            return { bridge, errors, provider };
         }
 
         const pendingHandle = (dispose = vi.fn()): ColorPickerHandle => ({
@@ -228,14 +230,14 @@ describe("ColorPickerController", () => {
         });
 
         it("reports a request listener that cannot be released while the setup rolls back", () => {
-            const { port, errors } = withFakePort(vi.fn());
+            const { bridge, errors } = withFakeBridge(vi.fn());
             const setupError = new Error("closed listener failed");
             const cleanupError = new Error("request listener stuck");
-            port.failNext("onColorPickerClosed", setupError);
-            port.failNext("offColorPickerRequested", cleanupError);
+            bridge.failNext("onColorPickerClosed", setupError);
+            bridge.failNext("offColorPickerRequested", cleanupError);
 
             expect(
-                () => new ColorPickerController(port, vi.fn(), errors),
+                () => new ColorPickerController(bridge, vi.fn(), errors),
             ).toThrow(setupError);
             expect(errors.reported).toEqual([cleanupError]);
         });
@@ -243,21 +245,21 @@ describe("ColorPickerController", () => {
         it("reports listeners it cannot release on destroy, still retires the open request, and ignores later requests", () => {
             const dispose = vi.fn();
             const provider = vi.fn(() => pendingHandle(dispose));
-            const { port, errors } = withFakePort(provider);
+            const { bridge, errors } = withFakeBridge(provider);
             const controller = new ColorPickerController(
-                port,
+                bridge,
                 provider,
                 errors,
             );
-            port.requestColor(["shape_1"]);
+            bridge.requestColor(["shape_1"]);
             const requestStuck = new Error("request listener stuck");
             const closedStuck = new Error("closed listener stuck");
-            port.failNext("offColorPickerRequested", requestStuck);
-            port.failNext("offColorPickerClosed", closedStuck);
+            bridge.failNext("offColorPickerRequested", requestStuck);
+            bridge.failNext("offColorPickerClosed", closedStuck);
 
             controller.destroy();
             controller.destroy();
-            port.requestColor(["shape_2"]);
+            bridge.requestColor(["shape_2"]);
 
             expect(errors.reported).toEqual([requestStuck, closedStuck]);
             expect(dispose).toHaveBeenCalledOnce();
@@ -278,12 +280,12 @@ describe("ColorPickerController", () => {
             "cancels and reports a provider that returns %s",
             (_case, returned) => {
                 const provider = (() => returned) as ColorPickerProvider;
-                const { port, errors } = withFakePort(provider);
-                new ColorPickerController(port, provider, errors);
+                const { bridge, errors } = withFakeBridge(provider);
+                new ColorPickerController(bridge, provider, errors);
                 const closed = vi.fn();
-                port.onColorPickerClosed(closed);
+                bridge.onColorPickerClosed(closed);
 
-                const requestId = port.requestColor(["shape_1"]);
+                const requestId = bridge.requestColor(["shape_1"]);
 
                 // A handle without a dispose function also fails its disposal,
                 // which is reported on its own.
@@ -298,17 +300,17 @@ describe("ColorPickerController", () => {
 
         it("disposes the handle once, without cancelling again, when a provider closes its own request and returns an invalid handle", () => {
             const dispose = vi.fn();
-            const port = new FakeModelerPort();
+            const bridge = new FakeColorPickerBridge();
             const errors = new RecordingErrorReporter();
             const provider: ColorPickerProvider = (request) => {
-                port.cancelColorPicker(request.requestId);
+                bridge.cancelColorPicker(request.requestId);
                 return { dispose } as unknown as ColorPickerHandle;
             };
-            new ColorPickerController(port, provider, errors);
+            new ColorPickerController(bridge, provider, errors);
             const closed = vi.fn();
-            port.onColorPickerClosed(closed);
+            bridge.onColorPickerClosed(closed);
 
-            port.requestColor(["shape_1"]);
+            bridge.requestColor(["shape_1"]);
 
             expect(dispose).toHaveBeenCalledOnce();
             expect(closed).toHaveBeenCalledOnce();
@@ -320,50 +322,50 @@ describe("ColorPickerController", () => {
         });
 
         it("reports a provider that closes its own request and then throws, without cancelling again", () => {
-            const port = new FakeModelerPort();
+            const bridge = new FakeColorPickerBridge();
             const errors = new RecordingErrorReporter();
             const failure = new Error("provider failed after closing");
             const provider: ColorPickerProvider = (request) => {
-                port.cancelColorPicker(request.requestId);
+                bridge.cancelColorPicker(request.requestId);
                 throw failure;
             };
-            new ColorPickerController(port, provider, errors);
+            new ColorPickerController(bridge, provider, errors);
             const closed = vi.fn();
-            port.onColorPickerClosed(closed);
+            bridge.onColorPickerClosed(closed);
 
-            port.requestColor(["shape_1"]);
+            bridge.requestColor(["shape_1"]);
 
             expect(closed).toHaveBeenCalledOnce();
             expect(errors.reported).toEqual([failure]);
         });
 
-        it("reports a confirmation the port rejects", async () => {
+        it("reports a confirmation the bridge rejects", async () => {
             const provider: ColorPickerProvider = () => ({
                 result: Promise.resolve("#ff0000"),
                 dispose: vi.fn(),
             });
-            const { port, errors } = withFakePort(provider);
-            new ColorPickerController(port, provider, errors);
+            const { bridge, errors } = withFakeBridge(provider);
+            new ColorPickerController(bridge, provider, errors);
             const failure = new Error("confirmation rejected");
-            port.failNext("confirmPickedColor", failure);
+            bridge.failNext("confirmPickedColor", failure);
 
-            port.requestColor(["shape_1"]);
+            bridge.requestColor(["shape_1"]);
             await settle();
 
             expect(errors.reported).toEqual([failure]);
         });
 
-        it("reports a cancellation the port rejects after a provider failed", () => {
+        it("reports a cancellation the bridge rejects after a provider failed", () => {
             const failure = new Error("provider failed");
             const provider: ColorPickerProvider = () => {
                 throw failure;
             };
-            const { port, errors } = withFakePort(provider);
-            new ColorPickerController(port, provider, errors);
+            const { bridge, errors } = withFakeBridge(provider);
+            new ColorPickerController(bridge, provider, errors);
             const cancelFailure = new Error("cancellation rejected");
-            port.failNext("cancelColorPicker", cancelFailure);
+            bridge.failNext("cancelColorPicker", cancelFailure);
 
-            port.requestColor(["shape_1"]);
+            bridge.requestColor(["shape_1"]);
 
             expect(errors.reported).toEqual([cancelFailure, failure]);
         });
