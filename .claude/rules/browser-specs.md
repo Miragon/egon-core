@@ -7,13 +7,16 @@ paths:
 
 - Boot through `createTestDiagram()` for public-API specs or
   `createTestModeler()` for command-level specs, both in
-  `src/__tests__/helpers/`. Never hand-roll `new Diagram(...)` (ADR TST-2).
+  `src/__tests__/helpers/`. Boot `EgonClient.create()` directly only when the
+  spec must see exactly what a host gets. Never hand-roll `new Diagram(...)`
+  (ADR TST-2).
 - Create one harness per `it` and call its `cleanup()` in `afterEach`
   (ADR TST-2).
 - Wait on observable state, never on diagram-js timers or a fixed sleep. With
   `createTestDiagram()`, prove "no host event" with `events.none()` or
   `events.flush()`, and reach hidden services with `services.get()` instead of
-  a probe module (ADR TST-2).
+  a probe module. Pass a module only to replace a port, set an internal
+  config value, inject a failure or record every editor session (ADR TST-2).
 - Keep the header comment that says why the spec is in this tier
   (ADR TST-2, ADR ENG-5).
 - Specs that never touch the canvas, and every domain spec, stay in the unit

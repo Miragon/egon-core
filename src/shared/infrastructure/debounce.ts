@@ -2,9 +2,9 @@
 export const DEFAULT_DEBOUNCE_MS = 100;
 
 /**
- * Internal didi config token for that window. It stays out of
- * `EgonClientConfig`: only the browser test harness overrides it, so specs can
- * flush host callbacks instead of sleeping through the window.
+ * Internal, test-only didi config token for that window. It stays out of
+ * `EgonClientConfig`: the browser test harness overrides it, so specs can
+ * flush host callbacks instead of sleeping through the window (ADR TST-2).
  */
 export const HOST_EVENT_DEBOUNCE_CONFIG = "config.domainStoryHostEvents";
 
