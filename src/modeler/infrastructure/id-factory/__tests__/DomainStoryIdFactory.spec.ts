@@ -37,7 +37,6 @@ function runFactoryScenario<T>(scenario: string, timeout = 1000): T {
 
 /** Math.random is mocked so seeds are deterministic and collisions on demand. */
 describe("DomainStoryIdFactory", () => {
-
     it("avoids collisions within one instance by walking to the next id", () => {
         vi.spyOn(Math, "random").mockReturnValue(0.0001);
         const factory = new DomainStoryIdFactory();

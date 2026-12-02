@@ -55,7 +55,6 @@ async function settle(): Promise<void> {
 }
 
 describe("ColorPickerController", () => {
-
     it.each([
         "#abc",
         "#abcd",
