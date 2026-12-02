@@ -12,8 +12,11 @@ published package is validated.
   project is no longer described as the place where ports and diagram-js are
   mocked, because [TST-5](#tst-5) decides test doubles per layer;
   2026-12-02 the unit tier splits into a node `domain` project and the jsdom
-  `unit` project, and every project restores spies and global stubs before
-  each test
+  `unit` project, every project restores spies and global stubs before each
+  test, and the shared harness gains the story builder, held to domain
+  purity by the builder-purity rule, and the port fakes, because domain
+  specs must run without a DOM and every tier should build stories and
+  replace ports through one harness instead of per-spec copies
 - Enforced by: `coverage.thresholds` in `vite.config.mts`, checked by the CI
   `test` job; the builder-purity rule in `src/architecture.spec.ts`
 
@@ -56,7 +59,8 @@ empty, so test helpers and fixtures counted as production code.
     - The port fakes in `src/__tests__/fakes/` are the in-memory fakes with
       real semantics that [TST-5](#tst-5) prefers for service specs.
 - Coverage:
-    - `yarn test:coverage` runs both projects and merges their coverage into
+    - `yarn test:coverage` runs all three projects, `domain`, `unit` and
+      `browser`, and merges their coverage into
       one report. CI runs it in a single `test` job that installs Chromium.
       Shard with blob reports only once the browser tier takes more than about
       60 seconds.
