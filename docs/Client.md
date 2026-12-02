@@ -279,6 +279,12 @@ external references are removed. Malformed or fully removed artwork is retained
 under its original name as an empty inert SVG. Supported base64 PNG, JPEG, GIF
 and WebP data URLs are preserved after validation.
 
+Files saved by SVG editors such as Inkscape, Illustrator and draw.io are
+accepted: the XML declaration, comments and an SVG DOCTYPE without an internal
+subset are dropped, and base64 that is wrapped over several lines is
+unwrapped. A DOCTYPE that declares entities or carries an internal subset
+turns the icon into the empty inert SVG.
+
 `getIconConfiguration()` adds the information that selection-only `getIcons()`
 does not expose:
 

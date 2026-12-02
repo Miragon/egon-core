@@ -50,7 +50,10 @@ dictionary keys, export files, and the `addIcon` API.
 ## <a id="ico-2"></a>ICO-2 — Sanitize icon content at storage and again before rendering
 
 - Status: accepted
-- History: 2026-09-08 decided (ADR 0023)
+- History: 2026-09-08 decided (ADR 0023); 2026-12-02 accepts the output of
+  SVG editors: the prolog is dropped, a DOCTYPE without an internal subset is
+  accepted, and wrapped base64 is unwrapped, because icons from Inkscape,
+  Illustrator and draw.io that egon.io shows were stored as empty SVGs
 
 **Context.** Icons enter through story import, `loadIcons()`, and `addIcon()`.
 They were kept verbatim and published in CSS data URLs. For actors and work
@@ -77,9 +80,17 @@ Security Policy cannot be relied on, because hosts may not deploy one.
 - Inline `style` attributes are reparsed through the browser's CSSOM and
   rebuilt from an allowlist of SVG presentation properties. URLs must be local
   fragments.
+- Only the parsed root element is sanitized and stored. The XML declaration,
+  comments, and a DOCTYPE outside it are dropped.
+- A DOCTYPE is accepted only if it names `svg` and at most a public and system
+  identifier, as SVG editors write it. A DOCTYPE with an internal subset, any
+  entity declaration, a DOCTYPE for another root, and an `xml-stylesheet`
+  instruction turn the whole icon into the empty SVG.
 - SVG data URLs are decoded, sanitized, and re-encoded. Base64 PNG, JPEG, GIF,
   and WebP data URLs are kept only if they decode successfully and their byte
   signature matches the declared type.
+- ASCII whitespace in a base64 payload is removed before it is validated, as
+  browsers do, and the payload is stored without it.
 - If nothing drawable survives, the name stays registered with an empty
   24×24 SVG. The unsafe original is never used as a fallback.
 - Recoloring and data-URL wrapping use DOM attribute operations. The full
@@ -107,6 +118,10 @@ Security Policy cannot be relied on, because hosts may not deploy one.
   idempotent, so repeated save/open cycles converge.
 - Active SVG features, animation, unrestricted CSS, external resources, and
   non-image data URLs are no longer supported.
+- Icons from SVG editors keep their artwork, but stored icons lose the editor's
+  prolog and metadata. Illustrator files whose DOCTYPE declares namespace
+  entities (`ns_extend` and similar) still become the empty SVG; accepting
+  them would mean parsing an internal subset.
 - DOMPurify is part of the browser runtime. Upgrading it is a deliberate,
   reviewed change, because an upgrade can change which SVG content is
   accepted.

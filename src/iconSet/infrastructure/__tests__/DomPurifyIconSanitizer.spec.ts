@@ -2,11 +2,16 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import {
     decodeUtf8Base64,
+    encodeUtf8Base64,
     UNICODE_ICON_CONTENT,
     UNICODE_ICON_GEOMETRY,
     unicodeIconSource,
     type SvgRepresentation,
 } from "../../../__tests__/fixtures/unicodeIcons";
+import {
+    EMBEDDED_PNG_BASE64,
+    HOSTILE_DOCTYPE_ICONS,
+} from "../../../__tests__/fixtures/editorIcons";
 import {
     DomPurifyIconSanitizer,
     INERT_ICON_SVG,
@@ -262,6 +267,90 @@ describe("DomPurifyIconSanitizer", () => {
         );
         expect(parse(raster).querySelector("image")?.getAttribute("href")).toBe(
             `data:image/png;base64,${PNG_1PX}`,
+        );
+    });
+
+    describe("icons saved by SVG editors", () => {
+        const ARTWORK = '<path d="M2 2h20v20H2z"/>';
+
+        it("keeps nested image data URLs whose base64 is wrapped over several lines", () => {
+            const nestedSvg = `<svg xmlns="${SVG_NS}"><circle cx="5" cy="5" r="5"/></svg>`;
+            const nestedBase64 = btoa(nestedSvg);
+            const wrappedSvgBase64 = `${nestedBase64.slice(0, 20)}&#13;&#10;${nestedBase64.slice(20, 40)}&#9;${nestedBase64.slice(40)} `;
+            const wrappedPngBase64 = `${EMBEDDED_PNG_BASE64.slice(0, 50)}&#10;${EMBEDDED_PNG_BASE64.slice(50)}`;
+
+            const root = parse(
+                sanitizer.sanitize(
+                    `<svg xmlns="${SVG_NS}">` +
+                        `<image href="data:image/svg+xml;base64,${wrappedSvgBase64}"/>` +
+                        `<image href="data:image/png;base64,${wrappedPngBase64}"/>` +
+                        `</svg>`,
+                ),
+            );
+            const [svgImage, pngImage] = Array.from(
+                root.querySelectorAll("image"),
+            );
+
+            expect(
+                parse(
+                    decodeSvgDataUrl(svgImage.getAttribute("href")!),
+                ).querySelector("circle"),
+            ).not.toBeNull();
+            expect(pngImage.getAttribute("href")).toBe(
+                `data:image/png;base64,${EMBEDDED_PNG_BASE64}`,
+            );
+        });
+
+        it("keeps an icon data URL whose base64 is wrapped with any ASCII whitespace", () => {
+            const wrapped = `${EMBEDDED_PNG_BASE64.slice(0, 20)}\r\n${EMBEDDED_PNG_BASE64.slice(20, 40)}\t${EMBEDDED_PNG_BASE64.slice(40, 60)}\f${EMBEDDED_PNG_BASE64.slice(60)} `;
+
+            expect(sanitizer.sanitize(`data:image/png;base64,${wrapped}`)).toBe(
+                `data:image/png;base64,${EMBEDDED_PNG_BASE64}`,
+            );
+        });
+
+        it("still rejects wrapped base64 that is not valid once the whitespace is gone", () => {
+            expect(
+                sanitizer.sanitize(
+                    `data:image/png;base64,${EMBEDDED_PNG_BASE64.slice(0, 50)}\n${EMBEDDED_PNG_BASE64.slice(51)}`,
+                ),
+            ).toBe(INERT_ICON_SVG);
+            expect(
+                sanitizer.sanitize(
+                    `data:image/png;base64,${EMBEDDED_PNG_BASE64.slice(0, 50)}\v${EMBEDDED_PNG_BASE64.slice(50)}`,
+                ),
+            ).toBe(INERT_ICON_SVG);
+        });
+
+        it("drops an external DTD reference instead of storing it", () => {
+            const safe = sanitizer.sanitize(
+                `<?xml version="1.0"?><!DOCTYPE svg SYSTEM "https://attacker.test/evil.dtd"><svg xmlns="${SVG_NS}">${ARTWORK}</svg>`,
+            );
+
+            expect(safe).toBe(`<svg xmlns="${SVG_NS}">${ARTWORK}</svg>`);
+        });
+
+        it.each(HOSTILE_DOCTYPE_ICONS)(
+            "rejects a DOCTYPE with $attack",
+            ({ svg }) => {
+                expect(sanitizer.sanitize(svg)).toBe(INERT_ICON_SVG);
+                expect(
+                    sanitizer.sanitize(
+                        `data:image/svg+xml;base64,${encodeUtf8Base64(svg)}`,
+                    ),
+                ).toBe(`data:image/svg+xml;base64,${btoa(INERT_ICON_SVG)}`);
+                const nested = parse(
+                    sanitizer.sanitize(
+                        `<svg xmlns="${SVG_NS}">${ARTWORK}<image href="data:image/svg+xml;base64,${encodeUtf8Base64(svg)}"/></svg>`,
+                    ),
+                );
+                expect(
+                    decodeSvgDataUrl(
+                        nested.querySelector("image")?.getAttribute("href") ??
+                            "",
+                    ),
+                ).toBe(INERT_ICON_SVG);
+            },
         );
     });
 });

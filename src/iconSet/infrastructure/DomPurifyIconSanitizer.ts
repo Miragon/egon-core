@@ -120,6 +120,16 @@ const UNSAFE_CSS_VALUE =
     /(?:javascript\s*:|data\s*:|@import|expression\s*\(|(?:var|env|paint)\s*\(|-moz-binding|behavior\s*:)/i;
 const URL_FUNCTION = /url\s*\(/i;
 
+const XML_STYLESHEET = /<\?xml-stylesheet/i;
+const ENTITY_DECLARATION = /<!ENTITY/i;
+const DOCTYPE_DECLARATION = /<!DOCTYPE/i;
+// Editors write the SVG 1.1 DOCTYPE by reference only. Brackets are excluded
+// from the identifiers so that no internal subset (entities, default
+// attributes) can hide inside a match.
+const EXTERNAL_SVG_DOCTYPE =
+    /<!DOCTYPE\s+svg(?:\s+(?:PUBLIC\s+(?:"[^"<>[\]]*"|'[^'<>[\]]*')|SYSTEM)\s+(?:"[^"<>[\]]*"|'[^'<>[\]]*'))?\s*>/g;
+const ASCII_WHITESPACE = /[\t\n\f\r ]/g;
+
 const NON_RENDERING_CONTAINERS: readonly string[] = [
     "clipPath",
     "defs",
@@ -192,19 +202,21 @@ export class DomPurifyIconSanitizer implements IconSanitizerPort {
     }
 
     private sanitizeSvg(source: string, depth: number): string {
-        if (
-            !source ||
-            depth > 3 ||
-            /<!DOCTYPE|<\?xml-stylesheet/i.test(source)
-        ) {
+        if (!source || depth > 3 || this.hasUnsafeDeclaration(source)) {
             return INERT_ICON_SVG;
         }
 
-        if (!this.parseSvg(source)) {
+        const parsed = this.parseSvg(source);
+        if (!parsed) {
             return INERT_ICON_SVG;
         }
 
-        const purified = this.purifier.sanitize(source, {
+        // DOMPurify parses an SVG-namespace input as an XML fragment, where an
+        // XML declaration or DOCTYPE is illegal; the root alone drops them.
+        const rootMarkup = this.serializer.serializeToString(
+            parsed.documentElement,
+        );
+        const purified = this.purifier.sanitize(rootMarkup, {
             USE_PROFILES: { svg: true, svgFilters: true },
             NAMESPACE: SVG_NAMESPACE,
             ALLOW_ARIA_ATTR: true,
@@ -232,6 +244,14 @@ export class DomPurifyIconSanitizer implements IconSanitizerPort {
         }
 
         return this.serializer.serializeToString(root);
+    }
+
+    private hasUnsafeDeclaration(source: string): boolean {
+        return (
+            XML_STYLESHEET.test(source) ||
+            ENTITY_DECLARATION.test(source) ||
+            DOCTYPE_DECLARATION.test(source.replace(EXTERNAL_SVG_DOCTYPE, ""))
+        );
     }
 
     private parseSvg(source: string): XMLDocument | undefined {
@@ -481,7 +501,12 @@ export class DomPurifyIconSanitizer implements IconSanitizerPort {
             return undefined;
         }
 
-        return { mime, base64, payload: match[2] };
+        // Browsers decode base64 data URLs with ASCII whitespace removed, and
+        // editors wrap embedded images over several lines.
+        const payload = base64
+            ? match[2].replace(ASCII_WHITESPACE, "")
+            : match[2];
+        return { mime, base64, payload };
     }
 
     private decodeSvgDataUrl(parsed: ParsedDataUrl): string | undefined {
