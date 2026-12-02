@@ -9,7 +9,8 @@ import type { ImportRepairData } from "../../domain/ports";
 import type { DomainStoryDocument, ViewportData } from "../../domain";
 import type { DomainStoryPropertiesService } from "../../service/DomainStoryPropertiesService";
 import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
-import { ColorPickerController } from "../color-picker/ColorPickerController";
+import { ColorPickerController } from "../../service/ColorPickerController";
+import { postCommitErrorReporter } from "../postCommitErrorReporter";
 import { createDefaultColorPickerProvider } from "../color-picker/DefaultColorPickerProvider";
 import {
     offEditorEvent,
@@ -44,6 +45,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         this.colorPickerController = new ColorPickerController(
             this.modelerAdapter,
             createDefaultColorPickerProvider(container),
+            postCommitErrorReporter,
         );
         this.followStoryChanges(sessionOwner.getActiveSession().eventBus);
         // An import replaces the session, and with it the command stack.

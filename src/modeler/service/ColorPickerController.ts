@@ -1,10 +1,9 @@
-import type { ModelerPort } from "../../domain/ports";
+import type { ErrorReporter, ModelerPort } from "../domain/ports";
 import type {
     ColorPickerHandle,
     ColorPickerProvider,
-} from "../../service/ColorPickerProvider";
-import { isSupportedColor } from "../../../shared/domain/colorConverter";
-import { reportPostCommitError } from "../../../shared/infrastructure/reportError";
+} from "./ColorPickerProvider";
+import { isSupportedColor } from "../../shared/domain/colorConverter";
 
 interface ActiveProviderRequest {
     readonly requestId: string;
@@ -21,6 +20,7 @@ export class ColorPickerController {
     constructor(
         private readonly modelerPort: ModelerPort,
         private readonly provider: ColorPickerProvider,
+        private readonly errors: ErrorReporter,
     ) {
         modelerPort.onColorPickerRequested(this.onRequested);
         try {
@@ -29,7 +29,7 @@ export class ColorPickerController {
             try {
                 modelerPort.offColorPickerRequested(this.onRequested);
             } catch (cleanupError) {
-                reportPostCommitError(cleanupError);
+                this.errors.report(cleanupError);
             }
             throw error;
         }
@@ -42,12 +42,12 @@ export class ColorPickerController {
         try {
             this.modelerPort.offColorPickerRequested(this.onRequested);
         } catch (error) {
-            reportPostCommitError(error);
+            this.errors.report(error);
         }
         try {
             this.modelerPort.offColorPickerClosed(this.onClosed);
         } catch (error) {
-            reportPostCommitError(error);
+            this.errors.report(error);
         }
 
         const request = this.active;
@@ -104,7 +104,7 @@ export class ColorPickerController {
             } else if (active.handle) {
                 this.disposeHandle(active);
             }
-            reportPostCommitError(error);
+            this.errors.report(error);
             return;
         }
 
@@ -118,7 +118,7 @@ export class ColorPickerController {
         Promise.resolve(handle.result).then(
             (result) => this.settle(active, result),
             (error) => {
-                reportPostCommitError(error);
+                this.errors.report(error);
                 this.settle(active, null);
             },
         );
@@ -151,7 +151,7 @@ export class ColorPickerController {
                 this.modelerPort.cancelColorPicker(request.requestId);
             }
         } catch (error) {
-            reportPostCommitError(error);
+            this.errors.report(error);
         }
     }
 
@@ -161,7 +161,7 @@ export class ColorPickerController {
             try {
                 request.abortController.abort();
             } catch (error) {
-                reportPostCommitError(error);
+                this.errors.report(error);
             }
         }
         this.disposeHandle(request);
@@ -173,7 +173,7 @@ export class ColorPickerController {
         try {
             request.handle.dispose();
         } catch (error) {
-            reportPostCommitError(error);
+            this.errors.report(error);
         }
     }
 
@@ -181,7 +181,7 @@ export class ColorPickerController {
         try {
             this.modelerPort.cancelColorPicker(requestId);
         } catch (error) {
-            reportPostCommitError(error);
+            this.errors.report(error);
         }
     }
 }

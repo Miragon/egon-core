@@ -122,10 +122,13 @@ export class EgonClient {
                     );
                 }
                 const { ColorPickerController } =
-                    await import("../infrastructure/color-picker/ColorPickerController");
+                    await import("./ColorPickerController");
+                const { postCommitErrorReporter } =
+                    await import("../infrastructure/postCommitErrorReporter");
                 colorPickerController = new ColorPickerController(
                     modelerPort,
                     provider,
+                    postCommitErrorReporter,
                 );
             }
 
