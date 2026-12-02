@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ModuleDeclaration } from "didi";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
+import type EventBus from "diagram-js/lib/core/EventBus";
+import type { Shape } from "diagram-js/lib/model/Types";
 
 import { createTestDiagram, type TestDiagram } from "../createTestDiagram";
 import { TEST_ICON_SET } from "../testIconSet";
@@ -35,6 +38,22 @@ function storyWithGroup(id: string, x = -400): DomainStoryDocument {
             version: "4.0.0",
         },
     };
+}
+
+/**
+ * Fails materialization at `shapeId`, so an import throws only after its
+ * candidate session exists.
+ */
+function failingMaterialization(shapeId: string): ModuleDeclaration {
+    function failOnShape(eventBus: EventBus): void {
+        eventBus.on("shape.added", (event: { element: Shape }) => {
+            if (event.element.id === shapeId) {
+                throw new Error(`injected failure at ${shapeId}`);
+            }
+        });
+    }
+    failOnShape.$inject = ["eventBus"];
+    return { __init__: [failOnShape] };
 }
 
 describe("createTestDiagram (browser)", () => {
@@ -80,14 +99,28 @@ describe("createTestDiagram (browser)", () => {
             expect(diagram.services.get("commandStack")).toBe(live);
         });
 
-        it("ignores the candidate session of a failed import", async () => {
+        it("ignores the throwaway session of a visual export still rasterizing", async () => {
             diagram = await createTestDiagram();
             diagram.client.import(storyWithGroup("group_first"));
             const live = diagram.services.get<CommandStack>("commandStack");
 
+            const png = diagram.client.exportPNG();
+            const duringExport = diagram.services.get("commandStack");
+            await png;
+
+            expect(duringExport).toBe(live);
+        });
+
+        it("ignores the candidate session of an import that fails while materializing", async () => {
+            diagram = await createTestDiagram({}, [
+                failingMaterialization("group_broken"),
+            ]);
+            diagram.client.import(storyWithGroup("group_first"));
+            const live = diagram.services.get<CommandStack>("commandStack");
+
             expect(() =>
-                diagram!.client.import({} as DomainStoryDocument),
-            ).toThrow();
+                diagram!.client.import(storyWithGroup("group_broken")),
+            ).toThrow(/injected failure at group_broken/);
 
             expect(diagram.services.get("commandStack")).toBe(live);
         });

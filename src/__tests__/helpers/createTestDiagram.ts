@@ -1,4 +1,5 @@
 import type { Injector, ModuleDeclaration } from "didi";
+import type Canvas from "diagram-js/lib/core/Canvas";
 import type EventBus from "diagram-js/lib/core/EventBus";
 
 import {
@@ -91,28 +92,39 @@ export async function createTestDiagram(
 
 /**
  * Every editor session (the live one, import candidates, visual-export
- * renders) instantiates the probe. The newest one not yet destroyed is the
- * live session: candidates are either promoted, which destroys the previous
- * session, or destroyed themselves.
+ * renders) instantiates the probe. Candidates and export renders keep their
+ * canvas under a `[data-egon-import-candidate]` staging host until a
+ * promotion moves it into the container, and an export render lives there
+ * while it rasterizes asynchronously. So the live session is the newest
+ * undestroyed one whose canvas is outside any staging host: during a
+ * promotion that is the promoted candidate, never the previous session.
  */
 function trackLiveSessions(): {
     module: ModuleDeclaration;
     current(): Injector;
 } {
-    const live: Injector[] = [];
+    const undestroyed: Injector[] = [];
 
     function captureSession(injector: Injector, eventBus: EventBus): void {
-        live.push(injector);
+        undestroyed.push(injector);
         eventBus.on("diagram.destroy", () => {
-            live.splice(live.indexOf(injector), 1);
+            undestroyed.splice(undestroyed.indexOf(injector), 1);
         });
     }
     captureSession.$inject = ["injector", "eventBus"];
 
+    const isStaged = (injector: Injector): boolean =>
+        injector
+            .get<Canvas>("canvas")
+            .getContainer()
+            .closest("[data-egon-import-candidate]") !== null;
+
     return {
         module: { __init__: [captureSession] },
         current: () => {
-            const injector = live.at(-1);
+            const injector = undestroyed.findLast(
+                (candidate) => !isStaged(candidate),
+            );
             if (!injector) {
                 throw new Error("The client has no live editor session");
             }
