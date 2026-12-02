@@ -122,9 +122,9 @@ function trackLiveSessions(): {
     return {
         module: { __init__: [captureSession] },
         current: () => {
-            const injector = undestroyed.findLast(
-                (candidate) => !isStaged(candidate),
-            );
+            const injector = [...undestroyed]
+                .reverse()
+                .find((session) => !isStaged(session));
             if (!injector) {
                 throw new Error("The client has no live editor session");
             }
