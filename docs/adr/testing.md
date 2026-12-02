@@ -10,9 +10,12 @@ published package is validated.
   explicit coverage inputs (ADR 0036); 2026-10-26 coverage merges both tiers
   and gates each layer, the exclusions are explicit; 2026-12-01 the unit
   project is no longer described as the place where ports and diagram-js are
-  mocked, because [TST-5](#tst-5) decides test doubles per layer
+  mocked, because [TST-5](#tst-5) decides test doubles per layer;
+  2026-12-02 the unit tier splits into a node `domain` project and the jsdom
+  `unit` project, and every project restores spies and global stubs before
+  each test
 - Enforced by: `coverage.thresholds` in `vite.config.mts`, checked by the CI
-  `test` job
+  `test` job; the builder-purity rule in `src/architecture.spec.ts`
 
 **Context.** A real `EgonClient.create()` boot cannot run under jsdom.
 diagram-js measures SVG with `getBBox`, which jsdom reports as zero, so the
@@ -30,16 +33,28 @@ empty, so test helpers and fixtures counted as production code.
 
 **Decision.**
 
-- There are two Vitest projects:
-    - `unit` runs under jsdom and is the default for `yarn test` and
-      `test:watch`. It never runs the real canvas. What a spec may replace
-      with a test double depends on its layer ([TST-5](#tst-5)).
-    - `browser` runs headless Chromium through `@vitest/browser-playwright` and
-      includes only `*.browser.spec.ts` files. It runs alone with
-      `yarn test:browser`.
+- The unit tier is two Vitest projects, and `yarn test` and `test:watch` run
+  both. Neither runs the real canvas. What a spec may replace with a test
+  double depends on its layer ([TST-5](#tst-5)).
+    - `domain` runs `src/**/domain/**/__tests__/**` and the story builder's
+      spec under Node, without a DOM. Domain files import no DOM
+      ([ARC-1](architecture.md#arc-1)), so these specs need no jsdom setup.
+      `yarn test:domain:watch` runs it alone.
+    - `unit` runs every other non-browser spec under jsdom.
+- The browser tier is the `browser` project. It runs headless Chromium through
+  `@vitest/browser-playwright` and includes only `*.browser.spec.ts` files. It
+  runs alone with `yarn test:browser`.
+- Every project sets `restoreMocks` and `unstubGlobals`, so a spy or a global
+  stub never leaks into the next test and no spec resets them by hand.
 - Shared helpers and fixtures live in `src/__tests__/`, which the architecture
   scans skip. `importFixture` loads fixtures as JSON modules and clones them on
   every call, so the same registry works in Node, jsdom, and the browser.
+    - The story builder in `src/__tests__/builders/` builds element records,
+      linked elements and story documents without a canvas. It imports only
+      domain files, which an architecture rule enforces, so specs in every
+      project can use it.
+    - The port fakes in `src/__tests__/fakes/` are the in-memory fakes with
+      real semantics that [TST-5](#tst-5) prefers for service specs.
 - Coverage:
     - `yarn test:coverage` runs both projects and merges their coverage into
       one report. CI runs it in a single `test` job that installs Chromium.
@@ -67,6 +82,10 @@ empty, so test helpers and fixtures counted as production code.
 
 - **One environment for everything (happy-dom or a heavier jsdom shim):** no
   DOM shim computes real SVG geometry.
+- **Domain specs under jsdom:** environment setup made up about 70% of the
+  unit run's time, and every domain spec file paid it without using a DOM.
+  It would also let a domain spec lean on a DOM that domain code may not
+  use.
 - **Unit-only coverage (the original decision):** it understated coverage by
   30 points and rewarded mocking diagram-js over driving it.
 - **One threshold for all of `src`:** the layers differ by up to 17 points
@@ -77,14 +96,15 @@ empty, so test helpers and fixtures counted as production code.
 
 **Consequences.**
 
-- `yarn test` stays a fast jsdom loop. `yarn test:coverage` needs Chromium
+- `yarn test` stays a fast loop over the domain and unit projects.
+  `yarn test:coverage` needs Chromium
   locally (`yarn playwright install chromium`), and the CI coverage job
   downloads it.
 - A browser spec must end in `.browser.spec.ts`. Otherwise it runs under jsdom
   and fails on `getBBox`.
 - Browser specs count toward coverage, so adapter behaviour can be tested
   through the real canvas ([TST-2](#tst-2)). The mutation gate
-  ([TST-4](#tst-4)) still runs only the unit project, so domain logic needs
+  ([TST-4](#tst-4)) still runs only the unit tier, so domain logic needs
   unit specs.
 - A flaky browser spec now also blocks the coverage gate.
 
@@ -253,7 +273,8 @@ also pass while the package itself is broken, for example through:
 - Status: accepted
 - History: 2026-10-26 decided (ADR 0041); Stryker setup and rollout pending;
   2026-12-01 the test-first rule moved to [TST-5](#tst-5), which applies it
-  to every layer
+  to every layer; 2026-12-02 the runner config names both unit-tier
+  projects, since domain specs moved to the `domain` project
 - Enforced by: the per-file gate script and a raw-source rule for disable
   comments in `src/architecture.spec.ts`. Neither is in the repository yet.
 
@@ -277,7 +298,8 @@ worker.
 is the quality gate for `src/**/domain/**` only.
 
 - **Runner setup.**
-    - Stryker uses its own Vitest config that contains only the unit project.
+    - Stryker uses its own Vitest config that contains only the unit-tier
+      projects, `domain` and `unit`.
     - It uses `perTest` coverage analysis, the TypeScript checker, and
       `ignoreStatic: false`.
     - `src/architecture.spec.ts` is excluded, because it scans raw sources.

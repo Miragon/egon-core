@@ -102,8 +102,9 @@ validation, and migration details.
 | `yarn build`                 | Production build → `dist/` (ESM, `.d.ts` tree, styles)  |
 | `yarn dev`                   | Build in development mode                               |
 | `yarn demo`                  | Start the public-API demo through portless              |
-| `yarn test`                  | Run the unit suite (Vitest, jsdom)                      |
+| `yarn test`                  | Run the unit suite (Vitest: domain on node, rest jsdom) |
 | `yarn test:watch`            | Run unit tests in watch mode                            |
+| `yarn test:domain:watch`     | Run the domain specs alone in watch mode                |
 | `yarn test:coverage`         | Run unit and browser specs with merged coverage gates   |
 | `yarn test:coverage:ratchet` | Same, and raise any layer threshold that gained a point |
 | `yarn test:browser`          | Run browser-tier Vitest integration specs               |

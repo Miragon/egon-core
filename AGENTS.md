@@ -13,7 +13,10 @@ only from `src/index.ts`.
 ## Commands
 
 - `yarn build` — vite library build (ESM + `.d.ts` via vite-plugin-dts + style.css)
-- `yarn test` / `yarn test:watch` — vitest unit project (jsdom); config lives in `vite.config.mts`
+- `yarn test` / `yarn test:watch` — vitest unit tier: the `domain` project
+  (node, `src/**/domain/**/__tests__/**`) and the `unit` project (jsdom);
+  `yarn test:domain:watch` watches the domain project alone. Config lives in
+  `vite.config.mts`
 - `yarn test:browser` / `yarn test:browser:watch` — vitest browser project
   (headless chromium, `*.browser.spec.ts`); `yarn test:all` runs both
   projects without coverage
