@@ -71,6 +71,7 @@ describe("VisualExportService", () => {
             expect(capture!.story).toEqual(live.story);
             expect(capture!.iconCatalog.toRecord()).toEqual({
                 Kept: "<kept/>",
+                Person: "<svg/>",
             });
             expect(capture!.disposed).toBe(true);
             expect(live.disposed).toBe(false);
@@ -200,7 +201,7 @@ describe("VisualExportService", () => {
             await expect(png).rejects.toMatchObject({ name: "AbortError" });
         });
 
-        it("no longer cancels an export that already finished", async () => {
+        it("forgets an export that finished, so invalidating work no longer cancels it", async () => {
             const { rendering, exports } = setup();
             const signal = new HostSignal();
             const png = exports.exportPNG({ cancellation: signal });
@@ -208,9 +209,8 @@ describe("VisualExportService", () => {
             await png;
 
             exports.abortPending();
-            signal.abort();
 
-            await expect(png).resolves.toMatchObject({ width: 340 });
+            expect(rendering.cancellations[0]!.aborted).toBe(false);
             expect(signal.listeners).toBe(0);
         });
 
@@ -226,7 +226,7 @@ describe("VisualExportService", () => {
             expect(signal.listeners).toBe(0);
         });
 
-        it("rejects, disposes the capture and forgets the export when rendering fails", async () => {
+        it("rejects, disposes the capture and releases the host's signal when rendering fails", async () => {
             const { rendering, exports, captures } = setup();
             const failure = new Error("could not measure");
             rendering.failNext("renderSvg", failure);
@@ -237,10 +237,9 @@ describe("VisualExportService", () => {
             ).rejects.toBe(failure);
             expect(captures()[0]!.disposed).toBe(true);
             expect(signal.listeners).toBe(0);
-            expect(() => exports.abortPending()).not.toThrow();
         });
 
-        it("rejects, disposes the capture and forgets the export when rasterizing throws at once", async () => {
+        it("rejects, disposes the capture, releases the host's signal and forgets the export when rasterizing rejects", async () => {
             const { rendering, exports, captures } = setup();
             const failure = new Error("no canvas");
             rendering.failNext("rasterizePng", failure);
@@ -249,8 +248,11 @@ describe("VisualExportService", () => {
             await expect(
                 exports.exportPNG({ cancellation: signal }),
             ).rejects.toBe(failure);
+            exports.abortPending();
+
             expect(captures()[0]!.disposed).toBe(true);
             expect(signal.listeners).toBe(0);
+            expect(rendering.cancellations[0]!.aborted).toBe(false);
         });
 
         it("rejects a scale the renderer refuses and disposes the capture", async () => {

@@ -35,7 +35,9 @@ interface PendingRaster {
  *   (20 by default) on both sides;
  * - rasterizing rejects a scale that is not positive and finite, stays
  *   pending until the spec calls `finishRasters()`, and rejects with an
- *   `AbortError` as soon as its cancellation fires.
+ *   `AbortError` as soon as its cancellation fires;
+ * - rasterizing is asynchronous, so even an armed failure rejects and never
+ *   throws.
  */
 export class FakeVisualRenderingPort implements VisualRenderingPort<FakeSession> {
     private readonly failures = new InjectedFailures<
@@ -43,6 +45,7 @@ export class FakeVisualRenderingPort implements VisualRenderingPort<FakeSession>
     >();
     private readonly renderings: FakeRendering[] = [];
     private readonly rasters = new Set<PendingRaster>();
+    private readonly receivedCancellations: CancellationSignal[] = [];
 
     /** The next call of `step` throws `error`, once. */
     failNext(step: "renderSvg" | "rasterizePng", error: unknown): void {
@@ -51,6 +54,11 @@ export class FakeVisualRenderingPort implements VisualRenderingPort<FakeSession>
 
     get rendered(): readonly FakeRendering[] {
         return [...this.renderings];
+    }
+
+    /** Every cancellation rasterizing was given, in order. */
+    get cancellations(): readonly CancellationSignal[] {
+        return [...this.receivedCancellations];
     }
 
     get pendingRasters(): number {
@@ -97,7 +105,12 @@ export class FakeVisualRenderingPort implements VisualRenderingPort<FakeSession>
         scale = 1,
         cancellation: CancellationSignal,
     ): Promise<PngExportResult> {
-        this.failures.throwIfArmed("rasterizePng");
+        this.receivedCancellations.push(cancellation);
+        try {
+            this.failures.throwIfArmed("rasterizePng");
+        } catch (error) {
+            return Promise.reject(error);
+        }
         if (!Number.isFinite(scale) || scale <= 0) {
             return Promise.reject(
                 new RangeError("PNG scale must be a positive finite number"),

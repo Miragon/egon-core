@@ -16,7 +16,12 @@ export interface SessionImporter<Prepared extends PreparedStory> {
      */
     prepare(document: DomainStoryDocument): Prepared;
 
-    /** Draws a prepared story into a session that shows nothing yet. */
+    /**
+     * Draws a prepared story into a session that shows nothing yet, and adds
+     * the document's artwork to that session's icon catalog. A prepared story
+     * is drawn once: its element records become the drawn elements' records,
+     * so a second session needs a story prepared again.
+     */
     materialize(prepared: Prepared): void;
 }
 

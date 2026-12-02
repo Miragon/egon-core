@@ -82,18 +82,28 @@ export class FakeSession {
 }
 
 /**
- * An in-memory `EditorSessionPort` for service specs (ADR TST-5), with the
- * rules of the diagram-js sessions (ADR ARC-6):
+ * An in-memory `EditorSessionPort` for service specs (ADR TST-5). It shares
+ * these rules with `DiagramJsEditorSessions` (ADR ARC-6):
  * - preparing parses and repairs without touching a session: a document
  *   without a `domainStory.businessObjects` list is rejected, and every
  *   connection whose source or target is not an element of the document is
  *   dropped and reported (ADR DOC-2);
- * - a story is drawn only into a session that shows nothing yet;
+ * - drawing a story adds the document's actor and work-object artwork to the
+ *   session's icon catalog, over artwork of the same name; an actor wins
+ *   over a work object of the same name;
+ * - restoring an icon catalog adds artwork and replaces the artwork of an
+ *   icon name it already has;
+ * - promoting returns the session that was active.
+ * It is stricter than the real port on purpose, so a service that misuses
+ * sessions fails its unit spec instead of leaking a canvas:
+ * - a story is drawn only into a session that shows nothing yet, and a
+ *   prepared story is drawn only once, because the real port hands its
+ *   element records to the elements it draws;
  * - only a candidate that is neither disposed nor active can be promoted,
  *   and only a session that is not active can be disposed, once;
- * - a disposed session refuses every change;
- * - restoring an icon catalog adds artwork and replaces the artwork of an
- *   icon name it already has.
+ * - a disposed session refuses every change.
+ * Preparing ignores the session's icon catalog, which the real port reads
+ * to repair icon names with whitespace.
  * A step armed with `failNext` throws before it changes anything.
  */
 export class FakeEditorSessionPort implements EditorSessionPort<
@@ -102,6 +112,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
 > {
     private readonly failures = new InjectedFailures<FakeSessionStep>();
     private readonly created: FakeSession[] = [];
+    private readonly drawn = new WeakSet<FakePreparedStory>();
     private live: FakeSession;
 
     constructor() {
@@ -169,7 +180,15 @@ export class FakeEditorSessionPort implements EditorSessionPort<
                 if (session.story) {
                     throw new Error(`${session.name} already shows a story`);
                 }
+                if (this.drawn.has(prepared)) {
+                    throw new Error("A prepared story is drawn only once");
+                }
+                this.drawn.add(prepared);
                 session.story = structuredClone(prepared.document);
+                replaceArtwork(
+                    session.iconCatalog,
+                    documentArtwork(prepared.document),
+                );
             },
         };
     }
@@ -194,10 +213,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
             restore: (artwork) => {
                 this.failures.throwIfArmed("restoreIconCatalog");
                 this.requireUsable(session);
-                artwork.keysArray().forEach((name) => {
-                    session.iconCatalog.delete(name);
-                    session.iconCatalog.set(name, artwork.get(name));
-                });
+                replaceArtwork(session.iconCatalog, artwork);
             },
         };
     }
@@ -288,6 +304,26 @@ export class FakeSessionFollower implements SessionFollower<FakeSession> {
         this.changes.push(session);
         this.following = session;
     }
+}
+
+function replaceArtwork(
+    catalog: Dictionary<string>,
+    artwork: Dictionary<string>,
+): void {
+    artwork.keysArray().forEach((name) => {
+        catalog.delete(name);
+        catalog.set(name, artwork.get(name));
+    });
+}
+
+/** `Dictionary.set` keeps the first value, so actors win over work objects. */
+function documentArtwork(document: DomainStoryDocument): Dictionary<string> {
+    const artwork = new Dictionary<string>();
+    const { actors = {}, workObjects = {} } = document.iconSet ?? {};
+    [actors, workObjects].forEach((icons) =>
+        Object.entries(icons).forEach(([name, svg]) => artwork.set(name, svg)),
+    );
+    return artwork;
 }
 
 function emptyStory(): DomainStoryDocument {

@@ -1,12 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { aStory } from "../../../__tests__/builders/aStory";
 import { FakeModelerPort } from "../../../__tests__/fakes/FakeModelerPort";
 import { RecordingErrorReporter } from "../../../__tests__/fakes/RecordingErrorReporter";
-import type {
-    ColorPickerClosedData,
-    ColorPickerRequestData,
-    ModelerPort,
-} from "../../domain/ports";
 import type {
     ColorPickerHandle,
     ColorPickerProvider,
@@ -24,32 +20,35 @@ function deferred<T>() {
 }
 
 function setup(provider: ColorPickerProvider) {
-    const requested = new Set<(request: ColorPickerRequestData) => void>();
-    const closed = new Set<(event: ColorPickerClosedData) => void>();
-    const port = {
-        onColorPickerRequested: (callback: any) => requested.add(callback),
-        offColorPickerRequested: (callback: any) => requested.delete(callback),
-        onColorPickerClosed: (callback: any) => closed.add(callback),
-        offColorPickerClosed: (callback: any) => closed.delete(callback),
-        confirmPickedColor: vi.fn(() => true),
-        cancelColorPicker: vi.fn(() => true),
-    } as unknown as ModelerPort;
+    const port = new FakeModelerPort();
+    port.import(aStory().actor("shape_alice").toDocument({}));
     const errors = new RecordingErrorReporter();
     const controller = new ColorPickerController(port, provider, errors);
-    const emitRequest = (requestId = "request-1") => {
-        requested.forEach((callback) =>
-            callback({
-                requestId,
-                elementIds: ["Actor_1"],
-                color: "#000000",
-                anchor: { x: 20, y: 30 },
-            }),
-        );
+    const closedRequests: string[] = [];
+    port.onColorPickerClosed(({ requestId }) => closedRequests.push(requestId));
+    const pickedColor = () =>
+        (
+            port
+                .export()
+                .domainStory.businessObjects.find(
+                    (record) =>
+                        (record as { id?: string }).id === "shape_alice",
+                ) as { pickedColor?: string }
+        ).pickedColor;
+    const openRequest = () => port.requestColor(["shape_alice"]);
+    // The modeler closes a request on its own, as an import or another
+    // request does (ADR EDT-2).
+    const closeFromModeler = (requestId: string) =>
+        port.cancelColorPicker(requestId);
+    return {
+        controller,
+        port,
+        errors,
+        closedRequests,
+        pickedColor,
+        openRequest,
+        closeFromModeler,
     };
-    const emitClosed = (requestId = "request-1") => {
-        closed.forEach((callback) => callback({ requestId }));
-    };
-    return { controller, port, errors, emitRequest, emitClosed };
 }
 
 async function settle(): Promise<void> {
@@ -59,17 +58,9 @@ async function settle(): Promise<void> {
 
 describe("ColorPickerController", () => {
     it("releases its request listener when the closed listener cannot be installed", () => {
-        const requested = new Set<unknown>();
+        const port = new FakeModelerPort();
         const setupError = new Error("closed listener failed");
-        const port = {
-            onColorPickerRequested: (callback: unknown) =>
-                requested.add(callback),
-            offColorPickerRequested: (callback: unknown) =>
-                requested.delete(callback),
-            onColorPickerClosed: () => {
-                throw setupError;
-            },
-        } as unknown as ModelerPort;
+        port.failNext("onColorPickerClosed", setupError);
 
         expect(
             () =>
@@ -79,7 +70,7 @@ describe("ColorPickerController", () => {
                     new RecordingErrorReporter(),
                 ),
         ).toThrow(setupError);
-        expect(requested.size).toBe(0);
+        expect(port.subscriberCount("colorPicker.requested")).toBe(0);
     });
 
     it.each([
@@ -93,16 +84,13 @@ describe("ColorPickerController", () => {
         const choice = deferred<string | null>();
         const dispose = vi.fn();
         const subject = setup(() => ({ result: choice.promise, dispose }));
-        subject.emitRequest();
+        const requestId = subject.openRequest();
 
         choice.resolve(color);
         await settle();
 
-        expect(subject.port.confirmPickedColor).toHaveBeenCalledWith(
-            "request-1",
-            color,
-        );
-        expect(subject.port.cancelColorPicker).not.toHaveBeenCalled();
+        expect(subject.pickedColor()).toBe(color);
+        expect(subject.closedRequests).toEqual([requestId]);
         expect(dispose).toHaveBeenCalledTimes(1);
     });
 
@@ -119,15 +107,13 @@ describe("ColorPickerController", () => {
             result: choice.promise,
             dispose: vi.fn(),
         }));
-        subject.emitRequest();
+        const requestId = subject.openRequest();
 
         choice.resolve(color);
         await settle();
 
-        expect(subject.port.confirmPickedColor).not.toHaveBeenCalled();
-        expect(subject.port.cancelColorPicker).toHaveBeenCalledWith(
-            "request-1",
-        );
+        expect(subject.pickedColor()).toBeUndefined();
+        expect(subject.closedRequests).toEqual([requestId]);
     });
 
     it("aborts, disposes exactly once, and ignores a late result after closure", async () => {
@@ -138,17 +124,17 @@ describe("ColorPickerController", () => {
             signal = request.signal;
             return { result: choice.promise, dispose };
         });
-        subject.emitRequest();
+        const requestId = subject.openRequest();
 
-        subject.emitClosed();
-        subject.emitClosed();
+        subject.closeFromModeler(requestId);
+        subject.port.emit("colorPicker.closed", { requestId });
         choice.resolve("#ff0000");
         await settle();
 
         expect(signal?.aborted).toBe(true);
         expect(dispose).toHaveBeenCalledTimes(1);
-        expect(subject.port.confirmPickedColor).not.toHaveBeenCalled();
-        expect(subject.port.cancelColorPicker).not.toHaveBeenCalled();
+        expect(subject.pickedColor()).toBeUndefined();
+        expect(subject.errors.reported).toEqual([]);
     });
 
     it("retires a provider handle before opening a replacement request", () => {
@@ -158,23 +144,23 @@ describe("ColorPickerController", () => {
             dispose: () => calls.push(`dispose:${request.requestId}`),
         }));
 
-        subject.emitRequest("request-1");
-        subject.emitRequest("request-2");
+        const first = subject.openRequest();
+        subject.openRequest();
 
-        expect(calls).toEqual(["dispose:request-1"]);
+        expect(calls).toEqual([`dispose:${first}`]);
     });
 
     it("cleans up a handle returned after reentrant closure", () => {
         const dispose = vi.fn();
-        const subject = setup(() => {
-            subject.emitClosed();
+        const subject = setup((request) => {
+            subject.closeFromModeler(request.requestId);
             return {
                 result: new Promise<string | null>(() => undefined),
                 dispose,
             };
         });
 
-        subject.emitRequest();
+        subject.openRequest();
         expect(dispose).toHaveBeenCalledTimes(1);
     });
 
@@ -184,11 +170,9 @@ describe("ColorPickerController", () => {
             throw failure;
         });
 
-        subject.emitRequest();
+        const requestId = subject.openRequest();
 
-        expect(subject.port.cancelColorPicker).toHaveBeenCalledWith(
-            "request-1",
-        );
+        expect(subject.closedRequests).toEqual([requestId]);
         expect(subject.errors.reported).toEqual([failure]);
     });
 
@@ -203,14 +187,13 @@ describe("ColorPickerController", () => {
             },
         };
         const subject = setup(() => handle);
-        subject.emitRequest();
+        const requestId = subject.openRequest();
 
         choice.reject(rejection);
         await settle();
 
-        expect(subject.port.cancelColorPicker).toHaveBeenCalledWith(
-            "request-1",
-        );
+        expect(subject.closedRequests).toEqual([requestId]);
+        expect(subject.pickedColor()).toBeUndefined();
         expect(subject.errors.reported).toEqual([rejection, cleanup]);
     });
 
@@ -221,18 +204,15 @@ describe("ColorPickerController", () => {
             result: choice.promise,
             dispose: () => calls.push("dispose"),
         }));
-        (subject.port.cancelColorPicker as any).mockImplementation(() => {
-            calls.push("cancel");
-            return true;
-        });
-        subject.emitRequest();
+        subject.port.onColorPickerClosed(() => calls.push("cancel"));
+        subject.openRequest();
 
         subject.controller.destroy();
         choice.resolve("#ff0000");
         await settle();
 
         expect(calls).toEqual(["dispose", "cancel"]);
-        expect(subject.port.confirmPickedColor).not.toHaveBeenCalled();
+        expect(subject.pickedColor()).toBeUndefined();
     });
 
     describe("against a port that fails", () => {

@@ -114,7 +114,27 @@ describe("ImportTransaction", () => {
                 width: 410,
                 height: 310,
             });
-            expect(live.iconCatalog.toRecord()).toEqual({ Kept: ICON });
+            expect(live.iconCatalog.toRecord()).toEqual({
+                Kept: ICON,
+                Person: ICON,
+            });
+        });
+
+        it("keeps the imported artwork over the previous session's artwork of the same icon name", () => {
+            const { sessions, original, transaction } = setup();
+            original.iconCatalog.delete("Person");
+            original.iconCatalog.set("Person", "<previous person/>");
+            const imported = story("imported");
+
+            transaction.run({
+                ...imported,
+                iconSet: { ...imported.iconSet, actors: { Person: "<new/>" } },
+            });
+
+            expect(sessions.active().iconCatalog.toRecord()).toEqual({
+                Kept: ICON,
+                Person: "<new/>",
+            });
         });
 
         it("disposes the previous session and every candidate but the live one", () => {
@@ -379,11 +399,15 @@ describe("ImportTransaction", () => {
             expect(errors.reported).toEqual([failure]);
         });
 
-        it.each<["pendingExports" | "replay", string]>([
+        // A known defect, older than this transaction: these two steps are
+        // not guarded, so their failure skips publishing and disposal. The
+        // spec states what ADR ARC-6 promises; fixing it is a behaviour
+        // change for hosts and lands on its own, flipping `it.fails` to `it`.
+        it.fails.each<["pendingExports" | "replay", string]>([
             ["pendingExports", "cancelling pending visual exports"],
             ["replay", "moving the replay"],
         ])(
-            "at %s (%s) is reported and ends the import there, as before the transaction was a service",
+            "at %s (%s) is reported, keeps the import and still publishes and disposes",
             (collaborator) => {
                 const {
                     sessions,
@@ -402,8 +426,11 @@ describe("ImportTransaction", () => {
 
                 expect(titleOf(sessions.active())).toBe("imported");
                 expect(errors.reported).toEqual([failure]);
-                expect(sessions.active().notifications).toEqual([]);
-                expect(original.disposed).toBe(false);
+                expect(sessions.active().notifications).toEqual([
+                    { name: "iconSetChanged" },
+                    { name: "importCommitted" },
+                ]);
+                expect(original.disposed).toBe(true);
             },
         );
     });
@@ -462,6 +489,10 @@ describe("ImportTransaction", () => {
             transaction.run(story("outer"));
 
             expect(sessions.active().story?.domainStory.title).toBe("outer");
+            expect(sessions.sessions).toHaveLength(2);
+            expect(
+                sessions.sessions.map((session) => session.story?.domainStory),
+            ).not.toContainEqual(expect.objectContaining({ title: "nested" }));
             expect(errors.reported).toEqual([
                 new Error("Cannot start a reentrant import"),
             ]);

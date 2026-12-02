@@ -10,6 +10,7 @@ import {
 } from "../FakeEditorSessionPort";
 import { FakeVisualRenderingPort } from "../FakeVisualRenderingPort";
 import { RecordingErrorReporter } from "../RecordingErrorReporter";
+import { describeEditorSessionPortContract } from "../editorSessionPortContract";
 import { Dictionary } from "../../../story/domain/dictionary";
 
 /**
@@ -217,6 +218,43 @@ describe("FakeEditorSessionPort", () => {
         ).toThrow("session_1 already shows a story");
     });
 
+    it("adds the document's artwork to the catalog it draws into, over artwork of the same name and with actors first", () => {
+        const port = new FakeEditorSessionPort();
+        const session = port.active();
+        session.iconCatalog.set("Kept", "<kept/>");
+        session.iconCatalog.set("Person", "<old person/>");
+        const importer = port.importer(session);
+        const prepared = importer.prepare({
+            ...document(),
+            iconSet: {
+                name: "imported",
+                actors: { Person: "<new person/>", Both: "<actor/>" },
+                workObjects: { Ticket: "<ticket/>", Both: "<work object/>" },
+            },
+        });
+
+        importer.materialize(prepared);
+
+        expect(port.iconCatalog(session).read().toRecord()).toEqual({
+            Kept: "<kept/>",
+            Person: "<new person/>",
+            Both: "<actor/>",
+            Ticket: "<ticket/>",
+        });
+    });
+
+    it("draws a prepared story once; another session needs its own", () => {
+        const port = new FakeEditorSessionPort();
+        const prepared = port.importer(port.active()).prepare(document());
+        port.importer(port.active()).materialize(prepared);
+        const candidate = port.createCandidate();
+
+        expect(() => port.importer(candidate).materialize(prepared)).toThrow(
+            "A prepared story is drawn only once",
+        );
+        expect(candidate.story).toBeUndefined();
+    });
+
     it("promotes only a live candidate, and disposes only an inactive session once", () => {
         const port = new FakeEditorSessionPort();
         const first = port.active();
@@ -261,24 +299,6 @@ describe("FakeEditorSessionPort", () => {
         expect(() =>
             port.viewport(candidate).set({ x: 1, y: 2, width: 3, height: 4 }),
         ).toThrow("session_2 is disposed");
-    });
-
-    it("restores an icon catalog by adding artwork and replacing the artwork of a known name", () => {
-        const port = new FakeEditorSessionPort();
-        const session = port.active();
-        session.iconCatalog.set("Kept", "<kept/>");
-        session.iconCatalog.set("Person", "<old/>");
-        const artwork = new Dictionary<string>();
-        artwork.set("Person", "<new/>");
-        artwork.set("Ticket", "<ticket/>");
-
-        port.iconCatalog(session).restore(artwork);
-
-        expect(port.iconCatalog(session).read().toRecord()).toEqual({
-            Kept: "<kept/>",
-            Person: "<new/>",
-            Ticket: "<ticket/>",
-        });
     });
 
     it("exports a copy of the story a session shows, or an empty story", () => {
@@ -328,6 +348,11 @@ describe("FakeEditorSessionPort", () => {
         expect(viewport.get()).toEqual({ x: 1, y: 2, width: 3, height: 4 });
     });
 });
+
+describeEditorSessionPortContract("FakeEditorSessionPort", () => ({
+    port: new FakeEditorSessionPort(),
+    cleanup: () => undefined,
+}));
 
 describe("FakeSessionFollower", () => {
     it("follows every session it is moved to, and stays put when an armed move fails", () => {
@@ -430,6 +455,23 @@ describe("FakeVisualRenderingPort", () => {
         await expect(png).resolves.toMatchObject({ width: 15, height: 8 });
         expect(rendering.pendingRasters).toBe(0);
         expect(cancellation.listeners()).toBe(0);
+    });
+
+    it("rejects an armed raster failure instead of throwing, as the async renderer does, and keeps the cancellation it was given", async () => {
+        const rendering = new FakeVisualRenderingPort();
+        const failure = new Error("no canvas");
+        const cancellation = signal();
+        rendering.failNext("rasterizePng", failure);
+
+        const png = rendering.rasterizePng(
+            { svg: "<svg/>", width: 10, height: 5 },
+            1,
+            cancellation,
+        );
+
+        await expect(png).rejects.toBe(failure);
+        expect(rendering.cancellations).toEqual([cancellation]);
+        expect(rendering.pendingRasters).toBe(0);
     });
 
     it("rejects with an AbortError once cancelled, or at once when already cancelled", async () => {

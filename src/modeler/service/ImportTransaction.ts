@@ -117,8 +117,9 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
     ): void {
         const { sessions, pendingExports, hostSubscriptions, replay } =
             this.ports;
-        // The unguarded steps end the commit where they fail; the import has
-        // happened all the same, so their failure is only reported.
+        // A known defect kept from before this was a service: a failure in
+        // an unguarded step skips publishing and disposal, short of ADR
+        // ARC-6. Guarding them changes what hosts see, so it is its own fix.
         try {
             pendingExports.abortPending();
             // Only a commit expires the open request, and the previous
