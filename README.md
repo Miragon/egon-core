@@ -107,6 +107,8 @@ validation, and migration details.
 | `yarn test:coverage`         | Run unit and browser specs with merged coverage gates   |
 | `yarn test:coverage:ratchet` | Same, and raise any layer threshold that gained a point |
 | `yarn test:browser`          | Run browser-tier Vitest integration specs               |
+| `yarn test:browser:watch`    | Run browser-tier specs in watch mode                    |
+| `yarn test:all`              | Run unit and browser specs, without coverage            |
 | `yarn test:e2e`              | Run public Playwright journeys and stylesheet checks    |
 | `yarn test:e2e:headed`       | Run the Playwright journeys in a visible browser        |
 | `yarn test:package`          | Pack and test an isolated installed-package consumer    |

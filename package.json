@@ -41,6 +41,8 @@
         "test:coverage": "vitest run --coverage",
         "test:coverage:ratchet": "COVERAGE_RATCHET=1 vitest run --coverage",
         "test:browser": "vitest run --project browser",
+        "test:browser:watch": "vitest --project browser",
+        "test:all": "vitest run",
         "test:e2e": "node scripts/demo.mjs test e2e",
         "test:e2e:headed": "node scripts/demo.mjs test e2e --headed",
         "test:package": "node scripts/test-package.mjs",
