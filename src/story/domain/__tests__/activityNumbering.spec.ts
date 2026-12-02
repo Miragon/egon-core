@@ -7,6 +7,9 @@ import {
     restoredNumberAssignments,
 } from "../activityNumbering";
 import { ElementTypes } from "../elementTypes";
+import type { ActivityCanvasObject } from "../canvasObject";
+import { aStory } from "../../../__tests__/builders/aStory";
+import type { ElementGraph } from "../../../__tests__/builders/elementGraph";
 
 describe("numberingOnDirectionChange", () => {
     it("clears the number when the current source is an actor", () => {
@@ -285,53 +288,59 @@ describe("restoredNumberAssignments", () => {
 });
 
 describe("activitiesFromActors", () => {
-    const activity = (
-        id: string,
-        sourceType: string,
-        number?: number | null,
-    ) => ({
-        id,
-        source: { type: sourceType },
-        businessObject: { number },
-    });
+    const activitiesOf = (graph: ElementGraph) =>
+        graph.elements.filter(
+            (element) => element.type === ElementTypes.ACTIVITY,
+        ) as ActivityCanvasObject[];
+    const ids = (activities: readonly ActivityCanvasObject[]) =>
+        activities.map((activity) => activity.id);
 
-    it("keeps only activities whose source is an actor", () => {
-        const fromActor = activity("a", ElementTypes.ACTOR + "Person", 1);
-        const fromWorkObject = activity(
-            "b",
-            ElementTypes.WORKOBJECT + "Document",
-            2,
-        );
+    it("keeps only numbered activities, which start at an actor", () => {
+        const graph = aStory()
+            .actor("alice")
+            .workObject("invoice")
+            .activity("alice", "invoice", { id: "numbered", number: 1 })
+            .activity("invoice", "alice", { id: "unnumbered", number: 2 })
+            .buildGraph();
 
-        expect(activitiesFromActors([fromActor, fromWorkObject])).toEqual([
-            fromActor,
+        expect(ids(activitiesFromActors(activitiesOf(graph)))).toEqual([
+            "numbered",
         ]);
     });
 
-    it("sorts ascending by activity number", () => {
-        const first = activity("a", ElementTypes.ACTOR + "Person", 1);
-        const second = activity("b", ElementTypes.ACTOR + "Person", 2);
-        const third = activity("c", ElementTypes.ACTOR + "Person", 3);
+    it("sorts ascending by sequence number", () => {
+        const graph = aStory()
+            .actor("alice")
+            .workObject("invoice")
+            .activity("alice", "invoice", { id: "third", number: 3 })
+            .activity("alice", "invoice", { id: "first", number: 1 })
+            .activity("alice", "invoice", { id: "second", number: 2 })
+            .buildGraph();
 
-        expect(activitiesFromActors([third, first, second])).toEqual([
-            first,
-            second,
-            third,
+        expect(ids(activitiesFromActors(activitiesOf(graph)))).toEqual([
+            "first",
+            "second",
+            "third",
         ]);
     });
 
     it("does not mutate the input array", () => {
-        const input = [
-            activity("b", ElementTypes.ACTOR + "Person", 2),
-            activity("a", ElementTypes.ACTOR + "Person", 1),
-        ];
-        const inputBefore = [...input];
+        const input = activitiesOf(
+            aStory()
+                .actor("alice")
+                .workObject("invoice")
+                .activity("alice", "invoice", { id: "b", number: 2 })
+                .activity("alice", "invoice", { id: "a", number: 1 })
+                .buildGraph(),
+        );
 
         activitiesFromActors(input);
 
-        expect(input).toEqual(inputBefore);
+        expect(ids(input)).toEqual(["b", "a"]);
     });
 
+    // The builder refuses an activity without a source, so this malformed
+    // one is written by hand.
     it("drops activities without a source", () => {
         expect(
             activitiesFromActors([
