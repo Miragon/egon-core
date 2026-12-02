@@ -1,0 +1,50 @@
+{
+  "iconSet": {
+    "name": "conformance",
+    "actors": {
+      "Person": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"#1f77b4\"/></svg>"
+    },
+    "workObjects": {
+      "Document": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"2\" width=\"20\" height=\"20\" fill=\"#2ca02c\"/></svg>"
+    }
+  },
+  "domainStory": {
+    "businessObjects": [
+      {
+        "id": "connection_4001",
+        "type": "domainStory:activity",
+        "name": "files",
+        "number": 1,
+        "source": "shape_3001",
+        "target": "shape_3002",
+        "waypoints": [
+          {
+            "x": 275,
+            "y": 188
+          },
+          {
+            "x": 450,
+            "y": 188
+          }
+        ]
+      },
+      {
+        "id": "shape_3001",
+        "type": "domainStory:actorPerson",
+        "name": "Clerk",
+        "x": 200,
+        "y": 150
+      },
+      {
+        "id": "shape_3002",
+        "type": "domainStory:workObjectDocument",
+        "name": "Invoice",
+        "x": 450,
+        "y": 150
+      }
+    ],
+    "title": "Filing an invoice",
+    "description": "",
+    "version": "4.0.0"
+  }
+}

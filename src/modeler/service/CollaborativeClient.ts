@@ -1,0 +1,158 @@
+import type { CollaborativeEnginePort } from "../domain/ports/CollaborativeEnginePort";
+import { Viewport } from "../domain/model/Viewport";
+import {
+    formatStoryDocumentText,
+    parseStoryDocumentText,
+} from "../../story/domain/storyDocumentText";
+import { importWarnings } from "../../story/domain/importWarnings";
+
+/**
+ * Shaped like the collaborative-modeler contract's `ModelerMeta`; this layer
+ * imports no package (architecture rule D), so the infrastructure factory
+ * checks that the shapes match.
+ */
+export interface CollaborativeClientMeta {
+    readonly notation: string;
+    readonly apiVersion: string;
+    readonly editable: boolean;
+}
+
+/** Shaped like the contract's `ImportResult`. */
+export interface CollaborativeImportResult {
+    warnings: string[];
+}
+
+export interface CollaborativeClientSetup {
+    readonly meta: CollaborativeClientMeta;
+    /** `false` hands the view after an import to the host. */
+    readonly fitOnImport: boolean;
+    readonly mountEngine: (host: Element) => CollaborativeEnginePort;
+    /** Where a failing host listener goes, so the next listener still runs. */
+    readonly reportError: (error: unknown) => void;
+}
+
+/**
+ * A client that passes the story document as text, the second facade over
+ * `EgonClient`'s engine (ADR API-4). It is shaped like the contract's
+ * `CollaborativeModeler`; `createCollaborativeModeler` builds it.
+ */
+export class CollaborativeClient {
+    readonly meta: CollaborativeClientMeta;
+    private readonly fitOnImport: boolean;
+    private readonly mountEngine: CollaborativeClientSetup["mountEngine"];
+    private readonly reportError: CollaborativeClientSetup["reportError"];
+    private readonly contentListeners = new Set<() => void>();
+    private engine?: CollaborativeEnginePort;
+    private stopFollowingStoryChanges?: () => void;
+    private importing = false;
+    private destroyed = false;
+
+    constructor(setup: CollaborativeClientSetup) {
+        this.meta = setup.meta;
+        this.fitOnImport = setup.fitOnImport;
+        this.mountEngine = setup.mountEngine;
+        this.reportError = setup.reportError;
+    }
+
+    attachTo(host: Element): void {
+        this.assertNotDestroyed();
+        if (this.engine) {
+            throw new Error("The client is already attached to a host");
+        }
+        const engine = this.mountEngine(host);
+        this.engine = engine;
+        this.stopFollowingStoryChanges = engine.onStoryChanged(() =>
+            this.deliverContentChanged(),
+        );
+    }
+
+    /**
+     * Async only because the contract is: the import itself runs before this
+     * returns, so a rejected text leaves the story as it was (ADR DOC-2).
+     */
+    async importText(text: string): Promise<CollaborativeImportResult> {
+        const engine = this.requireEngine("importing");
+        const parsedDocument = parseStoryDocumentText(text);
+        this.importing = true;
+        let removedConnectionIds: readonly string[];
+        try {
+            ({ removedConnectionIds } = engine.import(parsedDocument));
+        } finally {
+            this.importing = false;
+        }
+        if (this.fitOnImport) {
+            engine.fitViewport();
+        }
+        return {
+            warnings: importWarnings(parsedDocument, removedConnectionIds),
+        };
+    }
+
+    exportText(): string {
+        return formatStoryDocumentText(
+            this.requireEngine("exporting").export(),
+        );
+    }
+
+    onContentChanged(listener: () => void): () => void {
+        this.contentListeners.add(listener);
+        return () => {
+            this.contentListeners.delete(listener);
+        };
+    }
+
+    /** `undefined` until the client is attached, and after it is destroyed. */
+    getViewState(): unknown {
+        return this.destroyed ? undefined : this.engine?.getViewport();
+    }
+
+    setViewState(state: unknown): void {
+        const viewport = Viewport.fromViewState(state);
+        this.requireEngine("setting the view state").setViewport(
+            viewport.toPlainObject(),
+        );
+    }
+
+    destroy(): void {
+        if (this.destroyed) {
+            return;
+        }
+        this.destroyed = true;
+        this.contentListeners.clear();
+        this.stopFollowingStoryChanges?.();
+        this.engine?.destroy();
+    }
+
+    private deliverContentChanged(): void {
+        // An import is never a content change (contract law L1).
+        if (this.importing) {
+            return;
+        }
+        for (const listener of [...this.contentListeners]) {
+            // An earlier listener may have unsubscribed this one, or destroyed
+            // the client, which clears every subscription.
+            if (!this.contentListeners.has(listener)) {
+                continue;
+            }
+            try {
+                listener();
+            } catch (error) {
+                this.reportError(error);
+            }
+        }
+    }
+
+    private requireEngine(action: string): CollaborativeEnginePort {
+        this.assertNotDestroyed();
+        if (!this.engine) {
+            throw new Error(`Attach the client to a host before ${action}`);
+        }
+        return this.engine;
+    }
+
+    private assertNotDestroyed(): void {
+        if (this.destroyed) {
+            throw new Error("The client has been destroyed");
+        }
+    }
+}
