@@ -17,6 +17,8 @@ import {
 import { ElementTypes } from "../../../../story/domain/elementTypes";
 import { TEST_ICON_NAMES } from "../../../../__tests__/helpers/testIconSet";
 
+const OPEN_PAD_TIMEOUT_MS = 10_000;
+
 function hitTarget(modeler: TestModeler, element: Element): SVGElement {
     return modeler.container.querySelector(
         `[data-element-id="${element.id}"] .djs-hit`,
@@ -30,14 +32,20 @@ function hitTarget(modeler: TestModeler, element: Element): SVGElement {
 async function openPad(modeler: TestModeler, element: Element) {
     const contextPad = modeler.get<any>("contextPad");
     await expect
-        .poll(async () => {
-            if (!contextPad.isOpen(element)) {
-                await userEvent.click(hitTarget(modeler, element), {
-                    force: true,
-                } as never);
-            }
-            return contextPad.isOpen(element);
-        })
+        .poll(
+            async () => {
+                if (!contextPad.isOpen(element)) {
+                    await userEvent.click(hitTarget(modeler, element), {
+                        force: true,
+                    } as never);
+                }
+                return contextPad.isOpen(element);
+            },
+            // Spec files share the page's main thread, so a file's first real
+            // click can wait about two seconds behind a neighbour's work; the
+            // poll's 1 s default would expire before that click lands.
+            { timeout: OPEN_PAD_TIMEOUT_MS },
+        )
         .toBe(true);
     return modeler.container.querySelector<HTMLElement>(
         ".djs-context-pad.open",
