@@ -13,18 +13,18 @@ import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocum
 import { ElementTypes } from "../../../story/domain/elementTypes";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+const MISSING_IMAGE = "missing.png";
 const EXECUTION_MARKER = "__egonIconExecuted";
 const UNSAFE_SVG = `
     <svg xmlns="${SVG_NS}" viewBox="0 0 24 24" onload="window.${EXECUTION_MARKER}++">
       <script>window.${EXECUTION_MARKER}++</script>
       <foreignObject><div xmlns="http://www.w3.org/1999/xhtml">active html</div></foreignObject>
-      <image href="missing.png" onerror="window.${EXECUTION_MARKER}++"/>
+      <image href="${MISSING_IMAGE}" onerror="window.${EXECUTION_MARKER}++"/>
       <path d="M2 2h20v20H2z" fill="#123456" onclick="window.${EXECUTION_MARKER}++"/>
     </svg>
 `;
 
-const UNSAFE_NODES =
-    "script, foreignObject, animate, style, [onload], [onerror], [onclick]";
+const UNSAFE_NODES = "script, foreignObject, animate, style";
 
 function createIconShape(
     diagram: TestDiagram,
@@ -54,8 +54,7 @@ function createIconShape(
 /**
  * Records every element and attribute that reaches the client's container.
  * A handler counts even if it was stripped later: it only has to be live once
- * to run. This proves "never executed" without waiting for Chromium to fire an
- * image's error event asynchronously.
+ * to run.
  */
 function watchContainer(container: HTMLElement): MutationObserver {
     const observer = new MutationObserver(() => {});
@@ -67,6 +66,21 @@ function watchContainer(container: HTMLElement): MutationObserver {
     return observer;
 }
 
+function isUnsafe(element: Element): boolean {
+    // Each editor session brings its own icon stylesheet; only a `<style>`
+    // inside icon artwork is unsafe.
+    if (element.matches("[data-egon-icons-css]")) return false;
+    return (
+        element.matches(UNSAFE_NODES) ||
+        element.getAttributeNames().some((name) => /^on/i.test(name))
+    );
+}
+
+/**
+ * Subtrees are read when the records are taken, so a node stripped from an
+ * added subtree is gone from it by then. It still shows up as a removed node,
+ * and a removed node was live in the container.
+ */
 function unsafeArrivals(records: MutationRecord[]): string[] {
     return records.flatMap((record) => {
         if (record.type === "attributes") {
@@ -76,22 +90,28 @@ function unsafeArrivals(records: MutationRecord[]): string[] {
                   ]
                 : [];
         }
-        return (
-            Array.from(record.addedNodes)
-                .filter((node): node is Element => node instanceof Element)
-                .flatMap((element) => [
-                    element,
-                    ...Array.from(element.querySelectorAll("*")),
-                ])
-                // Each editor session brings its own icon stylesheet; only a
-                // `<style>` inside icon artwork is unsafe.
-                .filter(
-                    (element) =>
-                        element.matches(UNSAFE_NODES) &&
-                        !element.matches("[data-egon-icons-css]"),
-                )
-                .map((element) => `<${element.localName}>`)
-        );
+        return [...record.addedNodes, ...record.removedNodes]
+            .filter((node): node is Element => node instanceof Element)
+            .flatMap((element) => [
+                element,
+                ...Array.from(element.querySelectorAll("*")),
+            ])
+            .filter(isUnsafe)
+            .map((element) => `<${element.localName}>`);
+    });
+}
+
+/**
+ * Resolves once a request for the fixture's missing image has failed. The
+ * fixture's image was requested first, so by then any of its error handlers
+ * that stayed live anywhere in the document, inside the container or not, has
+ * run and bumped the marker.
+ */
+function afterMissingImageFailed(): Promise<void> {
+    return new Promise((resolve) => {
+        const sentinel = document.createElement("img");
+        sentinel.addEventListener("error", () => resolve(), { once: true });
+        sentinel.src = MISSING_IMAGE;
     });
 }
 
@@ -141,17 +161,20 @@ function renderedIcons(diagram: TestDiagram): SVGSVGElement[] {
     );
 }
 
-function expectSafeCanvas(
+async function expectSafeCanvas(
     diagram: TestDiagram,
     watcher: MutationObserver,
     expectedIcons: number,
-): void {
+): Promise<void> {
     expect(unsafeArrivals(watcher.takeRecords())).toEqual([]);
+    await afterMissingImageFailed();
     expect((window as any)[EXECUTION_MARKER]).toBe(0);
     const icons = renderedIcons(diagram);
     expect(icons).toHaveLength(expectedIcons);
     for (const icon of icons) {
-        expect(icon.querySelector(UNSAFE_NODES)).toBeNull();
+        expect(
+            [icon, ...Array.from(icon.querySelectorAll("*"))].filter(isUnsafe),
+        ).toEqual([]);
         expect(
             Array.from(icon.querySelectorAll("*")).every(
                 (element) => element.namespaceURI === SVG_NS,
@@ -198,7 +221,7 @@ describe("icon sanitization through real EgonClient instances (browser)", () => 
         const unsafeDataUrl = `data:image/svg+xml;base64,${btoa(UNSAFE_SVG)}`;
 
         diagram.client.import(storyWithIcons(UNSAFE_SVG, unsafeDataUrl));
-        expectSafeCanvas(diagram, watcher, 2);
+        await expectSafeCanvas(diagram, watcher, 2);
 
         const exported = diagram.client.export();
         expect(exported.iconSet.actors["UnsafeActor"]).not.toMatch(
@@ -222,7 +245,7 @@ describe("icon sanitization through real EgonClient instances (browser)", () => 
         // A fresh client consumes only the normalized export and stays safe.
         const [reimported, reimportWatcher] = await create();
         reimported.client.import(exported);
-        expectSafeCanvas(reimported, reimportWatcher, 2);
+        await expectSafeCanvas(reimported, reimportWatcher, 2);
         expect(
             renderedIcons(reimported).map((icon) =>
                 icon.querySelector("path")?.getAttribute("d"),
@@ -244,7 +267,7 @@ describe("icon sanitization through real EgonClient instances (browser)", () => 
         createIconShape(diagram, "actor", "LoadedActor");
         createIconShape(diagram, "workObject", "LoadedObject");
 
-        expectSafeCanvas(diagram, watcher, 2);
+        await expectSafeCanvas(diagram, watcher, 2);
         expect(diagram.client.getIcons().actors["LoadedActor"]).not.toContain(
             EXECUTION_MARKER,
         );
@@ -265,7 +288,7 @@ describe("icon sanitization through real EgonClient instances (browser)", () => 
         createIconShape(diagram, "actor", "AddedActor");
         createIconShape(diagram, "workObject", "AddedObject");
 
-        expectSafeCanvas(diagram, watcher, 2);
+        await expectSafeCanvas(diagram, watcher, 2);
         expect(diagram.client.hasIcon("actor", "AddedActor")).toBe(true);
         expect(diagram.client.hasIcon("workObject", "AddedObject")).toBe(true);
         expect(diagram.client.getIcons().workObjects["AddedObject"]).toContain(
@@ -290,7 +313,7 @@ describe("icon sanitization through real EgonClient instances (browser)", () => 
             `red" onload="window.${EXECUTION_MARKER}++`,
         );
 
-        expectSafeCanvas(diagram, watcher, 1);
+        await expectSafeCanvas(diagram, watcher, 1);
         const icon = renderedIcons(diagram)[0];
         expect(
             icon.querySelector("[fill]")?.getAttribute("fill") ?? "",
