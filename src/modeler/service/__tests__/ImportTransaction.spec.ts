@@ -399,11 +399,7 @@ describe("ImportTransaction", () => {
             expect(errors.reported).toEqual([failure]);
         });
 
-        // A known defect, older than this transaction: these two steps are
-        // not guarded, so their failure skips publishing and disposal. The
-        // spec states what ADR ARC-6 promises; fixing it is a behaviour
-        // change for hosts and lands on its own, flipping `it.fails` to `it`.
-        it.fails.each<["pendingExports" | "replay", string]>([
+        it.each<["pendingExports" | "replay", string]>([
             ["pendingExports", "cancelling pending visual exports"],
             ["replay", "moving the replay"],
         ])(

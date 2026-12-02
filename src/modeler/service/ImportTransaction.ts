@@ -117,25 +117,20 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
     ): void {
         const { sessions, pendingExports, hostSubscriptions, replay } =
             this.ports;
-        // A known defect kept from before this was a service: a failure in
-        // an unguarded step skips publishing and disposal, short of ADR
-        // ARC-6. Guarding them changes what hosts see, so it is its own fix.
-        try {
-            pendingExports.abortPending();
-            // Only a commit expires the open request, and the previous
-            // session's callbacks can still dismiss the host's picker.
-            this.reportFailureOf(() =>
-                sessions.colorPicker(previous).cancelActive(),
-            );
-            this.reportFailureOf(() => hostSubscriptions.sessionChanged(live));
-            replay.sessionChanged(live);
-            // Published once the host listens to the live session, so it
-            // hears them before `import()` returns (ADR API-2, ADR DOC-2).
-            this.publishCommit(live, prepared.removedConnections);
-            this.reportFailureOf(() => sessions.dispose(retired));
-        } catch (error) {
-            this.ports.errors.report(error);
-        }
+        // The swap has happened, so every step is guarded on its own: one
+        // failure must not skip publishing or disposal (ADR ARC-6).
+        this.reportFailureOf(() => pendingExports.abortPending());
+        // Only a commit expires the open request, and the previous
+        // session's callbacks can still dismiss the host's picker.
+        this.reportFailureOf(() =>
+            sessions.colorPicker(previous).cancelActive(),
+        );
+        this.reportFailureOf(() => hostSubscriptions.sessionChanged(live));
+        this.reportFailureOf(() => replay.sessionChanged(live));
+        // Published once the host listens to the live session, so it
+        // hears them before `import()` returns (ADR API-2, ADR DOC-2).
+        this.publishCommit(live, prepared.removedConnections);
+        this.reportFailureOf(() => sessions.dispose(retired));
     }
 
     private publishCommit(
