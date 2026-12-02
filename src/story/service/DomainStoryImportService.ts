@@ -149,6 +149,8 @@ export class DomainStoryImportService {
         const groupElements = new Map<string, ElementLike>();
 
         this.iconSetImportExportService.loadConfiguration(iconSet);
+        // Untyped: rule F keeps the typed helper in modeler infrastructure out
+        // of this layer, so keep the payload in step with EditorEventMap.
         this.eventBus.fire("dst.config.changed", { iconSet });
 
         // Groups parent-before-child, then shapes, then connections, so nested

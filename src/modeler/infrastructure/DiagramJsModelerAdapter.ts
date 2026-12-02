@@ -20,6 +20,7 @@ import {
 import {
     DomainStoryDocument,
     DomainStoryTextRendererConfig,
+    Viewport,
     ViewportData,
 } from "../domain";
 import { ColorPickerCoordinator } from "./color-picker/ColorPickerCoordinator";
@@ -45,16 +46,6 @@ import { ReplayController } from "./replay/ReplayController";
 import { fireEditorEvent } from "./events/editorEvents";
 import { HostEventHub } from "./events/HostEventHub";
 import { modelerHostEventChannels } from "./events/hostEventChannels";
-
-/** Project diagram-js' richer viewbox onto the stable public port shape. */
-function projectViewport(viewbox: ViewportData): ViewportData {
-    return {
-        x: viewbox.x,
-        y: viewbox.y,
-        width: viewbox.width,
-        height: viewbox.height,
-    };
-}
 
 export class DiagramJsModelerAdapter implements ModelerPort {
     private readonly sessionOwner: EditorSessionOwner;
@@ -108,7 +99,9 @@ export class DiagramJsModelerAdapter implements ModelerPort {
                 "domainStoryImportService",
             );
             const prepared = importService.prepare(document);
-            const viewport = projectViewport(active.canvas.viewbox());
+            const viewport = Viewport.fromPlainObject(
+                active.canvas.viewbox(),
+            ).toPlainObject();
 
             candidate = this.sessionOwner.createCandidate();
             this.copyCustomIconPool(active, candidate);
@@ -263,7 +256,9 @@ export class DiagramJsModelerAdapter implements ModelerPort {
     }
 
     getViewport(): ViewportData {
-        return projectViewport(this.getCanvas().viewbox());
+        return Viewport.fromPlainObject(
+            this.getCanvas().viewbox(),
+        ).toPlainObject();
     }
 
     setViewport(viewport: ViewportData): void {

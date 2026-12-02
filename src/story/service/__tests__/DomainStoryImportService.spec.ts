@@ -531,7 +531,7 @@ describe("DomainStoryImportService repair signalling", () => {
             activity("connection_2", "shape_missing", "shape_actor"),
         ]);
 
-    it("hands every dropped edge to the caller in the prepared import", () => {
+    it("hands every dropped connection to the caller in the prepared import", () => {
         const harness = makeHarness();
 
         const prepared = harness.service.prepare(DANGLING());
@@ -542,12 +542,12 @@ describe("DomainStoryImportService repair signalling", () => {
         ]);
     });
 
-    it("draws without the dropped edges and leaves announcing the repair to the client", () => {
+    it("draws without the dropped connections and leaves announcing the repair to the client", () => {
         const harness = makeHarness();
 
         harness.service.import(DANGLING());
 
-        // Both dangling edges are gone, not only the first.
+        // Both dangling connections are gone, not only the first.
         expect(harness.addedSignature()).toEqual(["shape:shape_actor"]);
         // The client fires it once, on the session the host listens to.
         expect(
