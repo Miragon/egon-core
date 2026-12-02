@@ -10,6 +10,7 @@ import {
     TEST_ICON_NAMES,
     TEST_ICON_SET,
 } from "../../../__tests__/helpers/testIconSet";
+import { decodeStoryLikeWps } from "../../../__tests__/helpers/wpsSvgDecoder";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import { ElementTypes } from "../../../story/domain/elementTypes";
 
@@ -157,21 +158,6 @@ function activity(
     };
 }
 
-/** Mirrors the recorded WPS raw-text decoder. */
-function extractEmbeddedDocument(svg: string): DomainStoryDocument {
-    const decoded = svg
-        .replaceAll("––", "--")
-        .replaceAll("&#34;", '"')
-        .replaceAll("&#39;", "'")
-        .replaceAll("&#43;", "+")
-        .replaceAll("&#61;", "=")
-        .replaceAll("%3C", "<")
-        .replaceAll("%3E", ">");
-    const start = decoded.indexOf("<DST>") + "<DST>".length;
-    const end = decoded.indexOf("</DST>", start);
-    return JSON.parse(decoded.slice(start, end));
-}
-
 async function hasNonWhitePixel(bytes: Uint8Array): Promise<boolean> {
     const bitmap = await createImageBitmap(
         new Blob([new Uint8Array(bytes)], { type: "image/png" }),
@@ -224,7 +210,7 @@ describe("remaining host capabilities", () => {
             new DOMParser().parseFromString(svg.svg, "image/svg+xml")
                 .documentElement.localName,
         ).toBe("svg");
-        expect(extractEmbeddedDocument(svg.svg)).toEqual(before);
+        expect(decodeStoryLikeWps(svg.svg)).toEqual(before);
 
         const png = await diagram.client.exportPNG({ scale: 1.5 });
         expect([...png.bytes.slice(0, 8)]).toEqual([
