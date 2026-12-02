@@ -3,6 +3,15 @@ import { describe, expect, it, vi } from "vitest";
 import { aStory } from "../../builders/aStory";
 import { FakeIconPort } from "../FakeIconPort";
 import { FakeModelerPort } from "../FakeModelerPort";
+import {
+    FakeEditorSessionPort,
+    FakeSessionFollower,
+    INITIAL_SESSION_VIEWPORT,
+} from "../FakeEditorSessionPort";
+import { FakeVisualRenderingPort } from "../FakeVisualRenderingPort";
+import { RecordingErrorReporter } from "../RecordingErrorReporter";
+import { describeEditorSessionPortContract } from "../editorSessionPortContract";
+import { Dictionary } from "../../../story/domain/dictionary";
 
 /**
  * Service specs trust these fakes to behave like the real ports, so their
@@ -149,5 +158,349 @@ describe("FakeIconPort", () => {
             actors: { Person: "<svg/>" },
             workObjects: {},
         });
+    });
+});
+
+describe("FakeEditorSessionPort", () => {
+    const document = () =>
+        aStory()
+            .titled("story")
+            .actor("alice")
+            .workObject("ticket")
+            .activity("alice", "ticket", { id: "buys" })
+            .toDocument({});
+
+    it("drops and reports a connection whose end is not in the document, without touching a session", () => {
+        const port = new FakeEditorSessionPort();
+        const damaged = document();
+        const input = {
+            ...damaged,
+            domainStory: {
+                ...damaged.domainStory,
+                businessObjects: [
+                    ...damaged.domainStory.businessObjects,
+                    {
+                        id: "dangling",
+                        type: "domainStory:activity",
+                        source: "alice",
+                        target: "missing",
+                    },
+                ],
+            },
+        };
+
+        const prepared = port.importer(port.active()).prepare(input);
+
+        expect(prepared.removedConnections).toEqual([{ id: "dangling" }]);
+        expect(
+            prepared.document.domainStory.businessObjects.map(
+                (record) => (record as { id: string }).id,
+            ),
+        ).toEqual(["alice", "ticket", "buys"]);
+        expect(port.active().story).toBeUndefined();
+    });
+
+    it("rejects a document without a list of elements", () => {
+        const port = new FakeEditorSessionPort();
+
+        expect(() => port.importer(port.active()).prepare({} as never)).toThrow(
+            new TypeError("The document is not a story document"),
+        );
+    });
+
+    it("draws a story only into a session that shows nothing yet", () => {
+        const port = new FakeEditorSessionPort();
+        const importer = port.importer(port.active());
+        importer.materialize(importer.prepare(document()));
+
+        expect(() =>
+            importer.materialize(importer.prepare(document())),
+        ).toThrow("session_1 already shows a story");
+    });
+
+    it("adds the document's artwork to the catalog it draws into, over artwork of the same name and with actors first", () => {
+        const port = new FakeEditorSessionPort();
+        const session = port.active();
+        session.iconCatalog.set("Kept", "<kept/>");
+        session.iconCatalog.set("Person", "<old person/>");
+        const importer = port.importer(session);
+        const prepared = importer.prepare({
+            ...document(),
+            iconSet: {
+                name: "imported",
+                actors: { Person: "<new person/>", Both: "<actor/>" },
+                workObjects: { Ticket: "<ticket/>", Both: "<work object/>" },
+            },
+        });
+
+        importer.materialize(prepared);
+
+        expect(port.iconCatalog(session).read().toRecord()).toEqual({
+            Kept: "<kept/>",
+            Person: "<new person/>",
+            Both: "<actor/>",
+            Ticket: "<ticket/>",
+        });
+    });
+
+    it("draws a prepared story once; another session needs its own", () => {
+        const port = new FakeEditorSessionPort();
+        const prepared = port.importer(port.active()).prepare(document());
+        port.importer(port.active()).materialize(prepared);
+        const candidate = port.createCandidate();
+
+        expect(() => port.importer(candidate).materialize(prepared)).toThrow(
+            "A prepared story is drawn only once",
+        );
+        expect(candidate.story).toBeUndefined();
+    });
+
+    it("promotes only a live candidate, and disposes only an inactive session once", () => {
+        const port = new FakeEditorSessionPort();
+        const first = port.active();
+        const candidate = port.createCandidate();
+
+        expect(() => port.promote(first)).toThrow(
+            "session_1 is not a candidate that can be promoted",
+        );
+        expect(() => port.dispose(first)).toThrow(
+            "session_1 is active and cannot be disposed",
+        );
+        expect(port.promote(candidate)).toBe(first);
+        expect(port.active()).toBe(candidate);
+        expect(() => port.promote(candidate)).toThrow(
+            "session_2 is not a candidate that can be promoted",
+        );
+
+        port.dispose(first);
+        expect(first.disposed).toBe(true);
+        expect(() => port.dispose(first)).toThrow(
+            "session_1 is already disposed",
+        );
+        const disposedCandidate = port.createCandidate();
+        port.dispose(disposedCandidate);
+        expect(() => port.promote(disposedCandidate)).toThrow(
+            "session_3 is not a candidate that can be promoted",
+        );
+    });
+
+    it("refuses every change to a disposed session", () => {
+        const port = new FakeEditorSessionPort();
+        const candidate = port.createCandidate();
+        port.dispose(candidate);
+        const importer = port.importer(candidate);
+
+        expect(() =>
+            importer.materialize(importer.prepare(document())),
+        ).toThrow("session_2 is disposed");
+        expect(() =>
+            port.iconCatalog(candidate).restore(new Dictionary()),
+        ).toThrow("session_2 is disposed");
+        expect(() =>
+            port.viewport(candidate).set({ x: 1, y: 2, width: 3, height: 4 }),
+        ).toThrow("session_2 is disposed");
+    });
+
+    it("exports a copy of the story a session shows, or an empty story", () => {
+        const port = new FakeEditorSessionPort();
+        const session = port.active();
+
+        expect(
+            port.exporter(session).createDocument().domainStory.businessObjects,
+        ).toEqual([]);
+
+        const importer = port.importer(session);
+        importer.materialize(importer.prepare(document()));
+        const exported = port.exporter(session).createDocument();
+        expect(exported).toEqual(session.story);
+        expect(exported).not.toBe(session.story);
+    });
+
+    it("records what a session published and which color request it cancelled", () => {
+        const port = new FakeEditorSessionPort();
+        const session = port.active();
+        session.openColorRequest = "request_1";
+
+        port.notifications(session).iconSetChanged();
+        port.notifications(session).importCommitted();
+        port.notifications(session).importRepaired([{ id: "dangling" }]);
+        port.colorPicker(session).cancelActive();
+
+        expect(session.notifications).toEqual([
+            { name: "iconSetChanged" },
+            { name: "importCommitted" },
+            { name: "importRepaired", removedConnectionIds: ["dangling"] },
+        ]);
+        expect(session.openColorRequest).toBeUndefined();
+    });
+
+    it("fails an armed step once, before it changes anything", () => {
+        const port = new FakeEditorSessionPort();
+        const failure = new Error("injected");
+        port.failNext("setViewport", failure);
+        const viewport = port.viewport(port.active());
+
+        expect(() => viewport.set({ x: 1, y: 2, width: 3, height: 4 })).toThrow(
+            failure,
+        );
+        expect(viewport.get()).toEqual(INITIAL_SESSION_VIEWPORT);
+        viewport.set({ x: 1, y: 2, width: 3, height: 4 });
+        expect(viewport.get()).toEqual({ x: 1, y: 2, width: 3, height: 4 });
+    });
+});
+
+describeEditorSessionPortContract("FakeEditorSessionPort", () => ({
+    port: new FakeEditorSessionPort(),
+    cleanup: () => undefined,
+}));
+
+describe("FakeSessionFollower", () => {
+    it("follows every session it is moved to, and stays put when an armed move fails", () => {
+        const port = new FakeEditorSessionPort();
+        const first = port.active();
+        const second = port.createCandidate();
+        const follower = new FakeSessionFollower(first);
+        const failure = new Error("injected");
+
+        follower.failNext(failure);
+        expect(() => follower.sessionChanged(second)).toThrow(failure);
+        expect(follower.following).toBe(first);
+
+        follower.sessionChanged(second);
+        expect(follower.following).toBe(second);
+        expect(follower.moves).toEqual([second]);
+    });
+});
+
+describe("RecordingErrorReporter", () => {
+    it("keeps every reported error in order", () => {
+        const reporter = new RecordingErrorReporter();
+        const first = new Error("first");
+
+        reporter.report(first);
+        reporter.report("second");
+
+        expect(reporter.reported).toEqual([first, "second"]);
+    });
+});
+
+describe("FakeVisualRenderingPort", () => {
+    function sessionShowing(elementCount: number) {
+        const port = new FakeEditorSessionPort();
+        const session = port.active();
+        let builder = aStory().titled("story");
+        for (let index = 0; index < elementCount; index++) {
+            builder = builder.actor(`actor_${index}`);
+        }
+        const importer = port.importer(session);
+        importer.materialize(importer.prepare(builder.toDocument({})));
+        return { port, session, document: session.story! };
+    }
+
+    const signal = () => {
+        const callbacks = new Set<() => void>();
+        return {
+            aborted: false,
+            listeners: () => callbacks.size,
+            onCancel(callback: () => void) {
+                callbacks.add(callback);
+                return () => callbacks.delete(callback);
+            },
+            abort() {
+                this.aborted = true;
+                [...callbacks].forEach((callback) => callback());
+            },
+        };
+    };
+
+    it("measures 100 pixels per element plus the padding on both sides", () => {
+        const { session, document } = sessionShowing(3);
+        const rendering = new FakeVisualRenderingPort();
+
+        expect(rendering.renderSvg(session, document, {})).toMatchObject({
+            width: 340,
+            height: 140,
+        });
+        expect(
+            rendering.renderSvg(session, document, { padding: 0 }),
+        ).toMatchObject({ width: 300, height: 100 });
+        expect(rendering.rendered.map((entry) => entry.title)).toEqual([
+            "story",
+            "story",
+        ]);
+    });
+
+    it("refuses to render a disposed session", () => {
+        const { port, document } = sessionShowing(1);
+        const candidate = port.createCandidate();
+        port.dispose(candidate);
+
+        expect(() =>
+            new FakeVisualRenderingPort().renderSvg(candidate, document, {}),
+        ).toThrow("session_2 is disposed");
+    });
+
+    it("rasterizes only once the spec finishes it, at the requested scale", async () => {
+        const rendering = new FakeVisualRenderingPort();
+        const cancellation = signal();
+
+        const png = rendering.rasterizePng(
+            { svg: "<svg/>", width: 10, height: 5 },
+            1.5,
+            cancellation,
+        );
+        expect(rendering.pendingRasters).toBe(1);
+        rendering.finishRasters();
+
+        await expect(png).resolves.toMatchObject({ width: 15, height: 8 });
+        expect(rendering.pendingRasters).toBe(0);
+        expect(cancellation.listeners()).toBe(0);
+    });
+
+    it("rejects an armed raster failure instead of throwing, as the async renderer does, and keeps the cancellation it was given", async () => {
+        const rendering = new FakeVisualRenderingPort();
+        const failure = new Error("no canvas");
+        const cancellation = signal();
+        rendering.failNext("rasterizePng", failure);
+
+        const png = rendering.rasterizePng(
+            { svg: "<svg/>", width: 10, height: 5 },
+            1,
+            cancellation,
+        );
+
+        await expect(png).rejects.toBe(failure);
+        expect(rendering.cancellations).toEqual([cancellation]);
+        expect(rendering.pendingRasters).toBe(0);
+    });
+
+    it("rejects with an AbortError once cancelled, or at once when already cancelled", async () => {
+        const rendering = new FakeVisualRenderingPort();
+        const svg = { svg: "<svg/>", width: 10, height: 5 };
+        const running = signal();
+        const cancelled = signal();
+        cancelled.abort();
+
+        const pending = rendering.rasterizePng(svg, 1, running);
+        running.abort();
+
+        await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+        await expect(
+            rendering.rasterizePng(svg, 1, cancelled),
+        ).rejects.toMatchObject({ name: "AbortError" });
+        expect(rendering.pendingRasters).toBe(0);
+        expect(running.listeners()).toBe(0);
+    });
+
+    it.each([0, -1, Infinity, NaN])("rejects the scale %s", async (scale) => {
+        await expect(
+            new FakeVisualRenderingPort().rasterizePng(
+                { svg: "<svg/>", width: 10, height: 5 },
+                scale,
+                signal(),
+            ),
+        ).rejects.toThrow(
+            new RangeError("PNG scale must be a positive finite number"),
+        );
     });
 });

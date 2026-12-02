@@ -1,0 +1,107 @@
+import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
+import type { Dictionary } from "../../../story/domain/dictionary";
+import type { ViewportData } from "../model/Viewport";
+
+/** A story document that an import checked and repaired, not yet drawn. */
+export interface PreparedStory {
+    /** The activities the import repair dropped (ADR DOC-2). */
+    readonly removedConnections: readonly { readonly id: string }[];
+}
+
+/** Draws story documents in one editor session. */
+export interface SessionImporter<Prepared extends PreparedStory> {
+    /**
+     * Parses, validates and repairs a document. Changes nothing in the
+     * session, so the result can be drawn in another one.
+     */
+    prepare(document: DomainStoryDocument): Prepared;
+
+    /**
+     * Draws a prepared story into a session that shows nothing yet, and adds
+     * the document's artwork to that session's icon catalog. A prepared story
+     * is drawn once: its element records become the drawn elements' records,
+     * so a second session needs a story prepared again.
+     */
+    materialize(prepared: Prepared): void;
+}
+
+/** Reads the story document one editor session shows. */
+export interface SessionExporter {
+    /** A plain copy that shares nothing with the session (ADR DOC-3). */
+    createDocument(): DomainStoryDocument;
+}
+
+/** The icon catalog of one editor session: artwork by icon name. */
+export interface SessionIconCatalog {
+    read(): Dictionary<string>;
+
+    /** Adds the given artwork, sanitized, to this session's catalog. */
+    restore(artwork: Dictionary<string>): void;
+}
+
+/** The part of the story one editor session's canvas shows. */
+export interface SessionViewport {
+    get(): ViewportData;
+    set(viewport: ViewportData): void;
+}
+
+/**
+ * The internal notifications an import publishes on one editor session, which
+ * the host events and the session's own services listen to.
+ */
+export interface SessionNotifications {
+    iconSetChanged(): void;
+    importCommitted(): void;
+    importRepaired(
+        removedConnections: readonly { readonly id: string }[],
+    ): void;
+}
+
+/** The color-picker request open in one editor session (ADR EDT-2). */
+export interface SessionColorPicker {
+    /** Retires the open request, if any; its provider is dismissed. */
+    cancelActive(): void;
+}
+
+/**
+ * The editor sessions of one client (ADR ARC-6): the active one, and
+ * candidates built beside it that are promoted whole or disposed. Every
+ * session is a separate editor with its own story, undo history and icon
+ * catalog; the accessors reach one session's parts.
+ */
+export interface EditorSessionPort<
+    Session,
+    Prepared extends PreparedStory = PreparedStory,
+> {
+    /** The session the user sees and edits. */
+    active(): Session;
+
+    /** A new, empty session, hidden beside the active one. */
+    createCandidate(): Session;
+
+    /**
+     * Makes a candidate the active session in one synchronous step and
+     * returns the session that was active. A promotion that throws leaves
+     * the active session as it was.
+     */
+    promote(candidate: Session): Session;
+
+    /** Destroys a session that is no longer active. */
+    dispose(session: Session): void;
+
+    importer(session: Session): SessionImporter<Prepared>;
+    exporter(session: Session): SessionExporter;
+    iconCatalog(session: Session): SessionIconCatalog;
+    viewport(session: Session): SessionViewport;
+    notifications(session: Session): SessionNotifications;
+    colorPicker(session: Session): SessionColorPicker;
+}
+
+/**
+ * Something bound to the live editor session, such as the host's
+ * subscriptions or the replay, that must move when another session becomes
+ * the live one.
+ */
+export interface SessionFollower<Session> {
+    sessionChanged(session: Session): void;
+}

@@ -288,7 +288,11 @@ instance anyway, so clients contaminated each other.
 
 - Status: accepted
 - History: 2026-09-08 decided for imports (ADR 0024); 2026-09-11 reused for
-  visual export, replay and color picking (ADRs 0026, 0030, 0031, 0034)
+  visual export, replay and color picking (ADRs 0026, 0030, 0031, 0034);
+  2026-12-02 the import and visual export became application services
+  against a session port, with the swap as a replaceable promotion strategy,
+  because the import's failure matrix could only be tested in Chromium while
+  it lived in the diagram-js adapter
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -296,16 +300,23 @@ to clear the active diagram and rebuild it in place. Any exception after the
 clear left a partial replacement and destroyed the original elements and the
 undo history. Restoring an exported snapshot cannot bring back object
 identity, undo/redo state, extension state, pending notifications, viewport,
-or icon pool.
+or icon catalog.
 
 **Decision.** `EditorSessionOwner` (modeler infrastructure) owns the active
 session. Work that replaces or renders a whole document first builds a
 complete candidate session in a hidden, measurable container. The candidate
 uses the same configuration, text renderer, and additional modules as the
 active session. It has its own DOM, inactive icon stylesheet, and injector,
-and a copy of the sanitized custom-icon pool.
+and a copy of the sanitized icon catalog.
 
-Only after every step succeeds does a synchronous swap promote the candidate:
+The import is an application service, `ImportTransaction` in
+`modeler/service`. It works against the `EditorSessionPort` domain port,
+which `DiagramJsEditorSessions` implements over `EditorSessionOwner`, and
+reports errors after the swap through the `ErrorReporter` port. Visual
+export, `VisualExportService` in `modeler/service`, builds and destroys its
+candidate through the same port. Only after every step succeeds does a
+synchronous swap promote the candidate. The swap is a `PromotionStrategy`;
+`PromoteCandidate` is the one in force. After it:
 
 1. Subscriptions move to the new event bus.
 2. Pending deliveries that no longer apply are cancelled.
@@ -315,6 +326,11 @@ Only after every step succeeds does a synchronous swap promote the candidate:
 A failure before the swap destroys only the candidate. Session-scoped work
 (color-picker requests, replay, pending PNG exports) is invalidated by a
 successful swap or by destruction. A failed import does not invalidate it.
+
+`DiagramJsModelerAdapter` composes both services and calls them from
+`ModelerPort.import` and the visual exports, because `ModelerPort` is an
+exported type ([API-1](public-api.md#api-1)) and moving the import out of it
+would change the public surface.
 
 **Rejected alternatives.**
 
@@ -338,6 +354,17 @@ successful swap or by destruction. A failed import does not invalidate it.
 - Errors in host observers or in cleanup of the old session happen after the
   swap. They are reported through browser error reporting (with a console
   fallback) and do not make a successful import look like a failure.
+- The import's failure matrix, a failure at each step before and after the
+  swap, is unit-tested against an in-memory fake session port, which a shared
+  contract keeps in step with `DiagramJsEditorSessions`.
+  `AtomicImport.browser.spec.ts` proves the same against real diagram-js.
+- A `ModelerPort` that a host passes to `EgonClient.create` does not run
+  through `ImportTransaction`, and a new promotion strategy is wired in the
+  diagram-js adapter.
+- The promotion strategy is where [ARC-8](#arc-8)'s apply in place plugs in.
+  Its rejection branches still change how the transaction completes: a
+  rejected import must not publish the rejected document's commit or repair,
+  and it lets two sessions go instead of one.
 
 ## <a id="arc-7"></a>ARC-7 — Domain objects own invariants and return decisions; diagram-js stays the system of record
 

@@ -17,6 +17,41 @@ import { offEditorEvent, onEditorEvent } from "../events/editorEvents";
 const HIDDEN_MARKER = "egon-replay-hidden";
 const CURRENT_MARKER = "egon-replay-current";
 
+/** The services of one editor session that a replay reads and marks. */
+export interface ReplaySessionServices {
+    readonly eventBus: EventBus;
+    readonly canvas: Canvas;
+    readonly elementRegistry: ElementRegistry;
+    readonly storyElements: ElementRegistryService;
+    /**
+     * The transient UI a replay start closes. Each may be missing from a
+     * session whose host replaced the module that provides it.
+     */
+    readonly directEditing?: { isActive?(): boolean; cancel(): void } | null;
+    readonly contextPad?: { close?(): void } | null;
+    readonly selection?: { select?(elements: ElementLike[]): void } | null;
+    readonly colorPicker?: ColorPickerCoordinator | null;
+}
+
+/** Resolves what a replay needs from one editor session's injector. */
+export function replaySessionServices(diagram: Diagram): ReplaySessionServices {
+    return {
+        eventBus: diagram.get<EventBus>("eventBus"),
+        canvas: diagram.get<Canvas>("canvas"),
+        elementRegistry: diagram.get<ElementRegistry>("elementRegistry"),
+        storyElements: diagram.get<ElementRegistryService>(
+            "domainStoryElementRegistryService",
+        ),
+        directEditing: diagram.get("directEditing", false),
+        contextPad: diagram.get("contextPad", false),
+        selection: diagram.get("selection", false),
+        colorPicker: diagram.get<ColorPickerCoordinator>(
+            "domainStoryColorPickerCoordinator",
+            false,
+        ),
+    };
+}
+
 /** Instance-scoped replay state and diagram-js presentation translation. */
 export class ReplayController {
     private story: ReplayStory = { steps: [], groupElementIds: [] };
@@ -34,14 +69,14 @@ export class ReplayController {
     };
 
     constructor(
-        private readonly diagram: Diagram,
+        private readonly services: ReplaySessionServices,
         private readonly changed: (state: ReplayState) => void,
         initialShowGroups = false,
     ) {
         this.showGroups = initialShowGroups;
-        this.eventBus = diagram.get<EventBus>("eventBus");
-        this.canvas = diagram.get<Canvas>("canvas");
-        this.registry = diagram.get<ElementRegistry>("elementRegistry");
+        this.eventBus = services.eventBus;
+        this.canvas = services.canvas;
+        this.registry = services.elementRegistry;
     }
 
     getState(): ReplayState {
@@ -64,12 +99,8 @@ export class ReplayController {
             this.showGroups = options.showGroups;
         }
 
-        const elements = this.diagram
-            .get<ElementRegistryService>("domainStoryElementRegistryService")
-            .getAllCanvasObjects();
-        const groups = this.diagram
-            .get<ElementRegistryService>("domainStoryElementRegistryService")
-            .getAllGroups();
+        const elements = this.services.storyElements.getAllCanvasObjects();
+        const groups = this.services.storyElements.getAllGroups();
         this.story = createReplayStory(elements, groups);
         this.hasGroups = this.story.groupElementIds.length > 0;
         this.closeTransientUi();
@@ -176,16 +207,12 @@ export class ReplayController {
     }
 
     private closeTransientUi(): void {
-        const directEditing = this.diagram.get<any>("directEditing", false);
+        const { directEditing, contextPad, selection, colorPicker } =
+            this.services;
         if (directEditing?.isActive?.()) directEditing.cancel();
-        this.diagram.get<any>("contextPad", false)?.close?.();
-        this.diagram.get<any>("selection", false)?.select?.([]);
-        this.diagram
-            .get<ColorPickerCoordinator>(
-                "domainStoryColorPickerCoordinator",
-                false,
-            )
-            ?.cancelActive();
+        contextPad?.close?.();
+        selection?.select?.([]);
+        colorPicker?.cancelActive();
     }
 
     private elements(): ElementLike[] {

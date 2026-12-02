@@ -13,6 +13,7 @@ import {
     connect,
 } from "../../../__tests__/helpers/storyBuilder";
 import { ElementTypes } from "../../../story/domain/elementTypes";
+import type { DomainStoryExportService } from "../../../story/service";
 
 /**
  * Create/move/delete/resize through a real commandStack, proving the
@@ -30,14 +31,14 @@ describe("modeling commands (browser)", () => {
     });
 
     function exportedParent(booted: TestModeler, element: Element) {
-        const document = JSON.parse(
-            booted
-                .get<{ export(): string }>("domainStoryExportService")
-                .export(),
-        );
-        return document.domainStory.businessObjects.find(
-            (businessObject: { id: string }) =>
-                businessObject.id === element.id,
+        const businessObjects = booted
+            .get<DomainStoryExportService>("domainStoryExportService")
+            .createDocument().domainStory.businessObjects as readonly {
+            id: string;
+            parent?: string;
+        }[];
+        return businessObjects.find(
+            (businessObject) => businessObject.id === element.id,
         )?.parent;
     }
 
