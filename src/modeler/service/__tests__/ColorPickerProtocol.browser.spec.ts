@@ -7,7 +7,6 @@ import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type ContextPad from "diagram-js/lib/features/context-pad/ContextPad";
 import type Selection from "diagram-js/lib/features/selection/Selection";
 import type { Element } from "diagram-js/lib/model/Types";
-import type { ModuleDeclaration } from "didi";
 
 import {
     createTestDiagram,
@@ -43,48 +42,6 @@ function groupStory(title = "picker story"): DomainStoryDocument {
     };
 }
 
-function probe(): {
-    module: ModuleDeclaration;
-    current(): {
-        commandStack: CommandStack;
-        contextPad: ContextPad;
-        elementRegistry: ElementRegistry;
-        selection: Selection;
-    };
-} {
-    let current:
-        | {
-              commandStack: CommandStack;
-              contextPad: ContextPad;
-              elementRegistry: ElementRegistry;
-              selection: Selection;
-          }
-        | undefined;
-
-    function capture(
-        commandStack: CommandStack,
-        contextPad: ContextPad,
-        elementRegistry: ElementRegistry,
-        selection: Selection,
-    ) {
-        current = { commandStack, contextPad, elementRegistry, selection };
-    }
-    capture.$inject = [
-        "commandStack",
-        "contextPad",
-        "elementRegistry",
-        "selection",
-    ];
-
-    return {
-        module: { __init__: [capture] },
-        current: () => {
-            if (!current) throw new Error("probe was not injected");
-            return current;
-        },
-    };
-}
-
 interface PendingPicker {
     readonly request: ColorPickerRequest;
     readonly dispose: ReturnType<typeof vi.fn>;
@@ -109,12 +66,19 @@ function providerHarness(): {
     return { provider, pending };
 }
 
-function openPicker(services: ReturnType<typeof probe>) {
-    const current = services.current();
-    const group = current.elementRegistry.get("Group_same_id") as Element;
-    current.selection.select(group);
-    const entry = current.contextPad.getEntries(group)["colorChange"];
+function openPicker(diagram: TestDiagram) {
+    const group = diagram.services
+        .get<ElementRegistry>("elementRegistry")
+        .get("Group_same_id") as Element;
+    diagram.services.get<Selection>("selection").select(group);
+    const entry = diagram.services
+        .get<ContextPad>("contextPad")
+        .getEntries(group)["colorChange"];
     (entry.action as any).click({ clientX: 420, clientY: 180 }, group);
+}
+
+function commandStackOf(diagram: TestDiagram): CommandStack {
+    return diagram.services.get<CommandStack>("commandStack");
 }
 
 function exportedColor(diagram: TestDiagram): string | undefined {
@@ -138,17 +102,15 @@ describe("client-scoped color picker providers", () => {
     });
 
     it("passes copied request data and cancellation leaves persistence/history unchanged", async () => {
-        const services = probe();
         const picker = providerHarness();
-        const diagram = await createTestDiagram(
-            { colorPicker: picker.provider },
-            [services.module],
-        );
+        const diagram = await createTestDiagram({
+            colorPicker: picker.provider,
+        });
         diagrams.push(diagram);
         diagram.client.import(groupStory());
         const storyChanged = vi.fn();
         diagram.client.on("story.changed", storyChanged);
-        openPicker(services);
+        openPicker(diagram);
 
         const pending = picker.pending[0];
         expect(pending.request).toMatchObject({
@@ -163,29 +125,25 @@ describe("client-scoped color picker providers", () => {
         expect(pending.request.signal.aborted).toBe(true);
         expect(pending.dispose).toHaveBeenCalledTimes(1);
         expect(exportedColor(diagram)).toBeUndefined();
-        expect(services.current().commandStack.canUndo()).toBe(false);
-        await new Promise((resolve) => setTimeout(resolve, 250));
+        expect(commandStackOf(diagram).canUndo()).toBe(false);
+        await diagram.events.flush();
         expect(storyChanged).not.toHaveBeenCalled();
     });
 
     it("isolates concurrent providers with matching ids and preserves undo", async () => {
-        const firstProbe = probe();
-        const secondProbe = probe();
         const firstPicker = providerHarness();
         const secondPicker = providerHarness();
-        const first = await createTestDiagram(
-            { colorPicker: firstPicker.provider },
-            [firstProbe.module],
-        );
-        const second = await createTestDiagram(
-            { colorPicker: secondPicker.provider },
-            [secondProbe.module],
-        );
+        const first = await createTestDiagram({
+            colorPicker: firstPicker.provider,
+        });
+        const second = await createTestDiagram({
+            colorPicker: secondPicker.provider,
+        });
         diagrams.push(first, second);
         first.client.import(groupStory("first"));
         second.client.import(groupStory("second"));
-        openPicker(firstProbe);
-        openPicker(secondProbe);
+        openPicker(first);
+        openPicker(second);
 
         firstPicker.pending[0].resolve("#ff0000");
         secondPicker.pending[0].resolve(null);
@@ -193,10 +151,10 @@ describe("client-scoped color picker providers", () => {
 
         expect(exportedColor(first)).toBe("#ff0000");
         expect(exportedColor(second)).toBeUndefined();
-        expect(firstProbe.current().commandStack.canUndo()).toBe(true);
-        expect(secondProbe.current().commandStack.canUndo()).toBe(false);
+        expect(commandStackOf(first).canUndo()).toBe(true);
+        expect(commandStackOf(second).canUndo()).toBe(false);
 
-        firstProbe.current().commandStack.undo();
+        commandStackOf(first).undo();
         expect(exportedColor(first)).toBeUndefined();
         expect(exportedColor(second)).toBeUndefined();
     });
@@ -207,25 +165,23 @@ describe("client-scoped color picker providers", () => {
         host.style.height = "600px";
         document.body.appendChild(host);
         hosts.push(host);
-        const firstProbe = probe();
-        const secondProbe = probe();
         const firstPicker = providerHarness();
         const secondPicker = providerHarness();
         const first = await createTestDiagram(
             { colorPicker: firstPicker.provider },
-            [firstProbe.module],
+            [],
             host,
         );
         const second = await createTestDiagram(
             { colorPicker: secondPicker.provider },
-            [secondProbe.module],
+            [],
             host,
         );
         diagrams.push(first, second);
         first.client.import(groupStory("first shared"));
         second.client.import(groupStory("second shared"));
-        openPicker(firstProbe);
-        openPicker(secondProbe);
+        openPicker(first);
+        openPicker(second);
 
         firstPicker.pending[0].resolve("#11223344");
         secondPicker.pending[0].resolve("rgba(5, 6, 7, .5)");
@@ -238,15 +194,13 @@ describe("client-scoped color picker providers", () => {
     });
 
     it("retains a request across failed import and disposes on promotion and destroy", async () => {
-        const services = probe();
         const picker = providerHarness();
-        const diagram = await createTestDiagram(
-            { colorPicker: picker.provider },
-            [services.module],
-        );
+        const diagram = await createTestDiagram({
+            colorPicker: picker.provider,
+        });
         diagrams.push(diagram);
         diagram.client.import(groupStory());
-        openPicker(services);
+        openPicker(diagram);
         const first = picker.pending[0];
 
         expect(() =>
@@ -259,7 +213,7 @@ describe("client-scoped color picker providers", () => {
         expect(first.request.signal.aborted).toBe(true);
         expect(first.dispose).toHaveBeenCalledTimes(1);
 
-        openPicker(services);
+        openPicker(diagram);
         const second = picker.pending[1];
         diagram.client.destroy();
         expect(second.request.signal.aborted).toBe(true);

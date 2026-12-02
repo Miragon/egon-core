@@ -6,7 +6,6 @@ import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type ContextPad from "diagram-js/lib/features/context-pad/ContextPad";
 import type Selection from "diagram-js/lib/features/selection/Selection";
-import type { ModuleDeclaration } from "didi";
 
 import {
     createTestDiagram,
@@ -48,38 +47,21 @@ function story(): DomainStoryDocument {
     };
 }
 
-function probe() {
-    let services:
-        | {
-              commandStack: CommandStack;
-              contextPad: ContextPad;
-              dirty: DirtyFlagService;
-              registry: ElementRegistry;
-              selection: Selection;
-          }
-        | undefined;
-    function capture(
-        commandStack: CommandStack,
-        contextPad: ContextPad,
-        dirty: DirtyFlagService,
-        registry: ElementRegistry,
-        selection: Selection,
-    ) {
-        services = { commandStack, contextPad, dirty, registry, selection };
-    }
-    capture.$inject = [
-        "commandStack",
-        "contextPad",
-        "domainStoryDirtyFlagService",
-        "elementRegistry",
-        "selection",
-    ];
+/** The live session's services, read after the import that replaced it. */
+function sessionServices(diagram: TestDiagram): {
+    commandStack: CommandStack;
+    contextPad: ContextPad;
+    dirty: DirtyFlagService;
+    registry: ElementRegistry;
+    selection: Selection;
+} {
+    const get = <T>(token: string): T => diagram.services.get<T>(token);
     return {
-        module: { __init__: [capture] } as ModuleDeclaration,
-        get: () => {
-            if (!services) throw new Error("probe was not injected");
-            return services;
-        },
+        commandStack: get<CommandStack>("commandStack"),
+        contextPad: get<ContextPad>("contextPad"),
+        dirty: get<DirtyFlagService>("domainStoryDirtyFlagService"),
+        registry: get<ElementRegistry>("elementRegistry"),
+        selection: get<Selection>("selection"),
     };
 }
 
@@ -199,10 +181,9 @@ describe("built-in color picker", () => {
     });
 
     it("keeps edits as drafts, applies short alpha hex, and supports undo/redo", async () => {
-        const services = probe();
-        diagram = await createTestDiagram({}, [services.module]);
+        diagram = await createTestDiagram();
         diagram.client.import(story());
-        const current = services.get();
+        const current = sessionServices(diagram);
         current.commandStack.clear();
         current.dirty.makeClean();
         const changed = vi.fn();
@@ -251,10 +232,9 @@ describe("built-in color picker", () => {
     });
 
     it("handles mouse and touch slider drafts, cancellation, and undoable apply", async () => {
-        const services = probe();
-        diagram = await createTestDiagram({}, [services.module]);
+        diagram = await createTestDiagram();
         diagram.client.import(story());
-        const current = services.get();
+        const current = sessionServices(diagram);
         current.commandStack.clear();
         current.dirty.makeClean();
         const changed = vi.fn();
@@ -352,10 +332,9 @@ describe("built-in color picker", () => {
     });
 
     it("cancels on Escape and outside interaction with the documented focus behavior", async () => {
-        const services = probe();
-        diagram = await createTestDiagram({}, [services.module]);
+        diagram = await createTestDiagram();
         diagram.client.import(story());
-        const current = services.get();
+        const current = sessionServices(diagram);
         current.commandStack.clear();
         current.selection.select(current.registry.get("Group_1"));
         const origin = diagram.container.querySelector<HTMLButtonElement>(
@@ -391,10 +370,9 @@ describe("built-in color picker", () => {
     });
 
     it("uses the black multi-selection default and exposes keyboard sliders and artwork guidance", async () => {
-        const services = probe();
-        diagram = await createTestDiagram({}, [services.module]);
+        diagram = await createTestDiagram();
         diagram.client.import(story());
-        const current = services.get();
+        const current = sessionServices(diagram);
         current.selection.select([
             current.registry.get("Group_1"),
             current.registry.get("Group_2"),
@@ -428,10 +406,9 @@ describe("built-in color picker", () => {
     });
 
     it("flips and clamps the popover at the viewport edge", async () => {
-        const services = probe();
-        diagram = await createTestDiagram({}, [services.module]);
+        diagram = await createTestDiagram();
         diagram.client.import(story());
-        const current = services.get();
+        const current = sessionServices(diagram);
         current.selection.select(current.registry.get("Group_1"));
         const origin = diagram.container.querySelector<HTMLButtonElement>(
             'button[data-action="colorChange"]',

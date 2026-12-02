@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
-import type { ModuleDeclaration } from "didi";
 
 import {
     createTestDiagram,
@@ -23,49 +22,6 @@ type Waypoint = {
 type ContextPadProviderLike = {
     getContextPadEntries(element: unknown): Record<string, any>;
 };
-
-type DirectionProbe = {
-    module: ModuleDeclaration;
-    provider(): ContextPadProviderLike;
-    commandStack(): CommandStack;
-    elementRegistry(): ElementRegistry;
-};
-
-function injectorProbe(): DirectionProbe {
-    let capturedProvider: ContextPadProviderLike | undefined;
-    let capturedCommandStack: CommandStack | undefined;
-    let capturedElementRegistry: ElementRegistry | undefined;
-
-    function capture(
-        domainStoryContextPadProvider: ContextPadProviderLike,
-        commandStack: CommandStack,
-        elementRegistry: ElementRegistry,
-    ): void {
-        capturedProvider = domainStoryContextPadProvider;
-        capturedCommandStack = commandStack;
-        capturedElementRegistry = elementRegistry;
-    }
-    capture.$inject = [
-        "domainStoryContextPadProvider",
-        "commandStack",
-        "elementRegistry",
-    ];
-
-    function required<T>(value: T | undefined, name: string): T {
-        if (!value) {
-            throw new Error(`${name} was never injected`);
-        }
-        return value;
-    }
-
-    return {
-        module: { __init__: [capture] },
-        provider: () => required(capturedProvider, "context-pad provider"),
-        commandStack: () => required(capturedCommandStack, "command stack"),
-        elementRegistry: () =>
-            required(capturedElementRegistry, "element registry"),
-    };
-}
 
 function directionStory(waypoints: Waypoint[]): DomainStoryDocument {
     return {
@@ -121,14 +77,16 @@ function activityExport(document: DomainStoryDocument): any {
     return activity;
 }
 
-function changeDirection(probe: DirectionProbe): void {
-    const activity = probe.elementRegistry().get("activity_direction");
+function changeDirection(diagram: TestDiagram): void {
+    const activity = diagram.services
+        .get<ElementRegistry>("elementRegistry")
+        .get("activity_direction");
     if (!activity) {
         throw new Error("activity_direction was not imported");
     }
-    const entry = probe.provider().getContextPadEntries(activity)[
-        "changeDirection"
-    ];
+    const entry = diagram.services
+        .get<ContextPadProviderLike>("domainStoryContextPadProvider")
+        .getContextPadEntries(activity)["changeDirection"];
     if (!entry) {
         throw new Error("Change direction is not in the context pad");
     }
@@ -224,15 +182,16 @@ describe("activity direction persistence (browser)", () => {
     ])(
         "exports and re-imports $name geometry after context-pad reversal history",
         async ({ waypoints }) => {
-            const probe = injectorProbe();
-            // The first client must be booted with the probe so the test reaches
-            // the production context-pad action and command stack.
-            const booted = await createTestDiagram({}, [probe.module]);
+            // The test reaches the production context-pad action and command
+            // stack through the harness.
+            const booted = await createTestDiagram();
+            const commandStack = () =>
+                booted.services.get<CommandStack>("commandStack");
             diagrams.push(booted);
             booted.client.import(directionStory(waypoints));
 
             const reversed = [...waypoints].reverse();
-            changeDirection(probe);
+            changeDirection(booted);
             const reversedDocument = booted.client.export();
             const reversedActivity = {
                 source: "work_object_direction",
@@ -245,7 +204,7 @@ describe("activity direction persistence (browser)", () => {
             );
             await expectFreshRoundTrip(reversedDocument, reversedActivity);
 
-            probe.commandStack().undo();
+            commandStack().undo();
             expect(activityExport(booted.client.export())).toMatchObject({
                 source: "actor_direction",
                 target: "work_object_direction",
@@ -253,7 +212,7 @@ describe("activity direction persistence (browser)", () => {
                 waypoints,
             });
 
-            probe.commandStack().redo();
+            commandStack().redo();
             expect(activityExport(booted.client.export())).toMatchObject({
                 source: "work_object_direction",
                 target: "actor_direction",
@@ -262,7 +221,7 @@ describe("activity direction persistence (browser)", () => {
             });
 
             // A second real context-pad action returns to the original target.
-            changeDirection(probe);
+            changeDirection(booted);
             const finalDocument = booted.client.export();
             const finalActivity = {
                 source: "actor_direction",

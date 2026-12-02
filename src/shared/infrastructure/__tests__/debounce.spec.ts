@@ -126,7 +126,9 @@ describe("hostEventDebounceMs", () => {
     function injectorWith(config: unknown): { get<T>(token: string): T } {
         return {
             get: <T>(token: string): T =>
-                (token === HOST_EVENT_DEBOUNCE_CONFIG ? config : undefined) as T,
+                (token === HOST_EVENT_DEBOUNCE_CONFIG
+                    ? config
+                    : undefined) as T,
         };
     }
 

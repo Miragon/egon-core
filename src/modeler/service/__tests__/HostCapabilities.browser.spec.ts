@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
-import type { ModuleDeclaration } from "didi";
 
 import {
     createTestDiagram,
@@ -14,19 +13,29 @@ import { decodeStoryLikeWps } from "../../../__tests__/helpers/wpsSvgDecoder";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import { ElementTypes } from "../../../story/domain/elementTypes";
 
-function commandStackProbe(): {
-    module: ModuleDeclaration;
-    commandStack(): CommandStack;
+function commandStackOf(diagram: TestDiagram): CommandStack {
+    return diagram.services.get<CommandStack>("commandStack");
+}
+
+/**
+ * The outer group of `story()` encloses every other element and label, so it
+ * alone spans the content: x -160..540, y -100..250. The export adds its
+ * default padding of 20 on every side.
+ */
+const CONTENT_VIEWBOX = { x: -180, y: -120, width: 740, height: 390 };
+
+function viewBoxOf(svg: string): {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
 } {
-    let value: CommandStack | undefined;
-    function capture(commandStack: CommandStack) {
-        value = commandStack;
-    }
-    capture.$inject = ["commandStack"];
-    return {
-        module: { __init__: [capture] },
-        commandStack: () => value!,
-    };
+    const [x, y, width, height] = new DOMParser()
+        .parseFromString(svg, "image/svg+xml")
+        .documentElement.getAttribute("viewBox")!
+        .split(" ")
+        .map(Number);
+    return { x, y, width, height };
 }
 
 function story(): DomainStoryDocument {
@@ -198,12 +207,26 @@ describe("remaining host capabilities", () => {
         const before = diagram.client.export();
         const viewport = diagram.client.getViewport();
 
+        const plain = await diagram.client.exportSVG();
+        expect(viewBoxOf(plain.svg)).toEqual(CONTENT_VIEWBOX);
+        expect({ width: plain.width, height: plain.height }).toEqual({
+            width: CONTENT_VIEWBOX.width,
+            height: CONTENT_VIEWBOX.height,
+        });
+
         const svg = await diagram.client.exportSVG({
             includeTitle: true,
             includeDescription: true,
         });
-        expect(svg.width).toBeGreaterThan(500);
-        expect(svg.height).toBeGreaterThan(250);
+        // The heading is narrower than the story and sits above it; its height
+        // depends on the font's metrics, so only its side of the box moves.
+        const withHeading = viewBoxOf(svg.svg);
+        expect(withHeading.x).toBe(CONTENT_VIEWBOX.x);
+        expect(svg.width).toBe(CONTENT_VIEWBOX.width);
+        expect(withHeading.y + svg.height).toBe(
+            CONTENT_VIEWBOX.y + CONTENT_VIEWBOX.height,
+        );
+        expect(withHeading.y).toBeLessThan(CONTENT_VIEWBOX.y);
         expect(svg.svg).toContain("hiddenDomainStory");
         expect(svg.svg).not.toContain('class="viewport"');
         expect(
@@ -217,7 +240,11 @@ describe("remaining host capabilities", () => {
             137, 80, 78, 71, 13, 10, 26, 10,
         ]);
         expect(await hasNonWhitePixel(png.bytes)).toBe(true);
-        expect(png.width).toBe(Math.ceil(svg.width * 1.5));
+        // No heading by default: the content box at scale 1.5.
+        expect({ width: png.width, height: png.height }).toEqual({
+            width: 1110,
+            height: 585,
+        });
         expect(diagram.client.export()).toEqual(before);
         expect(diagram.client.getViewport()).toEqual(viewport);
     });
@@ -254,8 +281,7 @@ describe("remaining host capabilities", () => {
     });
 
     it("renames simultaneously as one undoable action and publishes snapshots", async () => {
-        const probe = commandStackProbe();
-        diagram = await createTestDiagram({}, [probe.module]);
+        diagram = await createTestDiagram();
         diagram.client.import(story());
         const changed = vi.fn();
         diagram.client.on("labels.changed", changed);
@@ -283,7 +309,7 @@ describe("remaining host capabilities", () => {
             step_2: "send",
         });
 
-        probe.commandStack().undo();
+        commandStackOf(diagram).undo();
         expect(changed).toHaveBeenCalledTimes(2);
         expect(
             diagram.client.getLabelDictionary().activities.map((x) => x.name),
@@ -291,8 +317,7 @@ describe("remaining host capabilities", () => {
     });
 
     it("exposes exact icon ordering and cumulative timer-free replay", async () => {
-        const probe = commandStackProbe();
-        diagram = await createTestDiagram({}, [probe.module]);
+        diagram = await createTestDiagram();
         diagram.client.import(story());
 
         const config = diagram.client.getIconConfiguration();
@@ -343,7 +368,7 @@ describe("remaining host capabilities", () => {
                 ?.classList,
         ).not.toContain("egon-replay-hidden");
 
-        probe.commandStack().undo();
+        commandStackOf(diagram).undo();
         expect(diagram.client.getReplayState().active).toBe(false);
         expect(replayChanged).toHaveBeenCalled();
     });

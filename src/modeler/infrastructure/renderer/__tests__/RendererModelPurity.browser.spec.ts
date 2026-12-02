@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "vitest";
-import type { ModuleDeclaration } from "didi";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { Connection, Element } from "diagram-js/lib/model/Types";
@@ -40,39 +39,15 @@ const NUDGED_SOURCE = "shape_2543";
 /** An activity of the same source that stays above the `source.y + 60` guard. */
 const UNNUDGED_ACTIVITY = "connection_5930";
 
-/**
- * Captures `eventBus` and `elementRegistry` via `additionalModules`, since
- * `EgonClient` exposes neither.
- */
-function injectorProbe(): {
-    module: ModuleDeclaration;
+/** The services `EgonClient` hides, reached through the harness. */
+function servicesOf(diagram: TestDiagram): {
     eventBus(): EventBus;
     elementRegistry(): ElementRegistry;
 } {
-    let capturedEventBus: EventBus | undefined;
-    let capturedElementRegistry: ElementRegistry | undefined;
-
-    function capture(
-        eventBus: EventBus,
-        elementRegistry: ElementRegistry,
-    ): void {
-        capturedEventBus = eventBus;
-        capturedElementRegistry = elementRegistry;
-    }
-    capture.$inject = ["eventBus", "elementRegistry"];
-
-    function required<T>(value: T | undefined, name: string): T {
-        if (!value) {
-            throw new Error(`${name} was never injected`);
-        }
-        return value;
-    }
-
     return {
-        module: { __init__: [capture] },
-        eventBus: () => required(capturedEventBus, "eventBus"),
+        eventBus: () => diagram.services.get<EventBus>("eventBus"),
         elementRegistry: () =>
-            required(capturedElementRegistry, "elementRegistry"),
+            diagram.services.get<ElementRegistry>("elementRegistry"),
     };
 }
 
@@ -181,7 +156,7 @@ function forceRender(eventBus: EventBus, element: Element): void {
 
 describe("renderer model purity (browser)", () => {
     let diagram: TestDiagram | undefined;
-    let probe: ReturnType<typeof injectorProbe>;
+    let services: ReturnType<typeof servicesOf>;
 
     // Leaked canvases make this tier slow. Guarded because a failed boot leaves it unset.
     afterEach(() => {
@@ -190,8 +165,8 @@ describe("renderer model purity (browser)", () => {
     });
 
     async function importIntoFreshDiagram(fixture: any): Promise<TestDiagram> {
-        probe = injectorProbe();
-        const booted = await createTestDiagram({}, [probe.module]);
+        const booted = await createTestDiagram();
+        services = servicesOf(booted);
         booted.client.import(fixture as DomainStoryDocument);
         return booted;
     }
@@ -201,7 +176,7 @@ describe("renderer model purity (browser)", () => {
             diagram = await importIntoFreshDiagram(
                 importFixture("dst_export_version_1_1_0.json"),
             );
-            const elementRegistry = probe.elementRegistry();
+            const elementRegistry = services.elementRegistry();
             const connection = elementRegistry.get(
                 NUDGED_ACTIVITY,
             ) as Connection;
@@ -218,7 +193,7 @@ describe("renderer model purity (browser)", () => {
             );
 
             const before = snapshotBusinessObjects(elementRegistry);
-            forceRender(probe.eventBus(), connection);
+            forceRender(services.eventBus(), connection);
 
             expect(snapshotBusinessObjects(elementRegistry)).toEqual(before);
         });
@@ -286,7 +261,7 @@ describe("renderer model purity (browser)", () => {
                 importFixture("dst_export_version_1_1_0.json"),
             );
             const model = (
-                probe.elementRegistry().get(NUDGED_ACTIVITY) as Connection
+                services.elementRegistry().get(NUDGED_ACTIVITY) as Connection
             ).businessObject.waypoints;
 
             const line = drawnLine(diagram.container, NUDGED_ACTIVITY);
@@ -306,7 +281,7 @@ describe("renderer model purity (browser)", () => {
                 importFixture("dst_export_version_1_1_0.json"),
             );
             const model = (
-                probe.elementRegistry().get(UNNUDGED_ACTIVITY) as Connection
+                services.elementRegistry().get(UNNUDGED_ACTIVITY) as Connection
             ).businessObject.waypoints;
 
             // Control: the start sits above `source.y + 60`, so nothing is nudged.
@@ -332,7 +307,7 @@ describe("renderer model purity (browser)", () => {
                 ),
             );
             const model = (
-                probe.elementRegistry().get(NUDGED_ACTIVITY) as Connection
+                services.elementRegistry().get(NUDGED_ACTIVITY) as Connection
             ).businessObject.waypoints;
 
             const start = drawnLine(
@@ -405,7 +380,7 @@ describe("renderer model purity (browser)", () => {
             );
 
             // The live model too: export's JSON would drop an `undefined` write.
-            for (const element of probe.elementRegistry().getAll()) {
+            for (const element of services.elementRegistry().getAll()) {
                 if (!element.businessObject) continue;
                 expect(
                     "pickedColor" in element.businessObject,

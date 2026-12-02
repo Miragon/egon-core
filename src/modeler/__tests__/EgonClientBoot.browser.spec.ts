@@ -8,6 +8,12 @@ import { importFixture } from "../../__tests__/helpers/importFixture";
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
 import { EgonClient } from "../service/EgonClient";
 
+function elementIds(document: DomainStoryDocument): string[] {
+    return (document.domainStory.businessObjects as { id: string }[])
+        .map((element) => element.id)
+        .sort();
+}
+
 /**
  * Browser-tier smoke test — the proof the whole harness works end to end.
  *
@@ -41,15 +47,22 @@ describe("EgonClient boot (browser)", () => {
 
         diagram.client.import(cinema);
 
+        const fixtureIds = elementIds(cinema);
+        expect(fixtureIds.length).toBeGreaterThan(0);
+
         // Every imported business object is drawn as a diagram-js element group
-        // (diagram-js stamps each with `data-element-id`).
-        const rendered =
-            diagram.container.querySelectorAll("[data-element-id]");
-        expect(rendered.length).toBeGreaterThan(0);
+        // (diagram-js stamps each with `data-element-id`); the root is not one.
+        const renderedIds = Array.from(
+            diagram.container.querySelectorAll<SVGGElement>(
+                "g[data-element-id]",
+            ),
+            (node) => node.dataset["elementId"]!,
+        ).filter((id) => !id.startsWith("__implicitroot"));
+        expect([...new Set(renderedIds)].sort()).toEqual(fixtureIds);
 
         // The model also round-trips back out through the live element registry.
         const exported = diagram.client.export();
-        expect(exported.domainStory.businessObjects.length).toBeGreaterThan(0);
+        expect(elementIds(exported)).toEqual(fixtureIds);
     });
 
     it("cleans every partially booted resource and permits a clean retry", async () => {

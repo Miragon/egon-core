@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { act } from "preact/test-utils";
 import type { Connection } from "diagram-js/lib/model/Types";
 
 import {
@@ -154,8 +155,11 @@ describe("popup and version banner canvas ownership (browser)", () => {
             'input[name="label"]',
         )!;
         label.value = "still usable";
-        label.dispatchEvent(new Event("input", { bubbles: true }));
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        // `act` flushes the re-render the input schedules, so Update reads
+        // the new label without waiting a tick.
+        act(() => {
+            label.dispatchEvent(new Event("input", { bubbles: true }));
+        });
         Array.from(secondPopup.querySelectorAll("button"))
             .find((button) => button.textContent?.trim() === "Update")!
             .dispatchEvent(new MouseEvent("click", { bubbles: true }));

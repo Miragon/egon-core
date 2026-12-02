@@ -47,15 +47,6 @@ function storyAwayFromOrigin(): DomainStoryDocument {
     };
 }
 
-/**
- * A zero-delay timer queued from the same task runs after every zero-delay
- * timer queued before it (HTML timer ordering), so this proves delivery
- * without a fixed sleep.
- */
-function nextTask(): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 describe("host event debounce window (browser)", () => {
     let diagram: TestDiagram | undefined;
 
@@ -73,7 +64,7 @@ describe("host event debounce window (browser)", () => {
 
             diagram.client.alignToOrigin();
             expect(storyChanged).not.toHaveBeenCalled();
-            await nextTask();
+            await diagram.events.flush();
 
             expect(storyChanged).toHaveBeenCalledTimes(1);
         });
@@ -84,7 +75,7 @@ describe("host event debounce window (browser)", () => {
             diagram.client.on("viewport.changed", viewportChanged);
 
             diagram.client.setViewport({ x: 0, y: 0, width: 400, height: 300 });
-            await nextTask();
+            await diagram.events.flush();
 
             expect(viewportChanged).toHaveBeenCalledTimes(1);
         });
@@ -95,7 +86,7 @@ describe("host event debounce window (browser)", () => {
             diagram.client.on("icons.changed", iconsChanged);
 
             diagram.client.loadIcons(TEST_ICON_SET);
-            await nextTask();
+            await diagram.events.flush();
 
             expect(iconsChanged).toHaveBeenCalledTimes(1);
         });
@@ -108,7 +99,7 @@ describe("host event debounce window (browser)", () => {
             diagram.client.on("story.changed", storyChanged);
 
             diagram.client.alignToOrigin();
-            await nextTask();
+            await diagram.events.flush();
 
             expect(storyChanged).toHaveBeenCalledTimes(1);
         });
@@ -127,7 +118,7 @@ describe("host event debounce window (browser)", () => {
         diagram.client.alignToOrigin();
         diagram.client.setViewport({ x: 0, y: 0, width: 400, height: 300 });
         diagram.client.loadIcons(TEST_ICON_SET);
-        await nextTask();
+        await diagram.events.flush();
 
         expect(storyChanged).not.toHaveBeenCalled();
         expect(viewportChanged).not.toHaveBeenCalled();
