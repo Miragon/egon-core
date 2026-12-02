@@ -19,4 +19,6 @@ group membership as `parent`, `"number"` only on activities, no
 
 The bytes are those of `JSON.stringify(document, null, 2)`, without a trailing
 newline. They change when the canonical bytes of ADR DOC-5 are built. The
-files end in `.egn`, so Prettier leaves their bytes alone.
+files end in `.egn`, so Prettier leaves their bytes alone, `.gitattributes`
+keeps checkouts from converting their line endings and `.editorconfig` keeps
+editors from adding a final newline.

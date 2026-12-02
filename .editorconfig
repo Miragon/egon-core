@@ -1,0 +1,6 @@
+root = true
+
+# Canonical story documents are compared byte for byte and end without a
+# newline.
+[*.egn]
+insert_final_newline = false
