@@ -158,6 +158,7 @@ export default defineConfig({
                 test: {
                     name: "browser",
                     include: ["src/**/*.browser.spec.ts"],
+                    setupFiles: ["src/__tests__/setup/browserLeakGuard.ts"],
                     browser: {
                         enabled: true,
                         headless: true,

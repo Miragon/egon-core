@@ -1,11 +1,49 @@
-import type { ModuleDeclaration } from "didi";
+import type { Injector, ModuleDeclaration } from "didi";
+import type EventBus from "diagram-js/lib/core/EventBus";
 
-import { EgonClient } from "../../modeler/service/EgonClient";
+import {
+    EgonClient,
+    type EgonEventMap,
+    type EgonEventName,
+} from "../../modeler/service/EgonClient";
 import type { EgonClientConfig } from "../../modeler/service/EgonClientConfig";
+import { HOST_EVENT_DEBOUNCE_CONFIG } from "../../shared/infrastructure/debounce";
+
+/** What a host callback for `E` receives; `story.changed` receives nothing. */
+export type EgonEventPayload<E extends EgonEventName> =
+    Parameters<EgonEventMap[E]> extends [infer Payload] ? Payload : undefined;
+
+/** The didi services `EgonClient` hides, for specs that need to reach them. */
+export interface TestDiagramServices {
+    /** Resolves `token` in the editor session the client currently shows. */
+    get<T>(token: string): T;
+}
+
+/**
+ * Host events without sleeps. The harness sets the host-event debounce window
+ * to zero, so a debounced callback is one queued zero-delay timer.
+ */
+export interface TestDiagramEvents {
+    /** Subscribes now; resolves with the payload of the next emission. */
+    next<E extends EgonEventName>(name: E): Promise<EgonEventPayload<E>>;
+    /**
+     * Resolves once every host callback armed so far has been delivered. Call
+     * it from the same task that armed them: timers of equal delay run in the
+     * order they were queued, so this one runs after theirs.
+     */
+    flush(): Promise<void>;
+    /**
+     * Runs `action` while subscribed to `name`, flushes, and rejects if `name`
+     * fired: "no event" proven without waiting out a window.
+     */
+    none(name: EgonEventName, action: () => unknown): Promise<void>;
+}
 
 export interface TestDiagram {
     client: EgonClient;
     container: HTMLElement;
+    services: TestDiagramServices;
+    events: TestDiagramEvents;
     cleanup: () => void;
 }
 
@@ -13,6 +51,9 @@ export interface TestDiagram {
  * Browser-tier only: jsdom's `getBBox` returns zeros, so the canvas never lays
  * out. An owned container is sized because diagram-js reads its dimensions on
  * init. A supplied one stays caller-owned, so isolation specs can share a host.
+ *
+ * Harness modules go first, so a spec's `additionalModules` can still
+ * override the debounce window.
  */
 export async function createTestDiagram(
     config: Partial<Omit<EgonClientConfig, "container">> = {},
@@ -27,17 +68,89 @@ export async function createTestDiagram(
         document.body.appendChild(container);
     }
 
-    const client = await EgonClient.create(
-        { container, ...config },
-        additionalModules,
-    );
+    const sessions = trackLiveSessions();
+    const client = await EgonClient.create({ container, ...config }, [
+        sessions.module,
+        { [HOST_EVENT_DEBOUNCE_CONFIG]: ["value", { debounceMs: 0 }] },
+        ...additionalModules,
+    ]);
 
     return {
         client,
         container,
+        services: {
+            get: <T>(token: string): T => sessions.current().get<T>(token),
+        },
+        events: hostEvents(client),
         cleanup: () => {
             client.destroy();
             if (ownsContainer) container.remove();
+        },
+    };
+}
+
+/**
+ * Every editor session (the live one, import candidates, visual-export
+ * renders) instantiates the probe. The newest one not yet destroyed is the
+ * live session: candidates are either promoted, which destroys the previous
+ * session, or destroyed themselves.
+ */
+function trackLiveSessions(): {
+    module: ModuleDeclaration;
+    current(): Injector;
+} {
+    const live: Injector[] = [];
+
+    function captureSession(injector: Injector, eventBus: EventBus): void {
+        live.push(injector);
+        eventBus.on("diagram.destroy", () => {
+            live.splice(live.indexOf(injector), 1);
+        });
+    }
+    captureSession.$inject = ["injector", "eventBus"];
+
+    return {
+        module: { __init__: [captureSession] },
+        current: () => {
+            const injector = live.at(-1);
+            if (!injector) {
+                throw new Error("The client has no live editor session");
+            }
+            return injector;
+        },
+    };
+}
+
+function hostEvents(client: EgonClient): TestDiagramEvents {
+    const flush = (): Promise<void> =>
+        new Promise((resolve) => setTimeout(resolve, 0));
+
+    return {
+        next: <E extends EgonEventName>(name: E) =>
+            new Promise<EgonEventPayload<E>>((resolve) => {
+                const once = ((payload: EgonEventPayload<E>) => {
+                    client.off(name, once);
+                    resolve(payload);
+                }) as EgonEventMap[E];
+                client.on(name, once);
+            }),
+        flush,
+        none: async (name, action) => {
+            const received: unknown[] = [];
+            const record = ((payload: unknown) =>
+                received.push(payload)) as EgonEventMap[typeof name];
+            client.on(name, record);
+            try {
+                await action();
+                await flush();
+            } finally {
+                client.off(name, record);
+            }
+            if (received.length > 0) {
+                throw new Error(
+                    `Expected no ${name}, but it fired ${received.length} time(s)`,
+                );
+            }
         },
     };
 }
