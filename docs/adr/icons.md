@@ -317,7 +317,8 @@ requires a change event for every edit that changes the exported text
 - Status: proposed
 - History: 2026-12-02 decided
 - Changes when accepted: [ICO-4](#ico-4) (where export fills missing
-  artwork from), [ICO-3](#ico-3) (story documents without an icon set), and
+  artwork from), [ICO-3](#ico-3) (story documents without an icon set get
+  the host's icon set), and
   the glossary's Import and Icon catalog entries
 
 **Context.** egon.io writes story documents in which an element refers to an
@@ -337,8 +338,19 @@ default icon set in that case.
   `addIcon`) and from the document itself, never from artwork that an earlier
   story document brought. If none of them has it, the reference stays
   unresolved, as it would in a fresh client.
-- Importing a story document that has no icon set keeps the current icon
-  set, which is `defaultIcons` in a new client.
+- Importing a story document that has no icon set gives the client the icon
+  set the host chose last: `defaultIcons`, or the icon set of the host's last
+  `loadIcons` call. An icon set that an earlier story document brought is
+  never kept.
+
+**Rejected alternatives.**
+
+- **Keep the current icon set:** after story A with its own icon set, an old
+  story B without one would carry A's icons in its export. B's export would
+  then depend on what the client showed before, which is the leak this
+  decision removes.
+- **Leave the icon set empty, as now:** no actors or work objects could be
+  created in an old story document.
 
 **Consequences.**
 
@@ -346,4 +358,8 @@ default icon set in that case.
   registered, which the collaborative-modeler contract's law L2 needs.
 - One story's artwork no longer leaks into another story document.
 - The catalog has to know which artwork the host registered and which a
-  document brought.
+  document brought, and the client has to remember the icon set the host
+  chose last.
+- Icon-set edits made in story A (`addIcon`, `removeIcon`, `setIconOrder`)
+  belong to story A ([ICO-6](#ico-6)). They do not carry over to an old story
+  document imported after it.

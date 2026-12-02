@@ -461,6 +461,10 @@ drawing the previous document again when the import throws.
   does not.
 - If applying in place throws, the previous document is drawn again in
   place, and the import is rejected.
+- If drawing the previous document again also throws, a candidate session is
+  built from the previous document and promoted as [ARC-6](#arc-6)
+  describes. The import is still rejected, and session-scoped work is
+  invalidated. Only in this case is the canvas element replaced.
 
 **Rejected alternatives.**
 
@@ -470,6 +474,9 @@ drawing the previous document again when the import throws.
 - **Import in place without a rehearsal:** a document that throws while it is
   drawn would leave a partial canvas, the failure [ARC-6](#arc-6) was made to
   prevent.
+- **Leave the client broken when drawing the previous document again
+  throws:** the host would have to recreate the client, and the user would
+  lose the document they were editing.
 
 **Consequences.**
 
@@ -481,6 +488,12 @@ drawing the previous document again when the import throws.
   previous document comes back without its undo history, selection and
   element object identity. This is accepted, because the alternative swap
   disconnects the host.
+- In the rarer case where drawing it again throws as well, the canvas element
+  is replaced and a `@miragon/modeler-shell` host disconnects, as on every
+  import under [ARC-6](#arc-6). This is accepted, because it keeps the
+  user's document.
+- If building that last candidate throws too, the import rejects with the
+  error, and the host has to destroy the client and create a new one.
 - The import without a command-stack event, the cancelled gesture and the
   kept pan are behaviour this repository has to build and test in the browser
   tier; the swap gave the first one for free.

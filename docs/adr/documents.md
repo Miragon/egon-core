@@ -262,6 +262,8 @@ ignores the rest.
 
 - Status: proposed
 - History: 2026-12-02 decided
+- Changes when accepted: [DOC-1](#doc-1) (export sorts `businessObjects` by
+  the code-point order of their ids, not with `localeCompare()`)
 
 **Context.** The collaborative-modeler contract's law L2 requires that an
 exported text imports and exports again to the same bytes. For peers and
@@ -287,12 +289,16 @@ reads surrounding whitespace without complaint.
   code-point order. The actor and work-object dictionaries of the icon set
   keep their palette order ([ICO-3](icons.md#ico-3)).
 
-`EgonClient.export()` keeps returning an object. Only the contract's text
-has canonical bytes.
+`EgonClient.export()` keeps returning an object, and the host keeps choosing
+its bytes. Its elements are sorted by the same code-point order, so both
+facades put the elements of a story in the same order.
 
 **Rejected alternatives.**
 
 - **Keep `localeCompare()`:** the bytes would depend on the runtime's locale.
+- **Change the order only in the contract's text:** the two facades would
+  order the same story differently, and the object's order would still
+  depend on the locale once ids contain letters ([DOC-6](#doc-6)).
 - **No trailing newline, like egon.io:** text tools and line merges expect
   one, and egon.io reads it.
 
@@ -303,6 +309,8 @@ has canonical bytes.
   changes.
 - A story document from egon.io, imported and exported here, gets a
   different element order once. Later exports are stable.
+- Hosts of `EgonClient` see a different element order once, wherever
+  `localeCompare()` and code-point order disagree.
 
 ## <a id="doc-6"></a>DOC-6 — New element ids are random and wide; existing ids stay
 
