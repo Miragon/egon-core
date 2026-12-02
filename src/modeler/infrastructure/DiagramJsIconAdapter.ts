@@ -10,6 +10,7 @@ import { ElementTypes, getIconId } from "../../story/domain/elementTypes";
 import { Dictionary } from "../../story/domain/dictionary";
 import {
     createDebouncedCallback,
+    hostEventDebounceMs,
     type DebouncedCallback,
 } from "../../shared/infrastructure/debounce";
 import { reportPostCommitError } from "../../shared/infrastructure/reportError";
@@ -133,7 +134,7 @@ export class DiagramJsIconAdapter implements IconPort {
             } catch (error) {
                 reportPostCommitError(error);
             }
-        });
+        }, hostEventDebounceMs(this.diagram()));
         this.callbackRegistry.set(callback, wrapped);
         (this.eventBus().on as any)("dst.config.changed", wrapped);
     }

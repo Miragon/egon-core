@@ -9,6 +9,7 @@ import {
 } from "../../story/service";
 import {
     createDebouncedCallback,
+    hostEventDebounceMs,
     type DebouncedCallback,
 } from "../../shared/infrastructure/debounce";
 import { reportPostCommitError } from "../../shared/infrastructure/reportError";
@@ -315,7 +316,7 @@ export class DiagramJsModelerAdapter implements ModelerPort {
             } catch (error) {
                 reportPostCommitError(error);
             }
-        });
+        }, hostEventDebounceMs(this.getDiagram()));
         this.storyCallbacks.set(callback, wrapped);
         (this.getEventBus().on as any)("commandStack.changed", wrapped);
     }
@@ -330,7 +331,7 @@ export class DiagramJsModelerAdapter implements ModelerPort {
             } catch (error) {
                 reportPostCommitError(error);
             }
-        });
+        }, hostEventDebounceMs(this.getDiagram()));
         this.viewportCallbacks.set(callback, wrapped);
         (this.getEventBus().on as any)("canvas.viewbox.changed", wrapped);
     }
