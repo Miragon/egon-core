@@ -11,6 +11,7 @@ import {
     type TestDiagram,
 } from "../../../__tests__/helpers/createTestDiagram";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
+import { aStory } from "../../../__tests__/builders/aStory";
 import { ElementTypes } from "../../../story/domain/elementTypes";
 import type { IconDictionaryService } from "../../../iconSet/service";
 import type { IconSanitizerPort } from "../../../iconSet/domain/ports/IconSanitizerPort";
@@ -103,51 +104,28 @@ function lifecycleProbe(): {
 function story(options: {
     title: string;
     ids?: [string, string];
-    secondType?: string;
+    secondIcon?: string;
 }): DomainStoryDocument {
     const [firstId, secondId] = options.ids ?? ["shape_1", "shape_2"];
-    return {
-        iconSet: {
+    return aStory()
+        .titled(options.title)
+        .described(`${options.title} description`)
+        .actor(firstId, { icon: "Shared", label: "actor" })
+        .workObject(secondId, {
+            icon: options.secondIcon ?? "Document",
+            label: "object",
+            at: { x: 350, y: 100 },
+        })
+        .activity(firstId, secondId, {
+            id: "connection_1",
+            label: "acts",
+            number: 1,
+        })
+        .toDocument({
             name: options.title,
             actors: { Shared: ICON },
             workObjects: { Document: ICON },
-        },
-        domainStory: {
-            title: options.title,
-            description: `${options.title} description`,
-            version: "4.0.0",
-            businessObjects: [
-                {
-                    id: firstId,
-                    type: ElementTypes.ACTOR + "Shared",
-                    name: "actor",
-                    x: 100,
-                    y: 100,
-                },
-                {
-                    id: secondId,
-                    type:
-                        options.secondType ??
-                        ElementTypes.WORKOBJECT + "Document",
-                    name: "object",
-                    x: 350,
-                    y: 100,
-                },
-                {
-                    id: "connection_1",
-                    type: ElementTypes.ACTIVITY,
-                    name: "acts",
-                    source: firstId,
-                    target: secondId,
-                    waypoints: [
-                        { x: 175, y: 137 },
-                        { x: 350, y: 137 },
-                    ],
-                    number: 1,
-                },
-            ],
-        },
-    };
+        });
 }
 
 describe("atomic document import", () => {
@@ -202,7 +180,7 @@ describe("atomic document import", () => {
         const failing = story({
             title: "candidate",
             ids: ["shape_candidate", "shape_fail"],
-            secondType: `${ElementTypes.WORKOBJECT}Repairable Icon`,
+            secondIcon: "Repairable Icon",
         });
         failing.iconSet.workObjects["Repairable-Icon"] = ICON;
         const errorLog = vi

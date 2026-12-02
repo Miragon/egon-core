@@ -193,6 +193,26 @@ describe("aStory", () => {
             });
         });
 
+        it("takes an explicit position and size for a group instead of enclosing its members", () => {
+            expect(
+                aStory()
+                    .actor("alice")
+                    .group(["alice"], {
+                        at: { x: -160, y: -100 },
+                        size: { width: 700, height: 350 },
+                    })
+                    .build()[1],
+            ).toEqual({
+                id: "group_1",
+                type: "domainStory:group",
+                name: "",
+                x: -160,
+                y: -100,
+                width: 700,
+                height: 350,
+            });
+        });
+
         it("rejects a group member that was never added", () => {
             expect(() => aStory().group(["nobody"])).toThrow(
                 new Error('No element "nobody" in the story'),

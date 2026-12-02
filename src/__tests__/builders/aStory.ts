@@ -53,6 +53,9 @@ export interface GroupOptions {
     readonly id?: string;
     readonly label?: string;
     readonly color?: string;
+    /** Top-left corner; without it the group encloses its members. */
+    readonly at?: Point;
+    readonly size?: Size;
 }
 
 export interface AnnotationOptions {
@@ -159,10 +162,11 @@ export class StoryBuilder {
         this.groupCount++;
         const id = options.id ?? `group_${this.groupCount}`;
         const members = memberIds.map((memberId) => this.record(memberId));
-        const bounds =
+        const fitted =
             members.length > 0
                 ? padded(enclosing(members.map(boundsOf)), GROUP_PADDING)
                 : { ...this.nextSlot(), ...EMPTY_GROUP_SIZE };
+        const bounds = { ...fitted, ...options.at, ...options.size };
 
         members.forEach((member) => {
             member["parent"] = id;

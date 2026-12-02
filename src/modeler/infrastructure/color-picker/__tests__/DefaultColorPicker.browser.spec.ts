@@ -12,39 +12,27 @@ import {
     type TestDiagram,
 } from "../../../../__tests__/helpers/createTestDiagram";
 import type { DomainStoryDocument } from "../../../../story/domain/DomainStoryDocument";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { aStory } from "../../../../__tests__/builders/aStory";
 import type { DirtyFlagService } from "../../../service/DirtyFlagService";
 
 function story(): DomainStoryDocument {
-    return {
-        iconSet: { name: "", actors: {}, workObjects: {} },
-        domainStory: {
-            businessObjects: [
-                {
-                    id: "Group_1",
-                    type: ElementTypes.GROUP,
-                    name: "One",
-                    x: 100,
-                    y: 100,
-                    width: 200,
-                    height: 150,
-                },
-                {
-                    id: "Group_2",
-                    type: ElementTypes.GROUP,
-                    name: "Two",
-                    x: 400,
-                    y: 100,
-                    width: 200,
-                    height: 150,
-                    pickedColor: "#12345680",
-                },
-            ],
-            title: "default picker",
-            description: "",
-            version: "4.0.0",
-        },
-    };
+    const size = { width: 200, height: 150 };
+    return aStory()
+        .titled("default picker")
+        .group([], {
+            id: "Group_1",
+            label: "One",
+            at: { x: 100, y: 100 },
+            size,
+        })
+        .group([], {
+            id: "Group_2",
+            label: "Two",
+            at: { x: 400, y: 100 },
+            size,
+            color: "#12345680",
+        })
+        .toDocument({});
 }
 
 /** The live session's services, read after the import that replaced it. */
