@@ -162,3 +162,60 @@ inside the core would collide with the host's.
   they call it before saving or exporting instead of reacting to the event.
 - Hosts write more glue code: timers for replay, dialogs for renames, and file
   handling for exports.
+
+## <a id="api-4"></a>API-4 — The collaborative-modeler contract is a second facade on its own entry
+
+- Status: proposed
+- History: 2026-12-02 decided
+- Changes when accepted: [API-1](#api-1) (a third entry and its frozen
+  list), [REL-1](release-and-distribution.md#rel-1) (three entries)
+
+**Context.** The other Miragon modelers implement `@miragon/modeler-api`, a
+contract for collaborative editing. It passes the document as text, states
+seven laws (L1–L7), lists recommendations it names as candidates for laws in
+its next major, and ships a conformance kit. A suite host embeds every
+notation through it. Today's hosts use `EgonClient`, which takes a document
+object and debounces `story.changed`. The contract does not cover icons, the
+label dictionary, replay or visual export.
+
+**Decision.**
+
+- `egon-core/collaborative` is a secondary entry. It exports
+  `createCollaborativeModeler`, the text merge function, the notation id and
+  their types. `@miragon/modeler-api` is an exact, external dependency of
+  this entry only. The main entry must not reach it.
+- The facade runs on the same engine as `EgonClient`. `EgonClient` keeps its
+  behaviour unless a decision changes it.
+- What the contract does not cover is reached through an `extensions` object
+  on the returned modeler. It is typed as a pick of `EgonClient` methods for
+  icons, the label dictionary, replay and visual export. It has no
+  `import`, `export`, `on`, `off` or `destroy`, so a host cannot bypass the
+  facade's import order or its change delivery.
+- Conformance level: the laws and the recommendations. The contract's
+  conformance kit runs in the browser tier as the acceptance test. Its skip
+  and advisory results fail the run, except for one allowlist of cases not
+  yet met, which only shrinks ([ARC-2](architecture.md#arc-2)).
+- The facade lands as inert code and is exported once the laws pass. The
+  read-only viewer and the appearance surface are not part of this level.
+
+**Rejected alternatives.**
+
+- **New exports on the main entry:** every `EgonClient` host would pull in
+  the contract dependency and its surface.
+- **Expose the whole `EgonClient`:** `client.import()` would bypass the
+  import queue and the synchronous change delivery the contract requires.
+- **Laws only:** the import path would have to be reworked when the
+  recommendations become laws.
+- **The suite's full standard (no skip, no advisory, viewer, appearance):**
+  the viewer and the appearance surface are separate work with their own
+  value; they do not block conformance.
+
+**Consequences.**
+
+- A suite host embeds Domain Storytelling like every other notation.
+- Two facades share one engine, so every engine change is checked against
+  both: `EgonClient`'s specs and the kit.
+- The package depends on a second Miragon package, which is MIT-licensed;
+  this package stays GPL-3.0-or-later ([FND-2](foundations.md#fnd-2)).
+- A contract major that turns recommendations into laws needs little new
+  work.

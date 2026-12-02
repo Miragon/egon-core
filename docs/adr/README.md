@@ -4,17 +4,17 @@ The decisions that shape egon-core, grouped by topic. Each topic file holds
 the decisions **currently in force** for its area. Read the relevant topic
 before making a structural change.
 
-| Topic                                                   | Covers                                                                                       | Decisions     |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------- |
-| [Foundations](foundations.md)                           | Scope, license, relationship to upstream egon.io, glossary                                   | FND-1 – FND-4 |
-| [Architecture](architecture.md)                         | Code layout, dependency rules, runtime invariants, domain objects                            | ARC-1 – ARC-7 |
-| [Public API](public-api.md)                             | The `EgonClient` contract: surface, events, side effects                                     | API-1 – API-3 |
-| [Story documents](documents.md)                         | EGN format, import, export, visual export                                                    | DOC-1 – DOC-3 |
-| [Icons](icons.md)                                       | Icon names, content safety, selection, artwork, starters                                     | ICO-1 – ICO-5 |
-| [Editor features](editor-features.md)                   | Alignment, color picking, label renames, replay                                              | EDT-1 – EDT-4 |
-| [Testing](testing.md)                                   | Test tiers, coverage, installed-package journeys, mutation gate, test-first                  | TST-1 – TST-5 |
-| [Engineering practices](engineering-practices.md)       | Toolchain, formatting, Node and demo routing, trunk-based delivery, comments, agent guidance | ENG-1 – ENG-6 |
-| [Release and distribution](release-and-distribution.md) | Package contents, release process                                                            | REL-1 – REL-2 |
+| Topic                                                   | Covers                                                                                        | Decisions     |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------- |
+| [Foundations](foundations.md)                           | Scope, license, relationship to upstream egon.io, glossary                                    | FND-1 – FND-4 |
+| [Architecture](architecture.md)                         | Code layout, dependency rules, runtime invariants, domain objects                             | ARC-1 – ARC-8 |
+| [Public API](public-api.md)                             | The `EgonClient` contract and the collaborative-modeler facade: surface, events, side effects | API-1 – API-4 |
+| [Story documents](documents.md)                         | EGN format, import, export, visual export                                                     | DOC-1 – DOC-6 |
+| [Icons](icons.md)                                       | Icon names, content safety, selection, artwork, starters                                      | ICO-1 – ICO-7 |
+| [Editor features](editor-features.md)                   | Alignment, color picking, label renames, replay, undo steps                                   | EDT-1 – EDT-5 |
+| [Testing](testing.md)                                   | Test tiers, coverage, installed-package journeys, mutation gate, test-first                   | TST-1 – TST-5 |
+| [Engineering practices](engineering-practices.md)       | Toolchain, formatting, Node and demo routing, trunk-based delivery, comments, agent guidance  | ENG-1 – ENG-6 |
+| [Release and distribution](release-and-distribution.md) | Package contents, release process                                                             | REL-1 – REL-2 |
 
 ## How this log works
 
@@ -52,8 +52,12 @@ again.
 **Consequences.** Good and bad, with the accepted trade-offs named.
 ```
 
-The status is `accepted` or `proposed`. State each heading as a decision, for
-example "Rendering is read-only", not "Rendering".
+The status is `accepted` or `proposed`. A `proposed` decision is settled but
+not yet in force, because the code does not follow it yet. The PR that makes
+the code follow it sets the status to `accepted` and edits the decisions it
+changes in place. Until then, each proposed decision names the decisions it
+will change. State each heading as a decision, for example "Rendering is
+read-only", not "Rendering".
 
 ### Rules
 

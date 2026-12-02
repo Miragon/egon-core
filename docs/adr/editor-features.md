@@ -210,3 +210,41 @@ on one page must not affect each other.
   steps.
 - Malformed graphs with cycles terminate safely.
 - Hosts own the timers and must stop them when replay becomes inactive.
+
+## <a id="edt-5"></a>EDT-5 — One user action is one undo step; removing a group keeps its members
+
+- Status: proposed
+- History: 2026-12-02 decided
+- Changes when accepted: [EDT-2](#edt-2) (one color command per target)
+
+**Context.** Removing a multi-selection that contains groups runs one remove
+command per group plus one for the other elements, so one action needs
+several undo steps, and an empty remove can mark the story changed.
+Recoloring a multi-selection runs one color command per element.
+[EDT-2](#edt-2) states that behaviour, while [EDT-3](#edt-3) rejects one
+host action that needs several undo steps. For a single group, the context
+pad offers only "remove the group without its members", but the Delete key
+and cut remove the members too.
+
+**Decision.**
+
+- Every user action is exactly one undo step. A gesture that changes several
+  elements runs one parent command, whose `preExecute` runs the work per
+  element, as [EDT-3](#edt-3) does for renames. A gesture that changes
+  nothing adds no undo step and fires no `story.changed`.
+- Removing a group keeps its members, whether through the context pad, the
+  Delete key or cut. To remove the members, the user selects them.
+
+**Rejected alternatives.**
+
+- **Remove the members with the group, and offer both in the pad:** one key
+  press could delete a large part of a story by accident, and the pad and
+  the keyboard would still differ unless both change.
+
+**Consequences.**
+
+- Undo reverses exactly what the user did, and the collaborative-modeler
+  contract's user-action cases see one command per action
+  ([API-4](public-api.md#api-4)).
+- The diagram-js default for Delete and cut, which removes contained
+  elements, is overridden for groups.
