@@ -77,7 +77,7 @@ export function exportStaticSvg(
     cleanExportedContent(content);
     svg.appendChild(content);
 
-    let serialized = new XMLSerializer().serializeToString(svg);
+    let serialized = encodeMarkup(new XMLSerializer().serializeToString(svg));
     if (options.embedDocument ?? true) {
         serialized = appendEmbeddedDocument(serialized, document);
     }
@@ -179,8 +179,9 @@ function cleanExportedContent(content: SVGElement): void {
 
 /**
  * WPS scans raw SVG text, applies its legacy decoder, then JSON.parse(). Escape
- * characters that decoder/XML entities could reinterpret inside JSON strings;
- * JSON's unicode escapes restore the exact value after parsing.
+ * characters that decoder/XML entities could reinterpret inside JSON strings,
+ * and the noncharacters XML forbids but JSON.stringify keeps; JSON's unicode
+ * escapes restore the exact value after parsing.
  */
 function appendEmbeddedDocument(
     svg: string,
@@ -191,12 +192,35 @@ function appendEmbeddedDocument(
         .replaceAll("&", "\\u0026")
         .replaceAll("<", "\\u003c")
         .replaceAll(">", "\\u003e")
-        .replaceAll("–", "\\u2013");
+        .replaceAll("–", "\\u2013")
+        .replaceAll("\uFFFE", "\\ufffe")
+        .replaceAll("\uFFFF", "\\uffff");
     const hidden =
         '<text class="hiddenDomainStory" style="font-size: 0">\n\n' +
         `%3CDST%3E${json}%3C/DST%3E` +
         "\n\n</text>\n";
-    return svg.replace(/<\/svg>\s*$/, `${hidden}</svg>`);
+    // A replacer function, because a replacement string would expand `$`
+    // sequences in the story's text.
+    return svg.replace(/<\/svg>\s*$/, () => `${hidden}</svg>`);
+}
+
+const XML_ILLEGAL_CHARACTER =
+    /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;
+
+/**
+ * Makes the serialized markup well-formed and free of anything WPS's raw-text
+ * decoder could read as the story delimiter. XMLSerializer emits text verbatim,
+ * so characters outside XML 1.0 `Char` would make the file unparseable; the
+ * rendered text may lose them because the embedded story keeps them. Without a
+ * literal `%`, no `%3CDST%3E` can occur before the envelope, and `&#37;` still
+ * decodes to `%` for every XML reader. That holds only outside CDATA sections;
+ * the markup has none, because icon sanitizing drops style sheets and CDATA
+ * text and diagram-js creates none.
+ */
+function encodeMarkup(serialized: string): string {
+    return serialized
+        .replace(XML_ILLEGAL_CHARACTER, "\uFFFD")
+        .replaceAll("%", "&#37;");
 }
 
 function documentNode(name: string): SVGElement {

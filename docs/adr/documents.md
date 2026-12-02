@@ -167,7 +167,10 @@ save.
 - Status: accepted
 - History: 2026-07-22 v4 export (ADR 0007); 2026-07-23 no automatic
   alignment (ADR 0011); 2026-09-08 live icon assets retained (ADR 0025);
-  2026-09-11 SVG export (ADR 0030) and PNG export (ADR 0031)
+  2026-09-11 SVG export (ADR 0030) and PNG export (ADR 0031); 2026-12-02
+  lossless SVG encoding: the markup is made well-formed and free of
+  delimiter-like text, because labels with `$` sequences, XML-illegal
+  characters or `%3CDST%3E` corrupted the embedded story or the file
 
 **Context.** Hosts save on `story.changed`. An export that writes to the
 model, aligns it, or marks it dirty therefore causes a loop. A visual export
@@ -187,7 +190,11 @@ must work with negative coordinates.
   description, background, and padding are added to the detached SVG.
 - By default the SVG embeds the document in WPS egon.io's hidden-text
   `%3CDST%3E…%3C/DST%3E` envelope. JSON characters that XML or WPS's legacy
-  decoder could misread are written as JSON unicode escapes.
+  decoder could misread, and the noncharacters U+FFFE and U+FFFF, are written
+  as JSON unicode escapes. The embedded document keeps every label byte for
+  byte. In the rendered markup, characters outside XML 1.0 `Char` become
+  U+FFFD and every `%` becomes `&#37;`, so the file stays parseable and no
+  delimiter can appear before the envelope.
 - `exportPNG()` first captures the same clean SVG, without the embedded
   document, in one synchronous step. It then rasterizes it through
   `HTMLImageElement` and a canvas at a positive, finite scale, on a white

@@ -125,8 +125,10 @@ change geometry, dirty the story, or add history.
 
 Empty stories still receive a positive content box. SVG embedding uses WPS's
 hidden-text `<DST>` convention and preserves Unicode, XML characters, double
-hyphens, and literal delimiter-like text. PNG uses the same prepared SVG but
-omits embedded document data before browser decoding.
+hyphens, `$` sequences, and literal delimiter-like text. Characters that XML
+1.0 forbids, such as U+000B or U+FFFE, are kept in the embedded document but
+render as U+FFFD in the image. PNG uses the same prepared SVG but omits
+embedded document data before browser decoding.
 
 ```ts
 const { bytes } = await client.exportPNG({
