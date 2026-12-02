@@ -1,0 +1,117 @@
+{
+  "iconSet": {
+    "name": "conformance",
+    "actors": {
+      "Person": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"#1f77b4\"/></svg>"
+    },
+    "workObjects": {
+      "Document": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"2\" width=\"20\" height=\"20\" fill=\"#2ca02c\"/></svg>"
+    }
+  },
+  "domainStory": {
+    "businessObjects": [
+      {
+        "id": "connection_2001",
+        "type": "domainStory:activity",
+        "name": "buys a ticket from",
+        "number": 1,
+        "source": "shape_1001",
+        "target": "shape_1002",
+        "waypoints": [
+          {
+            "x": 175,
+            "y": 138
+          },
+          {
+            "x": 500,
+            "y": 138
+          }
+        ]
+      },
+      {
+        "id": "connection_2002",
+        "type": "domainStory:activity",
+        "name": "hands over",
+        "number": 2,
+        "source": "shape_1002",
+        "target": "shape_1003",
+        "waypoints": [
+          {
+            "x": 537,
+            "y": 175
+          },
+          {
+            "x": 337,
+            "y": 300
+          }
+        ]
+      },
+      {
+        "id": "connection_2003",
+        "type": "domainStory:connection",
+        "name": "",
+        "source": "shape_1004",
+        "target": "shape_1001",
+        "waypoints": [
+          {
+            "x": 140,
+            "y": 420
+          },
+          {
+            "x": 137,
+            "y": 175
+          }
+        ]
+      },
+      {
+        "id": "shape_1001",
+        "type": "domainStory:actorPerson",
+        "name": "Moviegoer",
+        "x": 100,
+        "y": 100
+      },
+      {
+        "id": "shape_1002",
+        "type": "domainStory:actorPerson",
+        "name": "Cashier",
+        "x": 500,
+        "y": 100,
+        "parent": "shape_1005"
+      },
+      {
+        "id": "shape_1003",
+        "type": "domainStory:workObjectDocument",
+        "name": "Ticket",
+        "x": 300,
+        "y": 300
+      },
+      {
+        "id": "shape_1004",
+        "type": "domainStory:textAnnotation",
+        "name": "",
+        "text": "Pays by card",
+        "x": 80,
+        "y": 420,
+        "width": 120,
+        "height": 40
+      },
+      {
+        "id": "shape_1005",
+        "type": "domainStory:group",
+        "name": "Box office",
+        "x": 420,
+        "y": 40,
+        "width": 220,
+        "height": 180
+      }
+    ],
+    "title": "Buying a cinema ticket",
+    "description": "A moviegoer buys a ticket at the box office.",
+    "version": "4.0.0",
+    "scope": {
+      "granularity": "fine-grained",
+      "pointInTime": "as-is",
+      "domainPurity": "pure"
+    }
+  }
+}

@@ -66,6 +66,7 @@
     },
     "devDependencies": {
         "@eslint/js": "10.0.1",
+        "@miragon/modeler-api": "2.0.0",
         "@playwright/test": "1.64.0",
         "@types/node": "26.6.4",
         "@typescript/native": "npm:typescript@7.0.2",
