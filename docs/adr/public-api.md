@@ -10,10 +10,12 @@ and how its operations treat the model.
   exported (ADR 0002); 2026-07-22 frozen to `EgonClient` plus types (ADR 0010);
   2026-07-28 first widening, `import.repaired` (ADR 0017); 2026-09-15
   `egon-core/icons` entry (ADR 0039); 2026-12-02 `ModelerPort` split into
-  role ports, the color-picker bridge made internal, and exported type names
-  frozen, because a host test double had to implement the internal bridge
-- Enforced by: architecture rule G (specifiers, runtime values and type
-  names); the demo's ESLint import restrictions ([TST-3](testing.md#tst-3))
+  role ports, the color-picker bridge made internal and kept off the public
+  types, and exported type names frozen, because a host test double had to
+  implement the internal bridge
+- Enforced by: architecture rule G (specifiers, runtime values, type names,
+  no star re-exports); the demo's ESLint import restrictions and the package
+  journey's host-double type check ([TST-3](testing.md#tst-3))
 
 **Context.** After the extraction the package also exported `EgonPlugin` (the
 diagram-js module) and six service classes for "advanced integrations". No
@@ -48,12 +50,23 @@ bridge.
   sum of five role interfaces plus `destroy()`: `StoryDocumentPort` (import,
   export, `story.changed`, `import.repaired`), `VisualExportPort`,
   `ViewportPort`, `LabelDictionaryPort` and `ReplayPort`. `IconPort` is the
-  sixth role. Each role carries the events of the state it owns, and all six
-  are exported.
+  sixth role. All six are exported. The roles group methods by what a host
+  asks for; `EgonClient.create` still takes the whole `ModelerPort`.
+- Each role carries the events it raises for its own requests, except
+  `story.changed`: it reports every edit to the story, whichever role makes
+  it. `alignToOrigin` and `fitToScreen` (`ViewportPort`) and `renameLabels`
+  (`LabelDictionaryPort`) edit the story, so a double of those roles also
+  needs `StoryDocumentPort`'s `story.changed`. Alignment stays in
+  `ViewportPort` because hosts call it to place the story on the canvas, and
+  `fitToScreen` aligns before it zooms
+  ([EDT-1](editor-features.md#edt-1)).
 - The color-picker bridge, `ColorPickerBridgePort`, is internal: it is not
-  part of `ModelerPort` and not exported. `EgonClientPorts.colorPickerBridge`
-  is optional and meant for the core's own specs. Without it no color picker
-  opens ([EDT-2](editor-features.md#edt-2)).
+  part of `ModelerPort`, not exported, and not on `EgonClientPorts`. A client
+  created with `ports` opens no color picker
+  ([EDT-2](editor-features.md#edt-2)). Only the implementation signature of
+  `create`, which is not emitted, reads an optional bridge; the core's own
+  specs pass it to cover the picker wiring without a canvas. It is outside
+  the compatibility surface and may change in any release.
 - The barrel imports deep type paths, so it never pulls a feature's didi module
   into the package entry. Pulling one in would defeat lazy adapter loading.
 - Widening is allowed only as a deliberate act: record a decision here and
@@ -61,7 +74,9 @@ bridge.
   and type names. A type added on a specifier that is already public is a
   widening too. A new `EgonClient` method does not touch the frozen lists,
   but it still needs a decision when it creates a new host-facing contract.
-- `EgonClient` has no test hooks. Tests use the same contract as hosts.
+- `EgonClient` has no test hooks in its public types. Tests use the same
+  contract as hosts. The one exception is the internal color-picker bridge
+  above, which no public type names.
 
 **Rejected alternatives.**
 
@@ -70,17 +85,27 @@ bridge.
   export back later is non-breaking. Removing one is breaking.
 - **One `ModelerPort` with the bridge inside:** every host test double would
   keep implementing an internal protocol that it can never drive correctly.
-- **A separate port for all events:** a double for one role would also need
-  the events of every other role, and the events would leave the state they
-  report.
+- **A separate port for all events:** the `on*`/`off*` pairs would leave the
+  requests they answer, and the port would split along a different line than
+  the `EgonClient` methods it backs.
 - **Export `ColorPickerBridgePort`:** it would freeze the internal protocol
   that EDT-2 replaced with the provider contract.
+- **An optional `colorPickerBridge` on the public `EgonClientPorts`:** the
+  emitted declarations would carry the bridge type, so a host could name it as
+  `NonNullable<EgonClientPorts["colorPickerBridge"]>`, implement it, and turn
+  the internal protocol into a contract no frozen list sees.
+- **Move alignment into `StoryDocumentPort`:** `fitToScreen` would then
+  straddle two roles, and the role would mix document I/O with canvas
+  placement.
 
 **Consequences.**
 
 - The API is small, and it changes only through review of a frozen list.
 - A host test double implements only the roles of `ModelerPort` and
-  `IconPort`, and a narrower double can be typed against one role.
+  `IconPort`. It can be assembled from one part per role, but it is passed
+  whole: no API accepts a single role.
+- Rule G freezes type names, not shapes. A change to a member of an exported
+  port is caught by review and by the package journey's host-double type check.
 - Splitting the port was breaking for hosts that implement
   `EgonClientPorts` (minor bump under 0.x). Migration: delete the six
   color-picker methods (`onColorPickerRequested`, `onColorPickerClosed`,

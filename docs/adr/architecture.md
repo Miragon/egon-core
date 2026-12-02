@@ -79,7 +79,8 @@ Dependency rules:
 - Status: accepted
 - History: 2026-07-20 decided (ADR 0005); rules added with ADRs 0010 (E–G),
   0012 (H), 0016 (I), 0020 (J) and 0039 (G, icons entry); 2026-12-02 rule G
-  also freezes the main entry's type names ([API-1](public-api.md#api-1))
+  also freezes the main entry's type names and forbids star re-exports there
+  ([API-1](public-api.md#api-1))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -96,19 +97,19 @@ When a rule fails, fix the code, never the rule. Allowlists only shrink.
 Widening a frozen list is a deliberate change to both the list and the
 decision that owns it.
 
-| Rule | Locks                                                                                       | Decision                                |
-| ---- | ------------------------------------------------------------------------------------------- | --------------------------------------- |
-| A    | the import graph is not empty (sanity check)                                                | ARC-2                                   |
-| B    | no import cycles                                                                            | [ARC-1](#arc-1)                         |
-| C    | domain purity                                                                               | [ARC-1](#arc-1)                         |
-| D    | the modeler service is framework-free                                                       | [ARC-1](#arc-1)                         |
-| E    | service → infrastructure only in composition roots                                          | [ARC-1](#arc-1)                         |
-| F    | sibling isolation                                                                           | [ARC-1](#arc-1)                         |
-| G    | frozen public surface: both entries, the main entry's type names, package `exports`/`files` | [API-1](public-api.md#api-1)            |
-| H    | no module-level mutable state                                                               | [ARC-5](#arc-5)                         |
-| I    | renderers do not write to the model                                                         | [ARC-4](#arc-4)                         |
-| J    | infrastructure imports of element predicates only shrink                                    | [ARC-3](#arc-3)                         |
-| K    | comments carry no issue or PR references                                                    | [ENG-5](engineering-practices.md#eng-5) |
+| Rule | Locks                                                                                                              | Decision                                |
+| ---- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| A    | the import graph is not empty (sanity check)                                                                       | ARC-2                                   |
+| B    | no import cycles                                                                                                   | [ARC-1](#arc-1)                         |
+| C    | domain purity                                                                                                      | [ARC-1](#arc-1)                         |
+| D    | the modeler service is framework-free                                                                              | [ARC-1](#arc-1)                         |
+| E    | service → infrastructure only in composition roots                                                                 | [ARC-1](#arc-1)                         |
+| F    | sibling isolation                                                                                                  | [ARC-1](#arc-1)                         |
+| G    | frozen public surface: both entries, the main entry's type names and no star re-exports, package `exports`/`files` | [API-1](public-api.md#api-1)            |
+| H    | no module-level mutable state                                                                                      | [ARC-5](#arc-5)                         |
+| I    | renderers do not write to the model                                                                                | [ARC-4](#arc-4)                         |
+| J    | infrastructure imports of element predicates only shrink                                                           | [ARC-3](#arc-3)                         |
+| K    | comments carry no issue or PR references                                                                           | [ENG-5](engineering-practices.md#eng-5) |
 
 **Rejected alternatives.**
 
@@ -293,7 +294,9 @@ instance anyway, so clients contaminated each other.
   2026-12-02 the import and visual export became application services
   against a session port, with the swap as a replaceable promotion strategy,
   because the import's failure matrix could only be tested in Chromium while
-  it lived in the diagram-js adapter
+  it lived in the diagram-js adapter; 2026-12-02 the reason for keeping the
+  import in the adapter now cites the exported role ports after the
+  `ModelerPort` split ([API-1](public-api.md#api-1))
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used

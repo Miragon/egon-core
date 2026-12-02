@@ -169,6 +169,27 @@ function typeOnlyExports(repoRelativePath: string): string[] {
         });
 }
 
+/**
+ * The specifiers of `export *` and `export * as`, whose names no list of
+ * named exports can see.
+ */
+function starExports(repoRelativePath: string): string[] {
+    const sourceFile = ts.createSourceFile(
+        repoRelativePath,
+        readSource(repoRelativePath),
+        ts.ScriptTarget.Latest,
+        true,
+    );
+    return sourceFile.statements
+        .filter(ts.isExportDeclaration)
+        .filter(
+            (declaration) =>
+                !declaration.exportClause ||
+                !ts.isNamedExports(declaration.exportClause),
+        )
+        .map((declaration) => declaration.getText(sourceFile));
+}
+
 function readSource(repoRelativePath: string): string {
     return readFileSync(resolve(REPO_ROOT, repoRelativePath), "utf8");
 }
@@ -252,9 +273,9 @@ const FROZEN_INDEX_RUNTIME_EXPORTS: readonly string[] = [
 ];
 
 /**
- * Rule G3. The port types a host test double implements are exactly the role
- * interfaces of `ModelerPort` and `IconPort`; the color-picker bridge is
- * internal (ADR API-1).
+ * Rule G3. Every type name the main entry re-exports. Adding one, even on a
+ * frozen specifier, is a widening; the color-picker bridge stays off this
+ * list because it is internal (ADR API-1).
  */
 const FROZEN_INDEX_TYPE_EXPORTS: readonly string[] = [
     "ColorPickerAnchor",
@@ -596,6 +617,12 @@ describe("architecture", () => {
         it("re-exports exactly the frozen types", () => {
             const typeExports = typeOnlyExports("src/index.ts").sort();
             expect(typeExports).toEqual([...FROZEN_INDEX_TYPE_EXPORTS]);
+        });
+
+        // G3: a star re-export would add names that the list above cannot
+        // see, so every export of the main entry names what it exports.
+        it("re-exports no module wholesale", () => {
+            expect(starExports("src/index.ts")).toEqual([]);
         });
 
         it("keeps the icons entry data-only and exactly frozen", async () => {

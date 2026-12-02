@@ -63,8 +63,8 @@ export class ColorPickerController {
     private readonly onRequested = (request: ColorPickerRequestData): void => {
         if (this.destroyed) return;
 
-        // Defensive for custom ports: the diagram coordinator normally closes
-        // the predecessor before publishing its replacement.
+        // Defensive against a bridge that publishes a new request before
+        // closing the previous one; the diagram coordinator closes it first.
         if (this.active) this.retire(this.active);
 
         const active: ActiveProviderRequest = {

@@ -209,7 +209,9 @@ creates.
 - Status: accepted
 - History: 2026-09-06 Playwright journeys against the source demo (ADR 0021);
   2026-09-11 the same journeys run through an isolated package consumer (ADR
-  0028); 2026-09-15 tree-shaking checks for the icons entry (ADR 0039)
+  0028); 2026-09-15 tree-shaking checks for the icons entry (ADR 0039);
+  2026-12-02 the consumer type check covers a host test double
+  ([API-1](public-api.md#api-1))
 
 **Context.** Browser-tier fixtures may use infrastructure classes and the
 injector. That is right for focused tests, but it does not prove that a host
@@ -240,7 +242,8 @@ also pass while the package itself is broken, for example through:
     2. It copies only the demo into a temporary project outside the repository.
     3. It installs the archive with exactly pinned Vite and TypeScript 7.
     4. It validates the asset URLs in the installed stylesheet.
-    5. It type-checks and production-builds the consumer.
+    5. It type-checks the consumer and a host test double written only
+       against the exported port types, then production-builds the consumer.
     6. It runs the same Playwright suite against that build on its own portless
        route.
 

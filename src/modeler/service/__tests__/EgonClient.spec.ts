@@ -261,23 +261,25 @@ describe("EgonClient", () => {
             ).toBe(0);
         });
 
-        // A host test double implements only ModelerPort and IconPort; the
-        // bridge is internal, so without it no picker is ever opened.
+        // A host test double implements only ModelerPort and IconPort. The
+        // bridge is internal, so the picker setting must not make the client
+        // reach for color-picker members the double does not have.
         it.each([
             ["the built-in picker", undefined],
             ["a custom picker", pendingProvider()],
         ])(
-            "works on host ports without a color-picker bridge when %s is configured",
+            "edits and releases a story on host ports without a color-picker bridge when %s is configured",
             async (_case, colorPicker) => {
                 const { client, modelerPort } = await createClient({
                     colorPicker,
                 });
 
                 client.import(BILLING);
+                const exported = client.export();
                 client.destroy();
 
+                expect(exported).toEqual(BILLING);
                 expect(modelerPort.destroyed).toBe(true);
-                expect(colorPicker ?? vi.fn()).not.toHaveBeenCalled();
             },
         );
     });
@@ -438,13 +440,16 @@ describe("EgonClient", () => {
         });
 
         // Names every object inherits, so an event lookup by key cannot
-        // mistake them for events.
-        const unknownEvents = [
+        // mistake them for events; and non-strings an untyped host may pass,
+        // which a lookup by key would convert to a known name.
+        const unknownEvents: unknown[] = [
             "unknown.event",
             "toString",
             "constructor",
             "__proto__",
             "hasOwnProperty",
+            ["story.changed"],
+            { toString: () => "story.changed" },
         ];
 
         it.each(
@@ -457,11 +462,11 @@ describe("EgonClient", () => {
                 const { client, modelerPort, iconPort } = await createClient();
                 const looseClient = client as unknown as Record<
                     "on" | "off",
-                    (event: string, callback: () => void) => void
+                    (event: unknown, callback: () => void) => void
                 >;
 
                 expect(() => looseClient[method](event, vi.fn())).toThrow(
-                    new TypeError(`Unknown Egon event: ${event}`),
+                    new TypeError(`Unknown Egon event: ${String(event)}`),
                 );
                 const subscriptions = modelerEvents.map(({ event }) =>
                     modelerPort.subscriberCount(event),

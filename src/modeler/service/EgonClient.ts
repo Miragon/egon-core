@@ -48,14 +48,20 @@ export type EgonEventMap = {
 
 export type EgonEventName = keyof EgonEventMap;
 
-/** Test-only port injection that replaces the diagram-js adapters. */
+/**
+ * Test-only port injection that replaces the diagram-js adapters. With these
+ * ports no color picker opens, whatever `config.colorPicker` says.
+ */
 export interface EgonClientPorts {
     modelerPort: ModelerPort;
     iconPort: IconPort;
-    /**
-     * Internal, for the core's own specs; hosts omit it. Without it no color
-     * picker opens, whatever `config.colorPicker` says (ADR EDT-2).
-     */
+}
+
+/**
+ * Only the core's own specs pass the bridge. It stays off the public type, so
+ * the emitted declarations never name the internal protocol (ADR API-1).
+ */
+interface InternalEgonClientPorts extends EgonClientPorts {
     colorPickerBridge?: ColorPickerBridgePort;
 }
 
@@ -125,13 +131,20 @@ export class EgonClient {
      * already created is destroyed and the original error is rethrown.
      *
      * @param additionalModules - extra diagram-js modules to register
-     * @param ports - test-only; bypasses the diagram-js adapters. Without
-     *   `ports.colorPickerBridge` no color picker opens.
+     * @param ports - test-only; bypasses the diagram-js adapters, and no
+     *   color picker opens.
      */
+    static create(
+        config: EgonClientConfig,
+        additionalModules?: ModuleDeclaration[],
+        ports?: EgonClientPorts,
+    ): Promise<EgonClient>;
+    // The implementation signature is not emitted, so the public types never
+    // name the bridge; the core's specs pass it from a variable typed with it.
     static async create(
         config: EgonClientConfig,
         additionalModules: ModuleDeclaration[] = [],
-        ports?: EgonClientPorts,
+        ports?: InternalEgonClientPorts,
     ): Promise<EgonClient> {
         let modelerPort: ModelerPort | undefined;
         let iconPort: IconPort | undefined;
@@ -253,8 +266,13 @@ export class EgonClient {
     }
 
     private routeOf<E extends EgonEventName>(event: E): EventRoute<E> {
-        // Own keys only: an inherited name such as `toString` is no event.
-        if (!Object.prototype.hasOwnProperty.call(this.eventRoutes, event)) {
+        // Strings and own keys only: a key lookup would convert
+        // `["story.changed"]` to a known name, and an inherited name such as
+        // `toString` is no event.
+        if (
+            typeof event !== "string" ||
+            !Object.prototype.hasOwnProperty.call(this.eventRoutes, event)
+        ) {
             throw new TypeError(`Unknown Egon event: ${String(event)}`);
         }
         return this.eventRoutes[event];

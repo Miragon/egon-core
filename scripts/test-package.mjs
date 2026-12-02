@@ -219,6 +219,10 @@ async function stageConsumer(root, archivePath, repositoryPackage) {
     for (const file of ["index.html", "main.ts", "styles.css"]) {
         await cp(join(repositoryRoot, "demo", file), join(root, file));
     }
+    await cp(
+        join(repositoryRoot, "demo", "__tests__", "hostTestDouble.ts"),
+        join(root, "hostTestDouble.ts"),
+    );
 
     const packageManifest = {
         name: "egon-core-package-consumer",
@@ -262,7 +266,7 @@ async function stageConsumer(root, archivePath, repositoryPackage) {
                     target: "ES2022",
                     types: ["vite/client"],
                 },
-                include: ["main.ts"],
+                include: ["main.ts", "hostTestDouble.ts"],
             },
             null,
             4,
