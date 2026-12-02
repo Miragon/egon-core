@@ -605,6 +605,41 @@ describe("untrusted import validation", () => {
         ).toThrow(new Error(error));
     });
 
+    /**
+     * Import repair may change an element's bounds after parsing, as when a
+     * legacy annotation's sequence number becomes its height, so the parsed
+     * record is corrupted here.
+     */
+    it.each<{ field: string; corrupt: (element: any) => void; error: string }>([
+        {
+            field: "x",
+            corrupt: (element) => (element.x = NaN),
+            error: 'element "invoice".x: expected a finite number',
+        },
+        {
+            field: "y",
+            corrupt: (element) => delete element.y,
+            error: 'element "invoice".y: expected a finite number',
+        },
+        {
+            field: "width",
+            corrupt: (element) => (element.width = 0),
+            error: 'element "invoice".width: expected a positive number',
+        },
+        {
+            field: "height",
+            corrupt: (element) => (element.height = -5),
+            error: 'element "invoice".height: expected a positive number',
+        },
+    ])("rejects a malformed retained element $field", ({ corrupt, error }) => {
+        const { domainStory } = parseExportFile(validDocument());
+        corrupt(domainStory.businessObjects[1]);
+
+        expect(() =>
+            validateRetainedGeometry(domainStory.businessObjects),
+        ).toThrow(new Error(error));
+    });
+
     it("permits malformed geometry on a dangling connection that repair drops", () => {
         const document = validDocument();
         document.domainStory.businessObjects[2].waypoints = [{ x: 1, y: 2 }];
