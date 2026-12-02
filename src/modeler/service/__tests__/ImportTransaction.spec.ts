@@ -8,10 +8,12 @@ import {
     type FakePreparedStory,
     type FakeSessionStep,
 } from "../../../__tests__/fakes/FakeEditorSessionPort";
+import { FakeVisualRenderingPort } from "../../../__tests__/fakes/FakeVisualRenderingPort";
 import { RecordingErrorReporter } from "../../../__tests__/fakes/RecordingErrorReporter";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import { ImportTransaction } from "../ImportTransaction";
 import { PromoteCandidate } from "../PromoteCandidate";
+import { VisualExportService } from "../VisualExportService";
 
 const ICON = "<svg/>";
 
@@ -404,6 +406,34 @@ describe("ImportTransaction", () => {
                 expect(original.disposed).toBe(false);
             },
         );
+    });
+
+    describe("with the visual exports", () => {
+        it("keeps a pending PNG export through a rejected import and cancels it with a committed one", async () => {
+            const { sessions, original, hostSubscriptions, replay, errors } =
+                setup();
+            const rendering = new FakeVisualRenderingPort();
+            const visualExports = new VisualExportService(sessions, rendering);
+            const transaction = new ImportTransaction({
+                sessions,
+                promotion: new PromoteCandidate(sessions),
+                pendingExports: visualExports,
+                hostSubscriptions,
+                replay,
+                errors,
+            });
+            const png = visualExports.exportPNG();
+
+            sessions.failNext("materialize", new Error("injected"));
+            expect(() => transaction.run(story("rejected"))).toThrow();
+            expect(rendering.pendingRasters).toBe(1);
+
+            transaction.run(story("imported"));
+
+            await expect(png).rejects.toMatchObject({ name: "AbortError" });
+            expect(rendering.rendered[0]!.title).toBe("original");
+            expect(sessions.active()).not.toBe(original);
+        });
     });
 
     describe("reentrancy", () => {

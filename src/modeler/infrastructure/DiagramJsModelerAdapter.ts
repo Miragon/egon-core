@@ -1,6 +1,5 @@
 import type Diagram from "diagram-js";
 import type { ModuleDeclaration } from "didi";
-import type Canvas from "diagram-js/lib/core/Canvas";
 
 import type { PreparedImport } from "../../story/service";
 import { hostEventDebounceMs } from "../../shared/infrastructure/debounce";
@@ -9,6 +8,7 @@ import { DiagramJsEditorSessions } from "./DiagramJsEditorSessions";
 import { postCommitErrorReporter } from "./postCommitErrorReporter";
 import { ImportTransaction } from "../service/ImportTransaction";
 import { PromoteCandidate } from "../service/PromoteCandidate";
+import { VisualExportService } from "../service/VisualExportService";
 
 import {
     ColorPickerClosedData,
@@ -28,7 +28,6 @@ import type {
     LabelRenameBatch,
 } from "../../labelDictionary/domain/LabelDictionary";
 import type {
-    CancellationSignal,
     PngExportRequest,
     PngExportResult,
     SvgExportOptions,
@@ -38,20 +37,27 @@ import type {
     ReplayStartOptions,
     ReplayState,
 } from "../../story/domain/replay";
-import { exportStaticSvg } from "./export/StaticSvgExporter";
-import { rasterizePng } from "./export/PngRasterizer";
+import { DiagramJsVisualRendering } from "./export/DiagramJsVisualRendering";
 import { SessionReplay } from "./replay/SessionReplay";
 import { HostEventHub } from "./events/HostEventHub";
 import { modelerHostEventChannels } from "./events/hostEventChannels";
 
+/**
+ * The modeler port over diagram-js editor sessions. It wires the sessions to
+ * the application services that work on them (the import transaction and the
+ * visual exports) and translates the rest of the port to the live session.
+ */
 export class DiagramJsModelerAdapter implements ModelerPort {
     private readonly sessionOwner: EditorSessionOwner;
     private readonly sessions: DiagramJsEditorSessions;
     private destroyed = false;
     private readonly replay: SessionReplay;
-    private readonly pendingExports = new Set<ExportCancellation>();
     private readonly hostEvents: HostEventHub<
         ReturnType<typeof modelerHostEventChannels>
+    >;
+    private readonly visualExports: VisualExportService<
+        EditorSession,
+        PreparedImport
     >;
     private readonly importTransaction: ImportTransaction<
         EditorSession,
@@ -84,10 +90,14 @@ export class DiagramJsModelerAdapter implements ModelerPort {
         this.replay = new SessionReplay(active, (state) =>
             this.hostEvents.publish("replay.changed", state),
         );
+        this.visualExports = new VisualExportService(
+            this.sessions,
+            new DiagramJsVisualRendering(),
+        );
         this.importTransaction = new ImportTransaction({
             sessions: this.sessions,
             promotion: new PromoteCandidate(this.sessions),
-            pendingExports: { abortPending: () => this.abortPendingExports() },
+            pendingExports: this.visualExports,
             hostSubscriptions: {
                 sessionChanged: (session) =>
                     this.hostEvents.sessionChanged(session.eventBus),
@@ -105,58 +115,12 @@ export class DiagramJsModelerAdapter implements ModelerPort {
         return this.sessions.exporter(this.sessions.active()).createDocument();
     }
 
-    async exportSVG(options: SvgExportOptions = {}): Promise<SvgExportResult> {
-        const { document, session } = this.captureExportSession();
-        try {
-            return exportStaticSvg(session.canvas, document, options);
-        } finally {
-            this.sessionOwner.dispose(session);
-        }
+    exportSVG(options?: SvgExportOptions): Promise<SvgExportResult> {
+        return this.visualExports.exportSVG(options);
     }
 
-    exportPNG(options: PngExportRequest = {}): Promise<PngExportResult> {
-        const cancellation = new ExportCancellation(options.cancellation);
-        if (cancellation.aborted) {
-            cancellation.dispose();
-            const error = new Error("The operation was aborted");
-            error.name = "AbortError";
-            return Promise.reject(error);
-        }
-
-        // Everything through SVG preparation is synchronous: later edits can
-        // only affect the live session, never this captured candidate.
-        let capture: ReturnType<
-            DiagramJsModelerAdapter["captureExportSession"]
-        >;
-        try {
-            capture = this.captureExportSession();
-        } catch (error) {
-            cancellation.dispose();
-            return Promise.reject(error);
-        }
-        const { document, session } = capture;
-        this.pendingExports.add(cancellation);
-        let svg: SvgExportResult;
-        try {
-            svg = exportStaticSvg(session.canvas, document, {
-                padding: options.padding,
-                background: options.background ?? "white",
-                includeTitle: options.includeTitle,
-                includeDescription: options.includeDescription,
-                embedDocument: false,
-            });
-        } catch (error) {
-            this.pendingExports.delete(cancellation);
-            cancellation.dispose();
-            this.sessionOwner.dispose(session);
-            return Promise.reject(error);
-        }
-
-        return rasterizePng(svg, options.scale, cancellation).finally(() => {
-            this.pendingExports.delete(cancellation);
-            cancellation.dispose();
-            this.sessionOwner.dispose(session);
-        });
+    exportPNG(options?: PngExportRequest): Promise<PngExportResult> {
+        return this.visualExports.exportPNG(options);
     }
 
     getLabelDictionary(): LabelDictionary {
@@ -216,7 +180,7 @@ export class DiagramJsModelerAdapter implements ModelerPort {
         this.alignToOrigin();
         // Any center object makes diagram-js centre the story; without one, a
         // story that already fits stays pinned to the canvas origin.
-        this.getCanvas().zoom("fit-viewport", { x: 0, y: 0 });
+        this.sessions.active().canvas.zoom("fit-viewport", { x: 0, y: 0 });
     }
 
     onStoryChanged(callback: () => void): void {
@@ -304,7 +268,7 @@ export class DiagramJsModelerAdapter implements ModelerPort {
     destroy(): void {
         if (this.destroyed) return;
         this.destroyed = true;
-        this.abortPendingExports();
+        this.visualExports.destroy();
         this.replay.destroy();
         this.hostEvents.destroy();
         this.sessionOwner.destroy();
@@ -318,41 +282,10 @@ export class DiagramJsModelerAdapter implements ModelerPort {
         return this.sessionOwner;
     }
 
-    private getCanvas(): Canvas {
-        return this.sessionOwner.getActiveSession().canvas;
-    }
-
     private getColorPickerCoordinator(): ColorPickerCoordinator {
-        return this.sessions
-            .active()
-            .diagram.get<ColorPickerCoordinator>(
-                "domainStoryColorPickerCoordinator",
-            );
-    }
-
-    private captureExportSession(): {
-        document: DomainStoryDocument;
-        session: EditorSession;
-    } {
-        if (this.destroyed) throw new Error("EgonClient has been destroyed");
-        const document = this.export();
-        const active = this.sessions.active();
-        const session = this.sessions.createCandidate();
-        try {
-            this.sessions
-                .iconCatalog(session)
-                .restore(this.sessions.iconCatalog(active).read());
-            const importer = this.sessions.importer(session);
-            importer.materialize(importer.prepare(document));
-            return { document, session };
-        } catch (error) {
-            this.sessions.dispose(session);
-            throw error;
-        }
-    }
-
-    private abortPendingExports(): void {
-        this.pendingExports.forEach((cancellation) => cancellation.abort());
+        return this.getDiagram().get<ColorPickerCoordinator>(
+            "domainStoryColorPickerCoordinator",
+        );
     }
 }
 
@@ -361,39 +294,4 @@ function detachLabels(labels: LabelDictionary): LabelDictionary {
         activities: labels.activities.map((entry) => ({ ...entry })),
         workObjects: labels.workObjects.map((entry) => ({ ...entry })),
     };
-}
-
-class ExportCancellation implements CancellationSignal {
-    private cancelled = false;
-    private readonly callbacks = new Set<() => void>();
-    private readonly removeExternal?: () => void;
-
-    constructor(external?: CancellationSignal) {
-        if (external) {
-            this.removeExternal = external.onCancel(() => this.abort());
-            if (external.aborted) this.abort();
-        }
-    }
-
-    get aborted(): boolean {
-        return this.cancelled;
-    }
-
-    onCancel(callback: () => void): () => void {
-        if (this.cancelled) callback();
-        else this.callbacks.add(callback);
-        return () => this.callbacks.delete(callback);
-    }
-
-    abort(): void {
-        if (this.cancelled) return;
-        this.cancelled = true;
-        [...this.callbacks].forEach((callback) => callback());
-        this.callbacks.clear();
-    }
-
-    dispose(): void {
-        this.removeExternal?.();
-        this.callbacks.clear();
-    }
 }

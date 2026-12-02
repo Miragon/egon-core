@@ -8,6 +8,7 @@ import {
     FakeSessionFollower,
     INITIAL_SESSION_VIEWPORT,
 } from "../FakeEditorSessionPort";
+import { FakeVisualRenderingPort } from "../FakeVisualRenderingPort";
 import { RecordingErrorReporter } from "../RecordingErrorReporter";
 import { Dictionary } from "../../../story/domain/dictionary";
 
@@ -355,5 +356,109 @@ describe("RecordingErrorReporter", () => {
         reporter.report("second");
 
         expect(reporter.reported).toEqual([first, "second"]);
+    });
+});
+
+describe("FakeVisualRenderingPort", () => {
+    function sessionShowing(elementCount: number) {
+        const port = new FakeEditorSessionPort();
+        const session = port.active();
+        let builder = aStory().titled("story");
+        for (let index = 0; index < elementCount; index++) {
+            builder = builder.actor(`actor_${index}`);
+        }
+        const importer = port.importer(session);
+        importer.materialize(importer.prepare(builder.toDocument({})));
+        return { port, session, document: session.story! };
+    }
+
+    const signal = () => {
+        const callbacks = new Set<() => void>();
+        return {
+            aborted: false,
+            listeners: () => callbacks.size,
+            onCancel(callback: () => void) {
+                callbacks.add(callback);
+                return () => callbacks.delete(callback);
+            },
+            abort() {
+                this.aborted = true;
+                [...callbacks].forEach((callback) => callback());
+            },
+        };
+    };
+
+    it("measures 100 pixels per element plus the padding on both sides", () => {
+        const { session, document } = sessionShowing(3);
+        const rendering = new FakeVisualRenderingPort();
+
+        expect(rendering.renderSvg(session, document, {})).toMatchObject({
+            width: 340,
+            height: 140,
+        });
+        expect(
+            rendering.renderSvg(session, document, { padding: 0 }),
+        ).toMatchObject({ width: 300, height: 100 });
+        expect(rendering.rendered.map((entry) => entry.title)).toEqual([
+            "story",
+            "story",
+        ]);
+    });
+
+    it("refuses to render a disposed session", () => {
+        const { port, document } = sessionShowing(1);
+        const candidate = port.createCandidate();
+        port.dispose(candidate);
+
+        expect(() =>
+            new FakeVisualRenderingPort().renderSvg(candidate, document, {}),
+        ).toThrow("session_2 is disposed");
+    });
+
+    it("rasterizes only once the spec finishes it, at the requested scale", async () => {
+        const rendering = new FakeVisualRenderingPort();
+        const cancellation = signal();
+
+        const png = rendering.rasterizePng(
+            { svg: "<svg/>", width: 10, height: 5 },
+            1.5,
+            cancellation,
+        );
+        expect(rendering.pendingRasters).toBe(1);
+        rendering.finishRasters();
+
+        await expect(png).resolves.toMatchObject({ width: 15, height: 8 });
+        expect(rendering.pendingRasters).toBe(0);
+        expect(cancellation.listeners()).toBe(0);
+    });
+
+    it("rejects with an AbortError once cancelled, or at once when already cancelled", async () => {
+        const rendering = new FakeVisualRenderingPort();
+        const svg = { svg: "<svg/>", width: 10, height: 5 };
+        const running = signal();
+        const cancelled = signal();
+        cancelled.abort();
+
+        const pending = rendering.rasterizePng(svg, 1, running);
+        running.abort();
+
+        await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+        await expect(
+            rendering.rasterizePng(svg, 1, cancelled),
+        ).rejects.toMatchObject({ name: "AbortError" });
+        expect(rendering.pendingRasters).toBe(0);
+        expect(running.listeners()).toBe(0);
+    });
+
+    it.each([0, -1, Infinity, NaN])("rejects the scale %s", async (scale) => {
+        await expect(
+            new FakeVisualRenderingPort().rasterizePng(
+                { svg: "<svg/>", width: 10, height: 5 },
+                scale,
+                signal(),
+            ),
+        ).rejects.toThrow(
+            new RangeError("PNG scale must be a positive finite number"),
+        );
     });
 });
