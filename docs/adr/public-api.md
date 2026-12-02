@@ -9,9 +9,13 @@ and how its operations treat the model.
 - History: 2026-07-20 `EgonClient`, `EgonPlugin` and deprecated services
   exported (ADR 0002); 2026-07-22 frozen to `EgonClient` plus types (ADR 0010);
   2026-07-28 first widening, `import.repaired` (ADR 0017); 2026-09-15
-  `egon-core/icons` entry (ADR 0039)
-- Enforced by: architecture rule G; the demo's ESLint import restrictions
-  ([TST-3](testing.md#tst-3))
+  `egon-core/icons` entry (ADR 0039); 2026-12-02 `ModelerPort` split into
+  role ports, the color-picker bridge made internal and kept off the public
+  types, and exported type names frozen, because a host test double had to
+  implement the internal bridge
+- Enforced by: architecture rule G (specifiers, runtime values, type names,
+  no star re-exports); the demo's ESLint import restrictions and the package
+  journey's host-double type check ([TST-3](testing.md#tst-3))
 
 **Context.** After the extraction the package also exported `EgonPlugin` (the
 diagram-js module) and six service classes for "advanced integrations". No
@@ -19,6 +23,12 @@ host used them: the VS Code webview host imports only `EgonClient` and its
 types. Keeping `EgonPlugin` public would have frozen the whole
 `modeler/infrastructure` type surface, and the core still needs deep
 refactors there.
+
+`ModelerPort` then grew to 34 methods: document I/O, visual export, labels,
+replay, viewport, event pairs and the internal color-picker bridge
+([EDT-2](editor-features.md#edt-2)). Because it is the type of
+`EgonClientPorts.modelerPort`, every host test double had to implement that
+bridge.
 
 **Decision.**
 
@@ -35,25 +45,78 @@ refactors there.
 - `EgonClient.create(config, additionalModules)` is the escape hatch for
   custom diagram-js modules. It does not make internal event names or model
   objects part of the contract.
+- The port types are the seam for host test doubles, passed as
+  `EgonClient.create(config, additionalModules, ports)`. `ModelerPort` is the
+  sum of five role interfaces plus `destroy()`: `StoryDocumentPort` (import,
+  export, `story.changed`, `import.repaired`), `VisualExportPort`,
+  `ViewportPort`, `LabelDictionaryPort` and `ReplayPort`. `IconPort` is the
+  sixth role. All six are exported. The roles group methods by what a host
+  asks for; `EgonClient.create` still takes the whole `ModelerPort`.
+- Each role carries the events it raises for its own requests, except
+  `story.changed`: it reports every edit to the story, whichever role makes
+  it. `alignToOrigin` and `fitToScreen` (`ViewportPort`) and `renameLabels`
+  (`LabelDictionaryPort`) edit the story, so a double of those roles also
+  needs `StoryDocumentPort`'s `story.changed`. Alignment stays in
+  `ViewportPort` because hosts call it to place the story on the canvas, and
+  `fitToScreen` aligns before it zooms
+  ([EDT-1](editor-features.md#edt-1)).
+- The color-picker bridge, `ColorPickerBridgePort`, is internal: it is not
+  part of `ModelerPort`, not exported, and not on `EgonClientPorts`. A client
+  created with `ports` opens no color picker
+  ([EDT-2](editor-features.md#edt-2)). Only the implementation signature of
+  `create`, which is not emitted, reads an optional bridge; the core's own
+  specs pass it to cover the picker wiring without a canvas. It is outside
+  the compatibility surface and may change in any release.
 - The barrel imports deep type paths, so it never pulls a feature's didi module
   into the package entry. Pulling one in would defeat lazy adapter loading.
 - Widening is allowed only as a deliberate act: record a decision here and
-  edit the frozen lists in `architecture.spec.ts`. The precedent is
-  `import.repaired`: one named event and one type, added on a specifier that
-  was already public. A new `EgonClient` method does not touch the frozen
-  lists, but it still needs a decision when it creates a new host-facing
-  contract.
-- `EgonClient` has no test hooks. Tests use the same contract as hosts.
+  edit the frozen lists in `architecture.spec.ts`: specifiers, runtime values
+  and type names. A type added on a specifier that is already public is a
+  widening too. A new `EgonClient` method does not touch the frozen lists,
+  but it still needs a decision when it creates a new host-facing contract.
+- `EgonClient` has no test hooks in its public types. Tests use the same
+  contract as hosts. The one exception is the internal color-picker bridge
+  above, which no public type names.
 
 **Rejected alternatives.**
 
 - **Keep `EgonPlugin` and the deprecated services exported:** no host used
   them, and keeping them would freeze the infrastructure types. Adding an
   export back later is non-breaking. Removing one is breaking.
+- **One `ModelerPort` with the bridge inside:** every host test double would
+  keep implementing an internal protocol that it can never drive correctly.
+- **A separate port for all events:** the `on*`/`off*` pairs would leave the
+  requests they answer, and the port would split along a different line than
+  the `EgonClient` methods it backs.
+- **Export `ColorPickerBridgePort`:** it would freeze the internal protocol
+  that EDT-2 replaced with the provider contract.
+- **An optional `colorPickerBridge` on the public `EgonClientPorts`:** the
+  emitted declarations would carry the bridge type, so a host could name it as
+  `NonNullable<EgonClientPorts["colorPickerBridge"]>`, implement it, and turn
+  the internal protocol into a contract no frozen list sees.
+- **Move alignment into `StoryDocumentPort`:** `fitToScreen` would then
+  straddle two roles, and the role would mix document I/O with canvas
+  placement.
 
 **Consequences.**
 
 - The API is small, and it changes only through review of a frozen list.
+- A host test double implements only the roles of `ModelerPort` and
+  `IconPort`. It can be assembled from one part per role, but it is passed
+  whole: no API accepts a single role.
+- Rule G freezes type names, not shapes. A change to a member of an exported
+  port is caught by review and by the package journey's host-double type check.
+- Splitting the port was breaking for hosts that implement
+  `EgonClientPorts` (minor bump under 0.x). Migration: delete the six
+  color-picker methods (`onColorPickerRequested`, `onColorPickerClosed`,
+  `offColorPickerRequested`, `offColorPickerClosed`, `confirmPickedColor`,
+  `cancelColorPicker`) from the double. A class that keeps them still
+  compiles; an object literal typed as `ModelerPort` fails the excess-property
+  check until they are gone. Code that called them through a `ModelerPort` no
+  longer compiles.
+  A host that tested its `ColorPickerProvider` through injected ports now
+  tests it with a client created without ports. Hosts that create a client
+  without ports see no change.
 - Below 1.0, a breaking change is accepted when a decision justifies it, and
   it ships without a compatibility shim. Examples are the document shape
   ([DOC-1](documents.md#doc-1)), the icon registry methods
@@ -66,7 +129,8 @@ refactors there.
 - Status: accepted
 - History: 2026-07-28 `import.repaired` added (ADR 0017); 2026-09-05
   subscriptions made idempotent (ADR 0018) and unknown names rejected (ADR
-  0019); 2026-09-11 `labels.changed` and `replay.changed` added (ADRs 0032, 0034)
+  0019); 2026-09-11 `labels.changed` and `replay.changed` added (ADRs 0032, 0034);
+  2026-12-02 routing moved into a route table typed over `EgonEventMap`
 
 **Context.** `EgonClient.on()` and `off()` delegate to adapters, which wrap
 host callbacks before subscribing them on the diagram-js event bus. Two
@@ -114,8 +178,10 @@ problems followed:
 - Repeated setup cannot multiply deliveries, and one `off()` is always enough.
 - A host that relied on getting duplicate deliveries from one callback must
   register separate functions.
-- The runtime allowlist must stay aligned with `EgonEventMap`. Routing and
-  rejection tests guard this.
+- The runtime allowlist is a route table typed over `EgonEventMap`, so the
+  compiler keeps the two aligned. Only the table's own keys are events, so an
+  inherited name such as `toString` is rejected too. Routing and rejection
+  tests guard this.
 - Event payloads are part of the compatibility surface. Adding a field is
   safe; renaming one is a breaking change.
 

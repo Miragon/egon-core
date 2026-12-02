@@ -145,6 +145,51 @@ function commentsIn(repoRelativePath: string): SourceComment[] {
     return [...commentsByStart.values()];
 }
 
+/**
+ * The names an entry re-exports as types only, parsed so that comments
+ * between the specifiers and the `type` modifier are read as TypeScript does.
+ */
+function typeOnlyExports(repoRelativePath: string): string[] {
+    const sourceFile = ts.createSourceFile(
+        repoRelativePath,
+        readSource(repoRelativePath),
+        ts.ScriptTarget.Latest,
+        true,
+    );
+    return sourceFile.statements
+        .filter(ts.isExportDeclaration)
+        .flatMap((declaration) => {
+            const clause = declaration.exportClause;
+            if (!clause || !ts.isNamedExports(clause)) return [];
+            return clause.elements
+                .filter(
+                    (element) => declaration.isTypeOnly || element.isTypeOnly,
+                )
+                .map((element) => element.name.text);
+        });
+}
+
+/**
+ * The specifiers of `export *` and `export * as`, whose names no list of
+ * named exports can see.
+ */
+function starExports(repoRelativePath: string): string[] {
+    const sourceFile = ts.createSourceFile(
+        repoRelativePath,
+        readSource(repoRelativePath),
+        ts.ScriptTarget.Latest,
+        true,
+    );
+    return sourceFile.statements
+        .filter(ts.isExportDeclaration)
+        .filter(
+            (declaration) =>
+                !declaration.exportClause ||
+                !ts.isNamedExports(declaration.exportClause),
+        )
+        .map((declaration) => declaration.getText(sourceFile));
+}
+
 function readSource(repoRelativePath: string): string {
     return readFileSync(resolve(REPO_ROOT, repoRelativePath), "utf8");
 }
@@ -201,7 +246,7 @@ const FEATURE_ROOTS: readonly string[] = [
     "shared",
 ];
 
-/** Rules G1, G2. Changing the public API means editing these and ADR API-1. */
+/** Rules G1–G3. Changing the public API means editing these and ADR API-1. */
 const FROZEN_INDEX_SPECIFIERS: readonly string[] = [
     "./iconSet/domain/IconTypes",
     "./labelDictionary/domain/LabelDictionary",
@@ -225,6 +270,57 @@ const FROZEN_INDEX_RUNTIME_EXPORTS: readonly string[] = [
     "Granularity_Goal",
     "Granularity_Grain",
     "PointInTime",
+];
+
+/**
+ * Rule G3. Every type name the main entry re-exports. Adding one, even on a
+ * frozen specifier, is a widening; the color-picker bridge stays off this
+ * list because it is internal (ADR API-1).
+ */
+const FROZEN_INDEX_TYPE_EXPORTS: readonly string[] = [
+    "ColorPickerAnchor",
+    "ColorPickerHandle",
+    "ColorPickerProvider",
+    "ColorPickerRequest",
+    "DomainStoryContent",
+    "DomainStoryDocument",
+    "DomainStoryElement",
+    "DomainStoryTextRendererConfig",
+    "DomainStoryTextRendererStyle",
+    "EgonClientConfig",
+    "EgonClientPorts",
+    "EgonEventMap",
+    "EgonEventName",
+    "IconCategory",
+    "IconConfiguration",
+    "IconMap",
+    "IconNamesByCategory",
+    "IconPort",
+    "IconSet",
+    "IconSetData",
+    "IconSetExportConfiguration",
+    "ImportRepairData",
+    "LabelCategory",
+    "LabelDictionary",
+    "LabelDictionaryPort",
+    "LabelEntry",
+    "LabelRename",
+    "LabelRenameBatch",
+    "ModelerPort",
+    "PngExportOptions",
+    "PngExportResult",
+    "ReplayPort",
+    "ReplayStartOptions",
+    "ReplayState",
+    "Scope",
+    "StoryDocumentPort",
+    "SvgExportOptions",
+    "SvgExportResult",
+    "ViewportData",
+    "ViewportPort",
+    "VisualExportOptions",
+    "VisualExportPort",
+    "WorkObjectLabelEntry",
 ];
 
 /** The deliberately narrow, data-only secondary entry (ADRs API-1, ICO-5). */
@@ -514,6 +610,19 @@ describe("architecture", () => {
                 .filter((name) => name !== "__esModule")
                 .sort();
             expect(runtimeExports).toEqual([...FROZEN_INDEX_RUNTIME_EXPORTS]);
+        });
+
+        // G3: a type added on a specifier that is already frozen still widens
+        // what hosts can name, so it is a deliberate edit too.
+        it("re-exports exactly the frozen types", () => {
+            const typeExports = typeOnlyExports("src/index.ts").sort();
+            expect(typeExports).toEqual([...FROZEN_INDEX_TYPE_EXPORTS]);
+        });
+
+        // G3: a star re-export would add names that the list above cannot
+        // see, so every export of the main entry names what it exports.
+        it("re-exports no module wholesale", () => {
+            expect(starExports("src/index.ts")).toEqual([]);
         });
 
         it("keeps the icons entry data-only and exactly frozen", async () => {

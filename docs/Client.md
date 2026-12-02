@@ -33,20 +33,21 @@ static create(
 
 ### `EgonClientConfig`
 
-| Field          | Type                             | Description                                            |
-| -------------- | -------------------------------- | ------------------------------------------------------ |
-| `container`    | `HTMLElement`                    | The element to render the diagram into.                |
-| `width`        | `string?`                        | Canvas width (default `"100%"`).                       |
-| `height`       | `string?`                        | Canvas height (default `"100%"`).                      |
-| `viewport`     | `ViewportData?`                  | Initial viewport (scroll + zoom).                      |
-| `textRenderer` | `DomainStoryTextRendererConfig?` | Label typography overrides.                            |
-| `colorPicker`  | `ColorPickerProvider \| false`   | Built-in when omitted; custom provider; or no actions. |
-| `defaultIcons` | `IconSetData \| false`           | Optional icon data loaded before creation resolves.    |
+| Field          | Type                             | Description                                                                                                 |
+| -------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `container`    | `HTMLElement`                    | The element to render the diagram into.                                                                     |
+| `width`        | `string?`                        | Canvas width (default `"100%"`).                                                                            |
+| `height`       | `string?`                        | Canvas height (default `"100%"`).                                                                           |
+| `viewport`     | `ViewportData?`                  | Initial viewport (scroll + zoom).                                                                           |
+| `textRenderer` | `DomainStoryTextRendererConfig?` | Label typography overrides.                                                                                 |
+| `colorPicker`  | `ColorPickerProvider \| false`   | Built-in when omitted; custom provider; or no actions. Ignored with [`ports`](#test-doubles-through-ports). |
+| `defaultIcons` | `IconSetData \| false`           | Optional icon data loaded before creation resolves.                                                         |
 
 `additionalModules` accepts extra diagram-js
 [`ModuleDeclaration`](https://github.com/nikku/didi)s. `ports` is intended for
 testing — when supplied, the client uses the injected `modelerPort`/`iconPort`
-instead of creating diagram-js adapters.
+instead of creating diagram-js adapters (see
+[Test doubles through `ports`](#test-doubles-through-ports)).
 
 Each additional-module instance belongs to one editor session. Import creates a
 new instance for its candidate, including candidates that ultimately fail.
@@ -69,6 +70,54 @@ the same option. Initialization uses the normal icon sanitization and loading
 pipeline before `create()` resolves. If it fails, creation disposes the new
 client and rejects. Later `loadIcons()` calls and document imports replace this
 initial selection normally; removed starters do not return automatically.
+
+### Test doubles through `ports`
+
+```ts
+interface EgonClientPorts {
+    modelerPort: ModelerPort;
+    iconPort: IconPort;
+}
+```
+
+`ModelerPort` is the sum of role interfaces, all exported from `egon-core`,
+plus `destroy()`:
+
+| Role                  | Methods                                                                                                                                                              |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `StoryDocumentPort`   | `import`, `export`, `onStoryChanged`/`offStoryChanged`, `onImportRepaired`/`offImportRepaired`                                                                       |
+| `VisualExportPort`    | `exportSVG`, `exportPNG`                                                                                                                                             |
+| `ViewportPort`        | `getViewport`, `setViewport`, `alignToOrigin`, `fitToScreen`, `onViewportChanged`/`offViewportChanged`                                                               |
+| `LabelDictionaryPort` | `getLabelDictionary`, `renameLabels`, `onLabelsChanged`/`offLabelsChanged`                                                                                           |
+| `ReplayPort`          | `getReplayState`, `startReplay`, `stopReplay`, `nextReplayStep`, `previousReplayStep`, `seekReplayStep`, `setReplayShowGroups`, `onReplayChanged`/`offReplayChanged` |
+
+`IconPort` is the sixth role, also with `destroy()`: `loadIcons`, `addIcon`,
+`removeIcon`, `getIcons`, `hasIcon`, `getIconConfiguration`, `setIconOrder`,
+`onIconsChanged`/`offIconsChanged`.
+
+`EgonClient` routes each host event to the role that owns it, so a double's
+`on*`/`off*` pair should follow the [event rules](#events): idempotent per
+callback, and one `off*` removes the subscription. `story.changed` reports
+every edit to the story, whichever role makes it: a double whose
+`alignToOrigin`, `fitToScreen` or `renameLabels` changes the story fires its
+`story.changed` too. `EgonClient.create` takes the whole `ModelerPort`; the
+roles name which methods belong together, they do not let you pass fewer.
+
+`exportPNG` takes a request type that the main entry does not export. Name it
+as `Parameters<VisualExportPort["exportPNG"]>[0]`.
+
+A client created with `ports` opens no color picker, whatever `colorPicker`
+says, and calls no provider: the bridge between the editor and the picker is
+internal, so injected ports cannot carry one. Test a `ColorPickerProvider`
+with a client created without `ports`.
+
+Migrating a double written for 0.3: delete `onColorPickerRequested`,
+`onColorPickerClosed`, `offColorPickerRequested`, `offColorPickerClosed`,
+`confirmPickedColor` and `cancelColorPicker`; the client no longer calls them.
+A class that keeps them still compiles, but an object literal typed as
+`ModelerPort` fails TypeScript's excess-property check until they are gone.
+Code that called them through a `ModelerPort` no longer compiles. Clients
+created without `ports` behave as before.
 
 ## Document operations
 
@@ -173,7 +222,8 @@ client.on("story.changed", () => {
 
 ### Color-picker providers
 
-With no `colorPicker` setting, the client opens its built-in anchored popover.
+With no `colorPicker` setting, the client opens its built-in anchored popover
+(a client created with [`ports`](#test-doubles-through-ports) opens none).
 It has an alpha-capable picker, a labeled hex field, checkerboard swatch, Apply
 and Cancel controls, keyboard-operable sliders, focus restoration, and an
 explanation that custom non-SVG artwork keeps its original colors. Drafting and

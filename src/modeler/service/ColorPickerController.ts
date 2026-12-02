@@ -1,4 +1,8 @@
-import type { ErrorReporter, ModelerPort } from "../domain/ports";
+import type {
+    ColorPickerBridgePort,
+    ColorPickerRequestData,
+    ErrorReporter,
+} from "../domain/ports";
 import type {
     ColorPickerHandle,
     ColorPickerProvider,
@@ -18,16 +22,16 @@ export class ColorPickerController {
     private destroyed = false;
 
     constructor(
-        private readonly modelerPort: ModelerPort,
+        private readonly bridge: ColorPickerBridgePort,
         private readonly provider: ColorPickerProvider,
         private readonly errors: ErrorReporter,
     ) {
-        modelerPort.onColorPickerRequested(this.onRequested);
+        bridge.onColorPickerRequested(this.onRequested);
         try {
-            modelerPort.onColorPickerClosed(this.onClosed);
+            bridge.onColorPickerClosed(this.onClosed);
         } catch (error) {
             try {
-                modelerPort.offColorPickerRequested(this.onRequested);
+                bridge.offColorPickerRequested(this.onRequested);
             } catch (cleanupError) {
                 this.errors.report(cleanupError);
             }
@@ -35,17 +39,17 @@ export class ColorPickerController {
         }
     }
 
-    /** Dispose provider resources before the modeler port tears its session down. */
+    /** Dispose provider resources before the session behind the bridge is torn down. */
     destroy(): void {
         if (this.destroyed) return;
         this.destroyed = true;
         try {
-            this.modelerPort.offColorPickerRequested(this.onRequested);
+            this.bridge.offColorPickerRequested(this.onRequested);
         } catch (error) {
             this.errors.report(error);
         }
         try {
-            this.modelerPort.offColorPickerClosed(this.onClosed);
+            this.bridge.offColorPickerClosed(this.onClosed);
         } catch (error) {
             this.errors.report(error);
         }
@@ -56,16 +60,11 @@ export class ColorPickerController {
         this.cancelCoordinator(request.requestId);
     }
 
-    private readonly onRequested = (request: {
-        requestId: string;
-        elementIds: readonly string[];
-        color: string;
-        anchor: { readonly x: number; readonly y: number };
-    }): void => {
+    private readonly onRequested = (request: ColorPickerRequestData): void => {
         if (this.destroyed) return;
 
-        // Defensive for custom ports: the diagram coordinator normally closes
-        // the predecessor before publishing its replacement.
+        // Defensive against a bridge that publishes a new request before
+        // closing the previous one; the diagram coordinator closes it first.
         if (this.active) this.retire(this.active);
 
         const active: ActiveProviderRequest = {
@@ -146,9 +145,9 @@ export class ColorPickerController {
 
         try {
             if (shouldConfirm) {
-                this.modelerPort.confirmPickedColor(request.requestId, result);
+                this.bridge.confirmPickedColor(request.requestId, result);
             } else {
-                this.modelerPort.cancelColorPicker(request.requestId);
+                this.bridge.cancelColorPicker(request.requestId);
             }
         } catch (error) {
             this.errors.report(error);
@@ -179,7 +178,7 @@ export class ColorPickerController {
 
     private cancelCoordinator(requestId: string): void {
         try {
-            this.modelerPort.cancelColorPicker(requestId);
+            this.bridge.cancelColorPicker(requestId);
         } catch (error) {
             this.errors.report(error);
         }

@@ -11,6 +11,7 @@ import { PromoteCandidate } from "../service/PromoteCandidate";
 import { VisualExportService } from "../service/VisualExportService";
 
 import {
+    ColorPickerBridgePort,
     ColorPickerClosedData,
     ColorPickerRequestData,
     ImportRepairData,
@@ -46,8 +47,12 @@ import { modelerHostEventChannels } from "./events/hostEventChannels";
  * The modeler port over diagram-js editor sessions. It wires the sessions to
  * the application services that work on them (the import transaction and the
  * visual exports) and translates the rest of the port to the live session.
+ * It is also the color-picker bridge, because the picker's coordinator lives
+ * in that session.
  */
-export class DiagramJsModelerAdapter implements ModelerPort {
+export class DiagramJsModelerAdapter
+    implements ModelerPort, ColorPickerBridgePort
+{
     private readonly sessionOwner: EditorSessionOwner;
     private readonly sessions: DiagramJsEditorSessions;
     private destroyed = false;

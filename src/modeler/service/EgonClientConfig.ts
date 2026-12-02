@@ -17,6 +17,8 @@ export interface EgonClientConfig {
     /**
      * Color-picker presentation. Omit for the built-in popover, provide a
      * client-scoped replacement, or use `false` to remove color actions.
+     * Ignored when `EgonClient.create` gets `ports`: such a client opens no
+     * color picker.
      */
     readonly colorPicker?: ColorPickerProvider | false;
     /**

@@ -1,7 +1,12 @@
 import type { ModuleDeclaration } from "didi";
 
 import type { EgonClientConfig } from "./EgonClientConfig";
-import { IconPort, ImportRepairData, ModelerPort } from "../domain/ports";
+import type {
+    ColorPickerBridgePort,
+    IconPort,
+    ImportRepairData,
+    ModelerPort,
+} from "../domain/ports";
 import type { ColorPickerProvider } from "./ColorPickerProvider";
 
 import type {
@@ -43,19 +48,71 @@ export type EgonEventMap = {
 
 export type EgonEventName = keyof EgonEventMap;
 
-/** Test-only port injection that replaces the diagram-js adapters. */
+/**
+ * Test-only port injection that replaces the diagram-js adapters. With these
+ * ports no color picker opens, whatever `config.colorPicker` says.
+ */
 export interface EgonClientPorts {
     modelerPort: ModelerPort;
     iconPort: IconPort;
+}
+
+/**
+ * Only the core's own specs pass the bridge. It stays off the public type, so
+ * the emitted declarations never name the internal protocol (ADR API-1).
+ */
+interface InternalEgonClientPorts extends EgonClientPorts {
+    colorPickerBridge?: ColorPickerBridgePort;
 }
 
 interface ColorPickerControllerPort {
     destroy(): void;
 }
 
+/** Where `on` and `off` send the callbacks of one host event. */
+interface EventRoute<E extends EgonEventName> {
+    subscribe(callback: EgonEventMap[E]): void;
+    unsubscribe(callback: EgonEventMap[E]): void;
+}
+
+type EventRoutes = { readonly [E in EgonEventName]: EventRoute<E> };
+
+function eventRoutes(
+    modelerPort: ModelerPort,
+    iconPort: IconPort,
+): EventRoutes {
+    return {
+        "story.changed": {
+            subscribe: (callback) => modelerPort.onStoryChanged(callback),
+            unsubscribe: (callback) => modelerPort.offStoryChanged(callback),
+        },
+        "viewport.changed": {
+            subscribe: (callback) => modelerPort.onViewportChanged(callback),
+            unsubscribe: (callback) => modelerPort.offViewportChanged(callback),
+        },
+        "icons.changed": {
+            subscribe: (callback) => iconPort.onIconsChanged(callback),
+            unsubscribe: (callback) => iconPort.offIconsChanged(callback),
+        },
+        "labels.changed": {
+            subscribe: (callback) => modelerPort.onLabelsChanged(callback),
+            unsubscribe: (callback) => modelerPort.offLabelsChanged(callback),
+        },
+        "replay.changed": {
+            subscribe: (callback) => modelerPort.onReplayChanged(callback),
+            unsubscribe: (callback) => modelerPort.offReplayChanged(callback),
+        },
+        "import.repaired": {
+            subscribe: (callback) => modelerPort.onImportRepaired(callback),
+            unsubscribe: (callback) => modelerPort.offImportRepaired(callback),
+        },
+    };
+}
+
 /** Public entry point of the plugin: a facade over the modeler and icon ports. */
 export class EgonClient {
     private destroyed = false;
+    private readonly eventRoutes: EventRoutes;
 
     private constructor(
         private readonly modelerPort: ModelerPort,
@@ -63,6 +120,7 @@ export class EgonClient {
         viewport?: ViewportData,
         private readonly colorPickerController?: ColorPickerControllerPort,
     ) {
+        this.eventRoutes = eventRoutes(modelerPort, iconPort);
         if (viewport) {
             this.setViewport(viewport);
         }
@@ -73,21 +131,31 @@ export class EgonClient {
      * already created is destroyed and the original error is rethrown.
      *
      * @param additionalModules - extra diagram-js modules to register
-     * @param ports - test-only; bypasses the diagram-js adapters
+     * @param ports - test-only; bypasses the diagram-js adapters, and no
+     *   color picker opens.
      */
+    static create(
+        config: EgonClientConfig,
+        additionalModules?: ModuleDeclaration[],
+        ports?: EgonClientPorts,
+    ): Promise<EgonClient>;
+    // The implementation signature is not emitted, so the public types never
+    // name the bridge; the core's specs pass it from a variable typed with it.
     static async create(
         config: EgonClientConfig,
         additionalModules: ModuleDeclaration[] = [],
-        ports?: EgonClientPorts,
+        ports?: InternalEgonClientPorts,
     ): Promise<EgonClient> {
         let modelerPort: ModelerPort | undefined;
         let iconPort: IconPort | undefined;
+        let colorPickerBridge: ColorPickerBridgePort | undefined;
         let colorPickerController: ColorPickerControllerPort | undefined;
 
         try {
             if (ports) {
                 modelerPort = ports.modelerPort;
                 iconPort = ports.iconPort;
+                colorPickerBridge = ports.colorPickerBridge;
             } else {
                 // Lazy: hosts injecting their own ports never load diagram-js.
                 const { DiagramJsModelerAdapter } =
@@ -105,12 +173,13 @@ export class EgonClient {
                 );
 
                 modelerPort = modelerAdapter;
+                colorPickerBridge = modelerAdapter;
                 iconPort = new DiagramJsIconAdapter(
                     modelerAdapter.getSessionOwner(),
                 );
             }
 
-            if (config.colorPicker !== false) {
+            if (config.colorPicker !== false && colorPickerBridge) {
                 let provider: ColorPickerProvider;
                 if (config.colorPicker) {
                     provider = config.colorPicker;
@@ -126,7 +195,7 @@ export class EgonClient {
                 const { postCommitErrorReporter } =
                     await import("../infrastructure/postCommitErrorReporter");
                 colorPickerController = new ColorPickerController(
-                    modelerPort,
+                    colorPickerBridge,
                     provider,
                     postCommitErrorReporter,
                 );
@@ -185,40 +254,7 @@ export class EgonClient {
      * {@link off} removes it. Throws a `TypeError` for an unknown event.
      */
     on<E extends EgonEventName>(event: E, callback: EgonEventMap[E]): void {
-        switch (event) {
-            case "story.changed":
-                this.modelerPort.onStoryChanged(
-                    callback as EgonEventMap["story.changed"],
-                );
-                break;
-            case "viewport.changed":
-                this.modelerPort.onViewportChanged(
-                    callback as EgonEventMap["viewport.changed"],
-                );
-                break;
-            case "import.repaired":
-                this.modelerPort.onImportRepaired(
-                    callback as EgonEventMap["import.repaired"],
-                );
-                break;
-            case "icons.changed":
-                this.iconPort.onIconsChanged(
-                    callback as EgonEventMap["icons.changed"],
-                );
-                break;
-            case "labels.changed":
-                this.modelerPort.onLabelsChanged(
-                    callback as EgonEventMap["labels.changed"],
-                );
-                break;
-            case "replay.changed":
-                this.modelerPort.onReplayChanged(
-                    callback as EgonEventMap["replay.changed"],
-                );
-                break;
-            default:
-                throw new TypeError(`Unknown Egon event: ${String(event)}`);
-        }
+        this.routeOf(event).subscribe(callback);
     }
 
     /**
@@ -226,40 +262,20 @@ export class EgonClient {
      * are ignored; throws a `TypeError` for an unknown event.
      */
     off<E extends EgonEventName>(event: E, callback: EgonEventMap[E]): void {
-        switch (event) {
-            case "story.changed":
-                this.modelerPort.offStoryChanged(
-                    callback as EgonEventMap["story.changed"],
-                );
-                break;
-            case "viewport.changed":
-                this.modelerPort.offViewportChanged(
-                    callback as EgonEventMap["viewport.changed"],
-                );
-                break;
-            case "import.repaired":
-                this.modelerPort.offImportRepaired(
-                    callback as EgonEventMap["import.repaired"],
-                );
-                break;
-            case "icons.changed":
-                this.iconPort.offIconsChanged(
-                    callback as EgonEventMap["icons.changed"],
-                );
-                break;
-            case "labels.changed":
-                this.modelerPort.offLabelsChanged(
-                    callback as EgonEventMap["labels.changed"],
-                );
-                break;
-            case "replay.changed":
-                this.modelerPort.offReplayChanged(
-                    callback as EgonEventMap["replay.changed"],
-                );
-                break;
-            default:
-                throw new TypeError(`Unknown Egon event: ${String(event)}`);
+        this.routeOf(event).unsubscribe(callback);
+    }
+
+    private routeOf<E extends EgonEventName>(event: E): EventRoute<E> {
+        // Strings and own keys only: a key lookup would convert
+        // `["story.changed"]` to a known name, and an inherited name such as
+        // `toString` is no event.
+        if (
+            typeof event !== "string" ||
+            !Object.prototype.hasOwnProperty.call(this.eventRoutes, event)
+        ) {
+            throw new TypeError(`Unknown Egon event: ${String(event)}`);
         }
+        return this.eventRoutes[event];
     }
 
     // --- Viewport Operations ---
