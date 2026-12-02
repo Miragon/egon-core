@@ -80,7 +80,6 @@ describe("DiagramJsIconAdapter", () => {
     });
 
     afterEach(() => {
-        vi.clearAllMocks();
         vi.useRealTimers();
     });
 

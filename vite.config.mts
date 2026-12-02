@@ -121,7 +121,7 @@ export default defineConfig({
             // The coverage-report action reads json-summary and json, which the
             // v8 default omits.
             reporter: ["text", "json-summary", "json"],
-            // Merged coverage of both projects, gated per layer at the measured
+            // Merged coverage of all three projects, gated per layer at the measured
             // value rounded down. Thresholds only ratchet up (ADR TST-1).
             thresholds: {
                 "src/**/domain/**": {
@@ -159,6 +159,11 @@ export default defineConfig({
                     // domain files, and its spec proves that it runs here.
                     environment: "node",
                     include: DOMAIN_SPECS,
+                    // A browser spec under a domain folder runs in chromium only.
+                    exclude: [
+                        ...configDefaults.exclude,
+                        "**/*.browser.spec.ts",
+                    ],
                 },
             },
             {
