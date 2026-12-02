@@ -1,17 +1,12 @@
 import type Diagram from "diagram-js";
 import type { ModuleDeclaration } from "didi";
 import type Canvas from "diagram-js/lib/core/Canvas";
-import type EventBus from "diagram-js/lib/core/EventBus";
 
 import {
     DomainStoryImportService,
     DomainStoryExportService,
 } from "../../story/service";
-import {
-    createDebouncedCallback,
-    hostEventDebounceMs,
-    type DebouncedCallback,
-} from "../../shared/infrastructure/debounce";
+import { hostEventDebounceMs } from "../../shared/infrastructure/debounce";
 import { reportPostCommitError } from "../../shared/infrastructure/reportError";
 import { EditorSession, EditorSessionOwner } from "./EditorSessionOwner";
 import { IconDictionaryService } from "../../iconSet/service";
@@ -47,6 +42,9 @@ import type {
 import { exportStaticSvg } from "./export/StaticSvgExporter";
 import { rasterizePng } from "./export/PngRasterizer";
 import { ReplayController } from "./replay/ReplayController";
+import { fireEditorEvent } from "./events/editorEvents";
+import { HostEventHub } from "./events/HostEventHub";
+import { modelerHostEventChannels } from "./events/hostEventChannels";
 
 /** Project diagram-js' richer viewbox onto the stable public port shape. */
 function projectViewport(viewbox: ViewportData): ViewportData {
@@ -63,35 +61,10 @@ export class DiagramJsModelerAdapter implements ModelerPort {
     private importInProgress = false;
     private destroyed = false;
     private replayController: ReplayController;
-    private readonly replayCallbacks = new Set<(state: ReplayState) => void>();
     private readonly pendingExports = new Set<ExportCancellation>();
-
-    // Separate maps: one zero-arg callback may subscribe to both events, and a
-    // shared map would lose the first handle, leaving a timer alive past destroy().
-    private readonly storyCallbacks: Map<() => void, DebouncedCallback> =
-        new Map();
-    private readonly viewportCallbacks: Map<
-        (viewport: ViewportData) => void,
-        DebouncedCallback
-    > = new Map();
-    // Undebounced: fires at most once per import, and must not arrive after the
-    // import returns.
-    private readonly importRepairCallbacks: Map<
-        (repair: ImportRepairData) => void,
-        (event: any) => void
-    > = new Map();
-    private readonly colorPickerRequestedCallbacks = new Map<
-        (request: ColorPickerRequestData) => void,
-        (event: any) => void
-    >();
-    private readonly colorPickerClosedCallbacks = new Map<
-        (closed: ColorPickerClosedData) => void,
-        (event: any) => void
-    >();
-    private readonly labelCallbacks = new Map<
-        (labels: LabelDictionary) => void,
-        { wrapped: (event: any) => void; last: string }
-    >();
+    private readonly hostEvents: HostEventHub<
+        ReturnType<typeof modelerHostEventChannels>
+    >;
 
     constructor(
         container: HTMLElement,
@@ -108,6 +81,12 @@ export class DiagramJsModelerAdapter implements ModelerPort {
             additionalModules,
             textRenderer,
             colorPickerEnabled,
+        );
+        const active = this.sessionOwner.getActiveSession();
+        this.hostEvents = new HostEventHub(
+            active.eventBus,
+            modelerHostEventChannels(() => this.getLabelDictionary()),
+            hostEventDebounceMs(active.diagram),
         );
         this.replayController = this.createReplayController(
             this.sessionOwner.getActiveDiagram(),
@@ -149,10 +128,7 @@ export class DiagramJsModelerAdapter implements ModelerPort {
                 reportPostCommitError(error);
             }
             try {
-                this.transferSubscriptions(
-                    previous.eventBus,
-                    candidate.eventBus,
-                );
+                this.hostEvents.sessionChanged(candidate.eventBus);
             } catch (error) {
                 reportPostCommitError(error);
             }
@@ -306,184 +282,67 @@ export class DiagramJsModelerAdapter implements ModelerPort {
     }
 
     onStoryChanged(callback: () => void): void {
-        if (this.storyCallbacks.has(callback)) {
-            return;
-        }
-        // One debouncer per subscription; one per event would never coalesce.
-        const wrapped = createDebouncedCallback(() => {
-            try {
-                callback();
-            } catch (error) {
-                reportPostCommitError(error);
-            }
-        }, hostEventDebounceMs(this.getDiagram()));
-        this.storyCallbacks.set(callback, wrapped);
-        (this.getEventBus().on as any)("commandStack.changed", wrapped);
+        this.hostEvents.subscribe("story.changed", callback);
     }
 
     onViewportChanged(callback: (viewport: ViewportData) => void): void {
-        if (this.viewportCallbacks.has(callback)) {
-            return;
-        }
-        const wrapped = createDebouncedCallback((event: any) => {
-            try {
-                callback(projectViewport(event.viewbox));
-            } catch (error) {
-                reportPostCommitError(error);
-            }
-        }, hostEventDebounceMs(this.getDiagram()));
-        this.viewportCallbacks.set(callback, wrapped);
-        (this.getEventBus().on as any)("canvas.viewbox.changed", wrapped);
+        this.hostEvents.subscribe("viewport.changed", callback);
     }
 
     onImportRepaired(callback: (repair: ImportRepairData) => void): void {
-        if (this.importRepairCallbacks.has(callback)) {
-            return;
-        }
-        // Only ids cross the port, never the business objects.
-        const wrapped = (event: any) => {
-            try {
-                callback({
-                    removedConnectionIds: (event.removedConnections ?? []).map(
-                        (connection: { id: string }) => connection.id,
-                    ),
-                });
-            } catch (error) {
-                reportPostCommitError(error);
-            }
-        };
-        this.importRepairCallbacks.set(callback, wrapped);
-        (this.getEventBus().on as any)("dst.import.repaired", wrapped);
+        this.hostEvents.subscribe("import.repaired", callback);
     }
 
     offStoryChanged(callback: () => void): void {
-        const wrapped = this.storyCallbacks.get(callback);
-        if (wrapped) {
-            (this.getEventBus().off as any)("commandStack.changed", wrapped);
-            // Cancel too, or an armed timer still calls the host after off().
-            wrapped.cancel();
-            this.storyCallbacks.delete(callback);
-        }
+        this.hostEvents.unsubscribe("story.changed", callback);
     }
 
     offViewportChanged(callback: (viewport: ViewportData) => void): void {
-        const wrapped = this.viewportCallbacks.get(callback);
-        if (wrapped) {
-            (this.getEventBus().off as any)("canvas.viewbox.changed", wrapped);
-            wrapped.cancel();
-            this.viewportCallbacks.delete(callback);
-        }
+        this.hostEvents.unsubscribe("viewport.changed", callback);
     }
 
     offImportRepaired(callback: (repair: ImportRepairData) => void): void {
-        const wrapped = this.importRepairCallbacks.get(callback);
-        if (wrapped) {
-            (this.getEventBus().off as any)("dst.import.repaired", wrapped);
-            this.importRepairCallbacks.delete(callback);
-        }
+        this.hostEvents.unsubscribe("import.repaired", callback);
     }
 
     onLabelsChanged(callback: (labels: LabelDictionary) => void): void {
-        if (this.labelCallbacks.has(callback)) return;
-
-        const registration: {
-            last: string;
-            wrapped: (event: any) => void;
-        } = {
-            last: JSON.stringify(this.getLabelDictionary()),
-            wrapped: () => {},
-        };
-        registration.wrapped = (event: any) => {
-            const labels = this.getLabelDictionary();
-            const next = JSON.stringify(labels);
-            const force = event?.type === "dst.import.committed";
-            if (!force && next === registration.last) return;
-            registration.last = next;
-            try {
-                callback(labels);
-            } catch (error) {
-                reportPostCommitError(error);
-            }
-        };
-        this.labelCallbacks.set(callback, registration);
-        (this.getEventBus().on as any)(
-            ["commandStack.changed", "dst.import.committed"],
-            registration.wrapped,
-        );
+        this.hostEvents.subscribe("labels.changed", callback);
     }
 
     offLabelsChanged(callback: (labels: LabelDictionary) => void): void {
-        const registration = this.labelCallbacks.get(callback);
-        if (!registration) return;
-        (this.getEventBus().off as any)(
-            ["commandStack.changed", "dst.import.committed"],
-            registration.wrapped,
-        );
-        this.labelCallbacks.delete(callback);
+        this.hostEvents.unsubscribe("labels.changed", callback);
     }
 
     onReplayChanged(callback: (state: ReplayState) => void): void {
-        this.replayCallbacks.add(callback);
+        this.hostEvents.subscribe("replay.changed", callback);
     }
 
     offReplayChanged(callback: (state: ReplayState) => void): void {
-        this.replayCallbacks.delete(callback);
+        this.hostEvents.unsubscribe("replay.changed", callback);
     }
 
     onColorPickerRequested(
         callback: (request: ColorPickerRequestData) => void,
     ): void {
-        if (this.colorPickerRequestedCallbacks.has(callback)) return;
-        const wrapped = (event: any) => {
-            try {
-                callback({
-                    requestId: event.requestId,
-                    elementIds: [...event.elementIds],
-                    color: event.color,
-                    anchor: {
-                        x: Number(event.anchor?.x ?? 0),
-                        y: Number(event.anchor?.y ?? 0),
-                    },
-                });
-            } catch (error) {
-                reportPostCommitError(error);
-            }
-        };
-        this.colorPickerRequestedCallbacks.set(callback, wrapped);
-        (this.getEventBus().on as any)("dst.colorPicker.requested", wrapped);
+        this.hostEvents.subscribe("colorPicker.requested", callback);
     }
 
     onColorPickerClosed(
         callback: (closed: ColorPickerClosedData) => void,
     ): void {
-        if (this.colorPickerClosedCallbacks.has(callback)) return;
-        const wrapped = (event: any) => {
-            try {
-                callback({ requestId: event.requestId });
-            } catch (error) {
-                reportPostCommitError(error);
-            }
-        };
-        this.colorPickerClosedCallbacks.set(callback, wrapped);
-        (this.getEventBus().on as any)("dst.colorPicker.closed", wrapped);
+        this.hostEvents.subscribe("colorPicker.closed", callback);
     }
 
     offColorPickerRequested(
         callback: (request: ColorPickerRequestData) => void,
     ): void {
-        const wrapped = this.colorPickerRequestedCallbacks.get(callback);
-        if (!wrapped) return;
-        (this.getEventBus().off as any)("dst.colorPicker.requested", wrapped);
-        this.colorPickerRequestedCallbacks.delete(callback);
+        this.hostEvents.unsubscribe("colorPicker.requested", callback);
     }
 
     offColorPickerClosed(
         callback: (closed: ColorPickerClosedData) => void,
     ): void {
-        const wrapped = this.colorPickerClosedCallbacks.get(callback);
-        if (!wrapped) return;
-        (this.getEventBus().off as any)("dst.colorPicker.closed", wrapped);
-        this.colorPickerClosedCallbacks.delete(callback);
+        this.hostEvents.unsubscribe("colorPicker.closed", callback);
     }
 
     confirmPickedColor(requestId: string, color: string): boolean {
@@ -509,7 +368,7 @@ export class DiagramJsModelerAdapter implements ModelerPort {
         this.destroyed = true;
         this.abortPendingExports();
         this.replayController.destroy();
-        this.unsubscribeAll();
+        this.hostEvents.destroy();
         this.sessionOwner.destroy();
     }
 
@@ -521,89 +380,8 @@ export class DiagramJsModelerAdapter implements ModelerPort {
         return this.sessionOwner;
     }
 
-    private unsubscribeAll(): void {
-        this.storyCallbacks.forEach((wrapped) => {
-            (this.getEventBus().off as any)("commandStack.changed", wrapped);
-            wrapped.cancel();
-        });
-        this.storyCallbacks.clear();
-
-        this.viewportCallbacks.forEach((wrapped) => {
-            (this.getEventBus().off as any)("canvas.viewbox.changed", wrapped);
-            wrapped.cancel();
-        });
-        this.viewportCallbacks.clear();
-
-        this.importRepairCallbacks.forEach((wrapped) => {
-            (this.getEventBus().off as any)("dst.import.repaired", wrapped);
-        });
-        this.importRepairCallbacks.clear();
-
-        this.colorPickerRequestedCallbacks.forEach((wrapped) => {
-            (this.getEventBus().off as any)(
-                "dst.colorPicker.requested",
-                wrapped,
-            );
-        });
-        this.colorPickerRequestedCallbacks.clear();
-
-        this.colorPickerClosedCallbacks.forEach((wrapped) => {
-            (this.getEventBus().off as any)("dst.colorPicker.closed", wrapped);
-        });
-        this.colorPickerClosedCallbacks.clear();
-
-        this.labelCallbacks.forEach(({ wrapped }) => {
-            (this.getEventBus().off as any)(
-                ["commandStack.changed", "dst.import.committed"],
-                wrapped,
-            );
-        });
-        this.labelCallbacks.clear();
-        this.replayCallbacks.clear();
-    }
-
     private getCanvas(): Canvas {
         return this.sessionOwner.getActiveSession().canvas;
-    }
-
-    private getEventBus(): EventBus {
-        return this.sessionOwner.getActiveSession().eventBus;
-    }
-
-    private transferSubscriptions(previous: EventBus, current: EventBus): void {
-        this.storyCallbacks.forEach((wrapped) => {
-            (previous.off as any)("commandStack.changed", wrapped);
-            wrapped.cancel();
-            (current.on as any)("commandStack.changed", wrapped);
-        });
-        this.viewportCallbacks.forEach((wrapped) => {
-            (previous.off as any)("canvas.viewbox.changed", wrapped);
-            wrapped.cancel();
-            (current.on as any)("canvas.viewbox.changed", wrapped);
-        });
-        this.importRepairCallbacks.forEach((wrapped) => {
-            (previous.off as any)("dst.import.repaired", wrapped);
-            (current.on as any)("dst.import.repaired", wrapped);
-        });
-        this.colorPickerRequestedCallbacks.forEach((wrapped) => {
-            (previous.off as any)("dst.colorPicker.requested", wrapped);
-            (current.on as any)("dst.colorPicker.requested", wrapped);
-        });
-        this.colorPickerClosedCallbacks.forEach((wrapped) => {
-            (previous.off as any)("dst.colorPicker.closed", wrapped);
-            (current.on as any)("dst.colorPicker.closed", wrapped);
-        });
-        this.labelCallbacks.forEach((registration) => {
-            (previous.off as any)(
-                ["commandStack.changed", "dst.import.committed"],
-                registration.wrapped,
-            );
-            registration.last = JSON.stringify(this.getLabelDictionary());
-            (current.on as any)(
-                ["commandStack.changed", "dst.import.committed"],
-                registration.wrapped,
-            );
-        });
     }
 
     private getColorPickerCoordinator(
@@ -631,18 +409,21 @@ export class DiagramJsModelerAdapter implements ModelerPort {
         removedConnections: readonly { id: string }[],
     ): void {
         try {
-            session.eventBus.fire("dst.config.changed", {});
+            fireEditorEvent(session.eventBus, "dst.config.changed", {});
         } catch (error) {
             reportPostCommitError(error);
         }
         try {
-            session.eventBus.fire("dst.import.committed", {});
+            fireEditorEvent(session.eventBus, "dst.import.committed", {});
         } catch (error) {
             reportPostCommitError(error);
         }
+        // The only place `dst.import.repaired` is fired: after the swap, so the
+        // host hears it on the session it now subscribes to, before `import()`
+        // returns (ADR API-2, ADR DOC-2).
         if (removedConnections.length > 0) {
             try {
-                session.eventBus.fire("dst.import.repaired", {
+                fireEditorEvent(session.eventBus, "dst.import.repaired", {
                     removedConnections,
                 });
             } catch (error) {
@@ -700,13 +481,7 @@ export class DiagramJsModelerAdapter implements ModelerPort {
     }
 
     private publishReplayChanged(state: ReplayState): void {
-        this.replayCallbacks.forEach((callback) => {
-            try {
-                callback({ ...state });
-            } catch (error) {
-                reportPostCommitError(error);
-            }
-        });
+        this.hostEvents.publish("replay.changed", state);
     }
 }
 
