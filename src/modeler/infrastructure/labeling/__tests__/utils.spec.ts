@@ -127,7 +127,6 @@ afterEach(() => {
     for (const listener of registeredClickListeners) {
         document.removeEventListener("click", listener);
     }
-    vi.restoreAllMocks();
 });
 
 describe("approximateArialSize11TextWidthInPixel", () => {

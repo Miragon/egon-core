@@ -155,7 +155,6 @@ describe("atomic document import", () => {
 
     afterEach(() => {
         diagrams.splice(0).forEach((diagram) => diagram.cleanup());
-        vi.unstubAllGlobals();
     });
 
     it("keeps the complete active session after partial candidate rendering fails, then promotes a later import", async () => {

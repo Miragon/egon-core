@@ -88,7 +88,6 @@ function expectPristine(injector: Injector): void {
 
 describe("multi-instance isolation", () => {
     afterEach(() => {
-        vi.restoreAllMocks();
         document
             .querySelectorAll("[data-isolation-fixture]")
             .forEach((fixture) => fixture.remove());

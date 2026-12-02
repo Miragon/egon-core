@@ -255,7 +255,6 @@ describe.each<HostLayout>(["separate hosts", "shared host"])(
         afterEach(() => {
             diagrams.splice(0).forEach((diagram) => diagram.cleanup());
             hosts.splice(0).forEach((element) => element.remove());
-            vi.restoreAllMocks();
         });
 
         async function createIn(

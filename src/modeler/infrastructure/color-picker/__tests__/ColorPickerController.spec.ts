@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type {
     ColorPickerClosedData,
@@ -55,10 +55,6 @@ async function settle(): Promise<void> {
 }
 
 describe("ColorPickerController", () => {
-    afterEach(() => {
-        vi.unstubAllGlobals();
-        vi.restoreAllMocks();
-    });
 
     it.each([
         "#abc",
