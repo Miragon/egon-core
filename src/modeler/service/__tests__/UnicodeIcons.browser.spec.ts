@@ -2,7 +2,6 @@ import "diagram-js/assets/diagram-js.css";
 import "../../../styles.scss";
 
 import { afterEach, describe, expect, it } from "vitest";
-import type { ModuleDeclaration } from "didi";
 import type Canvas from "diagram-js/lib/core/Canvas";
 import type ContextPad from "diagram-js/lib/features/context-pad/ContextPad";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
@@ -32,8 +31,8 @@ interface IconNames {
     workObject: string;
 }
 
-interface CanvasProbe {
-    module: ModuleDeclaration;
+/** Canvas-driving access through the services `EgonClient` hides. */
+interface CanvasAccess {
     create(category: keyof IconNames, name: string, color: string): Shape;
     element(id: string): Shape;
     openContextPad(element: Shape): void;
@@ -42,7 +41,11 @@ interface CanvasProbe {
 interface Journey {
     label: string;
     representation: SvgRepresentation;
-    populate(diagram: TestDiagram, probe: CanvasProbe, names: IconNames): void;
+    populate(
+        diagram: TestDiagram,
+        access: CanvasAccess,
+        names: IconNames,
+    ): void;
 }
 
 function namesFor(representation: SvgRepresentation): IconNames {
@@ -53,45 +56,17 @@ function namesFor(representation: SvgRepresentation): IconNames {
     };
 }
 
-function canvasProbe(): CanvasProbe {
-    let canvas: Canvas | undefined;
-    let contextPad: ContextPad | undefined;
-    let elementRegistry: ElementRegistry | undefined;
-    let factory: DomainStoryElementFactory | undefined;
-    let modeling: DomainStoryModeling | undefined;
-
-    function capture(
-        injectedCanvas: Canvas,
-        injectedContextPad: ContextPad,
-        injectedElementRegistry: ElementRegistry,
-        injectedFactory: DomainStoryElementFactory,
-        injectedModeling: DomainStoryModeling,
-    ): void {
-        canvas = injectedCanvas;
-        contextPad = injectedContextPad;
-        elementRegistry = injectedElementRegistry;
-        factory = injectedFactory;
-        modeling = injectedModeling;
-    }
-    capture.$inject = [
-        "canvas",
-        "contextPad",
-        "elementRegistry",
-        "elementFactory",
-        "modeling",
-    ];
-
+function canvasAccess(diagram: TestDiagram): CanvasAccess {
+    const get = <T>(token: string): T => diagram.services.get<T>(token);
     return {
-        module: { __init__: [capture] },
         create(category, name, color) {
-            if (!canvas || !factory || !modeling) {
-                throw new Error("Unicode icon probe was never injected");
-            }
             const prefix =
                 category === "actor"
                     ? ElementTypes.ACTOR
                     : ElementTypes.WORKOBJECT;
-            const shape = factory.create("shape", {
+            const shape = get<DomainStoryElementFactory>(
+                "elementFactory",
+            ).create("shape", {
                 id:
                     category === "actor"
                         ? "unicode_actor"
@@ -99,21 +74,19 @@ function canvasProbe(): CanvasProbe {
                 type: prefix + name,
             });
             shape.businessObject.pickedColor = color;
-            return modeling.createShape(
+            return get<DomainStoryModeling>("modeling").createShape(
                 shape,
                 category === "actor" ? { x: 150, y: 150 } : { x: 350, y: 150 },
-                canvas.getRootElement() as unknown as Shape,
+                get<Canvas>("canvas").getRootElement() as unknown as Shape,
             );
         },
         element(id) {
-            const element = elementRegistry?.get(id);
+            const element = get<ElementRegistry>("elementRegistry").get(id);
             if (!element) throw new Error(`Missing canvas element ${id}`);
             return element as Shape;
         },
         openContextPad(element) {
-            if (!contextPad) {
-                throw new Error("Unicode icon probe was never injected");
-            }
+            const contextPad = get<ContextPad>("contextPad");
             contextPad.close();
             contextPad.open(element);
         },
@@ -280,10 +253,10 @@ function maskDataUrl(entry: Element): string {
 
 async function expectRawControlMasks(
     diagram: TestDiagram,
-    probe: CanvasProbe,
+    access: CanvasAccess,
     names: IconNames,
 ): Promise<void> {
-    probe.openContextPad(probe.element("unicode_work_object"));
+    access.openContextPad(access.element("unicode_work_object"));
     const selectors = [
         `[data-action="domainStory-actor${names.actor}"]`,
         `[data-action="domainStory-workObject${names.workObject}"]`,
@@ -314,32 +287,32 @@ const JOURNEYS: Journey[] = [
     {
         label: "loadIcons() with raw SVG",
         representation: "raw",
-        populate(diagram, probe, names) {
+        populate(diagram, access, names) {
             const source = unicodeIconSource("raw");
             diagram.client.loadIcons({
                 name: "unicode-raw",
                 actors: { [names.actor]: source },
                 workObjects: { [names.workObject]: source },
             });
-            probe.create("actor", names.actor, ACTOR_COLOR);
-            probe.create("workObject", names.workObject, WORK_OBJECT_COLOR);
+            access.create("actor", names.actor, ACTOR_COLOR);
+            access.create("workObject", names.workObject, WORK_OBJECT_COLOR);
         },
     },
     {
         label: "addIcon() with UTF-8 Base64 SVG data URLs",
         representation: "base64",
-        populate(diagram, probe, names) {
+        populate(diagram, access, names) {
             const source = unicodeIconSource("base64");
             diagram.client.addIcon("actor", names.actor, source);
             diagram.client.addIcon("workObject", names.workObject, source);
-            probe.create("actor", names.actor, ACTOR_COLOR);
-            probe.create("workObject", names.workObject, WORK_OBJECT_COLOR);
+            access.create("actor", names.actor, ACTOR_COLOR);
+            access.create("workObject", names.workObject, WORK_OBJECT_COLOR);
         },
     },
     {
         label: "document import with percent-encoded SVG data URLs",
         representation: "percent",
-        populate(diagram, _probe, names) {
+        populate(diagram, _access, names) {
             diagram.client.import(story("percent", names));
         },
     },
@@ -352,23 +325,22 @@ describe("Unicode icons through real EgonClient instances (browser)", () => {
         diagrams.splice(0).forEach((diagram) => diagram.cleanup());
     });
 
-    async function create(): Promise<[TestDiagram, CanvasProbe]> {
-        const probe = canvasProbe();
-        const diagram = await createTestDiagram({}, [probe.module]);
+    async function create(): Promise<[TestDiagram, CanvasAccess]> {
+        const diagram = await createTestDiagram();
         diagrams.push(diagram);
-        return [diagram, probe];
+        return [diagram, canvasAccess(diagram)];
     }
 
     it.each(JOURNEYS)(
         "preserves, renders, recolors, exports, and re-imports $label",
         async ({ representation, populate }) => {
             const names = namesFor(representation);
-            const [diagram, probe] = await create();
-            populate(diagram, probe, names);
+            const [diagram, access] = await create();
+            populate(diagram, access, names);
 
             await expectCanvasArtwork(diagram, representation);
             if (representation === "raw") {
-                await expectRawControlMasks(diagram, probe, names);
+                await expectRawControlMasks(diagram, access, names);
             }
 
             const firstExport = diagram.client.export();

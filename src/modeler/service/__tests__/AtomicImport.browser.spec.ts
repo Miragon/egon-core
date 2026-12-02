@@ -19,7 +19,6 @@ import type { DomainStoryModeling } from "../../infrastructure/modeling/DomainSt
 
 const ICON =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>';
-const SETTLE_MS = 250;
 
 interface SessionRecord {
     canvas: Canvas;
@@ -151,10 +150,6 @@ function story(options: {
     };
 }
 
-function settle(): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
-}
-
 describe("atomic document import", () => {
     const diagrams: TestDiagram[] = [];
 
@@ -218,7 +213,7 @@ describe("atomic document import", () => {
             /injected failure at shape_fail/,
         );
         errorLog.mockRestore();
-        await settle();
+        await diagram.events.flush();
 
         expect(probe.records).toHaveLength(3);
         expect(probe.records[2].destroyed).toBe(true);
@@ -278,7 +273,7 @@ describe("atomic document import", () => {
         probe.failOnConnectionId = undefined;
         active.eventBus.fire("commandStack.changed", {});
         diagram.client.import(story({ title: "replacement" }));
-        await settle();
+        await diagram.events.flush();
 
         const replacement = probe.records.at(-1)!;
         expect(active.destroyed).toBe(true);
@@ -292,7 +287,7 @@ describe("atomic document import", () => {
         expect(storyChanged).toHaveBeenCalledTimes(1);
 
         replacement.eventBus.fire("commandStack.changed", {});
-        await settle();
+        await diagram.events.flush();
         expect(storyChanged).toHaveBeenCalledTimes(2);
         diagram.client.addIcon("actor", "AfterPromotion", ICON);
         expect(diagram.client.hasIcon("actor", "AfterPromotion")).toBe(true);

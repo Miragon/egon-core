@@ -101,8 +101,12 @@ Three rules hold for every spec:
   `afterEach`. With `createTestModeler()`, build content with the
   `storyBuilder` functions (`addActor(modeler)`,
   `connect(modeler, source, target)`, …). With `createTestDiagram()`, load a
-  story with `client.import(importFixture(name))`. Wait on observable state,
-  never on diagram-js timers.
+  story with `client.import(importFixture(name))`, reach hidden services with
+  `services.get(token)`, and observe host events with `events.next(name)`,
+  `events.flush()` and `events.none(name, action)`: the harness sets the
+  host-event debounce to zero, so no spec sleeps. Wait on observable state,
+  never on diagram-js timers. The browser setup file fails a spec that leaves
+  a canvas or icon stylesheet behind.
 - `yarn test:coverage` checks the thresholds over both tiers. When a layer
   gains a whole point, run `yarn test:coverage:ratchet` and commit the config
   change (ADR TST-1).

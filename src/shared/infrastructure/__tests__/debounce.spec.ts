@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DEFAULT_DEBOUNCE_MS, createDebouncedCallback } from "../debounce";
+import {
+    DEFAULT_DEBOUNCE_MS,
+    HOST_EVENT_DEBOUNCE_CONFIG,
+    createDebouncedCallback,
+    hostEventDebounceMs,
+} from "../debounce";
 
 /** Unit tier per ADR TST-2, the only tier that may freeze the clock. */
 describe("createDebouncedCallback", () => {
@@ -113,5 +118,30 @@ describe("createDebouncedCallback", () => {
 
         expect(first).not.toHaveBeenCalled();
         expect(second).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("hostEventDebounceMs", () => {
+    /** Answers the config token like a didi injector, and nothing else. */
+    function injectorWith(config: unknown): { get<T>(token: string): T } {
+        return {
+            get: <T>(token: string): T =>
+                (token === HOST_EVENT_DEBOUNCE_CONFIG
+                    ? config
+                    : undefined) as T,
+        };
+    }
+
+    it.each([
+        { config: { debounceMs: 0 }, expected: 0 },
+        { config: { debounceMs: 250 }, expected: 250 },
+        { config: undefined, expected: 100 },
+        { config: {}, expected: 100 },
+        { config: { debounceMs: -1 }, expected: 100 },
+        { config: { debounceMs: Number.NaN }, expected: 100 },
+        { config: { debounceMs: Number.POSITIVE_INFINITY }, expected: 100 },
+        { config: { debounceMs: "0" }, expected: 100 },
+    ])("reads $config as a window of $expected ms", ({ config, expected }) => {
+        expect(hostEventDebounceMs(injectorWith(config))).toBe(expected);
     });
 });

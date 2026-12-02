@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type Canvas from "diagram-js/lib/core/Canvas";
-import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type { Shape } from "diagram-js/lib/model/Types";
-import type { ModuleDeclaration } from "didi";
 
 import {
     createTestDiagram,
@@ -31,17 +29,6 @@ import { defaultIcons } from "../../../icons";
  * `SVGSVGElement.createSVGTransform`, and viewbox maths needs a real `getBBox`
  * and non-zero `viewbox().outer` (in jsdom `fitToScreen()` yields NaN).
  */
-
-/** The adapters debounce host callbacks by this much before delivering them. */
-const DEBOUNCE_MS = 100;
-
-/**
- * Real timers, not `vi.useFakeTimers()`: freezing the clock would also stall
- * the browser-scheduled canvas rendering.
- */
-function settle(): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, DEBOUNCE_MS * 2.5));
-}
 
 /** `IconSetData` marks both maps optional; narrow them once, not per call site. */
 const TEST_ACTOR_ICONS = TEST_ICON_SET.actors ?? {};
@@ -306,138 +293,38 @@ function halfOf(viewport: ViewportData): ViewportData {
 }
 
 /**
- * EgonClient exposes no undo, so this commandStack probe is the only way to
- * prove `alignToOrigin()` produced a revertible command.
+ * EgonClient exposes no undo, so the live commandStack is the only way to
+ * prove a command was revertible, or that none ran.
  */
-function commandStackProbe(): {
-    module: ModuleDeclaration;
-    commandStack(): CommandStack;
-} {
-    let captured: CommandStack | undefined;
-
-    function capture(commandStack: CommandStack): void {
-        captured = commandStack;
-    }
-    capture.$inject = ["commandStack"];
-
-    return {
-        module: { __init__: [capture] },
-        commandStack: () => {
-            if (!captured) {
-                throw new Error("commandStack was never injected");
-            }
-            return captured;
-        },
-    };
+function commandStackOf(diagram: TestDiagram): CommandStack {
+    return diagram.services.get<CommandStack>("commandStack");
 }
 
-/**
- * No public call emits an event burst, so firing raw events on this eventBus
- * probe is the only way to prove coalescing end-to-end.
- */
-function eventBusProbe(): {
-    module: ModuleDeclaration;
-    eventBus(): EventBus;
-} {
-    let captured: EventBus | undefined;
-
-    function capture(eventBus: EventBus): void {
-        captured = eventBus;
-    }
-    capture.$inject = ["eventBus"];
-
-    return {
-        module: { __init__: [capture] },
-        eventBus: () => {
-            if (!captured) {
-                throw new Error("eventBus was never injected");
-            }
-            return captured;
-        },
-    };
-}
-
-interface IconRefreshProbe {
-    module: ModuleDeclaration;
-    create(category: "actor" | "workObject", icon: string): Shape;
-    commandStack(): CommandStack;
-    dictionary(): IconDictionaryService;
-}
-
-/** Canvas-driving access used only to verify new-shape rendering and history. */
-function iconRefreshProbe(): IconRefreshProbe {
-    let canvas: Canvas | undefined;
-    let elementFactory: DomainStoryElementFactory | undefined;
-    let modeling: DomainStoryModeling | undefined;
-    let commandStack: CommandStack | undefined;
-    let dictionary: IconDictionaryService | undefined;
-    let registry: ElementRegistry | undefined;
-    let created = 0;
-
-    function capture(
-        injectedCanvas: Canvas,
-        injectedElementFactory: DomainStoryElementFactory,
-        injectedModeling: DomainStoryModeling,
-        injectedCommandStack: CommandStack,
-        injectedDictionary: IconDictionaryService,
-        injectedRegistry: ElementRegistry,
-    ): void {
-        canvas = injectedCanvas;
-        elementFactory = injectedElementFactory;
-        modeling = injectedModeling;
-        commandStack = injectedCommandStack;
-        dictionary = injectedDictionary;
-        registry = injectedRegistry;
-    }
-    capture.$inject = [
-        "canvas",
-        "elementFactory",
-        "modeling",
-        "commandStack",
+function iconDictionaryOf(diagram: TestDiagram): IconDictionaryService {
+    return diagram.services.get<IconDictionaryService>(
         "domainStoryIconDictionaryService",
-        "elementRegistry",
-    ];
+    );
+}
 
-    const requireCaptured = () => {
-        if (
-            !canvas ||
-            !elementFactory ||
-            !modeling ||
-            !commandStack ||
-            !dictionary ||
-            !registry
-        ) {
-            throw new Error("icon refresh probe was never injected");
-        }
-        return {
-            canvas,
-            elementFactory,
-            modeling,
-            commandStack,
-            dictionary,
-        };
-    };
-
-    return {
-        module: { __init__: [capture] },
-        create(category, icon) {
-            const services = requireCaptured();
-            const type =
-                category === "actor"
-                    ? ElementTypes.ACTOR
-                    : ElementTypes.WORKOBJECT;
-            const shape = services.elementFactory.create("shape", {
-                type: type + icon,
-            });
-            created += 1;
-            return services.modeling.createShape(
-                shape,
-                { x: 100 + created * 90, y: 500 },
-                services.canvas.getRootElement() as unknown as Shape,
-            );
-        },
-        commandStack: () => requireCaptured().commandStack,
-        dictionary: () => requireCaptured().dictionary,
+/** Canvas-driving access used only to verify new-shape rendering. */
+function iconShapeFactory(
+    diagram: TestDiagram,
+): (category: "actor" | "workObject", icon: string) => Shape {
+    let created = 0;
+    return (category, icon) => {
+        const elementFactory =
+            diagram.services.get<DomainStoryElementFactory>("elementFactory");
+        const modeling = diagram.services.get<DomainStoryModeling>("modeling");
+        const canvas = diagram.services.get<Canvas>("canvas");
+        const type =
+            category === "actor" ? ElementTypes.ACTOR : ElementTypes.WORKOBJECT;
+        const shape = elementFactory.create("shape", { type: type + icon });
+        created += 1;
+        return modeling.createShape(
+            shape,
+            { x: 100 + created * 90, y: 500 },
+            canvas.getRootElement() as unknown as Shape,
+        );
     };
 }
 
@@ -473,10 +360,7 @@ describe("EgonClient on real adapters (browser)", () => {
 
             expect(storyChanged).not.toHaveBeenCalled();
 
-            await vi.waitFor(() =>
-                expect(storyChanged).toHaveBeenCalledTimes(1),
-            );
-            await settle();
+            await diagram.events.flush();
 
             // Align raises one commandStack.changed, so this pins
             // delivery-once; the burst case below tests coalescing.
@@ -484,8 +368,8 @@ describe("EgonClient on real adapters (browser)", () => {
         });
 
         it("collapses a burst of diagram events into one callback", async () => {
-            const probe = eventBusProbe();
-            diagram = await createTestDiagram({}, [probe.module]);
+            diagram = await createTestDiagram();
+            const eventBus = diagram.services.get<EventBus>("eventBus");
 
             const storyChanged = vi.fn();
             diagram.client.on("story.changed", storyChanged);
@@ -493,9 +377,9 @@ describe("EgonClient on real adapters (browser)", () => {
             // Only a burst tells a coalescing debounce from one that merely
             // delays, and no public call emits one.
             for (let index = 0; index < 5; index++) {
-                probe.eventBus().fire("commandStack.changed", {});
+                eventBus.fire("commandStack.changed", {});
             }
-            await settle();
+            await diagram.events.flush();
 
             expect(storyChanged).toHaveBeenCalledTimes(1);
         });
@@ -508,7 +392,7 @@ describe("EgonClient on real adapters (browser)", () => {
             diagram.client.on("story.changed", storyChanged);
             diagram.client.off("story.changed", storyChanged);
             diagram.client.alignToOrigin();
-            await settle();
+            await diagram.events.flush();
 
             expect(storyChanged).not.toHaveBeenCalled();
         });
@@ -539,7 +423,7 @@ describe("EgonClient on real adapters (browser)", () => {
             diagram.client.off("viewport.changed", viewportChanged);
 
             diagram.client.setViewport(halfOf(diagram.client.getViewport()));
-            await settle();
+            await diagram.events.flush();
 
             expect(viewportChanged).not.toHaveBeenCalled();
         });
@@ -563,14 +447,12 @@ describe("EgonClient on real adapters (browser)", () => {
         });
 
         it("stays silent for an undamaged story", async () => {
-            diagram = await createTestDiagram();
-            const importRepaired = vi.fn();
-            diagram.client.on("import.repaired", importRepaired);
+            const current = await createTestDiagram();
+            diagram = current;
 
-            diagram.client.import(storyAt({ x: 100, y: 100 }));
-            await settle();
-
-            expect(importRepaired).not.toHaveBeenCalled();
+            await current.events.none("import.repaired", () =>
+                current.client.import(storyAt({ x: 100, y: 100 })),
+            );
         });
 
         it("stops firing after off()", async () => {
@@ -582,7 +464,7 @@ describe("EgonClient on real adapters (browser)", () => {
             diagram.client.import(
                 storyWithDanglingActivity({ x: 100, y: 100 }),
             );
-            await settle();
+            await diagram.events.flush();
 
             expect(importRepaired).not.toHaveBeenCalled();
         });
@@ -622,16 +504,15 @@ describe("EgonClient on real adapters (browser)", () => {
         });
 
         it("is undoable — the shift is a revertible command", async () => {
-            const probe = commandStackProbe();
-            diagram = await createTestDiagram({}, [probe.module]);
+            diagram = await createTestDiagram();
             diagram.client.import(storyAt({ x: -400, y: -300 }));
             const before = exportedBounds(diagram.client);
 
             diagram.client.alignToOrigin();
             expect(exportedBounds(diagram.client)).not.toEqual(before);
-            expect(probe.commandStack().canUndo()).toBe(true);
+            expect(commandStackOf(diagram).canUndo()).toBe(true);
 
-            probe.commandStack().undo();
+            commandStackOf(diagram).undo();
 
             // Exact equality, not "negative again": undo must restore the
             // business objects the export reads, not just the rendered shapes.
@@ -665,8 +546,8 @@ describe("EgonClient on real adapters (browser)", () => {
 
     describe("icons", () => {
         it("loads, renders, exports and re-imports the optional starter icons", async () => {
-            const probe = iconRefreshProbe();
-            diagram = await createTestDiagram({ defaultIcons }, [probe.module]);
+            diagram = await createTestDiagram({ defaultIcons });
+            const createShape = iconShapeFactory(diagram);
             let reopened: TestDiagram | undefined;
 
             try {
@@ -684,8 +565,8 @@ describe("EgonClient on real adapters (browser)", () => {
                     ),
                 ).not.toBeNull();
 
-                const actor = probe.create("actor", "Person");
-                const workObject = probe.create("workObject", "Document");
+                const actor = createShape("actor", "Person");
+                const workObject = createShape("workObject", "Document");
                 expect(renderedArtwork(diagram.container, actor.id)).toBe(
                     "path",
                 );
@@ -832,13 +713,9 @@ describe("EgonClient on real adapters (browser)", () => {
         });
 
         it("replaces shared artwork immediately for existing and new shapes without crossing clients", async () => {
-            const primaryProbe = iconRefreshProbe();
-            const isolatedProbe = iconRefreshProbe();
-            const reopenedProbe = iconRefreshProbe();
-            diagram = await createTestDiagram({}, [primaryProbe.module]);
-            const isolated = await createTestDiagram({}, [
-                isolatedProbe.module,
-            ]);
+            diagram = await createTestDiagram();
+            const createShape = iconShapeFactory(diagram);
+            const isolated = await createTestDiagram();
             let reopened: TestDiagram | undefined;
 
             try {
@@ -847,7 +724,7 @@ describe("EgonClient on real adapters (browser)", () => {
                 const businessObjectsBefore = JSON.stringify(
                     diagram.client.export().domainStory.businessObjects,
                 );
-                expect(primaryProbe.commandStack().canUndo()).toBe(false);
+                expect(commandStackOf(diagram).canUndo()).toBe(false);
 
                 const rectangle =
                     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-revision="rectangle" onload="unsafe()">' +
@@ -867,13 +744,10 @@ describe("EgonClient on real adapters (browser)", () => {
                         diagram.client.export().domainStory.businessObjects,
                     ),
                 ).toBe(businessObjectsBefore);
-                expect(primaryProbe.commandStack().canUndo()).toBe(false);
+                expect(commandStackOf(diagram).canUndo()).toBe(false);
 
-                const rectangleActor = primaryProbe.create("actor", "Shared");
-                const rectangleObject = primaryProbe.create(
-                    "workObject",
-                    "Shared",
-                );
+                const rectangleActor = createShape("actor", "Shared");
+                const rectangleObject = createShape("workObject", "Shared");
                 expect(
                     renderedArtwork(diagram.container, rectangleActor.id),
                 ).toBe("rect");
@@ -910,11 +784,8 @@ describe("EgonClient on real adapters (browser)", () => {
                     ),
                 ).toBe(storyBeforeReAdd);
 
-                const triangleActor = primaryProbe.create("actor", "Shared");
-                const triangleObject = primaryProbe.create(
-                    "workObject",
-                    "Shared",
-                );
+                const triangleActor = createShape("actor", "Shared");
+                const triangleObject = createShape("workObject", "Shared");
                 expect(
                     renderedArtwork(diagram.container, triangleActor.id),
                 ).toBe("polygon");
@@ -928,7 +799,7 @@ describe("EgonClient on real adapters (browser)", () => {
                 expect(diagram.client.getIcons().workObjects["Shared"]).toBe(
                     latest,
                 );
-                expect(primaryProbe.dictionary().getIconSource("Shared")).toBe(
+                expect(iconDictionaryOf(diagram).getIconSource("Shared")).toBe(
                     latest,
                 );
                 expect(svgPublishedFor(diagram.container, "Shared")).toBe(
@@ -951,7 +822,7 @@ describe("EgonClient on real adapters (browser)", () => {
                 // The second client's pool, selected maps, CSS, and existing
                 // geometry stay on the source it imported.
                 expect(
-                    isolatedProbe.dictionary().getIconSource("Shared"),
+                    iconDictionaryOf(isolated).getIconSource("Shared"),
                 ).toContain('data-revision="circle"');
                 expect(svgPublishedFor(isolated.container, "Shared")).toContain(
                     'data-revision="circle"',
@@ -960,7 +831,7 @@ describe("EgonClient on real adapters (browser)", () => {
                     renderedArtwork(isolated.container, "nested_actor"),
                 ).toBe("circle");
 
-                reopened = await createTestDiagram({}, [reopenedProbe.module]);
+                reopened = await createTestDiagram();
                 reopened.client.import(exported);
                 for (const id of [
                     "nested_actor",
@@ -974,7 +845,7 @@ describe("EgonClient on real adapters (browser)", () => {
                         "polygon",
                     );
                 }
-                expect(reopenedProbe.dictionary().getIconSource("Shared")).toBe(
+                expect(iconDictionaryOf(reopened).getIconSource("Shared")).toBe(
                     latest,
                 );
             } finally {
@@ -1049,15 +920,17 @@ describe("EgonClient on real adapters (browser)", () => {
             const container = document.createElement("div");
             container.style.width = "800px";
             container.style.height = "600px";
-            const client = await EgonClient.create({ container });
+            // A supplied container stays detached: the harness attaches only
+            // the ones it owns.
+            const detached = await createTestDiagram({}, [], container);
             diagram = {
-                client,
-                container,
+                ...detached,
                 cleanup: () => {
-                    client.destroy();
+                    detached.cleanup();
                     container.remove();
                 },
             };
+            const { client } = detached;
 
             client.loadIcons(TEST_ICON_SET);
             const style = container.querySelector<HTMLStyleElement>(
@@ -1121,7 +994,7 @@ describe("EgonClient on real adapters (browser)", () => {
                 );
 
                 const exported = diagram.client.export();
-                await settle();
+                await diagram.events.flush();
                 expect(iconsChanged).toHaveBeenCalledTimes(1);
                 expect(exported.iconSet.actors["Person"]).toContain(
                     'data-artwork="actor"',
@@ -1188,7 +1061,7 @@ describe("EgonClient on real adapters (browser)", () => {
             expect(container.children.length).toBe(0);
             expect(container.querySelector("svg")).toBeNull();
 
-            await settle();
+            await diagram.events.flush();
 
             expect(storyChanged).not.toHaveBeenCalled();
             expect(viewportChanged).not.toHaveBeenCalled();
@@ -1206,7 +1079,7 @@ describe("EgonClient on real adapters (browser)", () => {
             diagram = ownDestroy(diagram);
             client.alignToOrigin();
             client.destroy();
-            await settle();
+            await diagram.events.flush();
 
             expect(storyChanged).not.toHaveBeenCalled();
         });
@@ -1223,7 +1096,7 @@ describe("EgonClient on real adapters (browser)", () => {
             diagram = ownDestroy(diagram);
             client.loadIcons(TEST_ICON_SET);
             client.destroy();
-            await settle();
+            await diagram.events.flush();
 
             expect(iconsChanged).not.toHaveBeenCalled();
         });

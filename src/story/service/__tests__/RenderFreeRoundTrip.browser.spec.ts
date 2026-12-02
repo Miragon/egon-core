@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "vitest";
-import type { ModuleDeclaration } from "didi";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 
 import {
@@ -20,51 +19,19 @@ import { ElementTypes } from "../../domain/elementTypes";
  * `SVGSVGElement.createSVGTransform`.
  */
 
-/**
- * Reaches the injector `EgonClient` hides, through the supported
- * `additionalModules` extension point (as
- * `RendererModelPurity.browser.spec.ts`).
- */
-function injectorProbe(): {
-    module: ModuleDeclaration;
+/** The services `EgonClient` hides, reached through the harness. */
+function servicesOf(diagram: TestDiagram): {
     elementRegistry(): ElementRegistry;
     modeling(): any;
     elementFactory(): any;
     commandStack(): any;
 } {
-    const captured: Record<string, unknown> = {};
-
-    function capture(
-        elementRegistry: ElementRegistry,
-        modeling: unknown,
-        elementFactory: unknown,
-        commandStack: unknown,
-    ): void {
-        captured["elementRegistry"] = elementRegistry;
-        captured["modeling"] = modeling;
-        captured["elementFactory"] = elementFactory;
-        captured["commandStack"] = commandStack;
-    }
-    capture.$inject = [
-        "elementRegistry",
-        "modeling",
-        "elementFactory",
-        "commandStack",
-    ];
-
-    const required = (name: string): any => {
-        if (!captured[name]) {
-            throw new Error(`${name} was never injected`);
-        }
-        return captured[name];
-    };
-
     return {
-        module: { __init__: [capture] },
-        elementRegistry: () => required("elementRegistry"),
-        modeling: () => required("modeling"),
-        elementFactory: () => required("elementFactory"),
-        commandStack: () => required("commandStack"),
+        elementRegistry: () =>
+            diagram.services.get<ElementRegistry>("elementRegistry"),
+        modeling: () => diagram.services.get("modeling"),
+        elementFactory: () => diagram.services.get("elementFactory"),
+        commandStack: () => diagram.services.get("commandStack"),
     };
 }
 
@@ -231,14 +198,14 @@ describe("render-free round trip (browser)", () => {
         it("does not renumber an imported story by opening it", async () => {
             // The import repair only fills gaps: 1/2/3 on the actor-sourced
             // activities and `null` on the responses must come back untouched.
-            const probe = injectorProbe();
-            diagram = await createTestDiagram({}, [probe.module]);
+            diagram = await createTestDiagram();
+            const services = servicesOf(diagram);
             const fixture = importFixture<any>("egn_export_version_4_0_0.json");
 
             diagram.client.import(fixture as DomainStoryDocument);
 
             const numbers = Object.fromEntries(
-                probe
+                services
                     .elementRegistry()
                     .getAll()
                     .filter((element) =>
@@ -327,12 +294,12 @@ describe("render-free round trip (browser)", () => {
     });
     describe("group membership", () => {
         it("preserves live relationships and exported parent ids across two open → save cycles", async () => {
-            const probe = injectorProbe();
-            diagram = await createTestDiagram({}, [probe.module]);
+            diagram = await createTestDiagram();
+            const services = servicesOf(diagram);
 
             diagram.client.import(storyWithGroupMembership());
 
-            const registry = probe.elementRegistry();
+            const registry = services.elementRegistry();
             const outer = registry.get("shape_outer_group") as any;
             const inner = registry.get("shape_inner_group") as any;
             const actor = registry.get("shape_actor") as any;
@@ -371,28 +338,28 @@ describe("render-free round trip (browser)", () => {
 
             expect(second).toEqual(first);
             expect(
-                probe.elementRegistry().get("shape_actor")!["parent"]!.id,
+                services.elementRegistry().get("shape_actor")!["parent"]!.id,
             ).toBe("shape_inner_group");
         });
 
         it("clears an imported child's exported parent when moved to the root and restores it on undo", async () => {
-            const probe = injectorProbe();
-            diagram = await createTestDiagram({}, [probe.module]);
+            diagram = await createTestDiagram();
+            const services = servicesOf(diagram);
             diagram.client.import(storyWithGroupMembership());
 
-            const registry = probe.elementRegistry();
+            const registry = services.elementRegistry();
             const actor = registry.get("shape_actor") as any;
             const inner = registry.get("shape_inner_group") as any;
             const root = (registry.get("shape_outer_group") as any).parent;
 
-            probe.modeling().moveElements([actor], { x: 0, y: 0 }, root);
+            services.modeling().moveElements([actor], { x: 0, y: 0 }, root);
 
             expect(actor.parent).toBe(root);
             expect(
                 exported(diagram.client.export(), "shape_actor"),
             ).not.toHaveProperty("parent");
 
-            probe.commandStack().undo();
+            services.commandStack().undo();
 
             expect(actor.parent).toBe(inner);
             expect(
@@ -401,11 +368,11 @@ describe("render-free round trip (browser)", () => {
         });
 
         it("imports newly modeled nested containment into a fresh client", async () => {
-            const firstProbe = injectorProbe();
-            diagram = await createTestDiagram({}, [firstProbe.module]);
-            const modeling = firstProbe.modeling();
-            const elementFactory = firstProbe.elementFactory();
-            const root = firstProbe
+            diagram = await createTestDiagram();
+            const firstServices = servicesOf(diagram);
+            const modeling = firstServices.modeling();
+            const elementFactory = firstServices.elementFactory();
+            const root = firstServices
                 .elementRegistry()
                 .getAll()
                 .find((element) => !element["parent"])!;
@@ -447,11 +414,11 @@ describe("render-free round trip (browser)", () => {
             diagram.cleanup();
             diagram = undefined;
 
-            const reopenedProbe = injectorProbe();
-            diagram = await createTestDiagram({}, [reopenedProbe.module]);
+            diagram = await createTestDiagram();
+            const reopenedServices = servicesOf(diagram);
             diagram.client.import(saved);
 
-            const registry = reopenedProbe.elementRegistry();
+            const registry = reopenedServices.elementRegistry();
             const reopenedNote = registry.get(note.id)! as any;
             const reopenedInner = registry.get(inner.id)! as any;
             const reopenedOuter = registry.get(outer.id)! as any;
@@ -477,17 +444,17 @@ describe("render-free round trip (browser)", () => {
      */
     describe("a full editing session", () => {
         it("re-exports byte-identically after a save/open cycle", async () => {
-            const probe = injectorProbe();
-            diagram = await createTestDiagram({}, [probe.module]);
+            diagram = await createTestDiagram();
+            const services = servicesOf(diagram);
             // A real icon set, or `svgCreate("")` throws.
             diagram.client.import(
                 importFixture<any>(
                     "egn_export_version_4_0_0.json",
                 ) as DomainStoryDocument,
             );
-            const modeling = probe.modeling();
-            const elementFactory = probe.elementFactory();
-            const registry = probe.elementRegistry();
+            const modeling = services.modeling();
+            const elementFactory = services.elementFactory();
+            const registry = services.elementRegistry();
 
             const actor = registry.get("shape_2543") as any;
             const workObject = registry.get("shape_0798") as any;
@@ -507,7 +474,7 @@ describe("render-free round trip (browser)", () => {
             expect(activity.businessObject.number).toBeNull();
 
             // 3. …and undo brings it back.
-            probe.commandStack().undo();
+            services.commandStack().undo();
             expect(activity.businessObject.number).toBe(4);
 
             // 4. An annotation, resized the way the label handler resizes one.

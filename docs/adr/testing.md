@@ -92,7 +92,11 @@ empty, so test helpers and fixtures counted as production code.
 
 - Status: accepted
 - History: 2026-07-26 decided (ADR 0014); 2026-10-26 adapter specs may move
-  to the browser tier without losing coverage
+  to the browser tier without losing coverage; 2026-12-02 `createTestDiagram()`
+  exposes services and host events, the harness sets the host-event window to
+  zero, fixed sleeps are out, and a leaked canvas fails its spec
+- Enforced by: `src/__tests__/setup/browserLeakGuard.ts` (leaked canvases and
+  icon stylesheets)
 
 **Context.** The modeling-command suite was meant to use a real
 `Diagram` in jsdom, but jsdom cannot support it:
@@ -117,13 +121,39 @@ because the mutation gate ([TST-4](#tst-4)) runs only there.
 
 There are two harness entry points:
 
-- `createTestDiagram()` boots `EgonClient`, for public-API specs.
+- `createTestDiagram()` boots `EgonClient`, for specs that start from the
+  public API. `services.get(token)` resolves a service in the editor session
+  the client currently shows, never in an import candidate or a visual-export
+  render. `events.next(name)`, `events.flush()` and
+  `events.none(name, action)` observe host events.
 - `createTestModeler()` boots the same graph through the production
-  `DiagramJsModelerAdapter` and exposes the injector, for command-level specs.
+  `DiagramJsModelerAdapter`, without `EgonClient`, and exposes the injector,
+  for command-level specs that build content with the story builder.
 
 Never hand-roll a `new Diagram(...)`. A harness that boots differently from
-the app tests something that does not exist. By convention, each spec's header
-comment explains why the spec is in its tier.
+the app tests something that does not exist. A spec that must see exactly
+what a host gets may boot `EgonClient.create()` itself and clean up after
+itself. By convention, each spec's header comment explains why the spec is in
+its tier.
+
+Host callbacks for `story.changed`, `viewport.changed` and `icons.changed`
+are debounced by a window of 100 ms. The adapters read it from the internal
+didi value `config.domainStoryHostEvents`. That value is test-only: it is not
+on `EgonClientConfig`, and setting it through `additionalModules` does not make
+it part of the [API-1](public-api.md#api-1) contract. `createTestDiagram()`
+sets it to 0, so a debounced callback is one queued zero-delay timer and
+`events.flush()` delivers it. The default window is held by the unit specs of
+the debounce helpers and by one browser spec that boots `EgonClient.create()`
+without the value.
+
+Browser specs wait on observable state (`vi.waitFor`, `expect.poll`, an
+event, or a promise the code under test settles), never on diagram-js timers
+and never on a fixed sleep. A spec reaches hidden services through
+`services.get` or the `createTestModeler()` injector, not through a probe
+module of its own. A module passed in `additionalModules` is for what those
+cannot do: replacing a port, setting an internal config value, injecting a
+failure into a lifecycle step, or recording every editor session a client
+creates.
 
 **Rejected alternatives.**
 
@@ -132,15 +162,23 @@ comment explains why the spec is in its tier.
   thing under test while looking like coverage.
 - **Put everything in the browser tier:** this slows the default loop and takes
   specs out of the mutation gate's unit run.
+- **Sleep past the debounce window:** every such spec pays the window, and a
+  sleep sized for an idle machine fails under load.
+- **Put the window on `EgonClientConfig`:** it would turn a test need into a
+  host-facing option, and API-1 keeps test hooks off `EgonClient`.
 
 **Consequences.**
 
 - Modeling regressions show up in the browser tier. To keep that tier cheap,
-  create one `createTestModeler()` per `it` and clean it up in `afterEach`.
-  Leaked canvases slow the tier down far more than the number of spec files.
-- Browser specs wait on observable state, never on diagram-js timers. For
-  example, the post-drag click trap expires after 400 ms, so a step that
-  relies on it fails under load.
+  create one harness per `it` and clean it up in `afterEach`. Leaked canvases
+  slow the tier down far more than the number of spec files, so the browser
+  setup file fails a spec that leaves a canvas or an icon stylesheet behind.
+- Waiting on diagram-js timers fails under load. For example, the post-drag
+  click trap expires after 400 ms, so a step that relies on it fails on a busy
+  machine.
+- Harness specs run with a host-event window no host uses. A regression that
+  shows only with the default window is caught by the unit specs and the one
+  direct-boot browser spec, not by the rest of the tier.
 
 ## <a id="tst-3"></a>TST-3 — Public journeys run against the installed package
 

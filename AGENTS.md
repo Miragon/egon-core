@@ -14,6 +14,9 @@ only from `src/index.ts`.
 
 - `yarn build` — vite library build (ESM + `.d.ts` via vite-plugin-dts + style.css)
 - `yarn test` / `yarn test:watch` — vitest unit project (jsdom); config lives in `vite.config.mts`
+- `yarn test:browser` / `yarn test:browser:watch` — vitest browser project
+  (headless chromium, `*.browser.spec.ts`); `yarn test:all` runs both
+  projects without coverage
 - `yarn test:coverage` — unit + browser projects with merged coverage and
   per-layer thresholds (needs `yarn playwright install chromium`).
   `yarn test:coverage:ratchet` raises a layer's threshold once it gains a
