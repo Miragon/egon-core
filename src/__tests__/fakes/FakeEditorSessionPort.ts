@@ -1,0 +1,332 @@
+import type { ViewportData } from "../../modeler/domain/model/Viewport";
+import type {
+    EditorSessionPort,
+    PreparedStory,
+    SessionColorPicker,
+    SessionExporter,
+    SessionFollower,
+    SessionIconCatalog,
+    SessionImporter,
+    SessionNotifications,
+    SessionViewport,
+} from "../../modeler/domain/ports/EditorSessionPort";
+import { Dictionary } from "../../story/domain/dictionary";
+import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
+import { InjectedFailures } from "./Subscriptions";
+
+/** The view a session starts with, before it shows a story. */
+export const INITIAL_SESSION_VIEWPORT: ViewportData = {
+    x: 0,
+    y: 0,
+    width: 1000,
+    height: 800,
+};
+
+/** What a session published, in order, as the port's notifications name it. */
+export type FakeSessionNotification =
+    | { readonly name: "iconSetChanged" }
+    | { readonly name: "importCommitted" }
+    | {
+          readonly name: "importRepaired";
+          readonly removedConnectionIds: readonly string[];
+      };
+
+/** Every step of the port a spec can make fail, once. */
+export type FakeSessionStep =
+    | "createCandidate"
+    | "promote"
+    | "dispose"
+    | "prepare"
+    | "materialize"
+    | "createDocument"
+    | "readIconCatalog"
+    | "restoreIconCatalog"
+    | "readViewport"
+    | "setViewport"
+    | "iconSetChanged"
+    | "importCommitted"
+    | "importRepaired"
+    | "cancelColorPicker";
+
+export interface FakePreparedStory extends PreparedStory {
+    readonly document: DomainStoryDocument;
+}
+
+interface StoryRecord {
+    readonly id?: unknown;
+    readonly source?: unknown;
+    readonly target?: unknown;
+}
+
+/** One editor session of the fake: a story, a catalog, a view, nothing drawn. */
+export class FakeSession {
+    story: DomainStoryDocument | undefined;
+    readonly iconCatalog = new Dictionary<string>();
+    viewport: ViewportData = { ...INITIAL_SESSION_VIEWPORT };
+    openColorRequest: string | undefined;
+    disposed = false;
+    private readonly published: FakeSessionNotification[] = [];
+
+    constructor(
+        readonly name: string,
+        public candidate: boolean,
+    ) {}
+
+    get notifications(): readonly FakeSessionNotification[] {
+        return [...this.published];
+    }
+
+    publish(notification: FakeSessionNotification): void {
+        this.published.push(notification);
+    }
+}
+
+/**
+ * An in-memory `EditorSessionPort` for service specs (ADR TST-5), with the
+ * rules of the diagram-js sessions (ADR ARC-6):
+ * - preparing parses and repairs without touching a session: a document
+ *   without a `domainStory.businessObjects` list is rejected, and every
+ *   connection whose source or target is not an element of the document is
+ *   dropped and reported (ADR DOC-2);
+ * - a story is drawn only into a session that shows nothing yet;
+ * - only a candidate that is neither disposed nor active can be promoted,
+ *   and only a session that is not active can be disposed, once;
+ * - a disposed session refuses every change;
+ * - restoring an icon catalog adds artwork and replaces the artwork of an
+ *   icon name it already has.
+ * A step armed with `failNext` throws before it changes anything.
+ */
+export class FakeEditorSessionPort implements EditorSessionPort<
+    FakeSession,
+    FakePreparedStory
+> {
+    private readonly failures = new InjectedFailures<FakeSessionStep>();
+    private readonly created: FakeSession[] = [];
+    private live: FakeSession;
+
+    constructor() {
+        this.live = this.newSession(false);
+    }
+
+    // --- Spec controls ---
+
+    /** The next call of `step` throws `error`, once. */
+    failNext(step: FakeSessionStep, error: unknown): void {
+        this.failures.failNext(step, error);
+    }
+
+    /** Every session this port made, the first active one included. */
+    get sessions(): readonly FakeSession[] {
+        return [...this.created];
+    }
+
+    // --- Sessions ---
+
+    active(): FakeSession {
+        return this.live;
+    }
+
+    createCandidate(): FakeSession {
+        this.failures.throwIfArmed("createCandidate");
+        return this.newSession(true);
+    }
+
+    promote(candidate: FakeSession): FakeSession {
+        this.failures.throwIfArmed("promote");
+        if (!candidate.candidate || candidate.disposed) {
+            throw new Error(
+                `${candidate.name} is not a candidate that can be promoted`,
+            );
+        }
+        const previous = this.live;
+        candidate.candidate = false;
+        this.live = candidate;
+        return previous;
+    }
+
+    dispose(session: FakeSession): void {
+        this.failures.throwIfArmed("dispose");
+        if (session === this.live) {
+            throw new Error(`${session.name} is active and cannot be disposed`);
+        }
+        if (session.disposed) {
+            throw new Error(`${session.name} is already disposed`);
+        }
+        session.disposed = true;
+    }
+
+    // --- Per-session access ---
+
+    importer(session: FakeSession): SessionImporter<FakePreparedStory> {
+        return {
+            prepare: (document) => {
+                this.failures.throwIfArmed("prepare");
+                return prepareStory(document);
+            },
+            materialize: (prepared) => {
+                this.failures.throwIfArmed("materialize");
+                this.requireUsable(session);
+                if (session.story) {
+                    throw new Error(`${session.name} already shows a story`);
+                }
+                session.story = structuredClone(prepared.document);
+            },
+        };
+    }
+
+    exporter(session: FakeSession): SessionExporter {
+        return {
+            createDocument: () => {
+                this.failures.throwIfArmed("createDocument");
+                return structuredClone(session.story ?? emptyStory());
+            },
+        };
+    }
+
+    iconCatalog(session: FakeSession): SessionIconCatalog {
+        return {
+            read: () => {
+                this.failures.throwIfArmed("readIconCatalog");
+                const copy = new Dictionary<string>();
+                copy.appendDict(session.iconCatalog);
+                return copy;
+            },
+            restore: (artwork) => {
+                this.failures.throwIfArmed("restoreIconCatalog");
+                this.requireUsable(session);
+                artwork.keysArray().forEach((name) => {
+                    session.iconCatalog.delete(name);
+                    session.iconCatalog.set(name, artwork.get(name));
+                });
+            },
+        };
+    }
+
+    viewport(session: FakeSession): SessionViewport {
+        return {
+            get: () => {
+                this.failures.throwIfArmed("readViewport");
+                return { ...session.viewport };
+            },
+            set: (viewport) => {
+                this.failures.throwIfArmed("setViewport");
+                this.requireUsable(session);
+                session.viewport = { ...viewport };
+            },
+        };
+    }
+
+    notifications(session: FakeSession): SessionNotifications {
+        return {
+            iconSetChanged: () => {
+                this.failures.throwIfArmed("iconSetChanged");
+                session.publish({ name: "iconSetChanged" });
+            },
+            importCommitted: () => {
+                this.failures.throwIfArmed("importCommitted");
+                session.publish({ name: "importCommitted" });
+            },
+            importRepaired: (removedConnections) => {
+                this.failures.throwIfArmed("importRepaired");
+                session.publish({
+                    name: "importRepaired",
+                    removedConnectionIds: removedConnections.map(
+                        (connection) => connection.id,
+                    ),
+                });
+            },
+        };
+    }
+
+    colorPicker(session: FakeSession): SessionColorPicker {
+        return {
+            cancelActive: () => {
+                this.failures.throwIfArmed("cancelColorPicker");
+                session.openColorRequest = undefined;
+            },
+        };
+    }
+
+    private newSession(candidate: boolean): FakeSession {
+        const session = new FakeSession(
+            `session_${this.created.length + 1}`,
+            candidate,
+        );
+        this.created.push(session);
+        return session;
+    }
+
+    private requireUsable(session: FakeSession): void {
+        if (session.disposed) {
+            throw new Error(`${session.name} is disposed`);
+        }
+    }
+}
+
+/**
+ * A `SessionFollower` that records which session it follows, as the host's
+ * subscriptions and the replay do.
+ */
+export class FakeSessionFollower implements SessionFollower<FakeSession> {
+    private readonly failures = new InjectedFailures<"sessionChanged">();
+    private readonly changes: FakeSession[] = [];
+
+    constructor(public following: FakeSession) {}
+
+    /** The next move throws `error`, once, and the follower stays put. */
+    failNext(error: unknown): void {
+        this.failures.failNext("sessionChanged", error);
+    }
+
+    /** Every session it moved to, in order. */
+    get moves(): readonly FakeSession[] {
+        return [...this.changes];
+    }
+
+    sessionChanged(session: FakeSession): void {
+        this.failures.throwIfArmed("sessionChanged");
+        this.changes.push(session);
+        this.following = session;
+    }
+}
+
+function emptyStory(): DomainStoryDocument {
+    return {
+        iconSet: { name: "", actors: {}, workObjects: {} },
+        domainStory: {
+            businessObjects: [],
+            title: "",
+            description: "",
+            version: "4.0.0",
+        },
+    };
+}
+
+function prepareStory(document: DomainStoryDocument): FakePreparedStory {
+    const records = (
+        document as { domainStory?: { businessObjects?: unknown } }
+    )?.domainStory?.businessObjects;
+    if (!Array.isArray(records)) {
+        throw new TypeError("The document is not a story document");
+    }
+    const ids = new Set((records as StoryRecord[]).map((record) => record.id));
+    const isDangling = (record: StoryRecord) =>
+        ("source" in record || "target" in record) &&
+        !(ids.has(record.source) && ids.has(record.target));
+    const removed = (records as StoryRecord[]).filter(isDangling);
+    const repaired = structuredClone(document);
+    return {
+        document: {
+            ...repaired,
+            domainStory: {
+                ...repaired.domainStory,
+                businessObjects: (
+                    repaired.domainStory.businessObjects as StoryRecord[]
+                ).filter((record) => !isDangling(record)),
+            },
+        },
+        removedConnections: removed.map((record) => ({
+            id: String(record.id),
+        })),
+    };
+}

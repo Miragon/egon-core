@@ -288,7 +288,10 @@ instance anyway, so clients contaminated each other.
 
 - Status: accepted
 - History: 2026-09-08 decided for imports (ADR 0024); 2026-09-11 reused for
-  visual export, replay and color picking (ADRs 0026, 0030, 0031, 0034)
+  visual export, replay and color picking (ADRs 0026, 0030, 0031, 0034);
+  2026-12-02 the import became an application service against a session
+  port, because its failure matrix could only be tested in Chromium while it
+  lived in the diagram-js adapter
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -338,6 +341,14 @@ successful swap or by destruction. A failed import does not invalidate it.
 - Errors in host observers or in cleanup of the old session happen after the
   swap. They are reported through browser error reporting (with a console
   fallback) and do not make a successful import look like a failure.
+- The import is an application service, `ImportTransaction` in
+  `modeler/service`. It runs against the `EditorSessionPort` domain port,
+  which `DiagramJsEditorSessions` implements over `EditorSessionOwner`, and
+  reports through the `ErrorReporter` port. Its failure matrix, a failure at
+  each step before and after the swap, is unit-tested against an in-memory
+  fake session port; `AtomicImport.browser.spec.ts` proves the same against
+  real diagram-js. The swap is one replaceable promotion strategy, so
+  [ARC-8](#arc-8) can replace it without changing the steps around it.
 
 ## <a id="arc-7"></a>ARC-7 — Domain objects own invariants and return decisions; diagram-js stays the system of record
 
