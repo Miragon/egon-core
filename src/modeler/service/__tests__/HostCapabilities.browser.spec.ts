@@ -18,7 +18,7 @@ function commandStackOf(diagram: TestDiagram): CommandStack {
 }
 
 /**
- * The outer group of `story()` encloses every other element and label, so it
+ * The outer group of `nestedGroupsStory()` encloses every other element and label, so it
  * alone spans the content: x -160..540, y -100..250. The export adds its
  * default padding of 20 on every side.
  */
@@ -38,7 +38,7 @@ function viewBoxOf(svg: string): {
     return { x, y, width, height };
 }
 
-function story(): DomainStoryDocument {
+function nestedGroupsStory(): DomainStoryDocument {
     const person = { icon: TEST_ICON_NAMES.person };
     const document = { icon: TEST_ICON_NAMES.document };
     return aStory()
@@ -133,7 +133,7 @@ describe("remaining host capabilities", () => {
 
     it("exports a standalone SVG and decodable PNG without changing the story", async () => {
         diagram = await createTestDiagram();
-        const imported = story();
+        const imported = nestedGroupsStory();
         diagram.client.import(imported);
         diagram.client.setViewport({ x: 100, y: 100, width: 300, height: 200 });
         const before = diagram.client.export();
@@ -183,7 +183,7 @@ describe("remaining host capabilities", () => {
 
     it("cancels PNG work explicitly, on replacement, and on destruction", async () => {
         diagram = await createTestDiagram();
-        diagram.client.import(story());
+        diagram.client.import(nestedGroupsStory());
 
         const explicit = new AbortController();
         const explicitlyCancelled = diagram.client.exportPNG({
@@ -195,7 +195,7 @@ describe("remaining host capabilities", () => {
         });
 
         const replaced = diagram.client.exportPNG();
-        diagram.client.import(story());
+        diagram.client.import(nestedGroupsStory());
         await expect(replaced).rejects.toMatchObject({ name: "AbortError" });
 
         const failedImportSurvivor = diagram.client.exportPNG();
@@ -214,7 +214,7 @@ describe("remaining host capabilities", () => {
 
     it("renames simultaneously as one undoable action and publishes snapshots", async () => {
         diagram = await createTestDiagram();
-        diagram.client.import(story());
+        diagram.client.import(nestedGroupsStory());
         const changed = vi.fn();
         diagram.client.on("labels.changed", changed);
 
@@ -250,7 +250,7 @@ describe("remaining host capabilities", () => {
 
     it("exposes exact icon ordering and cumulative timer-free replay", async () => {
         diagram = await createTestDiagram();
-        diagram.client.import(story());
+        diagram.client.import(nestedGroupsStory());
 
         const config = diagram.client.getIconConfiguration();
         const reversed = [...config.selected.actor].reverse();
@@ -307,11 +307,11 @@ describe("remaining host capabilities", () => {
 
     it("publishes labels and stops replay only after a successful replacement", async () => {
         diagram = await createTestDiagram();
-        diagram.client.import(story());
+        diagram.client.import(nestedGroupsStory());
         const labelsChanged = vi.fn();
         diagram.client.on("labels.changed", labelsChanged);
 
-        diagram.client.import(story());
+        diagram.client.import(nestedGroupsStory());
         expect(labelsChanged).toHaveBeenCalledTimes(1);
         diagram.client.startReplay();
 
@@ -321,7 +321,7 @@ describe("remaining host capabilities", () => {
         expect(diagram.client.getReplayState().active).toBe(true);
         expect(labelsChanged).toHaveBeenCalledTimes(1);
 
-        diagram.client.import(story());
+        diagram.client.import(nestedGroupsStory());
         expect(diagram.client.getReplayState().active).toBe(false);
         expect(labelsChanged).toHaveBeenCalledTimes(2);
     });
@@ -330,8 +330,8 @@ describe("remaining host capabilities", () => {
         diagram = await createTestDiagram();
         const second = await createTestDiagram();
         try {
-            diagram.client.import(story());
-            second.client.import(story());
+            diagram.client.import(nestedGroupsStory());
+            second.client.import(nestedGroupsStory());
 
             diagram.client.startReplay();
 

@@ -9,9 +9,9 @@ import { ElementTypes } from "../../story/domain/elementTypes";
 
 /**
  * Element records linked the way the canvas holds them: connections point at
- * their source and target, shapes list their incoming and outgoing
- * connections, and members point at their group. Domain code that walks the
- * story (replay, numbering) reads this shape.
+ * their source and target, every other element lists its incoming and
+ * outgoing connections, and members point at their group. Domain code that
+ * walks the story (replay, numbering) reads this structure.
  */
 export interface ElementGraph {
     /** Every element, in the order the records list them. */

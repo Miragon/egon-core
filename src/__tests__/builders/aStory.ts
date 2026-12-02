@@ -15,9 +15,9 @@ import {
  * (ADR ARC-1), which keeps it usable in the node `domain` project.
  *
  * Ids are the ones given, or numbered per element type in the order added
- * (`activity_1`, `group_1`, `annotation_link_1`). Shapes without a position
- * take the next slot of a row that starts at (100, 100) and steps 200 to the
- * right per shape, so a story built the same way always has the same
+ * (`activity_1`, `group_1`, `annotation_link_1`). Elements that are not
+ * connections and have no position take the next slot of a row that starts
+ * at (100, 100) and steps 200 to the right per element, so a story built the same way always has the same
  * geometry.
  */
 
@@ -31,7 +31,7 @@ export interface Size {
     readonly height: number;
 }
 
-export interface ShapeOptions {
+export interface IconElementOptions {
     readonly label?: string;
     /** The icon name, without the element-type prefix. */
     readonly icon?: string;
@@ -119,16 +119,16 @@ export class StoryBuilder {
         return this;
     }
 
-    actor(id: string, options: ShapeOptions = {}): this {
-        return this.addIconShape(
+    actor(id: string, options: IconElementOptions = {}): this {
+        return this.addIconElement(
             id,
             ElementTypes.ACTOR + (options.icon ?? DEFAULT_ACTOR_ICON),
             options,
         );
     }
 
-    workObject(id: string, options: ShapeOptions = {}): this {
-        return this.addIconShape(
+    workObject(id: string, options: IconElementOptions = {}): this {
+        return this.addIconElement(
             id,
             ElementTypes.WORKOBJECT +
                 (options.icon ?? DEFAULT_WORK_OBJECT_ICON),
@@ -235,7 +235,11 @@ export class StoryBuilder {
         };
     }
 
-    private addIconShape(id: string, type: string, options: ShapeOptions) {
+    private addIconElement(
+        id: string,
+        type: string,
+        options: IconElementOptions,
+    ) {
         this.records.push({
             id,
             type,
@@ -250,10 +254,10 @@ export class StoryBuilder {
     }
 
     private nextSlot(): Point {
-        const shapeCount = this.records.filter(
+        const placedCount = this.records.filter(
             (record) => !("source" in record),
         ).length;
-        return { x: FIRST_SLOT.x + shapeCount * SLOT_STEP, y: FIRST_SLOT.y };
+        return { x: FIRST_SLOT.x + placedCount * SLOT_STEP, y: FIRST_SLOT.y };
     }
 
     private record(id: string): ElementRecord {
@@ -264,7 +268,7 @@ export class StoryBuilder {
 
     /**
      * Docks on the borders that face each other: left and right when the
-     * shapes are further apart horizontally, top and bottom otherwise.
+     * elements are further apart horizontally, top and bottom otherwise.
      */
     private waypointsBetween(sourceId: string, targetId: string) {
         const source = boundsOf(this.record(sourceId));

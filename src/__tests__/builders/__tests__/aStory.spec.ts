@@ -38,7 +38,7 @@ describe("aStory", () => {
             });
         });
 
-        it("takes the label, icon, position, size and color of a shape", () => {
+        it("takes the label, icon, position, size and color of an actor or work object", () => {
             expect(
                 aStory()
                     .actor("alice", {
@@ -99,7 +99,7 @@ describe("aStory", () => {
             ]);
         });
 
-        it("leaves an activity without a number unnumbered and numbers the next id", () => {
+        it("leaves an activity without a sequence number unnumbered and gives the next activity the next id", () => {
             const records = aStory()
                 .actor("alice")
                 .workObject("invoice")
@@ -111,7 +111,7 @@ describe("aStory", () => {
             expect(records[3].id).toBe("activity_2");
         });
 
-        it("keeps an explicit activity id, a null number and the multiple-number allowance", () => {
+        it("keeps an explicit activity id, a null sequence number and the parallel-activities allowance", () => {
             const [, activity] = aStory()
                 .actor("alice")
                 .activity("alice", "alice", {
@@ -139,7 +139,7 @@ describe("aStory", () => {
             );
         });
 
-        it("draws a group around its members and makes it their parent", () => {
+        it("draws a group around its members and records it as their group", () => {
             const records = aStory()
                 .actor("alice")
                 .workObject("invoice")
