@@ -4,6 +4,7 @@ import { CollaborativeClient } from "../CollaborativeClient";
 import type { CollaborativeEnginePort } from "../../domain/ports/CollaborativeEnginePort";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type { ViewportData } from "../../domain/model/Viewport";
+import { aStory } from "../../../__tests__/builders/aStory";
 
 /**
  * Unit tier: the client is service code behind `CollaborativeEnginePort`, so
@@ -26,15 +27,7 @@ const FITTED_VIEWPORT: ViewportData = {
 const INITIAL_VIEWPORT: ViewportData = { x: 0, y: 0, width: 800, height: 600 };
 
 function storyDocument(title: string): DomainStoryDocument {
-    return {
-        iconSet: { name: "", actors: {}, workObjects: {} },
-        domainStory: {
-            businessObjects: [],
-            title,
-            description: "",
-            version: "4.0.0",
-        },
-    };
+    return aStory().titled(title).toDocument({});
 }
 
 function storyText(title: string): string {
