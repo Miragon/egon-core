@@ -189,6 +189,70 @@ describe("DiagramJsModelerAdapter", () => {
         });
     });
 
+    describe("host subscriptions (ADR API-2)", () => {
+        type Subscribe = (
+            adapter: DiagramJsModelerAdapter,
+            callback: () => void,
+        ) => void;
+
+        it.each<[string, Subscribe, Subscribe, string, unknown]>([
+            [
+                "story.changed",
+                (target, callback) => target.onStoryChanged(callback),
+                (target, callback) => target.offStoryChanged(callback),
+                "commandStack.changed",
+                {},
+            ],
+            [
+                "viewport.changed",
+                (target, callback) => target.onViewportChanged(callback),
+                (target, callback) => target.offViewportChanged(callback),
+                "canvas.viewbox.changed",
+                { viewbox: { x: 1, y: 2, width: 3, height: 4 } },
+            ],
+            [
+                "import.repaired",
+                (target, callback) => target.onImportRepaired(callback),
+                (target, callback) => target.offImportRepaired(callback),
+                "dst.import.repaired",
+                { removedConnections: [{ id: "connection_1" }] },
+            ],
+            [
+                "colorPicker.requested",
+                (target, callback) => target.onColorPickerRequested(callback),
+                (target, callback) => target.offColorPickerRequested(callback),
+                "dst.colorPicker.requested",
+                { requestId: "request-1", elementIds: [], color: "#000000" },
+            ],
+            [
+                "colorPicker.closed",
+                (target, callback) => target.onColorPickerClosed(callback),
+                (target, callback) => target.offColorPickerClosed(callback),
+                "dst.colorPicker.closed",
+                { requestId: "request-1" },
+            ],
+        ])(
+            "delivers %s once per subscription and nothing after off()",
+            (_hostEvent, subscribe, unsubscribe, editorEvent, payload) => {
+                vi.useFakeTimers();
+                const callback = vi.fn();
+                const fireAndWaitOutTheWindow = () => {
+                    services.mockEventBus.fire(editorEvent, payload);
+                    vi.runAllTimers();
+                };
+
+                subscribe(adapter, callback);
+                subscribe(adapter, callback);
+                fireAndWaitOutTheWindow();
+                expect(callback).toHaveBeenCalledTimes(1);
+
+                unsubscribe(adapter, callback);
+                fireAndWaitOutTheWindow();
+                expect(callback).toHaveBeenCalledTimes(1);
+            },
+        );
+    });
+
     describe("destroy", () => {
         it("removes the style node it injected, leaving the container empty", () => {
             expect(container.querySelector(ICON_STYLE_SELECTOR)).not.toBeNull();

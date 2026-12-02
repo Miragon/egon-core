@@ -381,4 +381,40 @@ describe("DiagramJsIconAdapter", () => {
             expect(adapter.hasIcon("workObject", "Document")).toBe(true);
         });
     });
+
+    describe("icons.changed subscriptions (ADR API-2)", () => {
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+
+        function changeIconsAndWaitOutTheWindow() {
+            adapter.removeIcon("actor", "Test");
+            vi.runAllTimers();
+        }
+
+        it("delivers nothing after offIconsChanged, even mid-window", () => {
+            const iconsChanged = vi.fn();
+            adapter.onIconsChanged(iconsChanged);
+            adapter.onIconsChanged(iconsChanged);
+            changeIconsAndWaitOutTheWindow();
+            expect(iconsChanged).toHaveBeenCalledTimes(1);
+
+            adapter.removeIcon("actor", "Test");
+            adapter.offIconsChanged(iconsChanged);
+            vi.runAllTimers();
+
+            expect(iconsChanged).toHaveBeenCalledTimes(1);
+            expect(mocks.mockEventBus.listenerCount()).toBe(0);
+        });
+
+        it("delivers nothing after destroy", () => {
+            const iconsChanged = vi.fn();
+            adapter.onIconsChanged(iconsChanged);
+
+            adapter.destroy();
+            changeIconsAndWaitOutTheWindow();
+
+            expect(iconsChanged).not.toHaveBeenCalled();
+        });
+    });
 });
