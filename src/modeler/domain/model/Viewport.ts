@@ -25,6 +25,35 @@ export class Viewport {
     static fromPlainObject(data: ViewportData): Viewport {
         return new Viewport(data.x, data.y, data.width, data.height);
     }
+
+    /**
+     * Reads the opaque view state a collaborative-modeler host hands back. It
+     * is what `toPlainObject()` gave, possibly with the extra fields of a
+     * diagram-js viewbox, so anything else is a host error.
+     */
+    static fromViewState(state: unknown): Viewport {
+        const record = (state ?? {}) as Partial<
+            Record<keyof ViewportData, unknown>
+        >;
+        const { x, y, width, height } = record;
+        if (
+            !isFiniteNumber(x) ||
+            !isFiniteNumber(y) ||
+            !isFiniteNumber(width) ||
+            !isFiniteNumber(height) ||
+            width <= 0 ||
+            height <= 0
+        ) {
+            throw new TypeError(
+                "A view state is { x, y, width, height } with finite numbers and a positive width and height",
+            );
+        }
+        return new Viewport(x, y, width, height);
+    }
+}
+
+function isFiniteNumber(value: unknown): value is number {
+    return Number.isFinite(value);
 }
 
 /**

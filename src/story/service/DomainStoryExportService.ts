@@ -5,11 +5,9 @@ import {
 import { BusinessObject } from "../domain/businessObject";
 import { IconSetExportConfiguration } from "../domain/iconSet";
 import { IconSetImportExportService } from "../../iconSet/service";
-import { EgnExportFile } from "../domain/egnExportFile";
+import { EgnExportFile, WRITTEN_EGN_VERSION } from "../domain/egnExportFile";
 import type { CanvasObject } from "../domain/canvasObject";
 import { isAnnotation } from "../domain/elementPredicates";
-
-const EGN_EXPORT_VERSION = "4.0.0";
 
 const EMPTY_ICON_SET: IconSetExportConfiguration = {
     name: "",
@@ -63,7 +61,7 @@ export class DomainStoryExportService {
             businessObjects,
             title: this.propertiesService.getTitle(),
             description: this.propertiesService.getDescription(),
-            version: EGN_EXPORT_VERSION,
+            version: WRITTEN_EGN_VERSION,
             scope: this.propertiesService.getScope(),
         });
     }
