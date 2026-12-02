@@ -15,6 +15,9 @@ export const DOMAIN_STORY_NOTATION = "domain-story";
 /**
  * The contract's options this client honours so far, under the contract's
  * names, plus `EgonClient`'s escape hatch for diagram-js modules.
+ * TypeScript rejects `undoRedoKeys` and `freeArea` only in an object
+ * literal: a shared `CollaborativeModelerOptions` object still compiles, and
+ * the client ignores both until they are built.
  */
 export interface CollaborativeClientOptions extends Pick<
     CollaborativeModelerOptions,
