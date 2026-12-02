@@ -132,7 +132,7 @@ export default defineConfig({
                 },
                 "src/*/service/**": {
                     statements: 98,
-                    branches: 92,
+                    branches: 93,
                     functions: 99,
                     lines: 98,
                 },
