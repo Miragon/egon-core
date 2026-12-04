@@ -85,7 +85,8 @@ export interface TextSelection {
 /**
  * A label editor the user had open, with the text typed into it and the
  * label it opened with, which tells typed text from text never touched.
- * The selection is `undefined` when the editor did not have the focus.
+ * The selection is `undefined` when the editor did not have the focus yet,
+ * just after it opened.
  */
 export interface SuspendedLabelEditor extends LabelEditorInput {
     readonly interaction: "labelEditor";

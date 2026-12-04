@@ -140,12 +140,22 @@ function changedByPeer(
 
 describe("an interaction the user has open (browser)", () => {
     let diagram: TestDiagram | undefined;
+    const hostFields: HTMLInputElement[] = [];
 
     afterEach(async () => {
         await userEvent.cleanup();
         diagram?.cleanup();
         diagram = undefined;
+        hostFields.splice(0).forEach((field) => field.remove());
     });
+
+    /** A text field of the host's own chrome, outside the canvas. */
+    function addHostField(): HTMLInputElement {
+        const field = document.createElement("input");
+        document.body.appendChild(field);
+        hostFields.push(field);
+        return field;
+    }
 
     async function cinemaStory(): Promise<TestDiagram> {
         diagram = await createTestDiagram();
@@ -253,6 +263,36 @@ describe("an interaction the user has open (browser)", () => {
             expect(document.activeElement).toBe(popupInput(story, "index"));
             await userEvent.keyboard("7");
             expect(popupInput(story, "index").value).toContain("7");
+            expect(popupInput(story, "label").value).toBe("pays for");
+        });
+
+        it("keeps the caret on an empty line of a label typed over several lines", async () => {
+            const story = await cinemaStory();
+            await openLabelEditor(story, "shape_moviegoer", "Moviegoer");
+            await userEvent.keyboard(
+                "{Shift>}{Enter}{Enter}{/Shift}at noon{ArrowUp}",
+            );
+
+            story.client.setViewport(HOST_VIEW);
+
+            await userEvent.keyboard("today{Enter}");
+            await expect
+                .poll(() => exportedElement(story, "shape_moviegoer")?.name)
+                .toBe("Moviegoer\ntoday\nat noon");
+        });
+
+        it("leaves the focus in the host's own field when the activity popup did not have it", async () => {
+            const story = await cinemaStory();
+            await openActivityPopup(story, "connection_2", "pays for");
+            const hostField = addHostField();
+            // A click outside would confirm the popup; the host focuses its
+            // field itself, as a keyboard shortcut of its chrome does.
+            hostField.focus();
+
+            story.client.setViewport(HOST_VIEW);
+
+            await userEvent.keyboard("query");
+            expect(hostField.value).toBe("query");
             expect(popupInput(story, "label").value).toBe("pays for");
         });
 
@@ -453,6 +493,29 @@ describe("an interaction the user has open (browser)", () => {
                 number: 3,
             });
             expect(exportedElement(story, "connection_3")?.number).toBe(2);
+        });
+
+        it("hands the focus to the label field when the sequence number field it was in is gone", async () => {
+            const story = await cinemaStory();
+            await openActivityPopup(story, "connection_2", "pays for");
+            await userEvent.click(popupInput(story, "index"));
+            await expect
+                .poll(() => document.activeElement)
+                .toBe(popupInput(story, "index"));
+
+            // From a work object, the activity is no longer numbered.
+            story.client.import(
+                changedByPeer({
+                    connection_2: { source: "shape_movie" } as never,
+                }),
+            );
+            expect(
+                activityPopup(story)!.querySelector('input[name="index"]'),
+            ).toBeNull();
+            expect(popupInput(story, "label").value).toBe("pays for");
+            expect(document.activeElement).toBe(popupInput(story, "label"));
+            story.client.setViewport(HOST_VIEW);
+            expect(popupInput(story, "label").value).toBe("pays for");
         });
     });
 

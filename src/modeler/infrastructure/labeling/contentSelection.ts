@@ -13,25 +13,18 @@ interface DomPoint {
 export function readContentSelection(
     content: HTMLElement,
 ): TextSelection | undefined {
-    const selection = content.ownerDocument.getSelection();
-    const { anchorNode, focusNode } = selection ?? {};
-    if (
-        content.ownerDocument.activeElement !== content ||
-        !selection ||
-        !anchorNode ||
-        !focusNode ||
-        !content.contains(anchorNode) ||
-        !content.contains(focusNode)
-    ) {
+    if (content.ownerDocument.activeElement !== content) {
         return undefined;
     }
+    // A focused contenteditable always holds the document's selection.
+    const selection = content.ownerDocument.getSelection()!;
     return {
         anchor: textOffset(content, {
-            node: anchorNode,
+            node: selection.anchorNode!,
             offset: selection.anchorOffset,
         }),
         focus: textOffset(content, {
-            node: focusNode,
+            node: selection.focusNode!,
             offset: selection.focusOffset,
         }),
     };
@@ -67,9 +60,7 @@ function textOffset(content: HTMLElement, point: DomPoint): number {
     range.selectNodeContents(content);
     range.setEnd(point.node, point.offset);
     const before = range.cloneContents();
-    return (
-        (before.textContent ?? "").length + before.querySelectorAll("br").length
-    );
+    return before.textContent!.length + before.querySelectorAll("br").length;
 }
 
 function pointAt(content: HTMLElement, offset: number): DomPoint {

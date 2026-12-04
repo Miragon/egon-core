@@ -100,26 +100,37 @@ export class DomainStoryPopupService {
             return;
         }
         const activity = element as ActivityCanvasObject;
-        this.show(
-            activity,
-            reopenInput(
-                { label, sequenceNumber, allowsParallelActivities },
-                openedWith,
-                this.currentInput(activity),
-            ),
-            focus,
+        const reopened = reopenInput(
+            { label, sequenceNumber, allowsParallelActivities },
+            openedWith,
+            this.currentInput(activity),
         );
+        // The sequence number and parallel fields go when the activity is
+        // no longer numbered; the label field is the one the popup opens in.
+        const keptFocus =
+            focus &&
+            focus.field !== "label" &&
+            reopened.input.sequenceNumber === undefined
+                ? { field: "label" as const, selection: undefined }
+                : focus;
+        this.show(activity, reopened, keptFocus, false);
     }
 
     open(element: ActivityCanvasObject) {
         const current = this.currentInput(element);
-        this.show(element, { input: current, openedWith: current }, undefined);
+        this.show(
+            element,
+            { input: current, openedWith: current },
+            undefined,
+            true,
+        );
     }
 
     private show(
         element: ActivityCanvasObject,
         reopened: ReopenedInput<ActivityPopupInput>,
         focus: ActivityPopupFocus | undefined,
+        focusLabelOnMount: boolean,
     ) {
         // Close first: it clears the old popup's callback, which would otherwise
         // wipe the new one.
@@ -165,7 +176,7 @@ export class DomainStoryPopupService {
                 index=${input.sequenceNumber}
                 isMultiple=${input.allowsParallelActivities}
                 displayNumber=${input.sequenceNumber !== undefined}
-                focusLabelOnMount=${!focus}
+                focusLabelOnMount=${focusLabelOnMount}
                 onUpdate=${onUpdate}
                 onCancel=${onCancel}
             />`,
@@ -270,18 +281,16 @@ export class DomainStoryPopupService {
     private readFocus(
         popupElement: HTMLElement,
     ): ActivityPopupFocus | undefined {
-        const focused = popupElement.ownerDocument.activeElement;
-        if (
-            !(focused instanceof HTMLInputElement) ||
-            !popupElement.contains(focused)
-        ) {
+        const focused = Array.from(
+            popupElement.querySelectorAll<HTMLInputElement>("input"),
+        ).find((input) => input === popupElement.ownerDocument.activeElement);
+        if (!focused) {
             return undefined;
         }
-        const field = FIELD_OF_INPUT[focused.name];
-        if (!field) {
-            return undefined;
-        }
-        return { field, selection: readInputSelection(focused) };
+        return {
+            field: FIELD_OF_INPUT[focused.name]!,
+            selection: readInputSelection(focused),
+        };
     }
 
     private currentInput(element: ActivityCanvasObject): ActivityPopupInput {
@@ -350,23 +359,20 @@ function readInputSelection(
     input: HTMLInputElement,
 ): TextSelection | undefined {
     const { selectionStart, selectionEnd, selectionDirection } = input;
-    if (selectionStart === null || selectionEnd === null) {
+    if (selectionStart === null) {
         return undefined;
     }
     return selectionDirection === "backward"
-        ? { anchor: selectionEnd, focus: selectionStart }
-        : { anchor: selectionStart, focus: selectionEnd };
+        ? { anchor: selectionEnd!, focus: selectionStart }
+        : { anchor: selectionStart, focus: selectionEnd! };
 }
 
 function restoreFocus(popupElement: HTMLElement, focus: ActivityPopupFocus) {
     const input = popupElement.querySelector<HTMLInputElement>(
         `input[name="${INPUT_OF_FIELD[focus.field]}"]`,
-    );
-    if (!input) {
-        return;
-    }
+    )!;
     input.focus();
-    if (focus.selection && input.selectionStart !== null) {
+    if (focus.selection) {
         const end = input.value.length;
         const anchor = Math.min(focus.selection.anchor, end);
         const caret = Math.min(focus.selection.focus, end);

@@ -299,9 +299,10 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
     /**
      * Reopens a suspended label editor, laid out for the current view, with
      * its typed text, or the element's current label when the user typed
-     * nothing. An editor that had the focus takes it back at once, so no key
-     * the user types after a host's view change goes elsewhere, and the
-     * caret or selection goes back where it was.
+     * nothing. It takes the focus back at once, so no key the user types
+     * after a host's view change goes elsewhere, and the caret or selection
+     * goes back where it was. An open editor has the focus: diagram-js
+     * completes it when the focus leaves.
      */
     resume({
         elementId,
@@ -324,9 +325,7 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
         });
         content.innerText = reopened.input.text;
         this.openedWith = reopened.openedWith;
-        if (selection) {
-            content.focus();
-        }
+        content.focus();
         restoreContentSelection(content, selection);
     }
 

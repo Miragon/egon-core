@@ -366,7 +366,9 @@ input.
   change and reopened where its element now lies, as the user left it: the
   input, the field with the focus, and the caret or selection in it. The
   focus returns before the host's call does, so no key the user types next
-  goes elsewhere.
+  goes elsewhere. An activity popup that did not have the focus reopens
+  without taking it from the host. When the field that had it is gone,
+  because the activity is no longer numbered, the label field takes it.
 - The user's own scroll or zoom still commits the label editor, as in
   diagram-js. The editor box is placed in screen coordinates, and a user who
   scrolls away has left the edit. The activity popup has never reacted to
