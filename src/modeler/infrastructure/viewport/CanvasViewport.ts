@@ -3,6 +3,10 @@ import type EventBus from "diagram-js/lib/core/EventBus";
 
 import type { ViewportData } from "../../domain";
 import {
+    fitIntoFreeArea,
+    type FreeAreaInsets,
+} from "../../domain/model/FreeArea";
+import {
     ViewportKeeper,
     type ViewportDecision,
 } from "../../domain/model/ViewportKeeper";
@@ -28,6 +32,7 @@ export class CanvasViewport {
     private readonly keeper = new ViewportKeeper();
     private knownSize: CanvasSize | undefined;
     private showingRequested = false;
+    private readFitInsets: (() => FreeAreaInsets | undefined) | undefined;
 
     constructor(
         private readonly canvas: Canvas,
@@ -68,8 +73,13 @@ export class CanvasViewport {
         this.apply(this.keeper.request(viewport));
     }
 
-    /** Fits the whole story into the canvas, now or once it has a size. */
-    fit(): void {
+    /**
+     * Fits the whole story into the canvas, now or once it has a size: into
+     * the free rectangle of the insets `readInsets` gives when the fit runs,
+     * into the whole canvas without them.
+     */
+    fit(readInsets?: () => FreeAreaInsets | undefined): void {
+        this.readFitInsets = readInsets;
         this.followSize();
         this.apply(this.keeper.requestFit());
     }
@@ -112,8 +122,24 @@ export class CanvasViewport {
                 this.showingRequested = false;
             }
         } else if (decision.kind === "fit") {
-            // Any center object makes diagram-js centre the story.
-            this.canvas.zoom("fit-viewport", { x: 0, y: 0 });
+            this.applyFit();
         }
+    }
+
+    private applyFit(): void {
+        const insets = this.readFitInsets?.();
+        const fitted =
+            insets &&
+            fitIntoFreeArea(
+                this.canvas.getSize(),
+                insets,
+                this.canvas.viewbox().inner,
+            );
+        if (fitted) {
+            this.canvas.viewbox(fitted);
+            return;
+        }
+        // Any center object makes diagram-js centre the story.
+        this.canvas.zoom("fit-viewport", { x: 0, y: 0 });
     }
 }

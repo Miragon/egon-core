@@ -3,6 +3,8 @@ import {
     MODELER_API_VERSION,
     type CollaborativeModeler,
     type CollaborativeModelerOptions,
+    type FreeArea,
+    type FreeAreaInsets,
 } from "@miragon/modeler-api";
 
 import { CollaborativeClient } from "../../service/CollaborativeClient";
@@ -13,15 +15,27 @@ import { DiagramJsCollaborativeEngine } from "./DiagramJsCollaborativeEngine";
 export const DOMAIN_STORY_NOTATION = "domain-story";
 
 /**
- * The contract's options this client honours so far, under the contract's
- * names, plus `EgonClient`'s escape hatch for diagram-js modules.
- * TypeScript rejects `undoRedoKeys` and `freeArea` only in an object
- * literal: a shared `CollaborativeModelerOptions` object still compiles, and
- * the client ignores both until they are built.
+ * The contract's options under the contract's names and defaults, plus
+ * `EgonClient`'s escape hatch for diagram-js modules (ADR API-4).
+ *
+ * - `fitOnImport` (default true): fit the story into the view after every
+ *   import; in a container without width or height the fit waits until it
+ *   has a size, unless the host sets a view first.
+ * - `freeArea`: given `insets`, that fit shows the story in the free
+ *   rectangle the insets leave, read from the host and from the container's
+ *   size each time the fit runs, also when it waited for a size. A side that is negative or not a finite
+ *   number counts as no inset; insets that leave no free width or height,
+ *   and insets that throw, give the fit into the whole container. Given only
+ *   `center`, the fit is the one without the option.
+ * - `undoRedoKeys` (default true): `false` leaves the keys the canvas binds
+ *   to undo and redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Cmd/Ctrl+Y and
+ *   Cmd/Ctrl+Shift+Y) to the host, neither prevented nor stopped; every
+ *   other key binding stays, and a label being edited keeps its own undo
+ *   either way.
  */
 export interface CollaborativeClientOptions extends Pick<
     CollaborativeModelerOptions,
-    "fitOnImport"
+    "fitOnImport" | "freeArea" | "undoRedoKeys"
 > {
     /** Extra diagram-js modules for every editor session, as `EgonClient.create` takes them. */
     readonly additionalModules?: ModuleDeclaration[];
@@ -42,19 +56,35 @@ export function createCollaborativeModeler(
             editable: true,
         },
         fitOnImport: options.fitOnImport ?? true,
+        freeAreaInsets: freeAreaInsets(options.freeArea),
         mountEngine: (host) => {
             if (!isHtmlElement(host)) {
                 throw new TypeError(
                     "The collaborative client mounts into an HTML element",
                 );
             }
-            return new DiagramJsCollaborativeEngine(
-                host,
-                options.additionalModules,
-            );
+            return new DiagramJsCollaborativeEngine(host, {
+                additionalModules: options.additionalModules,
+                undoRedoKeys: options.undoRedoKeys ?? true,
+            });
         },
         reportError: reportPostCommitError,
     });
+}
+
+/**
+ * Only the `insets` form names a rectangle to fit into; a `center` alone
+ * leaves the fit as it is without the option, as the contract allows.
+ */
+function freeAreaInsets(
+    freeArea: FreeArea | undefined,
+): (() => FreeAreaInsets) | undefined {
+    if (typeof freeArea?.insets !== "function") {
+        return undefined;
+    }
+    // Called on the host's object, so an `insets` method keeps its `this`.
+    const area = freeArea as { insets: () => FreeAreaInsets };
+    return () => area.insets();
 }
 
 const XHTML_NAMESPACE = "http://www.w3.org/1999/xhtml";

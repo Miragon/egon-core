@@ -140,7 +140,7 @@ export default defineConfig({
                     statements: 93,
                     branches: 84,
                     functions: 94,
-                    lines: 93,
+                    lines: 94,
                 },
                 // Rewrites this file, so it is opt-in and never set in CI.
                 autoUpdate:

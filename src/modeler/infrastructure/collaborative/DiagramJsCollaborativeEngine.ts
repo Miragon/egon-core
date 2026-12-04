@@ -7,16 +7,29 @@ import type {
 } from "../../domain/ports/CollaborativeEnginePort";
 import type { ImportRepairData } from "../../domain/ports";
 import type { DomainStoryDocument, ViewportData } from "../../domain";
+import type { FreeAreaInsets } from "../../domain/model/FreeArea";
 import type { DomainStoryPropertiesService } from "../../service/DomainStoryPropertiesService";
 import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
 import { ColorPickerController } from "../../service/ColorPickerController";
 import { postCommitErrorReporter } from "../postCommitErrorReporter";
 import { createDefaultColorPickerProvider } from "../color-picker/DefaultColorPickerProvider";
+import { hostOwnedHistoryKeysModule } from "../keyboard/HostOwnedHistoryKeys";
 import {
     offEditorEvent,
     onEditorEvent,
     type EditorEventListener,
 } from "../events/editorEvents";
+
+export interface CollaborativeEngineOptions {
+    /** Extra diagram-js modules for every editor session. */
+    readonly additionalModules?: ModuleDeclaration[];
+    /**
+     * `false` leaves the keys the canvas binds to undo and redo
+     * (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Cmd/Ctrl+Y and Cmd/Ctrl+Shift+Y) to the
+     * host in every editor session.
+     */
+    readonly undoRedoKeys: boolean;
+}
 
 /**
  * `EgonClient`'s engine for the collaborative client: the same adapter and
@@ -29,15 +42,15 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     private readonly storyListeners = new Set<() => void>();
     private readonly stopFollowingPromotions: () => void;
 
-    constructor(
-        container: HTMLElement,
-        additionalModules: ModuleDeclaration[] = [],
-    ) {
+    constructor(container: HTMLElement, options: CollaborativeEngineOptions) {
         this.modelerAdapter = new DiagramJsModelerAdapter(
             container,
             "100%",
             "100%",
-            additionalModules,
+            [
+                ...(options.additionalModules ?? []),
+                ...(options.undoRedoKeys ? [] : [hostOwnedHistoryKeysModule]),
+            ],
         );
         // Only listener registrations follow, so no rollback of the adapter
         // is needed: none of them can throw.
@@ -101,10 +114,11 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
 
     /**
      * Unlike `fitToScreen()`, aligns nothing, so the story stays unchanged. A
-     * hidden host fits once it is shown, unless the host sets a view first.
+     * hidden host fits once it is shown, unless the host sets a view first,
+     * and the insets are read then.
      */
-    fitViewport(): void {
-        this.modelerAdapter.fitViewport();
+    fitViewport(readInsets?: () => FreeAreaInsets | undefined): void {
+        this.modelerAdapter.fitViewport(readInsets);
     }
 
     destroy(): void {
