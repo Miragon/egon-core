@@ -4,7 +4,7 @@ import { CollaborativeClient } from "../CollaborativeClient";
 import type { CollaborativeEnginePort } from "../../domain/ports/CollaborativeEnginePort";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type { ViewportData } from "../../domain/model/Viewport";
-import type { FreeAreaInsetsData } from "../../domain/model/FreeArea";
+import type { FreeAreaInsets } from "../../domain/model/FreeArea";
 import { aStory } from "../../../__tests__/builders/aStory";
 
 /**
@@ -46,7 +46,7 @@ class InMemoryEngine implements CollaborativeEnginePort {
     rejectNextImport = false;
     changeDuringImport = false;
     /** The free-area insets of every fit, `undefined` for a fit without. */
-    readonly fits: (FreeAreaInsetsData | undefined)[] = [];
+    readonly fits: (FreeAreaInsets | undefined)[] = [];
     private readonly storyListeners = new Set<() => void>();
 
     constructor(host: Element) {
@@ -84,7 +84,7 @@ class InMemoryEngine implements CollaborativeEnginePort {
         this.viewport = { ...viewport };
     }
 
-    fitViewport(insets?: FreeAreaInsetsData): void {
+    fitViewport(insets?: FreeAreaInsets): void {
         this.fits.push(insets);
         this.viewport = { ...FITTED_VIEWPORT };
     }

@@ -1,6 +1,6 @@
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type { ViewportData } from "../model/Viewport";
-import type { FreeAreaInsetsData } from "../model/FreeArea";
+import type { FreeAreaInsets } from "../model/FreeArea";
 import type { ImportRepairData } from "./ModelerPort";
 
 /** What an import read and what its repair had to drop. */
@@ -43,7 +43,7 @@ export interface CollaborativeEnginePort {
      * the free rectangle the insets leave in the container when they are
      * given, into the whole container otherwise.
      */
-    fitViewport(insets?: FreeAreaInsetsData): void;
+    fitViewport(insets?: FreeAreaInsets): void;
 
     destroy(): void;
 }

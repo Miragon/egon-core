@@ -3,10 +3,7 @@ import type {
     CollaborativeImportData,
 } from "../domain/ports/CollaborativeEnginePort";
 import { Viewport } from "../domain/model/Viewport";
-import {
-    readFreeAreaInsets,
-    type FreeAreaInsetsData,
-} from "../domain/model/FreeArea";
+import { FreeAreaInsets } from "../domain/model/FreeArea";
 import {
     formatStoryDocumentText,
     parseStoryDocumentText,
@@ -165,12 +162,12 @@ export class CollaborativeClient {
      * fit without them instead of a rejection that would claim nothing was
      * imported (contract law L7).
      */
-    private readFreeAreaInsets(): FreeAreaInsetsData | undefined {
+    private readFreeAreaInsets(): FreeAreaInsets | undefined {
         if (!this.freeAreaInsets) {
             return undefined;
         }
         try {
-            return readFreeAreaInsets(this.freeAreaInsets());
+            return FreeAreaInsets.read(this.freeAreaInsets());
         } catch (error) {
             this.reportError(error);
             return undefined;

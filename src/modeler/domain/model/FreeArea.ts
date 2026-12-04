@@ -1,7 +1,7 @@
 import type { ViewportData } from "./Viewport";
 
 /** px a host's chrome covers along each edge of the canvas container. */
-export interface FreeAreaInsetsData {
+interface FreeAreaInsetsData {
     top: number;
     right: number;
     bottom: number;
@@ -25,19 +25,34 @@ export interface ContentBoundsData {
 type InsetSide = keyof FreeAreaInsetsData;
 
 /**
- * Reads the insets an untyped host hands over. A side that is not a finite,
- * non-negative number counts as no inset, so a bad value from the host never
- * makes the fit throw after an import has committed.
+ * The insets a host's chrome covers, each a finite, non-negative number of
+ * px. Only `read` makes one, so the fit never sees an inset that breaks this.
  */
-export function readFreeAreaInsets(value: unknown): FreeAreaInsetsData {
-    // A primitive has none of the four sides, so it reads as no insets.
-    const record = (value ?? {}) as Partial<Record<InsetSide, unknown>>;
-    return {
-        top: insetOrZero(record.top),
-        right: insetOrZero(record.right),
-        bottom: insetOrZero(record.bottom),
-        left: insetOrZero(record.left),
-    };
+export class FreeAreaInsets implements FreeAreaInsetsData {
+    private constructor(
+        readonly top: number,
+        readonly right: number,
+        readonly bottom: number,
+        readonly left: number,
+    ) {
+        Object.freeze(this);
+    }
+
+    /**
+     * Reads the insets an untyped host hands over. A side that is not a
+     * finite, non-negative number counts as no inset, so a bad value from
+     * the host never makes the fit throw after an import has committed.
+     */
+    static read(value: unknown): FreeAreaInsets {
+        // A primitive has none of the four sides, so it reads as no insets.
+        const record = (value ?? {}) as Partial<Record<InsetSide, unknown>>;
+        return new FreeAreaInsets(
+            insetOrZero(record.top),
+            insetOrZero(record.right),
+            insetOrZero(record.bottom),
+            insetOrZero(record.left),
+        );
+    }
 }
 
 function insetOrZero(value: unknown): number {
@@ -53,7 +68,7 @@ function insetOrZero(value: unknown): number {
  */
 export function fitIntoFreeArea(
     container: AreaSize,
-    insets: FreeAreaInsetsData,
+    insets: FreeAreaInsets,
     content: ContentBoundsData,
 ): ViewportData | undefined {
     if (container.width <= 0 || container.height <= 0) {
@@ -85,7 +100,7 @@ interface ScreenRectangle {
 
 function freeRectangle(
     container: AreaSize,
-    insets: FreeAreaInsetsData,
+    insets: FreeAreaInsets,
 ): ScreenRectangle {
     const width = container.width - insets.left - insets.right;
     const height = container.height - insets.top - insets.bottom;

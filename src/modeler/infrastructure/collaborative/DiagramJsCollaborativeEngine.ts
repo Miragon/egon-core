@@ -9,7 +9,7 @@ import type { ImportRepairData } from "../../domain/ports";
 import type { DomainStoryDocument, ViewportData } from "../../domain";
 import {
     fitIntoFreeArea,
-    type FreeAreaInsetsData,
+    type FreeAreaInsets,
 } from "../../domain/model/FreeArea";
 import type { DomainStoryPropertiesService } from "../../service/DomainStoryPropertiesService";
 import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
@@ -115,7 +115,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     }
 
     /** Unlike `fitToScreen()`, aligns nothing, so the story stays unchanged. */
-    fitViewport(insets?: FreeAreaInsetsData): void {
+    fitViewport(insets?: FreeAreaInsets): void {
         const { canvas } = this.modelerAdapter
             .getSessionOwner()
             .getActiveSession();

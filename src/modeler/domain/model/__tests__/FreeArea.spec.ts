@@ -1,14 +1,22 @@
 import { describe, expect, it } from "vitest";
 
-import { fitIntoFreeArea, readFreeAreaInsets } from "../FreeArea";
+import { FreeAreaInsets, fitIntoFreeArea } from "../FreeArea";
 
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
+
+function insets(sides: Partial<typeof NO_INSETS>): FreeAreaInsets {
+    return FreeAreaInsets.read({ ...NO_INSETS, ...sides });
+}
 
 describe("reading the insets a host's chrome covers", () => {
     it("reads the four sides in px", () => {
         expect(
-            readFreeAreaInsets({ top: 10, right: 20.5, bottom: 30, left: 0 }),
+            FreeAreaInsets.read({ top: 10, right: 20.5, bottom: 30, left: 0 }),
         ).toEqual({ top: 10, right: 20.5, bottom: 30, left: 0 });
+    });
+
+    it("cannot be changed once read", () => {
+        expect(Object.isFrozen(FreeAreaInsets.read(NO_INSETS))).toBe(true);
     });
 
     it.each([
@@ -19,7 +27,7 @@ describe("reading the insets a host's chrome covers", () => {
         ["missing", undefined],
     ])("counts a side that is %s as no inset", (_case, value) => {
         expect(
-            readFreeAreaInsets({ top: value, right: 5, bottom: 6, left: 7 }),
+            FreeAreaInsets.read({ top: value, right: 5, bottom: 6, left: 7 }),
         ).toEqual({ top: 0, right: 5, bottom: 6, left: 7 });
     });
 
@@ -29,7 +37,7 @@ describe("reading the insets a host's chrome covers", () => {
         ["a number", 42],
         ["a string", "10px"],
     ])("reads %s as no insets at all", (_case, value) => {
-        expect(readFreeAreaInsets(value)).toEqual(NO_INSETS);
+        expect(FreeAreaInsets.read(value)).toEqual(NO_INSETS);
     });
 });
 
@@ -39,7 +47,7 @@ describe("fitting the content into the free area", () => {
         // width halves the scale, and its centre lands on (400, 450).
         const viewbox = fitIntoFreeArea(
             { width: 1000, height: 800 },
-            { top: 100, right: 200, bottom: 0, left: 0 },
+            insets({ top: 100, right: 200 }),
             { x: 50, y: 60, width: 1600, height: 700 },
         );
 
@@ -55,7 +63,7 @@ describe("fitting the content into the free area", () => {
         // Free rectangle x 0..1000, y 0..400: scale 0.25, centre (500, 200).
         const viewbox = fitIntoFreeArea(
             { width: 1000, height: 800 },
-            { top: 0, right: 0, bottom: 400, left: 0 },
+            insets({ bottom: 400 }),
             { x: 0, y: 0, width: 200, height: 1600 },
         );
 
@@ -71,7 +79,7 @@ describe("fitting the content into the free area", () => {
         // Free rectangle x 300..1000, y 0..800: scale 1, centre (650, 400).
         const viewbox = fitIntoFreeArea(
             { width: 1000, height: 800 },
-            { top: 0, right: 0, bottom: 0, left: 300 },
+            insets({ left: 300 }),
             { x: 0, y: 0, width: 200, height: 100 },
         );
 
@@ -86,7 +94,7 @@ describe("fitting the content into the free area", () => {
     it("fits into the whole container without insets", () => {
         const viewbox = fitIntoFreeArea(
             { width: 800, height: 600 },
-            NO_INSETS,
+            insets({}),
             { x: 100, y: 100, width: 1600, height: 600 },
         );
 
@@ -101,7 +109,7 @@ describe("fitting the content into the free area", () => {
     it("centres an empty story's origin in the free rectangle", () => {
         const viewbox = fitIntoFreeArea(
             { width: 800, height: 600 },
-            { top: 0, right: 0, bottom: 0, left: 200 },
+            insets({ left: 200 }),
             { x: 0, y: 0, width: 0, height: 0 },
         );
 
@@ -119,7 +127,7 @@ describe("fitting the content into the free area", () => {
     ])("fits into the whole container when %s", (_case, coveringInsets) => {
         const viewbox = fitIntoFreeArea(
             { width: 800, height: 600 },
-            { ...NO_INSETS, ...coveringInsets },
+            insets(coveringInsets),
             { x: 0, y: 0, width: 400, height: 300 },
         );
 
@@ -131,11 +139,40 @@ describe("fitting the content into the free area", () => {
         });
     });
 
+    it.each([
+        ["negative", { top: -50, right: -10, bottom: -1, left: -300 }],
+        [
+            "not numbers",
+            {
+                top: Number.NaN,
+                right: Number.NaN,
+                bottom: Number.NaN,
+                left: Number.NaN,
+            },
+        ],
+    ])(
+        "fits into the whole container when the host's insets are %s",
+        (_case, hostInsets) => {
+            const viewbox = fitIntoFreeArea(
+                { width: 800, height: 600 },
+                FreeAreaInsets.read(hostInsets),
+                { x: 0, y: 0, width: 400, height: 300 },
+            );
+
+            expect(viewbox).toEqual({
+                x: -200,
+                y: -150,
+                width: 800,
+                height: 600,
+            });
+        },
+    );
+
     it("leaves a free area one px wide", () => {
         // Free rectangle x 1023..1024: scale 1/256, centre (1023.5, 256).
         const viewbox = fitIntoFreeArea(
             { width: 1024, height: 512 },
-            { top: 0, right: 0, bottom: 0, left: 1023 },
+            insets({ left: 1023 }),
             { x: 0, y: 0, width: 256, height: 128 },
         );
 
@@ -152,7 +189,7 @@ describe("fitting the content into the free area", () => {
         ["no height", { width: 800, height: 0 }],
     ])("has no fit for a container with %s", (_case, container) => {
         expect(
-            fitIntoFreeArea(container, NO_INSETS, {
+            fitIntoFreeArea(container, insets({}), {
                 x: 0,
                 y: 0,
                 width: 400,
