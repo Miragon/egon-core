@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type Canvas from "diagram-js/lib/core/Canvas";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type EventBus from "diagram-js/lib/core/EventBus";
+import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 
 import { DomainStoryPopupService } from "../DomainStoryPopupService";
 import type { ElementRegistryService } from "../../../service/ElementRegistryService";
@@ -60,6 +61,7 @@ describe("DomainStoryPopupService", () => {
             eventBus,
             commandStack,
             elementRegistryService,
+            { get: () => undefined } as unknown as ElementRegistry,
         );
         liveListeners.push(listeners);
 

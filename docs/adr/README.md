@@ -12,7 +12,7 @@ before making a structural change.
 | [Public API](public-api.md)                             | The `EgonClient` contract and the collaborative-modeler facade: surface, events, side effects | API-1 – API-4 |
 | [Story documents](documents.md)                         | EGN format, import, export, visual export                                                     | DOC-1 – DOC-6 |
 | [Icons](icons.md)                                       | Icon names, content safety, selection, artwork, starters                                      | ICO-1 – ICO-7 |
-| [Editor features](editor-features.md)                   | Alignment, color picking, label renames, replay, undo steps, group removal                    | EDT-1 – EDT-6 |
+| [Editor features](editor-features.md)                   | Alignment, color picking, label renames, replay, undo steps, group removal, open interactions | EDT-1 – EDT-7 |
 | [Testing](testing.md)                                   | Test tiers, coverage, installed-package journeys, mutation gate, test-first                   | TST-1 – TST-5 |
 | [Engineering practices](engineering-practices.md)       | Toolchain, formatting, Node and demo routing, trunk-based delivery, comments, agent guidance  | ENG-1 – ENG-6 |
 | [Release and distribution](release-and-distribution.md) | Package contents, release process                                                             | REL-1 – REL-2 |

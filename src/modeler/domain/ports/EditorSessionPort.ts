@@ -69,6 +69,45 @@ export interface SessionViewport {
     set(viewport: ViewportData): void;
 }
 
+/** A label editor the user had open, with the text typed into it. */
+export interface SuspendedLabelEditor {
+    readonly interaction: "labelEditor";
+    readonly elementId: string;
+    readonly text: string;
+}
+
+/** An activity popup the user had open, with what was entered into it. */
+export interface SuspendedActivityPopup {
+    readonly interaction: "activityPopup";
+    readonly elementId: string;
+    readonly label: string;
+    /** `undefined` for an unnumbered activity, whose popup has no number field. */
+    readonly sequenceNumber: number | undefined;
+    readonly allowsParallelActivities: boolean;
+}
+
+/**
+ * An interaction the user had open and had not committed, closed without
+ * committing it so that it can be reopened (ADR EDT-7).
+ */
+export type SuspendedInteraction =
+    SuspendedLabelEditor | SuspendedActivityPopup;
+
+/** The label editor or activity popup open in one editor session (ADR EDT-7). */
+export interface SessionInteraction {
+    /**
+     * Closes the open interaction without committing it and hands back its
+     * input; `undefined` when none is open.
+     */
+    suspend(): SuspendedInteraction | undefined;
+
+    /**
+     * Reopens a suspended interaction with its input on the element with the
+     * same id. Does nothing when that element is gone or no longer takes it.
+     */
+    resume(interaction: SuspendedInteraction): void;
+}
+
 /**
  * The internal notifications an import publishes on one editor session, which
  * the host events and the session's own services listen to.
@@ -119,6 +158,7 @@ export interface EditorSessionPort<
     viewport(session: Session): SessionViewport;
     notifications(session: Session): SessionNotifications;
     colorPicker(session: Session): SessionColorPicker;
+    interaction(session: Session): SessionInteraction;
 }
 
 /**

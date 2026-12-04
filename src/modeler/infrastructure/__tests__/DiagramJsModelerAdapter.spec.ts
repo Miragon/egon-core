@@ -35,6 +35,8 @@ function createMockDiagramServices() {
                 return mockAlignToOrigin;
             case "domainStoryColorPickerCoordinator":
                 return mockColorPickerCoordinator;
+            case "domainStoryInteractions":
+                return { keepOpenThrough: (change: () => void) => change() };
             default:
                 return {};
         }

@@ -10,8 +10,10 @@ import type {
     SessionFollower,
     SessionIconCatalog,
     SessionImporter,
+    SessionInteraction,
     SessionNotifications,
     SessionViewport,
+    SuspendedInteraction,
 } from "../../modeler/domain/ports/EditorSessionPort";
 import { IconCatalog } from "../../iconSet/domain/IconCatalog";
 import { Dictionary } from "../../story/domain/dictionary";
@@ -51,7 +53,9 @@ export type FakeSessionStep =
     | "iconSetChanged"
     | "importCommitted"
     | "importRepaired"
-    | "cancelColorPicker";
+    | "cancelColorPicker"
+    | "suspendInteraction"
+    | "resumeInteraction";
 
 export interface FakePreparedStory extends PreparedStory {
     readonly document: DomainStoryDocument;
@@ -59,6 +63,7 @@ export interface FakePreparedStory extends PreparedStory {
 
 interface StoryRecord {
     readonly id?: unknown;
+    readonly type?: unknown;
     readonly source?: unknown;
     readonly target?: unknown;
 }
@@ -70,6 +75,8 @@ export class FakeSession {
     /** `undefined`: a canvas without a size that keeps no view. */
     viewport: ViewportData | undefined = { ...INITIAL_SESSION_VIEWPORT };
     openColorRequest: string | undefined;
+    /** The label editor or activity popup open in this session, uncommitted. */
+    openInteraction: SuspendedInteraction | undefined;
     disposed = false;
     private readonly published: FakeSessionNotification[] = [];
 
@@ -101,7 +108,10 @@ export class FakeSession {
  *   icon set the host chose last (ADR ICO-7);
  * - a session hands on only what the host registered, never the artwork its
  *   story document brought (ADR ICO-7);
- * - promoting returns the session that was active.
+ * - promoting returns the session that was active;
+ * - a suspended interaction reopens only on the element with the same id:
+ *   a label editor on an element that is no connection, an activity popup
+ *   on an activity (ADR EDT-7).
  * It is stricter than the real port on purpose, so a service that misuses
  * sessions fails its unit spec instead of leaking a canvas:
  * - a story is drawn only into a session that shows nothing yet, and a
@@ -282,6 +292,28 @@ export class FakeEditorSessionPort implements EditorSessionPort<
         };
     }
 
+    interaction(session: FakeSession): SessionInteraction {
+        return {
+            suspend: () => {
+                this.failures.throwIfArmed("suspendInteraction");
+                const suspended = session.openInteraction;
+                session.openInteraction = undefined;
+                return suspended;
+            },
+            resume: (interaction) => {
+                this.failures.throwIfArmed("resumeInteraction");
+                this.requireUsable(session);
+                const element = (
+                    (session.story?.domainStory.businessObjects ??
+                        []) as StoryRecord[]
+                ).find((record) => record.id === interaction.elementId);
+                if (element && takes(element, interaction)) {
+                    session.openInteraction = interaction;
+                }
+            },
+        };
+    }
+
     private newSession(candidate: boolean): FakeSession {
         const session = new FakeSession(
             `session_${this.created.length + 1}`,
@@ -323,6 +355,16 @@ export class FakeSessionFollower implements SessionFollower<FakeSession> {
         this.changes.push(session);
         this.following = session;
     }
+}
+
+function takes(
+    element: StoryRecord,
+    interaction: SuspendedInteraction,
+): boolean {
+    if (interaction.interaction === "activityPopup") {
+        return element.type === "domainStory:activity";
+    }
+    return !("source" in element || "target" in element);
 }
 
 function documentIconSet(document: DomainStoryDocument): IconSet | undefined {

@@ -40,6 +40,9 @@ declare module "diagram-js-direct-editing" {
         getValue(): string;
 
         activate(element: Element): boolean;
+
+        /** The open editor's box; its content element holds the raw typed text. */
+        $textbox: HTMLElement;
     }
 
     const DirectEditingModule: any;

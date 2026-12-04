@@ -9,6 +9,7 @@ import {
 } from "diagram-js-direct-editing";
 import ResizeHandles from "diagram-js/lib/features/resize/ResizeHandles";
 import CommandStack from "diagram-js/lib/command/CommandStack";
+import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 
 import { DomainStoryModeling } from "../modeling/DomainStoryModeling";
 import { DomainStoryTextRenderer } from "../text-renderer/DomainStoryTextRenderer";
@@ -19,6 +20,7 @@ import { isActor, isWorkObject } from "../../../story/domain/elementPredicates";
 import { getBusinessObject, is } from "../../../shared/infrastructure/util";
 import { createAutocompleteForEdit, getLabel } from "./utils";
 import { canEditLabel } from "../../../story/domain/labelPolicy";
+import type { SuspendedLabelEditor } from "../../domain/ports/EditorSessionPort";
 
 export function focusElement(element: HTMLDivElement) {
     // Deferred as a workaround: after a host (Angular) dialog opened, a
@@ -36,7 +38,11 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
         "directEditing",
         "resizeHandles",
         "commandStack",
+        "elementRegistry",
     ];
+
+    /** The element the open label editor edits. */
+    private editedElement: Element | undefined;
 
     constructor(
         private readonly modeling: DomainStoryModeling,
@@ -47,6 +53,7 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
         private readonly directEditing: DirectEditing,
         resizeHandles: ResizeHandles,
         commandStack: CommandStack,
+        private readonly elementRegistry: ElementRegistry,
     ) {
         commandStack.registerHandler(
             "element.updateLabel",
@@ -86,7 +93,12 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
         eventBus.on("directEditing.activate", (event: any) => {
             resizeHandles.removeResizers();
             const element = event.active.element;
+            this.editedElement = element;
             this.createAutocomplete(element);
+        });
+
+        eventBus.on("directEditing.deactivate", () => {
+            this.editedElement = undefined;
         });
 
         eventBus.on("create.end", 500, (event: any) => {
@@ -248,6 +260,50 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
         // Raw label: SVG-safety is an export-time concern, and sanitizing here
         // mangles input on canvas (e.g. "--" → "––").
         this.modeling.updateLabel(element, newLabel, newBounds);
+    }
+
+    /**
+     * Closes the open label editor without committing it and hands back the
+     * raw typed text, trailing spaces included (ADR EDT-7).
+     */
+    suspend(): SuspendedLabelEditor | undefined {
+        const element = this.editedElement;
+        if (!element || !this.directEditing.isActive(element)) {
+            return undefined;
+        }
+        const text = this.editorContent().innerText;
+        this.directEditing.cancel();
+        return { interaction: "labelEditor", elementId: element.id, text };
+    }
+
+    /**
+     * Reopens a suspended label editor, laid out for the current view, with
+     * its typed text and the caret at its end.
+     */
+    resume({ elementId, text }: SuspendedLabelEditor): void {
+        const element = this.elementRegistry.get(elementId) as
+            Element | undefined;
+        // An activity is edited in its popup, never in the inline editor.
+        if (!element || is(element, ElementTypes.ACTIVITY)) {
+            return;
+        }
+        if (!this.directEditing.activate(element)) {
+            return;
+        }
+        const content = this.editorContent();
+        content.innerText = text;
+        const caret = content.ownerDocument.createRange();
+        caret.selectNodeContents(content);
+        caret.collapse(false);
+        const selection = content.ownerDocument.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(caret);
+    }
+
+    private editorContent(): HTMLElement {
+        return this.directEditing.$textbox.querySelector<HTMLElement>(
+            ".djs-direct-editing-content",
+        )!;
     }
 
     private activateDirectEdit(element: Element) {

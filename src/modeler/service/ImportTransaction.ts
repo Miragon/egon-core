@@ -51,7 +51,8 @@ export interface ImportTransactionPorts<
  * in a candidate session, lets the promotion strategy commit it, and then
  * runs the steps every commit needs: it invalidates the work bound to the
  * previous session, moves the host's subscriptions and the replay, publishes
- * the commit and lets the retired session go.
+ * the commit, reopens the interaction the user had open and lets the retired
+ * session go.
  *
  * Before the commit, a failure rejects the import and leaves the live
  * session, its subscriptions and its pending work untouched. After the
@@ -136,6 +137,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         // Published once the host listens to the live session, so it
         // hears them before `import()` returns (ADR API-2, ADR DOC-2).
         this.publishCommit(live, prepared.removedConnections);
+        this.reportFailureOf(() => this.carryInteraction(previous, live));
         this.reportFailureOf(() => sessions.dispose(retired));
     }
 
@@ -150,6 +152,19 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
             this.reportFailureOf(() =>
                 notifications.importRepaired(removedConnections),
             );
+        }
+    }
+
+    /**
+     * Only a committed import touches the interaction the user has open, and
+     * it never commits it: a remote re-import must not cost the user what
+     * they were typing (ADR EDT-7).
+     */
+    private carryInteraction(previous: Session, live: Session): void {
+        const { sessions } = this.ports;
+        const suspended = sessions.interaction(previous).suspend();
+        if (suspended) {
+            sessions.interaction(live).resume(suspended);
         }
     }
 

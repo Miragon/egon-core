@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type {
     EditorSessionPort,
     PreparedStory,
+    SuspendedInteraction,
 } from "../../modeler/domain/ports/EditorSessionPort";
 import { HostIconRegistrations } from "../../iconSet/domain/HostIconRegistrations";
 import { Dictionary } from "../../story/domain/dictionary";
@@ -259,6 +260,83 @@ export function describeEditorSessionPortContract<
             expect(port.active()).toBe(candidate);
             expect(idsShownBy(port, port.active())).toHaveLength(3);
             port.dispose(previous);
+        });
+
+        describe("the interaction open in a session (ADR EDT-7)", () => {
+            const showStory = (port: typeof underTest.port) => {
+                const previous = port.active();
+                const candidate = port.createCandidate();
+                const importer = port.importer(candidate);
+                importer.materialize(importer.prepare(story()));
+                port.promote(candidate);
+                port.dispose(previous);
+                return candidate;
+            };
+
+            it("is none in a session where nothing was opened", () => {
+                const port = begin();
+                const live = showStory(port);
+
+                expect(port.interaction(live).suspend()).toBeUndefined();
+            });
+
+            it.each<SuspendedInteraction>([
+                {
+                    interaction: "labelEditor",
+                    elementId: "actor_alice",
+                    text: "Alice at noon",
+                },
+                {
+                    interaction: "activityPopup",
+                    elementId: "activity_writes",
+                    label: "signs",
+                    sequenceNumber: 3,
+                    allowsParallelActivities: true,
+                },
+            ])(
+                "reopens a suspended $interaction on the element with the same id, and suspends it again with its input, once",
+                (suspended) => {
+                    const port = begin();
+                    const live = showStory(port);
+                    const interaction = port.interaction(live);
+
+                    interaction.resume(suspended);
+
+                    expect(interaction.suspend()).toEqual(suspended);
+                    expect(interaction.suspend()).toBeUndefined();
+                },
+            );
+
+            it.each<SuspendedInteraction>([
+                {
+                    interaction: "labelEditor",
+                    elementId: "actor_bob",
+                    text: "Bob",
+                },
+                {
+                    interaction: "labelEditor",
+                    elementId: "activity_writes",
+                    text: "signs",
+                },
+                {
+                    interaction: "activityPopup",
+                    elementId: "actor_alice",
+                    label: "signs",
+                    sequenceNumber: 1,
+                    allowsParallelActivities: false,
+                },
+            ])(
+                "reopens nothing on $elementId, which does not take a $interaction",
+                (suspended) => {
+                    const port = begin();
+                    const live = showStory(port);
+                    const interaction = port.interaction(live);
+
+                    interaction.resume(suspended);
+
+                    expect(interaction.suspend()).toBeUndefined();
+                },
+            );
         });
     });
 }

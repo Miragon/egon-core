@@ -1,3 +1,8 @@
+// A host loads the package's styles. Without them an element's hit area
+// takes no pointer, and the harness's double click would miss the actor.
+import "diagram-js/assets/diagram-js.css";
+import "../../../../styles.scss";
+
 import type Diagram from "diagram-js";
 import type Canvas from "diagram-js/lib/core/Canvas";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
@@ -13,6 +18,8 @@ import {
     type ConformanceHarness,
 } from "@miragon/modeler-api/conformance";
 import { afterEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
+import type { DirectEditing } from "diagram-js-direct-editing";
 
 import { createCollaborativeModeler } from "../createCollaborativeModeler";
 import { DiagramJsIconAdapter } from "../../DiagramJsIconAdapter";
@@ -53,15 +60,6 @@ interface NotYetMet {
 
 const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
     // Laws
-    "L1: an interaction open during importText never commits": {
-        shortfalls: [
-            {
-                kind: "skips",
-                detail: /^openInteraction is undefined — an interaction open during an import/,
-            },
-        ],
-        reason: "the harness has no openInteraction yet: no label-editor driver",
-    },
     "L3: config/axis edits fire onContentChanged too, with the export already updated":
         {
             shortfalls: [
@@ -72,15 +70,6 @@ const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
             ],
             reason: "ICO-6 is not built: icon-set edits fire no content change",
         },
-    "L5: a host's view change never commits an open interaction": {
-        shortfalls: [
-            {
-                kind: "skips",
-                detail: /^openInteraction is undefined — a host's view change over an open interaction/,
-            },
-        ],
-        reason: "the harness has no openInteraction yet: no label-editor driver",
-    },
     // Recommendations (API-4 holds the client to them)
     "L1 (recommended, 1.5): an accepted import cancels a running gesture, its release included, and a rejected one leaves it running":
         {
@@ -257,6 +246,8 @@ const ROBOT_ICON =
  */
 class EditorSessionProbe {
     private readonly liveInjectors: Injector[] = [];
+    /** The element each session's label editor edits, while it is open. */
+    private readonly editedElementIds = new Map<Injector, string>();
 
     readonly module: ModuleDeclaration = {
         __init__: ["conformanceEditorSessionProbe"],
@@ -267,7 +258,20 @@ class EditorSessionProbe {
                 "eventBus",
                 (injector: Injector, eventBus: EventBus) => {
                     this.liveInjectors.push(injector);
+                    eventBus.on(
+                        "directEditing.activate",
+                        (event: { active: { element: { id: string } } }) => {
+                            this.editedElementIds.set(
+                                injector,
+                                event.active.element.id,
+                            );
+                        },
+                    );
+                    eventBus.on("directEditing.deactivate", () => {
+                        this.editedElementIds.delete(injector);
+                    });
                     eventBus.on("diagram.destroy", () => {
+                        this.editedElementIds.delete(injector);
                         this.liveInjectors.splice(
                             this.liveInjectors.indexOf(injector),
                             1,
@@ -280,9 +284,18 @@ class EditorSessionProbe {
     };
 
     get<T>(service: string): T {
+        return this.activeInjector().get<T>(service);
+    }
+
+    /** The element the active session's label editor edits, if one is open. */
+    editedElementId(): string | undefined {
+        return this.editedElementIds.get(this.activeInjector());
+    }
+
+    private activeInjector(): Injector {
         const injector = this.liveInjectors[this.liveInjectors.length - 1];
         if (!injector) throw new Error("The client has no editor session");
-        return injector.get<T>(service);
+        return injector;
     }
 }
 
@@ -327,6 +340,45 @@ function addIconToIconSet(modeler: CollaborativeModeler): void {
     } finally {
         iconAdapter.destroy();
     }
+}
+
+/** Typed the same on every call; the export writes a label verbatim. */
+const TYPED_LABEL = "Moviegoer at noon";
+const EDITED_ELEMENT_ID = "shape_1001";
+
+function labelEditorContent(modeler: CollaborativeModeler): HTMLElement | null {
+    const probe = probeOf(modeler);
+    if (probe.editedElementId() === undefined) return null;
+    return probe
+        .get<DirectEditing>("directEditing")
+        .$textbox.querySelector<HTMLElement>(".djs-direct-editing-content");
+}
+
+/** The way a user does: a double click on the actor, then typing. */
+async function openLabelEditor(modeler: CollaborativeModeler): Promise<void> {
+    const canvasContainer = probeOf(modeler)
+        .get<Canvas>("canvas")
+        .getContainer();
+    const hit = canvasContainer.querySelector(
+        `[data-element-id="${EDITED_ELEMENT_ID}"] .djs-hit`,
+    );
+    if (!hit) throw new Error(`${EDITED_ELEMENT_ID} is not drawn`);
+    await userEvent.dblClick(hit, { force: true } as never);
+    await expect.poll(() => labelEditorContent(modeler)).not.toBeNull();
+    await expect
+        .poll(() => document.activeElement)
+        .toBe(labelEditorContent(modeler));
+    await userEvent.fill(labelEditorContent(modeler)!, TYPED_LABEL);
+}
+
+/** Enter, once the editor has the focus a user's next key goes to. */
+async function confirmLabelEditor(
+    modeler: CollaborativeModeler,
+): Promise<void> {
+    await expect
+        .poll(() => document.activeElement)
+        .toBe(labelEditorContent(modeler));
+    await userEvent.keyboard("{Enter}");
 }
 
 function withForeignFields(text: string): string {
@@ -428,6 +480,18 @@ const harness: ConformanceHarness = {
         probeOf(modeler).get<CommandStack>("commandStack").undo(),
     redo: (modeler) =>
         probeOf(modeler).get<CommandStack>("commandStack").redo(),
+    openInteraction: (modeler) => openLabelEditor(modeler),
+    interactionState(modeler) {
+        const elementId = probeOf(modeler).editedElementId();
+        if (elementId === undefined) return undefined;
+        return {
+            elementId,
+            text: probeOf(modeler)
+                .get<DirectEditing>("directEditing")
+                .getValue(),
+        };
+    },
+    commitInteraction: (modeler) => confirmLabelEditor(modeler),
     moveElement(modeler) {
         const probe = probeOf(modeler);
         const moviegoer = probe

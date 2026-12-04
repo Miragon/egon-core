@@ -7,6 +7,16 @@ import CommandStack from "diagram-js/lib/command/CommandStack";
 import { ElementRegistryService } from "../../service/ElementRegistryService";
 import { changesActivity } from "../../../story/domain/activityEdit";
 import Canvas from "diagram-js/lib/core/Canvas";
+import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
+import type { SuspendedActivityPopup } from "../../domain/ports/EditorSessionPort";
+
+/** What the popup's fields hold, entered but not confirmed. */
+interface ActivityPopupInput {
+    readonly label: string;
+    /** `undefined` when the popup has no number field. */
+    readonly sequenceNumber: number | undefined;
+    readonly allowsParallelActivities: boolean;
+}
 
 export class DomainStoryPopupService {
     static $inject: string[] = [
@@ -14,10 +24,12 @@ export class DomainStoryPopupService {
         "eventBus",
         "commandStack",
         "domainStoryElementRegistryService",
+        "elementRegistry",
     ];
 
     private popupMount: HTMLElement | null = null;
     private popupElement: HTMLElement | null = null;
+    private openActivity: ActivityCanvasObject | null = null;
     private outsideClickRegistrationTimer: ReturnType<
         typeof setTimeout
     > | null = null;
@@ -34,6 +46,7 @@ export class DomainStoryPopupService {
         private readonly eventBus: EventBus,
         private readonly commandStack: CommandStack,
         private readonly elementRegistryService: ElementRegistryService,
+        private readonly elementRegistry: ElementRegistry,
     ) {
         this.eventBus.on("element.dblclick", (event: any) => {
             const { element } = event;
@@ -44,7 +57,44 @@ export class DomainStoryPopupService {
         this.eventBus.on("diagram.destroy", this.destroy);
     }
 
-    open(element: ActivityCanvasObject) {
+    /**
+     * Closes the open popup without confirming it and hands back what its
+     * fields hold (ADR EDT-7).
+     */
+    suspend(): SuspendedActivityPopup | undefined {
+        const activity = this.openActivity;
+        if (!activity || !this.popupElement) {
+            return undefined;
+        }
+        const input = this.readInput(this.popupElement);
+        this.close();
+        return {
+            interaction: "activityPopup",
+            elementId: activity.id,
+            ...input,
+        };
+    }
+
+    /** Reopens a suspended popup, placed for the current view, with its input. */
+    resume({
+        elementId,
+        label,
+        sequenceNumber,
+        allowsParallelActivities,
+    }: SuspendedActivityPopup): void {
+        const element = this.elementRegistry.get(elementId);
+        if (!element || !isActivity(element)) {
+            return;
+        }
+        this.open(element as ActivityCanvasObject, {
+            label,
+            sequenceNumber,
+            allowsParallelActivities,
+        });
+    }
+
+    /** `input` fills the fields with what was entered before, not with the activity's values. */
+    open(element: ActivityCanvasObject, input?: ActivityPopupInput) {
         // Close first: it clears the old popup's callback, which would otherwise
         // wipe the new one.
         this.close();
@@ -77,6 +127,7 @@ export class DomainStoryPopupService {
         mount.setAttribute("data-numbering-popup-mount", "true");
         this.canvas.getContainer().appendChild(mount);
         this.popupMount = mount;
+        this.openActivity = element;
 
         const isActivityFromActor =
             !!this.elementRegistryService.getActivityFromActorById(
@@ -87,9 +138,15 @@ export class DomainStoryPopupService {
             html`<${PopupMenu}
                 x=${position.x}
                 y=${position.y}
-                label=${element.businessObject.name}
-                index=${element.businessObject.number}
-                isMultiple=${element.businessObject.multipleNumberAllowed}
+                label=${input ? input.label : element.businessObject.name}
+                index=${
+                    input ? input.sequenceNumber : element.businessObject.number
+                }
+                isMultiple=${
+                    input
+                        ? input.allowsParallelActivities
+                        : element.businessObject.multipleNumberAllowed
+                }
                 displayNumber=${isActivityFromActor}
                 onUpdate=${onUpdate}
                 onCancel=${onCancel}
@@ -123,6 +180,7 @@ export class DomainStoryPopupService {
 
         this.popupMount = null;
         this.popupElement = null;
+        this.openActivity = null;
         this.currentUpdateCallback = null;
     }
 
@@ -175,25 +233,34 @@ export class DomainStoryPopupService {
             target instanceof Node && this.popupElement.contains(target);
 
         if (!clickedInsidePopup && this.currentUpdateCallback) {
-            const labelInput = this.popupElement.querySelector(
-                'input[name="label"]',
-            ) as HTMLInputElement;
-            const indexInput = this.popupElement.querySelector(
-                'input[name="index"]',
-            ) as HTMLInputElement;
-            const multipleInput = this.popupElement.querySelector(
-                'input[name="multiple"]',
-            ) as HTMLInputElement;
-
-            const label = labelInput?.value || "";
-            const index = indexInput ? Number(indexInput.value) : undefined;
-            const isMultiple = multipleInput?.checked || false;
-
-            this.currentUpdateCallback(label, index, isMultiple);
+            const { label, sequenceNumber, allowsParallelActivities } =
+                this.readInput(this.popupElement);
+            this.currentUpdateCallback(
+                label,
+                sequenceNumber,
+                allowsParallelActivities,
+            );
             this.currentUpdateCallback = null;
             this.close();
         }
     };
+
+    private readInput(popupElement: HTMLElement): ActivityPopupInput {
+        const labelInput = popupElement.querySelector<HTMLInputElement>(
+            'input[name="label"]',
+        );
+        const indexInput = popupElement.querySelector<HTMLInputElement>(
+            'input[name="index"]',
+        );
+        const multipleInput = popupElement.querySelector<HTMLInputElement>(
+            'input[name="multiple"]',
+        );
+        return {
+            label: labelInput?.value || "",
+            sequenceNumber: indexInput ? Number(indexInput.value) : undefined,
+            allowsParallelActivities: multipleInput?.checked || false,
+        };
+    }
 
     private calculatePosition(element: ActivityCanvasObject) {
         const point1 = element["waypoints"][0];

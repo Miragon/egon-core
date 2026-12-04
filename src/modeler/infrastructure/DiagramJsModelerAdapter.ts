@@ -192,13 +192,13 @@ export class DiagramJsModelerAdapter
      * the fit runs, into the whole canvas without them.
      */
     fitViewport(readInsets?: () => FreeAreaInsets | undefined): void {
-        canvasViewportOf(this.sessions.active()).fit(readInsets);
+        this.sessions.viewport(this.sessions.active()).fit(readInsets);
     }
 
     /** Aligns now, and fits now or once the canvas has a size. */
     fitToScreen(): void {
         this.alignToOrigin();
-        canvasViewportOf(this.sessions.active()).fit();
+        this.fitViewport();
     }
 
     onStoryChanged(callback: () => void): void {
