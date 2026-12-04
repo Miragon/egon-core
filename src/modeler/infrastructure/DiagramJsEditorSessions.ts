@@ -7,7 +7,6 @@ import type {
     SessionNotifications,
     SessionViewport,
 } from "../domain/ports/EditorSessionPort";
-import { Viewport } from "../domain";
 import type { IconDictionaryService } from "../../iconSet/service";
 import type {
     DomainStoryExportService,
@@ -17,6 +16,12 @@ import type {
 import type { ColorPickerCoordinator } from "./color-picker/ColorPickerCoordinator";
 import type { EditorSession, EditorSessionOwner } from "./EditorSessionOwner";
 import { fireEditorEvent } from "./events/editorEvents";
+import type { CanvasViewport } from "./viewport/CanvasViewport";
+
+/** The view of one session's canvas, which survives a canvas without a size. */
+export function canvasViewportOf(session: EditorSession): CanvasViewport {
+    return session.diagram.get<CanvasViewport>("domainStoryCanvasViewport");
+}
 
 /** The editor sessions of one client as diagram-js injectors (ADR ARC-6). */
 export class DiagramJsEditorSessions implements EditorSessionPort<
@@ -70,14 +75,10 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
     }
 
     viewport(session: EditorSession): SessionViewport {
+        const viewport = canvasViewportOf(session);
         return {
-            get: () =>
-                Viewport.fromPlainObject(
-                    session.canvas.viewbox(),
-                ).toPlainObject(),
-            set: (viewport) => {
-                session.canvas.viewbox(viewport);
-            },
+            get: () => viewport.read(),
+            set: (shown) => viewport.show(shown),
         };
     }
 

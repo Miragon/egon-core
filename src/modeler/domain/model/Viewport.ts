@@ -35,20 +35,31 @@ export class Viewport {
         const record = (state ?? {}) as Partial<
             Record<keyof ViewportData, unknown>
         >;
-        const { x, y, width, height } = record;
-        if (
-            !isFiniteNumber(x) ||
-            !isFiniteNumber(y) ||
-            !isFiniteNumber(width) ||
-            !isFiniteNumber(height) ||
-            width <= 0 ||
-            height <= 0
-        ) {
+        if (!Viewport.isShowable(record)) {
             throw new TypeError(
                 "A view state is { x, y, width, height } with finite numbers and a positive width and height",
             );
         }
-        return new Viewport(x, y, width, height);
+        return new Viewport(record.x, record.y, record.width, record.height);
+    }
+
+    /**
+     * Whether a canvas can show this box: a finite position and a positive,
+     * finite size. A box without an area would give the canvas a zero or
+     * non-finite zoom.
+     */
+    static isShowable(
+        record: Partial<Record<keyof ViewportData, unknown>>,
+    ): record is ViewportData {
+        const { x, y, width, height } = record;
+        return (
+            isFiniteNumber(x) &&
+            isFiniteNumber(y) &&
+            isFiniteNumber(width) &&
+            isFiniteNumber(height) &&
+            width > 0 &&
+            height > 0
+        );
     }
 }
 

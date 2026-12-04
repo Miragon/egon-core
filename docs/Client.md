@@ -179,6 +179,14 @@ current story, icons, metadata, viewport, undo/redo history, subscriptions, and
 live element identities remain unchanged. A successful replacement preserves
 the viewport and starts with an empty undo/redo history.
 
+The isolated session is laid out off screen, attached to the document and as
+large as the canvas's content box, so an import works the same while the
+container is hidden (`display: none`), not yet in the document, or padded and
+bordered. Padding and border do not change the zoom. An import into a
+container without a size keeps the viewport the client last showed and shows
+it once the container has a size again; a client that has not shown anything
+yet keeps the view a new client starts with.
+
 ## Static image export
 
 ```ts
@@ -203,7 +211,11 @@ change geometry, dirty the story, or add history.
 | `scale`              | n/a         | `1`         | Positive finite output pixel scale.         |
 | `signal`             | n/a         | none        | Optional host `AbortSignal`.                |
 
-Empty stories still receive a positive content box. SVG embedding uses WPS's
+Empty stories still receive a positive content box. Both exports render in an
+off-screen session attached to the document, so they return the same image
+while the container is hidden or not in the document. If the story has
+elements but its drawing still measures as an empty box, both reject with an
+error instead of returning an image of only the padding. SVG embedding uses WPS's
 hidden-text `<DST>` convention and preserves Unicode, XML characters, double
 hyphens, `$` sequences, and literal delimiter-like text. Characters that XML
 1.0 forbids, such as U+000B or U+FFFE, are kept in the embedded document but
@@ -331,6 +343,15 @@ fitToScreen(): void
 `getViewport()` and every `viewport.changed` callback return a fresh plain
 object containing exactly `{ x, y, width, height }`. Internal diagram-js
 viewbox fields such as scale and inner/outer bounds are never exposed.
+
+`setViewport` throws a `TypeError` for a viewport without finite numbers and a
+positive width and height. While the container has no size (`display: none`,
+or not in the document), a canvas cannot show a view: `setViewport` keeps the
+viewport and the canvas shows it once the container has a size again, and
+`getViewport()` returns the viewport kept for it, never zeros or `NaN`. A
+client that has shown nothing yet and was given no viewport reports
+`{ x: 0, y: 0, width: 1024, height: 768 }`, the view from the origin at
+scale 1. The client notices on its own when a hidden container is shown again.
 
 `alignToOrigin` shifts all diagram contents to positive coordinates (origin plus
 a small offset). It remains useful before passing a document to external tools

@@ -137,6 +137,20 @@ export function describeEditorSessionPortContract<
             port.dispose(candidate);
         });
 
+        it("shows a viewport set on a candidate, and still shows it once the candidate is promoted", () => {
+            const port = begin();
+            const candidate = port.createCandidate();
+            const importer = port.importer(candidate);
+            importer.materialize(importer.prepare(story()));
+            const view = { x: 50, y: 40, width: 400, height: 300 };
+
+            port.viewport(candidate).set(view);
+            expect(port.viewport(candidate).get()).toEqual(view);
+            port.dispose(port.promote(candidate));
+
+            expect(port.viewport(port.active()).get()).toEqual(view);
+        });
+
         it("draws the document's artwork over the host's artwork of the same name, but hands on only the host's (ADR ICO-7)", () => {
             const port = begin();
             const candidate = port.createCandidate();

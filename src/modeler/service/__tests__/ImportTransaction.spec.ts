@@ -5,6 +5,7 @@ import {
     FakeEditorSessionPort,
     FakeSession,
     FakeSessionFollower,
+    INITIAL_SESSION_VIEWPORT,
     type FakePreparedStory,
     type FakeSessionStep,
 } from "../../../__tests__/fakes/FakeEditorSessionPort";
@@ -119,6 +120,18 @@ describe("ImportTransaction", () => {
                 Kept: ICON,
                 Person: ICON,
             });
+        });
+
+        it("gives the new session no viewport when the previous one keeps none", () => {
+            const { sessions, original, transaction } = setup();
+            original.viewport = undefined;
+
+            transaction.run(story("imported"));
+
+            expect(sessions.active()).not.toBe(original);
+            expect(sessions.active().viewport).toEqual(
+                INITIAL_SESSION_VIEWPORT,
+            );
         });
 
         it("leaves the artwork the previous story document brought behind (ADR ICO-7)", () => {

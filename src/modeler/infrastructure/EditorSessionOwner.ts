@@ -5,6 +5,7 @@ import type { ModuleDeclaration } from "didi";
 import { Ids } from "ids";
 
 import EgonPlugin from "./plugin";
+import { FALLBACK_CANVAS_SIZE } from "./viewport/CanvasViewport";
 import type { DomainStoryTextRendererConfig } from "../domain";
 import { reportPostCommitError } from "../../shared/infrastructure/reportError";
 
@@ -76,21 +77,32 @@ export class EditorSessionOwner {
         return () => this.promotionListeners.delete(listener);
     }
 
+    /**
+     * A candidate is laid out in a staging host of its own in the document,
+     * because the host's container may be hidden or not in the document, and
+     * then nothing in it can be measured. The host is as large as the live
+     * canvas, its content box, so the candidate shows a viewport at the same
+     * zoom.
+     */
     createCandidate(): EditorSession {
-        const stagingHost = document.createElement("div");
+        const ownerDocument = this.container.ownerDocument;
+        const stagingHost = ownerDocument.createElement("div");
         stagingHost.setAttribute("data-egon-import-candidate", "");
-        const bounds = this.container.getBoundingClientRect();
+        const size = this.stagingSize();
         Object.assign(stagingHost.style, {
-            position: "absolute",
+            display: "block",
+            position: "fixed",
             left: "0",
             top: "0",
-            width: bounds.width > 0 ? `${bounds.width}px` : this.width,
-            height: bounds.height > 0 ? `${bounds.height}px` : this.height,
+            width: `${size.width}px`,
+            height: `${size.height}px`,
             visibility: "hidden",
             pointerEvents: "none",
             overflow: "hidden",
         });
-        this.container.appendChild(stagingHost);
+        (ownerDocument.body ?? ownerDocument.documentElement).appendChild(
+            stagingHost,
+        );
 
         try {
             return this.createSession(stagingHost);
@@ -132,7 +144,6 @@ export class EditorSessionOwner {
                 }
             });
             candidate.stagingHost.remove();
-            return previous;
         } catch (error) {
             this.active = previous;
             previous.iconStyleElement.media = previousMedia;
@@ -143,6 +154,23 @@ export class EditorSessionOwner {
             );
             throw error;
         }
+        // The canvas left the staging host for the host's container, which
+        // may differ in size or have none; the swap has happened.
+        try {
+            candidate.canvas.resized();
+        } catch (error) {
+            reportPostCommitError(error);
+        }
+        return previous;
+    }
+
+    private stagingSize(): { width: number; height: number } {
+        const liveCanvas = this.active.canvas.getContainer();
+        const width = liveCanvas.clientWidth;
+        const height = liveCanvas.clientHeight;
+        return width > 0 && height > 0
+            ? { width, height }
+            : FALLBACK_CANVAS_SIZE;
     }
 
     dispose(session: EditorSession): void {

@@ -99,13 +99,12 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         this.modelerAdapter.setViewport(viewport);
     }
 
-    /** Unlike `fitToScreen()`, aligns nothing, so the story stays unchanged. */
+    /**
+     * Unlike `fitToScreen()`, aligns nothing, so the story stays unchanged. A
+     * hidden host fits once it is shown, unless the host sets a view first.
+     */
     fitViewport(): void {
-        // Any center object makes diagram-js centre the story.
-        this.modelerAdapter
-            .getSessionOwner()
-            .getActiveSession()
-            .canvas.zoom("fit-viewport", { x: 0, y: 0 });
+        this.modelerAdapter.fitViewport();
     }
 
     destroy(): void {

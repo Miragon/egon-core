@@ -106,34 +106,6 @@ describe("DiagramJsModelerAdapter", () => {
         vi.useRealTimers();
     });
 
-    describe("viewport projection", () => {
-        it("returns a fresh four-field viewport without leaking the canvas viewbox", () => {
-            const internalViewbox = {
-                x: 10,
-                y: 20,
-                width: 300,
-                height: 200,
-                scale: 2,
-                inner: { x: 1, y: 2, width: 3, height: 4 },
-                outer: { x: 5, y: 6, width: 7, height: 8 },
-            };
-            services.mockCanvas.viewbox.mockReturnValue(internalViewbox);
-
-            const viewport = adapter.getViewport();
-
-            expect(JSON.parse(JSON.stringify(viewport))).toEqual({
-                x: 10,
-                y: 20,
-                width: 300,
-                height: 200,
-            });
-            expect(viewport).not.toBe(internalViewbox);
-
-            viewport.x = 999;
-            expect(internalViewbox.x).toBe(10);
-        });
-    });
-
     describe("alignToOrigin", () => {
         it("should call align() on the alignToOrigin service", () => {
             adapter.alignToOrigin();

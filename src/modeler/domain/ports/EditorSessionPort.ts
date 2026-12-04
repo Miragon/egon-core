@@ -49,9 +49,23 @@ export interface SessionIconCatalog {
     restoreHostRegistrations(registrations: HostIconRegistrations): void;
 }
 
-/** The part of the story one editor session's canvas shows. */
+/**
+ * The part of the story one editor session's canvas shows. A canvas without
+ * a size, because its container is hidden or not in the document, shows
+ * nothing: it keeps the last good view and shows it once it has a size again.
+ */
 export interface SessionViewport {
-    get(): ViewportData;
+    /**
+     * `undefined` while the canvas has no size and keeps no view, because
+     * none was set and the user never navigated: there is nothing to hand on.
+     */
+    get(): ViewportData | undefined;
+
+    /**
+     * Shows the viewport, or keeps it until the canvas has a size. Throws a
+     * `TypeError` for a viewport without a finite position and a positive,
+     * finite size.
+     */
     set(viewport: ViewportData): void;
 }
 

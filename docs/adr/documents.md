@@ -196,7 +196,11 @@ save.
   2026-09-11 SVG export (ADR 0030) and PNG export (ADR 0031); 2026-12-02
   lossless SVG encoding: the markup is made well-formed and free of
   delimiter-like text, because labels with `$` sequences, XML-illegal
-  characters or `%3CDST%3E` corrupted the embedded story or the file
+  characters or `%3CDST%3E` corrupted the embedded story or the file;
+  2026-12-04 the captured session is laid out off screen in the document, and
+  an export whose drawing measures as an empty box while the story has
+  elements rejects, because an export from a hidden or detached container
+  returned an image of only the padding
 
 **Context.** Hosts save on `story.changed`. An export that writes to the
 model, aligns it, or marks it dirty therefore causes a loop. A visual export
@@ -212,7 +216,10 @@ must work with negative coordinates.
 - `exportSVG()` captures the current EGN document, rebuilds it in an isolated
   hidden session ([ARC-6](architecture.md#arc-6)), and clones that session's
   rendered root layer and definitions. Bounds come from the rendered content,
-  not the viewport. Editor and replay markers are removed. An optional title,
+  not the viewport. The session is laid out off screen in the host
+  container's document, so the container's own layout does not matter. A
+  story with elements whose drawing still measures as an empty box rejects
+  the export with an error. Editor and replay markers are removed. An optional title,
   description, background, and padding are added to the detached SVG.
 - By default the SVG embeds the document in WPS egon.io's hidden-text
   `%3CDST%3E…%3C/DST%3E` envelope. JSON characters that XML or WPS's legacy
@@ -246,6 +253,11 @@ must work with negative coordinates.
   coordinates remain valid.
 - Each visual export briefly builds a second session, with the same memory
   trade-off as staged imports ([ARC-6](architecture.md#arc-6)).
+- A host may export while its container is hidden, as in a background tab, or
+  before it is in the document, and gets the same image as when it is shown.
+  An empty image is never returned for a story with elements: the export
+  rejects instead, so a host can tell a failed export from an empty story.
+  `ContainerLayout.browser.spec.ts` pins both.
 - Animated SVG and SVG import stay outside the core API. Downloads and
   progress UI belong to the host.
 

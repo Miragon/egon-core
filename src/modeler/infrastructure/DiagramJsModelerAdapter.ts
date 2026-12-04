@@ -4,7 +4,10 @@ import type { ModuleDeclaration } from "didi";
 import type { PreparedImport } from "../../story/service";
 import { hostEventDebounceMs } from "../../shared/infrastructure/debounce";
 import { EditorSession, EditorSessionOwner } from "./EditorSessionOwner";
-import { DiagramJsEditorSessions } from "./DiagramJsEditorSessions";
+import {
+    canvasViewportOf,
+    DiagramJsEditorSessions,
+} from "./DiagramJsEditorSessions";
 import { postCommitErrorReporter } from "./postCommitErrorReporter";
 import { ImportTransaction } from "../service/ImportTransaction";
 import { PromoteCandidate } from "../service/PromoteCandidate";
@@ -169,8 +172,9 @@ export class DiagramJsModelerAdapter
         return this.replay.setShowGroups(value);
     }
 
+    /** Never without an area, also while the container has no size. */
     getViewport(): ViewportData {
-        return this.sessions.viewport(this.sessions.active()).get();
+        return canvasViewportOf(this.sessions.active()).readForHost();
     }
 
     setViewport(viewport: ViewportData): void {
@@ -179,6 +183,14 @@ export class DiagramJsModelerAdapter
 
     alignToOrigin(): void {
         this.getDiagram().get<{ align(): void }>("alignToOrigin").align();
+    }
+
+    /**
+     * Fits the whole story without moving it, now or once the canvas has a
+     * size.
+     */
+    fitViewport(): void {
+        canvasViewportOf(this.sessions.active()).fit();
     }
 
     fitToScreen(): void {
