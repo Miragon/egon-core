@@ -3,10 +3,7 @@ import {
     ActivityChangedHandler,
     ActivityDirectionChangedHandler,
 } from "./handler/activityUpdateHandler";
-import {
-    ElementColorChangeHandler,
-    RemoveGroupWithoutChildrenHandler,
-} from "./handler/elementUpdateHandler";
+import { ElementColorChangeHandler } from "./handler/elementUpdateHandler";
 import { BatchRenameLabelsHandler } from "./handler/BatchRenameLabelsHandler";
 
 export class DomainStoryUpdateHandler {
@@ -25,10 +22,6 @@ export class DomainStoryUpdateHandler {
         commandStack.registerHandler(
             "element.colorChange",
             ElementColorChangeHandler,
-        );
-        commandStack.registerHandler(
-            "shape.removeGroupWithoutChildren",
-            RemoveGroupWithoutChildrenHandler,
         );
         commandStack.registerHandler(
             "labels.renameBatch",

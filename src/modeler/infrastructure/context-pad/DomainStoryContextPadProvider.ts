@@ -207,19 +207,12 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
             className: "bpmn-icon-trash",
             title: this.translate("Remove"),
             action: {
-                click: (_event: any, element: ContextPadTarget) => {
-                    if (isArray(element)) {
-                        const groups = element.filter((el) => isGroup(el));
-                        const otherElements = element.filter(
-                            (el) => !isGroup(el),
-                        );
-                        groups.forEach((group) =>
-                            this.modeling.removeGroup(group),
-                        );
-                        this.modeling.removeElements(otherElements.slice());
-                    } else {
-                        this.modeling.removeElements([element]);
-                    }
+                // One removal for the whole selection: groups keep their
+                // members inside it, and it is one undo step (ADR EDT-5).
+                click: (_event: any, target: ContextPadTarget) => {
+                    this.modeling.removeElements(
+                        isArray(target) ? target.slice() : [target],
+                    );
                     this.dirtyFlagService.makeDirty();
                 },
             },
@@ -250,7 +243,7 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
                 title: this.translate("Remove Group without Child-Elements"),
                 action: {
                     click: (_event, element: Element) => {
-                        this.modeling.removeGroup(element);
+                        this.modeling.removeElements([element]);
                         this.dirtyFlagService.makeDirty();
                     },
                 },

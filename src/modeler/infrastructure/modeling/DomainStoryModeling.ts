@@ -55,11 +55,4 @@ export class DomainStoryModeling extends Modeling {
             });
         }
     }
-
-    /** Removes a group but keeps its contents, as a single undo entry. */
-    removeGroup(element: Element) {
-        this.commandStack.execute("shape.removeGroupWithoutChildren", {
-            element: element,
-        });
-    }
 }
