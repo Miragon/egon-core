@@ -342,9 +342,9 @@ synchronous swap promote the candidate. The swap is a `PromotionStrategy`;
 1. Subscriptions move to the new event bus.
 2. Pending deliveries that no longer apply are cancelled.
 3. Public notifications are published.
-4. The label editor or activity popup the user had open is reopened, with
-   its input and uncommitted, on the element with the same id in the new
-   session ([EDT-7](editor-features.md#edt-7)).
+4. The label editor or activity popup the user had open is reopened,
+   uncommitted, on the element with the same id in the new session, with
+   the input the user changed ([EDT-7](editor-features.md#edt-7)).
 5. The previous session is destroyed.
 
 A failure before the swap destroys only the candidate. Session-scoped work
@@ -527,8 +527,9 @@ functions to objects that protect an invariant.
   Visual export keeps its candidate session.
 
 **Context.** [ARC-6](#arc-6) promotes a complete candidate session on every
-import, so every import replaces the canvas `<svg>`. Focus, selection and an
-open label editor are lost. The collaborative-modeler contract does not state
+import, so every import replaces the canvas `<svg>`. Focus and selection
+on the canvas are lost, and an open label editor or activity popup has to be
+rebuilt in the new canvas ([EDT-7](editor-features.md#edt-7)). The collaborative-modeler contract does not state
 that the canvas element survives an import, but it assumes it: the canvas is
 mounted once, a host hands it focus with `focus()` on the canvas element, and
 a running pan must keep running across an import. The contract's conformance
@@ -549,8 +550,8 @@ drawing the previous document again when the import throws.
 - Before the live canvas is cleared, an open label editor or activity popup
   is suspended without committing, and a held gesture is cancelled
   (`dragging.cancel`). After the import, the suspended interaction is
-  reopened with its input on the element with the same id, when that
-  element still takes it ([EDT-7](editor-features.md#edt-7)).
+  reopened with the input the user changed on the element with the same
+  id, when that element still takes it ([EDT-7](editor-features.md#edt-7)).
   The undo history is cleared without a `commandStack.changed` event, so the
   import adds no undo step and fires no `story.changed`. A running pan keeps
   running.

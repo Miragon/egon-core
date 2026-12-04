@@ -135,8 +135,10 @@ current diagram state as a `DomainStoryDocument`.
 
 An import never commits a label the user is typing or the activity popup they
 have open. When the imported story still has the element with the same id,
-the label editor or popup reopens on it with what the user had entered;
-otherwise it closes. A rejected import leaves it open as it was.
+the label editor or popup reopens on it with what the user had changed, and
+with the imported values in every field the user left untouched, so the
+user's commit does not undo another author's change. Otherwise it closes. A
+rejected import leaves it open as it was.
 
 An element may refer to an icon that the document's icon set lacks. Such a
 reference is resolved only from artwork the host registered (`defaultIcons`,
@@ -377,10 +379,12 @@ action to wire to a "fit to screen" UI button. While the container has no size,
 the fit waits and is shown once the container has a size again.
 
 `setViewport` and the fit of `fitToScreen` never commit a label the user is
-typing or the activity popup they have open: it stays open with its input and
-moves with its element. The user's own scroll or zoom still commits an open
-label editor. The alignment of `fitToScreen` is a story change and, like every
-command, closes an open label editor without committing it.
+typing or the activity popup they have open: it stays open with its input,
+its focus and its caret, and moves with its element. The user's own scroll or
+zoom still commits an open label editor. When the alignment of `fitToScreen`
+moves the story, it is a story change and, like every command, closes an open
+label editor without committing it. When the story is already aligned,
+`fitToScreen` is only a view change and the editor stays open.
 
 > **Both may fire `story.changed`.** Aligning runs through the command stack (it
 > is undoable), which fires `story.changed`. Hosts that treat that event as a

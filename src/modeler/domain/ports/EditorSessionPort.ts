@@ -1,6 +1,10 @@
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type { HostIconRegistrations } from "../../../iconSet/domain/HostIconRegistrations";
 import type { ViewportData } from "../model/Viewport";
+import type {
+    ActivityPopupInput,
+    LabelEditorInput,
+} from "../model/InteractionInput";
 
 /** A story document that an import checked and repaired, not yet drawn. */
 export interface PreparedStory {
@@ -69,21 +73,47 @@ export interface SessionViewport {
     set(viewport: ViewportData): void;
 }
 
-/** A label editor the user had open, with the text typed into it. */
-export interface SuspendedLabelEditor {
-    readonly interaction: "labelEditor";
-    readonly elementId: string;
-    readonly text: string;
+/**
+ * The caret, or the selected text, as offsets into a field's text: the
+ * anchor is where the user started the selection, the focus where it ends.
+ */
+export interface TextSelection {
+    readonly anchor: number;
+    readonly focus: number;
 }
 
-/** An activity popup the user had open, with what was entered into it. */
-export interface SuspendedActivityPopup {
+/**
+ * A label editor the user had open, with the text typed into it and the
+ * label it opened with, which tells typed text from text never touched.
+ * The selection is `undefined` when the editor did not have the focus.
+ */
+export interface SuspendedLabelEditor extends LabelEditorInput {
+    readonly interaction: "labelEditor";
+    readonly elementId: string;
+    readonly openedWith: LabelEditorInput;
+    readonly selection: TextSelection | undefined;
+}
+
+/**
+ * The activity popup field the user's next key goes to. A field without
+ * selectable text, such as the sequence number field, has no selection.
+ */
+export interface ActivityPopupFocus {
+    readonly field: keyof ActivityPopupInput;
+    readonly selection: TextSelection | undefined;
+}
+
+/**
+ * An activity popup the user had open, with what its fields hold and the
+ * activity values it opened with, which tell changed fields from untouched
+ * ones.
+ */
+export interface SuspendedActivityPopup extends ActivityPopupInput {
     readonly interaction: "activityPopup";
     readonly elementId: string;
-    readonly label: string;
-    /** `undefined` for an unnumbered activity, whose popup has no number field. */
-    readonly sequenceNumber: number | undefined;
-    readonly allowsParallelActivities: boolean;
+    readonly openedWith: ActivityPopupInput;
+    /** `undefined` when no field of the popup had the focus. */
+    readonly focus: ActivityPopupFocus | undefined;
 }
 
 /**
@@ -102,8 +132,11 @@ export interface SessionInteraction {
     suspend(): SuspendedInteraction | undefined;
 
     /**
-     * Reopens a suspended interaction with its input on the element with the
-     * same id. Does nothing when that element is gone or no longer takes it.
+     * Reopens a suspended interaction on the element with the same id, with
+     * the input the user changed and the element's current values for the
+     * rest (`reopenInput`), focused, with the caret or selection where the
+     * user left it. Does nothing when that element is gone or no longer
+     * takes it.
      */
     resume(interaction: SuspendedInteraction): void;
 }

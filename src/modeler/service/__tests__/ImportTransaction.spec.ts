@@ -24,6 +24,8 @@ const OPEN_LABEL_EDITOR: SuspendedInteraction = {
     interaction: "labelEditor",
     elementId: "shape_alice",
     text: "Alice at noon",
+    openedWith: { text: "Alice" },
+    selection: { anchor: 5, focus: 5 },
 };
 
 function story(title: string): DomainStoryDocument {

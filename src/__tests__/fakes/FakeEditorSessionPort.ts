@@ -16,6 +16,7 @@ import type {
     SuspendedInteraction,
 } from "../../modeler/domain/ports/EditorSessionPort";
 import { IconCatalog } from "../../iconSet/domain/IconCatalog";
+import { reopenInput } from "../../modeler/domain/model/InteractionInput";
 import { Dictionary } from "../../story/domain/dictionary";
 import type { IconSet } from "../../story/domain/iconSet";
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
@@ -66,6 +67,9 @@ interface StoryRecord {
     readonly type?: unknown;
     readonly source?: unknown;
     readonly target?: unknown;
+    readonly name?: string;
+    readonly number?: number | null;
+    readonly multipleNumberAllowed?: boolean;
 }
 
 /** One editor session of the fake: a story, a catalog, a view, nothing drawn. */
@@ -75,7 +79,6 @@ export class FakeSession {
     /** `undefined`: a canvas without a size that keeps no view. */
     viewport: ViewportData | undefined = { ...INITIAL_SESSION_VIEWPORT };
     openColorRequest: string | undefined;
-    /** The label editor or activity popup open in this session, uncommitted. */
     openInteraction: SuspendedInteraction | undefined;
     disposed = false;
     private readonly published: FakeSessionNotification[] = [];
@@ -308,7 +311,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
                         []) as StoryRecord[]
                 ).find((record) => record.id === interaction.elementId);
                 if (element && takes(element, interaction)) {
-                    session.openInteraction = interaction;
+                    session.openInteraction = reopenedOn(element, interaction);
                 }
             },
         };
@@ -365,6 +368,36 @@ function takes(
         return element.type === "domainStory:activity";
     }
     return !("source" in element || "target" in element);
+}
+
+/**
+ * The record's values as the real popup reads them, simplified: a record
+ * with a sequence number counts as a numbered activity.
+ */
+function reopenedOn(
+    element: StoryRecord,
+    interaction: SuspendedInteraction,
+): SuspendedInteraction {
+    if (interaction.interaction === "labelEditor") {
+        const { input, openedWith } = reopenInput(
+            { text: interaction.text },
+            interaction.openedWith,
+            { text: element.name ?? "" },
+        );
+        return { ...interaction, ...input, openedWith };
+    }
+    const { label, sequenceNumber, allowsParallelActivities } = interaction;
+    const { input, openedWith } = reopenInput(
+        { label, sequenceNumber, allowsParallelActivities },
+        interaction.openedWith,
+        {
+            label: element.name ?? "",
+            sequenceNumber:
+                typeof element.number === "number" ? element.number : undefined,
+            allowsParallelActivities: !!element.multipleNumberAllowed,
+        },
+    );
+    return { ...interaction, ...input, openedWith };
 }
 
 function documentIconSet(document: DomainStoryDocument): IconSet | undefined {

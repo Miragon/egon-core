@@ -120,6 +120,24 @@ function withoutElement(
     };
 }
 
+/** The story as a peer changed it: each listed element with new fields. */
+function changedByPeer(
+    changes: Record<string, Partial<ExportedElement>>,
+): DomainStoryDocument {
+    const document = importFixture<DomainStoryDocument>(
+        "egn_cinema_story.egn.json",
+    );
+    return {
+        ...document,
+        domainStory: {
+            ...document.domainStory,
+            businessObjects: (
+                document.domainStory.businessObjects as ExportedElement[]
+            ).map((element) => ({ ...element, ...changes[element.id] })),
+        },
+    };
+}
+
 describe("an interaction the user has open (browser)", () => {
     let diagram: TestDiagram | undefined;
 
@@ -190,6 +208,52 @@ describe("an interaction the user has open (browser)", () => {
             await expect
                 .poll(() => exportedElement(story, "shape_moviegoer")?.name)
                 .toBe("Moviegoer at noon");
+        });
+
+        it("keeps the label editor focused with the caret where the user put it, so typing goes on there", async () => {
+            const story = await cinemaStory();
+            await openLabelEditor(
+                story,
+                "shape_moviegoer",
+                "Moviegoer at noon",
+            );
+            await userEvent.keyboard("{ArrowLeft}".repeat("at noon".length));
+
+            story.client.setViewport(HOST_VIEW);
+
+            expect(document.activeElement).toBe(labelEditor(story));
+            await userEvent.keyboard("today {Enter}");
+            await expect
+                .poll(() => exportedElement(story, "shape_moviegoer")?.name)
+                .toBe("Moviegoer today at noon");
+        });
+
+        it("keeps the caret where the user put it in the activity popup's label field", async () => {
+            const story = await cinemaStory();
+            await openActivityPopup(story, "connection_2", "pays for");
+            await userEvent.keyboard("{Home}");
+
+            story.client.setViewport(HOST_VIEW);
+
+            expect(document.activeElement).toBe(popupInput(story, "label"));
+            await userEvent.keyboard("Customer ");
+            expect(popupInput(story, "label").value).toBe("Customer pays for");
+        });
+
+        it("keeps the focus in the activity popup's sequence number field, so a typed digit lands there", async () => {
+            const story = await cinemaStory();
+            await openActivityPopup(story, "connection_2", "pays for");
+            await userEvent.click(popupInput(story, "index"));
+            await expect
+                .poll(() => document.activeElement)
+                .toBe(popupInput(story, "index"));
+
+            story.client.setViewport(HOST_VIEW);
+
+            expect(document.activeElement).toBe(popupInput(story, "index"));
+            await userEvent.keyboard("7");
+            expect(popupInput(story, "index").value).toContain("7");
+            expect(popupInput(story, "label").value).toBe("pays for");
         });
 
         it("commits no open label editor when fitToScreen fits a story that is already aligned", async () => {
@@ -342,6 +406,53 @@ describe("an interaction the user has open (browser)", () => {
             );
             expect(popupInput(story, "label").value).toBe("pays for");
             expect(popupInput(story, "index").value).toBe("2");
+        });
+
+        it("shows a peer's rename in a label editor the user typed nothing into, so Enter keeps the peer's label", async () => {
+            const story = await cinemaStory();
+            await userEvent.dblClick(hitTarget(story, "shape_moviegoer"), {
+                force: true,
+            } as never);
+            await expect.poll(() => labelEditor(story)).not.toBeNull();
+
+            story.client.import(
+                changedByPeer({ shape_moviegoer: { name: "Viewer" } }),
+            );
+
+            expect(labelEditor(story)?.innerText).toBe("Viewer");
+            await story.events.none("story.changed", () =>
+                confirmLabelEditor(story),
+            );
+            expect(labelEditor(story)).toBeNull();
+            expect(exportedElement(story, "shape_moviegoer")?.name).toBe(
+                "Viewer",
+            );
+        });
+
+        it("keeps a peer's renumbering under an activity popup where the user typed only the label", async () => {
+            const story = await cinemaStory();
+            await openActivityPopup(story, "connection_2", "pays for");
+
+            story.client.import(
+                changedByPeer({
+                    connection_2: { number: 3 },
+                    connection_3: { number: 2 },
+                }),
+            );
+
+            expect(popupInput(story, "label").value).toBe("pays for");
+            expect(popupInput(story, "index").value).toBe("3");
+            const changed = story.events.next("story.changed");
+            await userEvent.click(story.container, {
+                position: { x: 5, y: 5 },
+            } as never);
+            await changed;
+            expect(activityPopup(story)).toBeNull();
+            expect(exportedElement(story, "connection_2")).toMatchObject({
+                name: "pays for",
+                number: 3,
+            });
+            expect(exportedElement(story, "connection_3")?.number).toBe(2);
         });
     });
 

@@ -21,6 +21,14 @@ import { getBusinessObject, is } from "../../../shared/infrastructure/util";
 import { createAutocompleteForEdit, getLabel } from "./utils";
 import { canEditLabel } from "../../../story/domain/labelPolicy";
 import type { SuspendedLabelEditor } from "../../domain/ports/EditorSessionPort";
+import {
+    reopenInput,
+    type LabelEditorInput,
+} from "../../domain/model/InteractionInput";
+import {
+    readContentSelection,
+    restoreContentSelection,
+} from "./contentSelection";
 
 export function focusElement(element: HTMLDivElement) {
     // Deferred as a workaround: after a host (Angular) dialog opened, a
@@ -41,8 +49,8 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
         "elementRegistry",
     ];
 
-    /** The element the open label editor edits. */
     private editedElement: Element | undefined;
+    private openedWith: LabelEditorInput | undefined;
 
     constructor(
         private readonly modeling: DomainStoryModeling,
@@ -94,11 +102,13 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
             resizeHandles.removeResizers();
             const element = event.active.element;
             this.editedElement = element;
+            this.openedWith = { text: this.editorContent().innerText };
             this.createAutocomplete(element);
         });
 
         eventBus.on("directEditing.deactivate", () => {
             this.editedElement = undefined;
+            this.openedWith = undefined;
         });
 
         eventBus.on("create.end", 500, (event: any) => {
@@ -264,23 +274,41 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
 
     /**
      * Closes the open label editor without committing it and hands back the
-     * raw typed text, trailing spaces included (ADR EDT-7).
+     * raw typed text, trailing spaces included, and the selection
+     * (ADR EDT-7).
      */
     suspend(): SuspendedLabelEditor | undefined {
         const element = this.editedElement;
-        if (!element || !this.directEditing.isActive(element)) {
+        const openedWith = this.openedWith;
+        if (!element || !openedWith || !this.directEditing.isActive(element)) {
             return undefined;
         }
-        const text = this.editorContent().innerText;
+        const content = this.editorContent();
+        const text = content.innerText;
+        const selection = readContentSelection(content);
         this.directEditing.cancel();
-        return { interaction: "labelEditor", elementId: element.id, text };
+        return {
+            interaction: "labelEditor",
+            elementId: element.id,
+            text,
+            openedWith,
+            selection,
+        };
     }
 
     /**
      * Reopens a suspended label editor, laid out for the current view, with
-     * its typed text and the caret at its end.
+     * its typed text, or the element's current label when the user typed
+     * nothing. An editor that had the focus takes it back at once, so no key
+     * the user types after a host's view change goes elsewhere, and the
+     * caret or selection goes back where it was.
      */
-    resume({ elementId, text }: SuspendedLabelEditor): void {
+    resume({
+        elementId,
+        text,
+        openedWith,
+        selection,
+    }: SuspendedLabelEditor): void {
         const element = this.elementRegistry.get(elementId) as
             Element | undefined;
         // An activity is edited in its popup, never in the inline editor.
@@ -291,13 +319,15 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
             return;
         }
         const content = this.editorContent();
-        content.innerText = text;
-        const caret = content.ownerDocument.createRange();
-        caret.selectNodeContents(content);
-        caret.collapse(false);
-        const selection = content.ownerDocument.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(caret);
+        const reopened = reopenInput({ text }, openedWith, {
+            text: content.innerText,
+        });
+        content.innerText = reopened.input.text;
+        this.openedWith = reopened.openedWith;
+        if (selection) {
+            content.focus();
+        }
+        restoreContentSelection(content, selection);
     }
 
     private editorContent(): HTMLElement {

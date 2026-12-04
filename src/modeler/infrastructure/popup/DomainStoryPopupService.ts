@@ -8,15 +8,16 @@ import { ElementRegistryService } from "../../service/ElementRegistryService";
 import { changesActivity } from "../../../story/domain/activityEdit";
 import Canvas from "diagram-js/lib/core/Canvas";
 import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
-import type { SuspendedActivityPopup } from "../../domain/ports/EditorSessionPort";
-
-/** What the popup's fields hold, entered but not confirmed. */
-interface ActivityPopupInput {
-    readonly label: string;
-    /** `undefined` when the popup has no number field. */
-    readonly sequenceNumber: number | undefined;
-    readonly allowsParallelActivities: boolean;
-}
+import type {
+    ActivityPopupFocus,
+    SuspendedActivityPopup,
+    TextSelection,
+} from "../../domain/ports/EditorSessionPort";
+import {
+    reopenInput,
+    type ActivityPopupInput,
+    type ReopenedInput,
+} from "../../domain/model/InteractionInput";
 
 export class DomainStoryPopupService {
     static $inject: string[] = [
@@ -30,6 +31,7 @@ export class DomainStoryPopupService {
     private popupMount: HTMLElement | null = null;
     private popupElement: HTMLElement | null = null;
     private openActivity: ActivityCanvasObject | null = null;
+    private openedWith: ActivityPopupInput | null = null;
     private outsideClickRegistrationTimer: ReturnType<
         typeof setTimeout
     > | null = null;
@@ -59,42 +61,66 @@ export class DomainStoryPopupService {
 
     /**
      * Closes the open popup without confirming it and hands back what its
-     * fields hold (ADR EDT-7).
+     * fields hold and which of them has the focus (ADR EDT-7).
      */
     suspend(): SuspendedActivityPopup | undefined {
         const activity = this.openActivity;
-        if (!activity || !this.popupElement) {
+        const openedWith = this.openedWith;
+        if (!activity || !openedWith || !this.popupElement) {
             return undefined;
         }
         const input = this.readInput(this.popupElement);
+        const focus = this.readFocus(this.popupElement);
         this.close();
         return {
             interaction: "activityPopup",
             elementId: activity.id,
             ...input,
+            openedWith,
+            focus,
         };
     }
 
-    /** Reopens a suspended popup, placed for the current view, with its input. */
+    /**
+     * Reopens a suspended popup, placed for the current view, with the
+     * fields the user changed and the activity's current values in the rest.
+     * The field that had the focus gets it back at once, so no key the user
+     * types after a host's view change goes elsewhere.
+     */
     resume({
         elementId,
         label,
         sequenceNumber,
         allowsParallelActivities,
+        openedWith,
+        focus,
     }: SuspendedActivityPopup): void {
         const element = this.elementRegistry.get(elementId);
         if (!element || !isActivity(element)) {
             return;
         }
-        this.open(element as ActivityCanvasObject, {
-            label,
-            sequenceNumber,
-            allowsParallelActivities,
-        });
+        const activity = element as ActivityCanvasObject;
+        this.show(
+            activity,
+            reopenInput(
+                { label, sequenceNumber, allowsParallelActivities },
+                openedWith,
+                this.currentInput(activity),
+            ),
+            focus,
+        );
     }
 
-    /** `input` fills the fields with what was entered before, not with the activity's values. */
-    open(element: ActivityCanvasObject, input?: ActivityPopupInput) {
+    open(element: ActivityCanvasObject) {
+        const current = this.currentInput(element);
+        this.show(element, { input: current, openedWith: current }, undefined);
+    }
+
+    private show(
+        element: ActivityCanvasObject,
+        reopened: ReopenedInput<ActivityPopupInput>,
+        focus: ActivityPopupFocus | undefined,
+    ) {
         // Close first: it clears the old popup's callback, which would otherwise
         // wipe the new one.
         this.close();
@@ -128,26 +154,18 @@ export class DomainStoryPopupService {
         this.canvas.getContainer().appendChild(mount);
         this.popupMount = mount;
         this.openActivity = element;
-
-        const isActivityFromActor =
-            !!this.elementRegistryService.getActivityFromActorById(
-                element.businessObject.id,
-            );
+        this.openedWith = reopened.openedWith;
+        const { input } = reopened;
 
         render(
             html`<${PopupMenu}
                 x=${position.x}
                 y=${position.y}
-                label=${input ? input.label : element.businessObject.name}
-                index=${
-                    input ? input.sequenceNumber : element.businessObject.number
-                }
-                isMultiple=${
-                    input
-                        ? input.allowsParallelActivities
-                        : element.businessObject.multipleNumberAllowed
-                }
-                displayNumber=${isActivityFromActor}
+                label=${input.label}
+                index=${input.sequenceNumber}
+                isMultiple=${input.allowsParallelActivities}
+                displayNumber=${input.sequenceNumber !== undefined}
+                focusLabelOnMount=${!focus}
                 onUpdate=${onUpdate}
                 onCancel=${onCancel}
             />`,
@@ -156,6 +174,9 @@ export class DomainStoryPopupService {
 
         this.popupElement = mount.firstElementChild as HTMLElement | null;
         this.popupElement?.setAttribute("data-numbering-popup", "true");
+        if (this.popupElement && focus) {
+            restoreFocus(this.popupElement, focus);
+        }
 
         // Defer registration so the double-click that opened the popup cannot
         // immediately submit it as an outside click.
@@ -181,6 +202,7 @@ export class DomainStoryPopupService {
         this.popupMount = null;
         this.popupElement = null;
         this.openActivity = null;
+        this.openedWith = null;
         this.currentUpdateCallback = null;
     }
 
@@ -245,6 +267,37 @@ export class DomainStoryPopupService {
         }
     };
 
+    private readFocus(
+        popupElement: HTMLElement,
+    ): ActivityPopupFocus | undefined {
+        const focused = popupElement.ownerDocument.activeElement;
+        if (
+            !(focused instanceof HTMLInputElement) ||
+            !popupElement.contains(focused)
+        ) {
+            return undefined;
+        }
+        const field = FIELD_OF_INPUT[focused.name];
+        if (!field) {
+            return undefined;
+        }
+        return { field, selection: readInputSelection(focused) };
+    }
+
+    private currentInput(element: ActivityCanvasObject): ActivityPopupInput {
+        const { name, number, multipleNumberAllowed } = element.businessObject;
+        const isNumbered =
+            !!this.elementRegistryService.getActivityFromActorById(
+                element.businessObject.id,
+            );
+        return {
+            label: name || "",
+            // An empty field reads as 0, as `readInput` does.
+            sequenceNumber: isNumbered ? Number(number) || 0 : undefined,
+            allowsParallelActivities: !!multipleNumberAllowed,
+        };
+    }
+
     private readInput(popupElement: HTMLElement): ActivityPopupInput {
         const labelInput = popupElement.querySelector<HTMLInputElement>(
             'input[name="label"]',
@@ -274,5 +327,53 @@ export class DomainStoryPopupService {
             x: (canvasX - viewbox.x) * viewbox.scale,
             y: (canvasY - viewbox.y) * viewbox.scale,
         };
+    }
+}
+
+const FIELD_OF_INPUT: Readonly<
+    Record<string, ActivityPopupFocus["field"] | undefined>
+> = Object.freeze({
+    label: "label",
+    index: "sequenceNumber",
+    multiple: "allowsParallelActivities",
+});
+
+const INPUT_OF_FIELD: Readonly<Record<ActivityPopupFocus["field"], string>> =
+    Object.freeze({
+        label: "label",
+        sequenceNumber: "index",
+        allowsParallelActivities: "multiple",
+    });
+
+/** `undefined` for an input without selectable text, such as a number input. */
+function readInputSelection(
+    input: HTMLInputElement,
+): TextSelection | undefined {
+    const { selectionStart, selectionEnd, selectionDirection } = input;
+    if (selectionStart === null || selectionEnd === null) {
+        return undefined;
+    }
+    return selectionDirection === "backward"
+        ? { anchor: selectionEnd, focus: selectionStart }
+        : { anchor: selectionStart, focus: selectionEnd };
+}
+
+function restoreFocus(popupElement: HTMLElement, focus: ActivityPopupFocus) {
+    const input = popupElement.querySelector<HTMLInputElement>(
+        `input[name="${INPUT_OF_FIELD[focus.field]}"]`,
+    );
+    if (!input) {
+        return;
+    }
+    input.focus();
+    if (focus.selection && input.selectionStart !== null) {
+        const end = input.value.length;
+        const anchor = Math.min(focus.selection.anchor, end);
+        const caret = Math.min(focus.selection.focus, end);
+        input.setSelectionRange(
+            Math.min(anchor, caret),
+            Math.max(anchor, caret),
+            caret < anchor ? "backward" : "forward",
+        );
     }
 }

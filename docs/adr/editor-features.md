@@ -341,9 +341,9 @@ pad, the Delete key or cut. To remove the members, the user selects them.
 - Status: accepted
 - History: 2026-12-04 decided and accepted, for the collaborative-modeler
   contract's interaction laws ([API-4](public-api.md#api-4))
-- Enforced by: `OpenInteractions.browser.spec.ts`, the contract's L1 and L5
-  interaction cases in `CollaborativeConformance.browser.spec.ts`,
-  `ImportTransaction.spec.ts`
+- Enforced by: `OpenInteractions.browser.spec.ts`, `InteractionInput.spec.ts`,
+  the contract's L1 and L5 interaction cases in
+  `CollaborativeConformance.browser.spec.ts`, `ImportTransaction.spec.ts`
 
 **Context.** The label editor completed on every `canvas.viewbox.changing`,
 as diagram-js's and bpmn-js's editors do. A host that restored the viewport
@@ -363,19 +363,29 @@ input.
 - A view change the host makes never commits it and never closes it:
   `setViewport()`, the fit of `fitToScreen()`, the facade's `setViewState()`
   and its fit after an import. The interaction is suspended around the
-  change and reopened with its input where its element now lies. The caret
-  goes to the end of the text.
+  change and reopened where its element now lies, as the user left it: the
+  input, the field with the focus, and the caret or selection in it. The
+  focus returns before the host's call does, so no key the user types next
+  goes elsewhere.
 - The user's own scroll or zoom still commits the label editor, as in
   diagram-js. The editor box is placed in screen coordinates, and a user who
   scrolls away has left the edit. The activity popup has never reacted to
   the view.
 - A committed import suspends the interaction in the previous session and
-  reopens it, with its input, on the element with the same id in the new
-  one, when that element still takes it. Nothing is committed into either
-  story, and nothing lands on the new undo history. A rejected import leaves
-  the interaction as it was.
-- The alignment of `fitToScreen()` is a story change, not a view change. Like
-  every command, it cancels an open label editor without committing it.
+  reopens it on the element with the same id in the new one, when that
+  element still takes it. Nothing is committed into either story, and
+  nothing lands on the new undo history. A rejected import leaves the
+  interaction as it was.
+- Reopening carries only what the user changed. Each field remembers the
+  value it opened with. A field that still holds that value was never
+  typed, so it shows the element's value in the new session and now counts
+  as opened with it. Otherwise the user's commit would write back stale
+  values and undo a peer's rename or renumbering. A sequence number is not
+  carried to an activity that is no longer numbered.
+- When the alignment of `fitToScreen()` moves the story, it is a story
+  change, not a view change. Like every command, it then cancels an open
+  label editor without committing it. When the story is already aligned,
+  `fitToScreen()` runs no command and is only a view change.
 
 **Rejected alternatives.**
 
@@ -387,12 +397,24 @@ input.
   next host change.
 - **Discard the interaction on an import:** the contract recommends keeping
   it, and a remote re-import would cost the user what they were typing.
+- **Carry every field as it was at the suspension:** the fields the user
+  never touched would overwrite a peer's concurrent change with the values
+  the interaction opened with, once the user commits.
+- **Put the caret at the end on reopening:** every remote sync would send
+  the next keys of a user editing mid-text, or in the sequence number
+  field, to the wrong place.
 
 **Consequences.**
 
 - Hosts can restore or fit the view at any time without dirtying the story.
 - Reopening rebuilds the editor box, so a size the user dragged an
   annotation's editor to is lost; the typed text is not.
+- A field the user changed and then typed back to the value it opened with
+  counts as untouched and takes a peer's change.
+- The activity popup stays open on the user's own scroll or zoom and does
+  not follow it. This is accepted: the popup is a form the user confirms or
+  cancels, and closing it would either commit its fields without that
+  confirmation or drop them.
 - An interaction on an element whose id an import reuses for another element
   reopens there if that element takes it. This is accepted, because ids are
   stable across re-imports of one document.
