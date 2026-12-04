@@ -268,6 +268,13 @@ named colors, percentages, modern space/slash RGB syntax, and out-of-range
 channels are invalid; invalid results cancel without commands. Resolve `null`
 for ordinary cancellation.
 
+A valid result recolors every target as one undoable step. A result that every
+target already shows changes nothing: no undo step and no `story.changed`.
+Colors compare by value, so case, short or long hex, `rgb()`/`rgba()` and
+every way of writing the default black count as the same color. `request.color`
+converts back to the stored color exactly, so resolving it unchanged is a
+no-op too.
+
 ```ts
 const client = await EgonClient.create({
     container,

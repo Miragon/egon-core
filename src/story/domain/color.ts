@@ -3,6 +3,11 @@
  * decides. Whether a stored value expresses that default is notation knowledge.
  */
 
+import {
+    isHexWithAlpha,
+    rgbaToHex,
+    toRgbaHex,
+} from "../../shared/domain/colorConverter";
 import { ElementTypes } from "./elementTypes";
 
 export const DEFAULT_COLOR = "#000000";
@@ -28,4 +33,65 @@ export function isDefaultColor(color?: string | null): boolean {
 /** Annotation recoloring includes its incoming dashed connector. */
 export function colorIncludesIncomingConnection(type: string): boolean {
     return type === ElementTypes.TEXTANNOTATION;
+}
+
+/** One element a recolor reaches, with the colors it shows now. */
+export interface RecolorTarget {
+    readonly id: string;
+    readonly type: string;
+    readonly color?: string | null;
+    /** Present when the element has an incoming connection. */
+    readonly incomingConnection?: { readonly color?: string | null };
+}
+
+/** The color one element gets from a recolor. */
+export interface Recoloring {
+    readonly id: string;
+    readonly color: string;
+}
+
+/**
+ * Colors compare by value, not by spelling: a picker confirmed untouched may
+ * hand back the stored color in another case or notation. Every way of
+ * writing the default shows the same color.
+ */
+export function isSameColor(
+    current: string | null | undefined,
+    next: string | null | undefined,
+): boolean {
+    const bothDefault = isDefaultColor(current) && isDefaultColor(next);
+    if (!current || !next || isDefaultColor(current) || isDefaultColor(next)) {
+        return bothDefault;
+    }
+    const currentHex = toRgbaHex(current);
+    return currentHex !== undefined && currentHex === toRgbaHex(next);
+}
+
+/** An element stored in alpha hex stays in alpha hex. */
+export function colorToStore(
+    current: string | null | undefined,
+    picked: string,
+): string {
+    return isHexWithAlpha(current) ? rgbaToHex(picked) : picked;
+}
+
+/**
+ * The recolorings that change what the story shows. An element that already
+ * shows the picked color is left out, so a recolor that changes nothing
+ * decides nothing and adds no undo step (ADR EDT-5).
+ */
+export function decideRecoloring(
+    targets: readonly RecolorTarget[],
+    picked: string,
+): Recoloring[] {
+    return targets.flatMap((target) => {
+        const color = colorToStore(target.color, picked);
+        const connection = colorIncludesIncomingConnection(target.type)
+            ? target.incomingConnection
+            : undefined;
+        const unchanged =
+            isSameColor(target.color, color) &&
+            (connection === undefined || isSameColor(connection.color, color));
+        return unchanged ? [] : [{ id: target.id, color }];
+    });
 }

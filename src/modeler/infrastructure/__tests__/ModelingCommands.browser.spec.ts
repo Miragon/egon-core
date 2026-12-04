@@ -483,7 +483,7 @@ describe("modeling commands (browser)", () => {
             expect(actor.businessObject.parent).toBeUndefined();
         });
 
-        it("adopts group-into-group and deletes the whole stack at once", () => {
+        it("adopts group-into-group and removes the whole stack at once, keeping its members", () => {
             modeler = createTestModeler();
             const actor = addActor(modeler, { point: { x: 400, y: 300 } });
             const childGroup = addGroup(modeler, {
@@ -499,11 +499,13 @@ describe("modeling commands (browser)", () => {
             expect(childGroup.parent).toBe(group);
             expect(modeler.root["children"]).not.toContain(actor);
 
-            modeler.modeling.removeElements([group]);
+            modeler.modeling.removeElements([group, childGroup]);
 
+            // Removing a group keeps its members (ADR EDT-6).
             expect(modeler.elementRegistry.get(group.id)).toBeUndefined();
             expect(modeler.elementRegistry.get(childGroup.id)).toBeUndefined();
-            expect(modeler.elementRegistry.get(actor.id)).toBeUndefined();
+            expect(modeler.elementRegistry.get(actor.id)).toBe(actor);
+            expect(actor.parent).toBe(modeler.root);
         });
     });
 
@@ -515,10 +517,10 @@ describe("modeling commands (browser)", () => {
                 point: { x: 450, y: 200 },
             });
             connect(modeler, actor, workObject);
-            // `removeGroup` fans out into nested commands sharing one action id,
-            // so it must still cost exactly one undo.
+            // Removing a group fans out into nested commands sharing one
+            // action id, so it must still cost exactly one undo.
             const group = addGroup(modeler, { point: { x: 400, y: 500 } });
-            modeler.modeling.removeGroup(group);
+            modeler.modeling.removeElements([group]);
 
             expect(modeler.commandStack.canUndo()).toBe(true);
             expect(modeler.commandStack.canRedo()).toBe(false);

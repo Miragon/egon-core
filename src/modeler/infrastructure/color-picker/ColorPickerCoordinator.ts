@@ -8,9 +8,13 @@ import { Ids } from "ids";
 import {
     hexToRGBA,
     isHexWithAlpha,
-    rgbaToHex,
 } from "../../../shared/domain/colorConverter";
-import { colorIncludesIncomingConnection } from "../../../story/domain/color";
+import {
+    colorIncludesIncomingConnection,
+    colorToStore,
+    decideRecoloring,
+    type RecolorTarget,
+} from "../../../story/domain/color";
 import { reportPostCommitError } from "../../../shared/infrastructure/reportError";
 import { ColorPickerPreviewState } from "./ColorPickerPreviewState";
 import { fireEditorEvent } from "../events/editorEvents";
@@ -123,13 +127,7 @@ export class ColorPickerCoordinator {
 
         try {
             this.repaint(this.previewState.clear());
-            request.elements.forEach((element) => {
-                this.commandStack.execute("element.colorChange", {
-                    businessObject: element.businessObject,
-                    newColor: this.convertForElement(element, color),
-                    element,
-                });
-            });
+            this.recolor(request.elements, color);
         } finally {
             this.notifyClosed(request.id);
         }
@@ -172,10 +170,40 @@ export class ColorPickerCoordinator {
         );
     }
 
+    /** One undo step for the whole recolor, none when nothing changes (ADR EDT-5). */
+    private recolor(elements: readonly Element[], color: string): void {
+        const elementsById = new Map(
+            elements.map((element) => [element.id, element]),
+        );
+        const recolorings = decideRecoloring(
+            elements.map((element) => this.recolorTarget(element)),
+            color,
+        ).map(({ id, color: newColor }) => ({
+            element: elementsById.get(id)!,
+            newColor,
+        }));
+        if (recolorings.length === 0) return;
+        this.commandStack.execute("elements.colorChange", { recolorings });
+    }
+
+    private recolorTarget(element: Element): RecolorTarget {
+        const incoming = element.incoming?.[0];
+        return {
+            id: element.id,
+            type: element.businessObject.type,
+            color: element.businessObject.pickedColor,
+            ...(incoming
+                ? {
+                      incomingConnection: {
+                          color: incoming.businessObject?.pickedColor,
+                      },
+                  }
+                : {}),
+        };
+    }
+
     private convertForElement(element: Element, color: string): string {
-        return isHexWithAlpha(element.businessObject.pickedColor)
-            ? rgbaToHex(color)
-            : color;
+        return colorToStore(element.businessObject.pickedColor, color);
     }
 
     private finishCancellation(request: ActiveColorPickerRequest): void {

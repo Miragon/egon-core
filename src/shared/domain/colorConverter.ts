@@ -43,6 +43,21 @@ export const isValidHex = (hex: string) =>
         hex,
     );
 
+/**
+ * The color as lowercase `#rrggbbaa`, so that two spellings of one color
+ * compare equal; undefined for anything `isSupportedColor` rejects.
+ */
+export function toRgbaHex(color: string): string | undefined {
+    const hex = rgbaToHex(color);
+    if (!isValidHex(hex)) return undefined;
+    const digits = hex.slice(1).toLowerCase();
+    const fullDigits =
+        digits.length <= 4
+            ? [...digits].map((digit) => digit + digit).join("")
+            : digits;
+    return `#${fullDigits.padEnd(8, "f")}`;
+}
+
 /** Public-provider result grammar: short/full hex or comma RGB/RGBA. */
 export function isSupportedColor(color: unknown): color is string {
     if (typeof color !== "string" || color.trim() !== color) return false;
@@ -57,7 +72,8 @@ const convertHexUnitTo256 = (hexStr: string) =>
     parseInt(hexStr.repeat(2 / hexStr.length), 16);
 const getAlphafloat = (a: number | undefined) => {
     if (typeof a !== "undefined") {
-        return Math.round((a / 255 + Number.EPSILON) * 100) / 100; // Runden auf 2 oder weniger Nachkommastellen
+        // Three decimals are the fewest that convert back to the same byte.
+        return Math.round((a / 255 + Number.EPSILON) * 1000) / 1000;
     }
     return 1;
 };

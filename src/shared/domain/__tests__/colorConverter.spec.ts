@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hexToRGBA, rgbaToHex } from "../colorConverter";
+import { hexToRGBA, rgbaToHex, toRgbaHex } from "../colorConverter";
 
 describe("rgbaToHex", () => {
     it.each([
@@ -42,9 +42,10 @@ describe("rgbaToHex", () => {
 describe("hexToRGBA", () => {
     it.each([
         ["#abc", "rgba(170,187,204,1)"],
-        ["#abcd", "rgba(170,187,204,0.87)"],
+        ["#abcd", "rgba(170,187,204,0.867)"],
         ["#aabbcc", "rgba(170,187,204,1)"],
-        ["#aabbcc80", "rgba(170,187,204,0.5)"],
+        ["#aabbcc80", "rgba(170,187,204,0.502)"],
+        ["#ff000081", "rgba(255,0,0,0.506)"],
     ])("converts valid hex color %s", (input, expected) => {
         expect(hexToRGBA(input)).toBe(expected);
     });
@@ -52,4 +53,37 @@ describe("hexToRGBA", () => {
     it("rejects seven-digit hex colors", () => {
         expect(() => hexToRGBA("#1234567")).toThrow("Invalid HEX");
     });
+
+    // A picker confirmed untouched must hand back the color it was offered.
+    it("converts back to the same hex color for every alpha", () => {
+        const alphaBytes = Array.from({ length: 256 }, (_, byte) =>
+            byte.toString(16).padStart(2, "0"),
+        );
+        const changed = alphaBytes
+            .map((alpha) => `#ff0000${alpha}`)
+            .filter((hex) => rgbaToHex(hexToRGBA(hex)) !== hex);
+
+        expect(changed).toEqual([]);
+    });
+});
+
+describe("toRgbaHex", () => {
+    it.each([
+        ["#E92323FF", "#e92323ff"],
+        ["#e92323", "#e92323ff"],
+        ["#f00", "#ff0000ff"],
+        ["#F008", "#ff000088"],
+        ["#ff000081", "#ff000081"],
+        ["rgb(255, 0, 16)", "#ff0010ff"],
+        ["rgba(255, 0, 0, 0.506)", "#ff000081"],
+    ])("writes %s as lowercase eight-digit hex", (input, expected) => {
+        expect(toRgbaHex(input)).toBe(expected);
+    });
+
+    it.each(["black", "", "#1234567", "rgb(256, 0, 0)"])(
+        "has no hex form for the unsupported color %j",
+        (input) => {
+            expect(toRgbaHex(input)).toBeUndefined();
+        },
+    );
 });

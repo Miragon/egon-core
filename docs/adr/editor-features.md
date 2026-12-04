@@ -1,7 +1,7 @@
 # Editor features
 
 Decisions behind specific editor features: alignment, color picking, label
-renames, and replay.
+renames, replay, undo steps, and group removal.
 
 ## <a id="edt-1"></a>EDT-1 — Bundle align-to-origin; alignment is an explicit host action
 
@@ -56,7 +56,10 @@ The core never aligns implicitly ([API-3](public-api.md#api-3)).
   2026-09-13 bundled default picker and provider contract replace the public
   request protocol (ADR 0038); 2026-12-02 the bridge between coordinator and
   controller became its own internal port, absent for injected ports
-  ([API-1](public-api.md#api-1))
+  ([API-1](public-api.md#api-1)); 2026-12-04 confirming runs one parent
+  color command for all targets instead of one command per target, and none
+  when nothing changes ([EDT-5](#edt-5)); colors compare by value, and the
+  request color converts back to the stored color
 
 **Context.** Color picking first used document-level `openColorPicker`,
 `defaultColor`, and `pickedColor` events with no client identity. Two modelers
@@ -102,8 +105,16 @@ story dirty, add undo entries, and break [ARC-4](architecture.md#arc-4).
   reads this state before the persisted color and repaints through
   `element.changed`. Previews cause no model writes and no commands.
 - Confirming retires the request, clears the previews, and then runs one
-  undoable `element.colorChange` command per target. The built-in popover
-  keeps its drafts local.
+  undoable `elements.colorChange` parent command. Its `preExecute` runs
+  `element.colorChange` for each target whose color changes, so a recolor is
+  one undo step ([EDT-5](#edt-5)). The domain decides which targets change
+  (`story/domain/color.ts`): a target that already shows the picked color is
+  left out, and a recolor that changes no target runs no command. Colors
+  compare by value, not by spelling: case, short and long hex, `rgb()` and
+  `rgba()` and every way of writing the default are the same color. The
+  request offers the stored color with three alpha decimals, the fewest that
+  convert back to the same byte, so a picker confirmed untouched hands back
+  the color the target shows. The built-in popover keeps its drafts local.
 - The built-in picker bundles `react-colorful`. It renders through
   diagram-js's Preact runtime, using a React-compatible adapter on
   `diagram-js/lib/ui`, so both widgets share one Preact instance. Preact is a
@@ -225,45 +236,84 @@ on one page must not affect each other.
 
 ## <a id="edt-5"></a>EDT-5 — One user action is one undo step
 
-- Status: proposed
-- History: 2026-12-02 decided
-- Changes when accepted: [EDT-2](#edt-2) (one color command per target)
+- Status: accepted
+- History: 2026-12-02 decided; 2026-12-04 accepted: removing a selection and
+  recoloring a selection run one parent command, and the activity popup and
+  direct label editing run no command when they are confirmed unchanged;
+  [EDT-2](#edt-2) edited in place
+- Enforced by: `GroupRemoval.browser.spec.ts`,
+  `MultiRecolor.browser.spec.ts`, `ActivityPopupUndoSteps.browser.spec.ts`,
+  `LabelEditing.browser.spec.ts`
 
 **Context.** Removing a multi-selection that contains groups through the
-context pad runs one remove command per group plus one for the other
-elements. One action then needs several undo steps, and an empty remove can
-mark the story changed. Recoloring a multi-selection runs one color command
-per element. [EDT-2](#edt-2) states that behaviour, while [EDT-3](#edt-3)
-rejects one host action that needs several undo steps.
+context pad ran one remove command per group plus one for the other
+elements. One action then needed several undo steps, and an empty remove
+could mark the story changed. Recoloring a multi-selection ran one color
+command per element, while [EDT-3](#edt-3) rejects one host action that needs
+several undo steps.
 
 **Decision.** Every user action is exactly one undo step. A gesture that
 changes several elements runs one parent command, whose `preExecute` runs the
 work per element, as [EDT-3](#edt-3) does for renames. A gesture that changes
-nothing adds no undo step and fires no `story.changed`.
+nothing adds no undo step and fires no `story.changed`: the domain decides
+whether it changes anything before a command runs.
+
+The gestures of the core's own UI and how they meet this:
+
+- Removing (context pad, Delete key, cut): one `elements.delete`, whose
+  `preExecute` lifts the members of removed groups out ([EDT-6](#edt-6)).
+- Recoloring: one `elements.colorChange` parent command, or none when every
+  target already shows the picked color ([EDT-2](#edt-2)).
+- Confirming the activity popup: one `activity.changed`, or none when the
+  label, the sequence number and the allowance for parallel activities stay.
+- Direct label editing of an actor, a work object, a group or an annotation:
+  one `element.updateLabel`, or none when the label stays and an
+  annotation's edit box changes by less than one unit
+  (`story/domain/labelEdit.ts`).
+- Label renames through the label dictionary: one `labels.renameBatch`
+  ([EDT-3](#edt-3)).
+- Moving, pasting, duplicating, appending, creating, resizing, the space
+  tool, changing the direction of an activity, changing an icon and
+  `alignToOrigin()` already run one diagram-js command each.
 
 **Rejected alternatives.**
 
-- **One command per element, as today:** undo would reverse part of what the
-  user did, and a host action could leave the story between two states.
+- **One command per element:** undo would reverse part of what the user did,
+  and a host action could leave the story between two states.
 
 **Consequences.**
 
 - Undo reverses exactly what the user did, and the collaborative-modeler
   contract's user-action cases see one command per action
   ([API-4](public-api.md#api-4)).
-- Every multi-element gesture needs a parent command.
+- Every multi-element gesture needs a parent command, and every gesture that
+  can change nothing needs a domain decision that says so.
 
 ## <a id="edt-6"></a>EDT-6 — Removing a group keeps its members
 
-- Status: proposed
-- History: 2026-12-02 decided
+- Status: accepted
+- History: 2026-12-02 decided; 2026-12-04 accepted: every removal keeps the
+  members of removed groups, and cut leaves those members off the clipboard
+- Enforced by: `GroupRemoval.browser.spec.ts`,
+  `GroupMemberKeeping.browser.spec.ts`
 
-**Context.** For a single group, the context pad offers only "remove the
-group without its members". The Delete key and cut go through diagram-js,
+**Context.** For a single group, the context pad offered only "remove the
+group without its members". The Delete key and cut went through diagram-js,
 which removes the members too.
 
 **Decision.** Removing a group keeps its members, whether through the context
 pad, the Delete key or cut. To remove the members, the user selects them.
+
+- A member that is not removed itself moves to the nearest ancestor of its
+  group that stays: the background, or an enclosing group. A nested group
+  that stays keeps its own members. The domain decides the moves
+  (`story/domain/groupRemoval.ts`); a command interceptor applies them in
+  the `preExecute` of every `elements.delete`, so the removal stays one undo
+  step ([EDT-5](#edt-5)).
+- Cut copies what it removes, minus activities and annotation links that
+  lose an end, as diagram-js does for any cut. The members a cut group leaves
+  behind are not copied with it; the same domain decision names them, so
+  removal and clipboard cannot drift apart.
 
 **Rejected alternatives.**
 
@@ -274,4 +324,8 @@ pad, the Delete key or cut. To remove the members, the user selects them.
 
 - The context pad, the keyboard and cut behave the same.
 - The diagram-js default for Delete and cut, which removes contained
-  elements, is overridden for groups.
+  elements, is overridden for groups. Any code that removes a group through
+  `modeling.removeElements` keeps its members too.
+- A paste after cutting a group draws the group without the members it left
+  behind, so they are not drawn twice. Copy and duplicate still take a group
+  with its members, because they remove nothing.

@@ -137,10 +137,10 @@ export default defineConfig({
                     lines: 98,
                 },
                 "src/*/infrastructure/**": {
-                    statements: 92,
-                    branches: 82,
-                    functions: 93,
-                    lines: 92,
+                    statements: 93,
+                    branches: 84,
+                    functions: 94,
+                    lines: 93,
                 },
                 // Rewrites this file, so it is opt-in and never set in CI.
                 autoUpdate:
