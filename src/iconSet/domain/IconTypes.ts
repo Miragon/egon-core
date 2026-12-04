@@ -34,8 +34,8 @@ export interface IconConfiguration {
     readonly name: string;
     /**
      * The artwork the host registered and the artwork the current story
-     * brought, including icons used by live shapes; never artwork of an
-     * earlier imported story (ADR ICO-7).
+     * brought, including the artwork of icons that elements use; never
+     * artwork of an earlier imported story (ADR ICO-7).
      */
     readonly catalog: IconMap;
     /** Ordered palette selections. */

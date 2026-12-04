@@ -93,6 +93,8 @@ export class FakeSession {
  * - drawing a story adds the document's actor and work-object artwork to the
  *   session's icon catalog, over artwork of the same name; an actor wins
  *   over a work object of the same name;
+ * - a story document without an icon set is drawn with, and exports, the
+ *   icon set the host chose last (ADR ICO-7);
  * - a session hands on only what the host registered, never the artwork its
  *   story document brought (ADR ICO-7);
  * - promoting returns the session that was active.
@@ -104,9 +106,9 @@ export class FakeSession {
  * - only a candidate that is neither disposed nor active can be promoted,
  *   and only a session that is not active can be disposed, once;
  * - a disposed session refuses every change.
- * Preparing ignores the session's icon catalog, which the real port reads
- * to repair icon names with whitespace, and the fake keeps no icon set, so
- * a story document without one draws no artwork.
+ * Preparing ignores the host's registrations, which the real port reads to
+ * repair icon names with whitespace, and the fake exports only the icon set
+ * it drew with, without the used icons the real export adds (ADR ICO-4).
  * A step armed with `failNext` throws before it changes anything.
  */
 export class FakeEditorSessionPort implements EditorSessionPort<
@@ -187,10 +189,18 @@ export class FakeEditorSessionPort implements EditorSessionPort<
                     throw new Error("A prepared story is drawn only once");
                 }
                 this.drawn.add(prepared);
-                session.story = structuredClone(prepared.document);
-                session.iconCatalog.receiveDocumentIconSet(
-                    documentIconSet(prepared.document),
-                );
+                const iconSet = session.iconCatalog
+                    .hostRegistrations()
+                    .iconSetFor(documentIconSet(prepared.document));
+                session.iconCatalog.receiveDocumentIconSet(iconSet);
+                session.story = {
+                    ...structuredClone(prepared.document),
+                    iconSet: {
+                        name: iconSet.name,
+                        actors: iconSet.actors.toRecord(),
+                        workObjects: iconSet.workObjects.toRecord(),
+                    },
+                };
             },
         };
     }
@@ -306,8 +316,11 @@ export class FakeSessionFollower implements SessionFollower<FakeSession> {
     }
 }
 
-function documentIconSet(document: DomainStoryDocument): IconSet {
-    const { name = "", actors = {}, workObjects = {} } = document.iconSet ?? {};
+function documentIconSet(document: DomainStoryDocument): IconSet | undefined {
+    if (!document.iconSet) {
+        return undefined;
+    }
+    const { name = "", actors = {}, workObjects = {} } = document.iconSet;
     return {
         name,
         actors: Dictionary.fromRecord(actors),

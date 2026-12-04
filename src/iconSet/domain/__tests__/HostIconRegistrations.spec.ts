@@ -161,6 +161,31 @@ describe("HostIconRegistrations", () => {
             ).toEqual(["Boss", "Clerk"]);
         });
 
+        it("keeps the name the host chose before when the host's later choice gives none", () => {
+            const registrations = HostIconRegistrations.none()
+                .withChosenIconSet(iconSet("defaults", { Person: "<person/>" }))
+                .withChosenIconSet({
+                    actors: Dictionary.fromRecord({ Boss: "<boss/>" }),
+                    workObjects: new Dictionary<string>(),
+                });
+
+            expect(plain(registrations.iconSetFor(undefined))).toEqual({
+                name: "defaults",
+                actors: { Boss: "<boss/>" },
+                workObjects: {},
+            });
+        });
+
+        it("is unnamed when the host's only choice gives no name", () => {
+            const registrations =
+                HostIconRegistrations.none().withChosenIconSet({
+                    actors: Dictionary.fromRecord({ Boss: "<boss/>" }),
+                    workObjects: new Dictionary<string>(),
+                });
+
+            expect(registrations.iconSetFor(undefined).name).toBe("");
+        });
+
         it("is an empty, unnamed icon set when the document has none and the host chose none", () => {
             const registrations = HostIconRegistrations.none().withArtwork(
                 "Boss",

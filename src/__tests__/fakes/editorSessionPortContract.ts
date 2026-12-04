@@ -5,6 +5,7 @@ import type {
     PreparedStory,
 } from "../../modeler/domain/ports/EditorSessionPort";
 import { HostIconRegistrations } from "../../iconSet/domain/HostIconRegistrations";
+import { Dictionary } from "../../story/domain/dictionary";
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
 import { aStory } from "../builders/aStory";
 
@@ -153,6 +154,37 @@ export function describeEditorSessionPortContract<
                 .readHostRegistrations();
             expect(handedOn.artworkFor("Person")).toContain(OLD_FILL);
             expect(handedOn.artworkFor("Document")).toBeUndefined();
+            port.dispose(candidate);
+        });
+
+        it("draws a story document without an icon set with the icon set the host chose last (ADR ICO-7)", () => {
+            const port = begin();
+            const candidate = port.createCandidate();
+            port.iconCatalog(candidate).restoreHostRegistrations(
+                HostIconRegistrations.none().withChosenIconSet({
+                    name: "host icons",
+                    actors: Dictionary.fromRecord({
+                        Person: artwork(OLD_FILL),
+                    }),
+                    workObjects: Dictionary.fromRecord({
+                        Document: artwork("#0000aa"),
+                    }),
+                }),
+            );
+            const importer = port.importer(candidate);
+            const withoutIconSet = {
+                domainStory: story().domainStory,
+            } as DomainStoryDocument;
+
+            importer.materialize(importer.prepare(withoutIconSet));
+
+            const exported = port.exporter(candidate).createDocument();
+            expect(exported.iconSet.name).toBe("host icons");
+            expect(Object.keys(exported.iconSet.actors)).toEqual(["Person"]);
+            expect(exported.iconSet.actors["Person"]).toContain(OLD_FILL);
+            expect(Object.keys(exported.iconSet.workObjects)).toEqual([
+                "Document",
+            ]);
             port.dispose(candidate);
         });
 

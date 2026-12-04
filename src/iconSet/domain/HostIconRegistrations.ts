@@ -1,5 +1,9 @@
 import { Dictionary } from "../../story/domain/dictionary";
 import type { IconSet } from "../../story/domain/iconSet";
+import { artworkOf } from "./iconSetArtwork";
+
+/** An icon set as the host chooses it: `loadIcons` may leave out the name. */
+export type ChosenIconSet = Omit<IconSet, "name"> & { readonly name?: string };
 
 /**
  * What the host registered with a client (`defaultIcons`, `loadIcons`,
@@ -36,8 +40,12 @@ export class HostIconRegistrations {
         return new HostIconRegistrations(registeredArtwork, chosenIconSet);
     }
 
-    /** Registers every icon of the set, an actor over a same-named work object. */
-    withChosenIconSet(iconSet: IconSet): HostIconRegistrations {
+    /**
+     * Registers every icon of the set, an actor over a same-named work object.
+     * A set without a name keeps the name the host chose before: the name of
+     * the story document shown at the time is not the host's choice.
+     */
+    withChosenIconSet(iconSet: ChosenIconSet): HostIconRegistrations {
         const registeredArtwork = copyOf(this.registeredArtwork);
         artworkOf(iconSet)
             .all()
@@ -46,7 +54,10 @@ export class HostIconRegistrations {
             );
         return new HostIconRegistrations(
             registeredArtwork,
-            copyIconSet(iconSet),
+            copyIconSet({
+                ...iconSet,
+                name: iconSet.name ?? this.chosenIconSet?.name ?? "",
+            }),
         );
     }
 
@@ -106,13 +117,6 @@ export class HostIconRegistrations {
                 : undefined,
         );
     }
-}
-
-/** `Dictionary.set` keeps the first value, so actors win over work objects. */
-function artworkOf(iconSet: IconSet): Dictionary<string> {
-    const artwork = copyOf(iconSet.actors);
-    artwork.appendDict(iconSet.workObjects);
-    return artwork;
 }
 
 function copyIconSet(iconSet: IconSet): IconSet {

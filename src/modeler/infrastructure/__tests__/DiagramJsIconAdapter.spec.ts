@@ -92,27 +92,30 @@ describe("DiagramJsIconAdapter", () => {
             expect(
                 mocks.mockIconSetImportExportService.createIconSetConfiguration,
             ).toHaveBeenCalledWith({
-                name: "",
                 actors: icons.actors,
                 workObjects: {},
             });
             expect(
                 mocks.mockIconSetImportExportService.loadConfiguration,
-            ).toHaveBeenCalled();
+            ).toHaveBeenCalledWith({
+                name: undefined,
+                actors: icons.actors,
+                workObjects: {},
+            });
         });
 
-        it("should keep the currently loaded icon-set name when none is given", () => {
-            // e.g. a host reloading icons after importing a named icon set
+        it("should leave out the icon-set name when the host gives none, not fill in the shown story's name", () => {
+            // The shown story's name is not the host's choice (ADR ICO-7).
             mocks.mockIconDictionaryService.getIconSetName.mockReturnValue(
-                "default",
+                "icons of the shown story",
             );
 
             adapter.loadIcons({ actors: { Test: "<svg>test</svg>" } });
 
             expect(
-                mocks.mockIconSetImportExportService.createIconSetConfiguration,
+                mocks.mockIconSetImportExportService.loadConfiguration,
             ).toHaveBeenCalledWith(
-                expect.objectContaining({ name: "default" }),
+                expect.objectContaining({ name: undefined }),
             );
         });
 
@@ -124,7 +127,7 @@ describe("DiagramJsIconAdapter", () => {
             adapter.loadIcons({ name: "custom", actors: {} });
 
             expect(
-                mocks.mockIconSetImportExportService.createIconSetConfiguration,
+                mocks.mockIconSetImportExportService.loadConfiguration,
             ).toHaveBeenCalledWith(expect.objectContaining({ name: "custom" }));
         });
 

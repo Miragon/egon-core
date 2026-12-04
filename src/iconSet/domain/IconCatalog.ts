@@ -1,6 +1,10 @@
 import { Dictionary } from "../../story/domain/dictionary";
 import type { IconSet } from "../../story/domain/iconSet";
-import { HostIconRegistrations } from "./HostIconRegistrations";
+import {
+    type ChosenIconSet,
+    HostIconRegistrations,
+} from "./HostIconRegistrations";
+import { artworkOf } from "./iconSetArtwork";
 
 /**
  * The icon catalog of one editor session: artwork by icon name, kept whether
@@ -25,7 +29,7 @@ export class IconCatalog {
     }
 
     /** `loadIcons` and `defaultIcons`. */
-    chooseHostIconSet(iconSet: IconSet): void {
+    chooseHostIconSet(iconSet: ChosenIconSet): void {
         this.registrations = this.registrations.withChosenIconSet(iconSet);
         this.showAll(iconSet);
     }
@@ -50,12 +54,10 @@ export class IconCatalog {
         return this.registrations;
     }
 
-    /** Actors first, because `Dictionary.set` keeps the first value. */
-    private showAll(iconSet: IconSet): void {
-        const incoming = new Dictionary<string>();
-        incoming.appendDict(iconSet.actors);
-        incoming.appendDict(iconSet.workObjects);
-        incoming.all().forEach(({ key, value }) => this.show(key, value));
+    private showAll(iconSet: ChosenIconSet): void {
+        artworkOf(iconSet)
+            .all()
+            .forEach(({ key, value }) => this.show(key, value));
     }
 
     private show(iconName: string, artwork: string): void {

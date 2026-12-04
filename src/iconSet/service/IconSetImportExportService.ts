@@ -3,6 +3,7 @@ import {
     IconSet,
     IconSetExportConfiguration,
 } from "../../story/domain/iconSet";
+import type { ChosenIconSet } from "../domain/HostIconRegistrations";
 import { Dictionary } from "../../story/domain/dictionary";
 import { ElementTypes } from "../../story/domain/elementTypes";
 import { UsedIconList } from "../../story/domain/UsedIconList";
@@ -44,38 +45,41 @@ export class IconSetImportExportService {
         };
     }
 
-    /** Loads an icon set the host chose. */
-    public loadConfiguration(customConfig: IconSet): void {
+    /**
+     * Loads an icon set the host chose. Without a name, the host keeps the
+     * name it chose before (ADR ICO-7).
+     */
+    public loadConfiguration(customConfig: ChosenIconSet): void {
         this.iconDictionaryService.updateIconRegistries(customConfig);
     }
 
     /**
-     * Loads the icon set an imported story document gets: its own, or for a
+     * Selects the icon set an imported story document gets: its own, or for a
      * document without one the icon set the host chose last (ADR ICO-7).
      */
-    public loadDocumentConfiguration(
-        fileConfiguration: FileConfiguration | undefined,
+    public importDocumentIconSet(
+        iconSetOfDocument: FileConfiguration | undefined,
     ): IconSet {
         return this.iconDictionaryService.importDocumentIconSet(
-            this.documentIconSet(fileConfiguration),
+            this.toIconSet(iconSetOfDocument),
         );
     }
 
     /** The icon names a reference in the given story document may resolve to. */
     public resolvableIconNames(
-        fileConfiguration: FileConfiguration | undefined,
+        iconSetOfDocument: FileConfiguration | undefined,
     ): ReadonlySet<string> {
         return this.iconDictionaryService.resolvableIconNames(
-            this.documentIconSet(fileConfiguration),
+            this.toIconSet(iconSetOfDocument),
         );
     }
 
-    private documentIconSet(
-        fileConfiguration: FileConfiguration | undefined,
+    private toIconSet(
+        iconSetOfDocument: FileConfiguration | undefined,
     ): IconSet | undefined {
-        return fileConfiguration === undefined
+        return iconSetOfDocument === undefined
             ? undefined
-            : this.createIconSetConfiguration(fileConfiguration);
+            : this.createIconSetConfiguration(iconSetOfDocument);
     }
 
     getCurrentConfigurationForExport(): IconSetExportConfiguration | undefined {

@@ -19,10 +19,10 @@ export interface SessionImporter<Prepared extends PreparedStory> {
     /**
      * Draws a prepared story into a session that shows nothing yet, and adds
      * the document's artwork to that session's icon catalog (ADR ICO-7). A
-     * story document without an icon set gets the icon set the host chose
-     * last. A prepared story
-     * is drawn once: its element records become the drawn elements' records,
-     * so a second session needs a story prepared again.
+     * story document without an icon set is drawn with the icon set the host
+     * chose last, as restored into the session. A prepared story is drawn
+     * once: its element records become the drawn elements' records, so a
+     * second session needs a story prepared again.
      */
     materialize(prepared: Prepared): void;
 }

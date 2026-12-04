@@ -6,7 +6,11 @@ import { IconStyleSheetPort } from "../domain/ports/IconStyleSheetPort";
 import { IconSanitizerPort } from "../domain/ports/IconSanitizerPort";
 import type { IconCategory } from "../domain/IconTypes";
 import { IconCatalog } from "../domain/IconCatalog";
-import type { HostIconRegistrations } from "../domain/HostIconRegistrations";
+import type {
+    ChosenIconSet,
+    HostIconRegistrations,
+} from "../domain/HostIconRegistrations";
+import { artworkOf } from "../domain/iconSetArtwork";
 
 export const ICON_CSS_CLASS_PREFIX = "icon-domain-story-";
 
@@ -78,13 +82,22 @@ export class IconDictionaryService {
     }
 
     /** The host chose this icon set (`loadIcons`, `defaultIcons`). */
-    updateIconRegistries(config: IconSet): void {
-        const sanitizedConfig = this.sanitizeIconSet(config);
+    updateIconRegistries(config: ChosenIconSet): void {
+        const sanitizedConfig: ChosenIconSet = {
+            name: config.name,
+            actors: this.sanitizeDictionary(config.actors),
+            workObjects: this.sanitizeDictionary(config.workObjects),
+        };
         this.catalog.chooseHostIconSet(sanitizedConfig);
         this.addIconsToCss(artworkOf(sanitizedConfig));
 
-        // Import replaces the selection rather than merging (ADR ICO-3).
-        this.setIconSet(sanitizedConfig);
+        // Import replaces the selection rather than merging (ADR ICO-3). A
+        // set without a name keeps the shown story's name, so reloading icons
+        // after an import does not strip it from the next export.
+        this.setIconSet({
+            ...sanitizedConfig,
+            name: sanitizedConfig.name ?? this.iconSetName,
+        });
     }
 
     /**
@@ -159,7 +172,7 @@ export class IconDictionaryService {
     }
 
     /**
-     * The pool first, then the selected dictionaries for registrations that
+     * The icon catalog first, then the selected dictionaries for registrations that
      * bypass it. Returns "" on a miss, so an element whose icon is absent
      * renders empty instead of crashing the render pass.
      */
@@ -264,12 +277,4 @@ export class IconDictionaryService {
         }
         throw new Error(`Unsupported icon element type: ${type}`);
     }
-}
-
-/** `Dictionary.set` keeps the first value, so actors win over work objects. */
-function artworkOf(iconSet: IconSet): Dictionary<string> {
-    const artwork = new Dictionary<string>();
-    artwork.appendDict(iconSet.actors);
-    artwork.appendDict(iconSet.workObjects);
-    return artwork;
 }

@@ -66,6 +66,15 @@ function storyWithoutIconSet(): DomainStoryDocument {
     ] as unknown as DomainStoryDocument;
 }
 
+/** A story document from before icon sets: the `dst` envelope alone. */
+function dstEnvelopeWithoutIconSet(): DomainStoryDocument {
+    return {
+        dst: aStory()
+            .actor("actor_person", { icon: "Person", label: "Clerk" })
+            .build(),
+    } as unknown as DomainStoryDocument;
+}
+
 function elementType(document: DomainStoryDocument, id: string): string {
     const record = (
         document.domainStory.businessObjects as readonly {
@@ -127,6 +136,17 @@ describe("icon references resolve from registered icons and the document only (A
             expect(JSON.stringify(exported)).not.toContain("boss-of-story-a");
         });
 
+        it("stays without artwork in the visual export after an earlier story brought that icon", async () => {
+            const { client } = await aClient();
+            client.import(storyA());
+
+            client.import(storyB());
+
+            const { svg } = await client.exportSVG();
+            expect(svg).not.toContain("boss-of-story-a");
+            expect(svg).toContain('data-artwork="person"');
+        });
+
         it("is not repaired to the hyphenated name of an icon an earlier story brought", async () => {
             const spacedReference = aStory()
                 .titled("spaced reference")
@@ -177,6 +197,32 @@ describe("icon references resolve from registered icons and the document only (A
                 name: "loaded by the host",
                 selected: { actor: ["Boss"], workObject: ["Document"] },
             });
+        });
+
+        it("gets the host's icon set in the legacy dst envelope as well", async () => {
+            const { client } = await aClient({ defaultIcons: HOST_ICONS });
+
+            client.import(dstEnvelopeWithoutIconSet());
+
+            expect(client.getIconConfiguration()).toMatchObject({
+                name: "host icons",
+                selected: { actor: ["Person"], workObject: ["Document"] },
+            });
+        });
+
+        it("keeps the name the host chose when a later loadIcons call gives none, not the name an earlier story brought", async () => {
+            const { client } = await aClient({ defaultIcons: HOST_ICONS });
+            client.import(storyA());
+            client.loadIcons({ actors: { Person: PERSON } });
+            expect(client.export().iconSet.name).toBe("icons of story A");
+
+            client.import(storyWithoutIconSet());
+
+            expect(client.getIconConfiguration()).toMatchObject({
+                name: "host icons",
+                selected: { actor: ["Person"], workObject: [] },
+            });
+            expect(client.export().iconSet.name).toBe("host icons");
         });
 
         it("does not get the icon set an earlier story document brought", async () => {

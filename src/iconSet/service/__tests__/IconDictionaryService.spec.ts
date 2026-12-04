@@ -664,6 +664,29 @@ describe("IconDictionaryService host registrations and story documents (ADR ICO-
         });
     });
 
+    it("keeps the shown story's icon-set name in the selection, and the host's earlier name as its choice, when the host chooses a set without a name", () => {
+        const service = aService();
+        service.updateIconRegistries(
+            iconSet({ Person: "<person/>" }, {}, "host"),
+        );
+        service.importDocumentIconSet(
+            iconSet({ Boss: "<boss/>" }, {}, "story A"),
+        );
+
+        service.updateIconRegistries({
+            actors: Dictionary.fromRecord({ Clerk: "<clerk/>" }),
+            workObjects: new Dictionary<string>(),
+        });
+
+        expect(service.getIconSetName()).toBe("story A");
+        expect(service.getActorsDictionary().toRecord()).toEqual({
+            Clerk: "<clerk/>",
+        });
+        expect(service.hostRegistrations().iconSetFor(undefined).name).toBe(
+            "host",
+        );
+    });
+
     it("restores the host's registrations into a new session, published to CSS", () => {
         const previous = aService();
         previous.updateIconRegistries(iconSet({ Person: "<person/>" }, {}));

@@ -134,7 +134,7 @@ export class DomainStoryImportService {
 
     materialize(prepared: PreparedImport): void {
         const iconSet: IconSet =
-            this.iconSetImportExportService.loadDocumentConfiguration(
+            this.iconSetImportExportService.importDocumentIconSet(
                 prepared.iconSetConfiguration,
             );
         const groupElements = new Map<string, ElementLike>();
