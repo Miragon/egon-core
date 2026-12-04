@@ -3,7 +3,9 @@ import "../../../../styles.scss";
 
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
+import type Canvas from "diagram-js/lib/core/Canvas";
 import type { Element } from "diagram-js/lib/model/Types";
+import type DirectEditing from "diagram-js-direct-editing/lib/DirectEditing";
 
 import {
     createTestModeler,
@@ -129,6 +131,35 @@ describe("canvas label editing", () => {
         expect(annotation.width).toBeGreaterThan(0);
         expect(annotation.height).toBeGreaterThan(0);
     });
+
+    // DirectEditing hands on an unchanged text whenever the edit box differs
+    // in size from the bounds it was opened with (ADR EDT-5).
+    it.each([0.75, 1, 1.37, 2])(
+        "adds no undo step for a direct edit confirmed unchanged at zoom %s",
+        async (zoom) => {
+            modeler = createTestModeler();
+            const actor = addActor(modeler, {
+                point: { x: 120, y: 120 },
+                name: "Buyer",
+            });
+            const annotation = addAnnotation(modeler, {
+                point: { x: 300, y: 310 },
+            });
+            modeler.modeling.updateLabel(annotation, "only on Mondays");
+            modeler.commandStack.clear();
+            modeler.get<Canvas>("canvas").zoom(zoom);
+            const directEditing = modeler.get<DirectEditing>("directEditing");
+
+            const stepsAdded = [actor, annotation].map((element) => {
+                directEditing.activate(element);
+                directEditing.complete();
+                return modeler!.commandStack.canUndo();
+            });
+
+            expect(stepsAdded).toEqual([false, false]);
+            expect(annotation.businessObject.text).toBe("only on Mondays");
+        },
+    );
 
     it("edits numbered and response activities through their popup", async () => {
         modeler = createTestModeler();
