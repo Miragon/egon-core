@@ -12,7 +12,9 @@ visual exports.
   ([FND-3](foundations.md#fnd-3)); 2026-12-04 export sorts `businessObjects`
   by the code-point order of their ids instead of `localeCompare()`, because
   new ids contain random letters ([DOC-6](#doc-6)) and the locale-aware order
-  differed between runtimes
+  differed between runtimes; 2026-12-04 the public type names the known
+  fields of the v4 shape, and unknown fields pass through it
+  ([DOC-4](#doc-4))
 - Enforced by: `FormatCompatibilityMatrix.browser.spec.ts`,
   `ExportFileParser.spec.ts`, `RenderFreeRoundTrip.browser.spec.ts`,
   `DomainStoryExportService.spec.ts`
@@ -41,8 +43,10 @@ That needs a deliberate compatibility policy, not piecemeal fixes.
 - Export always writes the v4.0.0 envelope: `businessObjects` sorted by the
   code-point order of their ids for stable diffs, metadata on `domainStory`,
   and no legacy trailer. The order does not depend on the runtime's locale.
-- The public `DomainStoryDocument` type matches the v4 file shape exactly, so
-  hosts round-trip files with plain `JSON.parse` and `JSON.stringify`.
+- The public `DomainStoryDocument` type matches the known fields of the v4
+  file shape, so hosts round-trip files with plain `JSON.parse` and
+  `JSON.stringify`. Unknown fields pass through without being named in the
+  type ([DOC-4](#doc-4)).
 - Story-level metadata lives in a session-scoped
   `DomainStoryPropertiesService`, because the element registry cannot hold
   story fields.
@@ -105,8 +109,8 @@ A written file follows these element-level rules:
   list completed with the legacy work-object types and icon names;
   2026-12-04 the parser validates the fields it knows and keeps every other
   field at every level, instead of rebuilding the envelope, `domainStory`,
-  `scope`, `iconSet` and waypoints from the fields it knows
-  ([DOC-4](#doc-4))
+  `scope`, `iconSet` and waypoints from the fields it knows, and waypoints
+  reach diagram-js with their unknown fields ([DOC-4](#doc-4))
 
 **Context.** Imported files are untrusted and sometimes damaged. Activity
 edges can point at missing elements, which would hand diagram-js connections
@@ -118,7 +122,9 @@ save.
 
 - Normalize, validate, and repair the data before touching the active editor.
   Pass diagram-js explicit, validated attributes, not a spread of the imported
-  record.
+  record. A waypoint is the exception: diagram-js gets the validated waypoint
+  record itself, unknown fields included, because diagram-js moves a point in
+  place and the fields then move with it ([DOC-4](#doc-4)).
 - Validate the fields the parser reads and copy every other field as it
   stands, at every level of the story document ([DOC-4](#doc-4)). The copy is
   deep, so a host that changes the document after `import()` changes nothing
@@ -247,9 +253,10 @@ must work with negative coordinates.
 
 - Status: accepted
 - History: 2026-12-02 decided; 2026-12-04 accepted: the parser and the export
-  keep unknown fields at every level, and the rules for icon-set edits, paste
-  and re-laid-out waypoints were added; [DOC-2](#doc-2) edited in place
-- Enforced by: `unknownFields.spec.ts`, `egnExportFile.spec.ts` and
+  keep unknown fields at every level, and the rules for icon-set edits, paste,
+  icon changes, field order and re-laid-out waypoints were added;
+  [DOC-1](#doc-1) and [DOC-2](#doc-2) edited in place
+- Enforced by: `unknownFields.spec.ts`, `storyDocument.spec.ts` and
   `waypoint.spec.ts` (domain), `ExportFileParser.spec.ts`,
   `UnknownFieldsRoundTrip.browser.spec.ts`, and law L6 of the conformance kit
   in `CollaborativeConformance.browser.spec.ts`
@@ -277,9 +284,14 @@ ignores the rest.
   diagram-js adds at runtime.
 - An unknown field is any field the parser does not read at its level in any
   EGN version. The legacy envelope keys `domain`, `dst` and `config` are
-  known, so a v4 export never writes them back. An export writes the known
-  fields of a level first and the unknown ones after them. An unknown field
-  never replaces a known one.
+  known, so a v4 export never writes them back. An unknown field never
+  replaces a field the export writes.
+- On the envelope, on `domainStory`, on `scope` and on `iconSet`, an export
+  writes the known fields first and the unknown ones after them. An element
+  record keeps the field order it was imported with, and a field the editor
+  adds later comes last. A waypoint keeps its imported field order until an
+  edit writes its record anew; then its known fields come first. A canonical
+  order is left to [DOC-5](#doc-5).
 - A level that an older format lacks has nothing to keep: a bare element
   array has no envelope and no icon set, and a legacy `dst` array has no
   `domainStory` object and no `scope`. Where an older format has the level,
@@ -303,13 +315,18 @@ ignores the rest.
   belong to the story document, not to the icon set the editor shows. No edit
   changes them: `loadIcons()`, `addIcon()`, `removeIcon()` and
   `setIconOrder()` keep them, and only the next import replaces them.
-- An element keeps its unknown fields through every edit of it. A pasted copy
-  gets a new id and none of the unknown fields of its original; it carries
-  only what the editor knows, such as its label and color.
+- An element keeps its unknown fields through every edit of it. Changing the
+  icon of an actor or a work object replaces it with a new element under a
+  new id, but the user sees the same element, so the replacement takes the
+  unknown fields of the element it replaces. An undo restores the original
+  with its own fields. A pasted copy gets a new id and none of the unknown
+  fields of its original, because the original stays; the copy carries only
+  what the editor knows, such as its label and color.
 - A waypoint keeps its unknown fields while diagram-js moves it, because
-  diagram-js moves a point in place. A layout that replaces the route of a
-  connection replaces its points, and the new points carry none. An undo
-  restores the old points and their fields.
+  diagram-js moves a point in place, and when the direction of its activity
+  is reversed, because that reuses the points. A layout that replaces the
+  route of a connection replaces its points, and the new points carry none.
+  An undo restores the old points and their fields.
 - The parser and the export need a pass-through for each level, and specs
   that prove it per level.
 - The public `DomainStoryDocument` type does not list unknown fields, so an

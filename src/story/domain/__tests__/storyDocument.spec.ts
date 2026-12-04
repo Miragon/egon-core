@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createEgnExportFile, type EgnExportContent } from "../egnExportFile";
+import {
+    createStoryDocument,
+    type StoryDocumentContent,
+} from "../storyDocument";
 import { NO_UNKNOWN_FIELDS } from "../unknownFields";
 import { DomainPurity, Granularity_Grain, PointInTime } from "../scope";
 import type { BusinessObject } from "../businessObject";
@@ -12,7 +15,7 @@ const actor = {
     y: 20,
 } as unknown as BusinessObject;
 
-const content: EgnExportContent = {
+const content: StoryDocumentContent = {
     iconSet: {
         name: "set",
         actors: { Person: "<svg/>" },
@@ -28,9 +31,9 @@ const content: EgnExportContent = {
     },
 };
 
-describe("createEgnExportFile", () => {
+describe("createStoryDocument", () => {
     it("writes the v4.0.0 envelope, with the story's metadata on domainStory", () => {
-        expect(createEgnExportFile(content, NO_UNKNOWN_FIELDS)).toEqual({
+        expect(createStoryDocument(content, NO_UNKNOWN_FIELDS)).toEqual({
             iconSet: {
                 name: "set",
                 actors: { Person: "<svg/>" },
@@ -59,7 +62,7 @@ describe("createEgnExportFile", () => {
     });
 
     it("writes no scope for a story that has none", () => {
-        const file = createEgnExportFile(
+        const file = createStoryDocument(
             { ...content, scope: undefined },
             NO_UNKNOWN_FIELDS,
         );
@@ -73,7 +76,7 @@ describe("createEgnExportFile", () => {
     });
 
     it("writes the unknown envelope fields after iconSet and domainStory", () => {
-        const file = createEgnExportFile(content, {
+        const file = createStoryDocument(content, {
             ...NO_UNKNOWN_FIELDS,
             envelope: { "x-vendor-envelope": "kept", revision: 7 },
         });
@@ -91,7 +94,7 @@ describe("createEgnExportFile", () => {
     });
 
     it("writes the unknown domainStory fields after its known fields", () => {
-        const file = createEgnExportFile(content, {
+        const file = createStoryDocument(content, {
             ...NO_UNKNOWN_FIELDS,
             domainStory: { author: { name: "Ada" } },
         });
@@ -108,7 +111,7 @@ describe("createEgnExportFile", () => {
     });
 
     it("writes the unknown scope fields after its known fields", () => {
-        const file = createEgnExportFile(content, {
+        const file = createStoryDocument(content, {
             ...NO_UNKNOWN_FIELDS,
             scope: { audience: "board" },
         });
@@ -128,7 +131,7 @@ describe("createEgnExportFile", () => {
     });
 
     it("writes the unknown iconSet fields after its known fields", () => {
-        const file = createEgnExportFile(content, {
+        const file = createStoryDocument(content, {
             ...NO_UNKNOWN_FIELDS,
             iconSet: { license: "CC-BY" },
         });
@@ -142,7 +145,7 @@ describe("createEgnExportFile", () => {
     });
 
     it("never lets an unknown field overwrite the version an export writes", () => {
-        const file = createEgnExportFile(content, {
+        const file = createStoryDocument(content, {
             ...NO_UNKNOWN_FIELDS,
             domainStory: { version: "9.9.9" },
             envelope: { domainStory: "replaced" },
@@ -160,7 +163,7 @@ describe("createEgnExportFile", () => {
             incoming: [],
         } as unknown as BusinessObject;
 
-        const file = createEgnExportFile(
+        const file = createStoryDocument(
             { ...content, businessObjects: [live] },
             NO_UNKNOWN_FIELDS,
         );
@@ -180,7 +183,7 @@ describe("createEgnExportFile", () => {
     it("keeps the order of the elements it is given", () => {
         const second = { ...actor, id: "shape_0" } as BusinessObject;
 
-        const file = createEgnExportFile(
+        const file = createStoryDocument(
             { ...content, businessObjects: [actor, second] },
             NO_UNKNOWN_FIELDS,
         );

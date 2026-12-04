@@ -338,6 +338,9 @@ function withForeignFields(text: string): string {
     document.domainStory.businessObjects.find(
         (element: { id: string }) => element.id === "shape_1001",
     )["x-vendor-element"] = "kept";
+    document.domainStory.businessObjects.find(
+        (element: { id: string }) => element.id === "connection_2001",
+    ).waypoints[0]["x-vendor-waypoint"] = "kept";
     return JSON.stringify(document);
 }
 
@@ -409,6 +412,7 @@ const harness: ConformanceHarness = {
                 '"x-vendor-story": "kept"',
                 '"x-vendor-scope": "kept"',
                 '"x-vendor-element": "kept"',
+                '"x-vendor-waypoint": "kept"',
             ],
         },
     ],

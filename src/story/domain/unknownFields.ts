@@ -48,12 +48,36 @@ const KNOWN_FIELDS: Readonly<Record<StoryDocumentLevel, readonly string[]>> =
         waypointOriginal: Object.freeze(["x", "y"]),
     });
 
-/** The bpmn-js leftovers and the inverse of `parent` (ADR DOC-1, DOC-2). */
-const STRIPPED_ELEMENT_FIELDS: readonly string[] = Object.freeze([
+/** BPMN moddle leftovers that v1.3.0–4.0.0 files still carry. */
+export const BPMN_PROPERTIES: readonly string[] = Object.freeze([
     "$type",
     "$descriptor",
     "di",
+]);
+
+/** The bpmn-js leftovers and the inverse of `parent` (ADR DOC-1, DOC-2). */
+const STRIPPED_ELEMENT_FIELDS: readonly string[] = Object.freeze([
+    ...BPMN_PROPERTIES,
     "children",
+]);
+
+/** Every field the editor reads or writes on an element record. */
+const KNOWN_ELEMENT_FIELDS: readonly string[] = Object.freeze([
+    "id",
+    "type",
+    "name",
+    "text",
+    "pickedColor",
+    "parent",
+    "number",
+    "multipleNumberAllowed",
+    "x",
+    "y",
+    "width",
+    "height",
+    "source",
+    "target",
+    "waypoints",
 ]);
 
 /** What diagram-js keeps on a live element, never part of its record. */
@@ -90,17 +114,46 @@ export function readUnknownFields(
 
 /**
  * The known fields first, then the unknown ones. An unknown field never
- * replaces a known field, because the known fields are the editor's state.
+ * replaces a known field, because the known fields are the editor's state;
+ * a field the export writes counts as known even if its level does not list
+ * it.
  */
 export function writeUnknownFields<T extends object>(
     level: StoryDocumentLevel,
     knownFields: T,
     unknownFields: UnknownFields,
 ): T {
+    return appendFields(knownFields, unknownFields, KNOWN_FIELDS[level]);
+}
+
+/**
+ * An element that replaces another in place, such as an actor whose icon
+ * changes, is the same element to the user: it gets the known fields it is
+ * given, then the unknown fields of the element it replaces (ADR DOC-4).
+ */
+export function replacementElementRecord<T extends object>(
+    knownFields: T,
+    replacedRecord: FieldRecord,
+): T {
+    const unknownFields = copyFieldsExcept(replacedRecord, [
+        ...KNOWN_ELEMENT_FIELDS,
+        ...STRIPPED_ELEMENT_FIELDS,
+        ...BOOKKEEPING_FIELDS,
+    ]);
+    return appendFields(knownFields, unknownFields, []);
+}
+
+function appendFields<T extends object>(
+    knownFields: T,
+    unknownFields: UnknownFields,
+    knownNames: readonly string[],
+): T {
     const written = { ...knownFields } as Record<string, unknown>;
-    const known = KNOWN_FIELDS[level];
     for (const name of Object.keys(unknownFields)) {
-        if (!known.includes(name)) {
+        if (
+            !knownNames.includes(name) &&
+            !Object.prototype.hasOwnProperty.call(written, name)
+        ) {
             defineField(written, name, unknownFields[name]);
         }
     }
@@ -119,7 +172,7 @@ export function copyImportedElementRecord(
 
 /**
  * A validated waypoint keeps every field in source order, so an untouched
- * open → save stays byte-stable. diagram-js gets this record as its point and
+ * import → export stays byte-stable. diagram-js gets this record as its point and
  * moves it in place, which carries the unknown fields along.
  */
 export function copyImportedWaypointRecord(

@@ -5,7 +5,7 @@ import {
 import { BusinessObject } from "../domain/businessObject";
 import { IconSetExportConfiguration } from "../domain/iconSet";
 import { IconSetImportExportService } from "../../iconSet/service";
-import { createEgnExportFile } from "../domain/egnExportFile";
+import { createStoryDocument } from "../domain/storyDocument";
 import type { CanvasObject } from "../domain/canvasObject";
 import type { DomainStoryDocument } from "../domain/DomainStoryDocument";
 import { isAnnotation } from "../domain/elementPredicates";
@@ -67,7 +67,7 @@ export class DomainStoryExportService {
                 this.elementRegistryService.getUsedIcons(),
             ) ?? EMPTY_ICON_SET;
 
-        return createEgnExportFile(
+        return createStoryDocument(
             {
                 iconSet,
                 businessObjects,

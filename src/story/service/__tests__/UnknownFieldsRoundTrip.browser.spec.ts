@@ -17,6 +17,7 @@ import type { DomainStoryDocument } from "../../domain/DomainStoryDocument";
 import { PointInTime } from "../../domain/scope";
 import type { DomainStoryElementFactory } from "../../../modeler/infrastructure/element-factory/DomainStoryElementFactory";
 import type { DomainStoryModeling } from "../../../modeler/infrastructure/modeling/DomainStoryModeling";
+import type { DomainStoryReplace } from "../../../modeler/infrastructure/replace/DomainStoryReplace";
 
 /**
  * A story document keeps its unknown fields on every level from import to
@@ -209,6 +210,46 @@ describe("unknown fields round trip (browser)", () => {
                 expect(Object.keys(point.original).sort()).toEqual(["x", "y"]);
             }
         }
+
+        undo(booted);
+        expectEveryUnknownField(booted.client.export());
+    });
+
+    it("keeps a waypoint's unknown fields when the activity's direction is reversed, and after its undo", async () => {
+        const booted = await importStory(storyWithUnknownFields());
+        const activity = element(booted, "activity_1");
+
+        booted.services
+            .get<CommandStack>("commandStack")
+            .execute("activity.directionChange", {
+                businessObject: activity.businessObject,
+                newNumber: null,
+                element: activity,
+            });
+
+        const reversed = exported(
+            booted.client.export(),
+            "activity_1",
+        ).waypoints;
+        expect(reversed[0].original.snapped).toBe(true);
+        expect(reversed[1].curve).toBe("smooth");
+
+        undo(booted);
+        expectEveryUnknownField(booted.client.export());
+    });
+
+    it("keeps an element's unknown fields when its icon changes, and after its undo", async () => {
+        const booted = await importStory(storyWithUnknownFields());
+
+        const replaced = booted.services
+            .get<DomainStoryReplace>("domainStoryReplace")
+            .replaceElement(element(booted, "alice"), {
+                type: "domainStory:actorSystem",
+            } as Partial<Shape>);
+
+        const record = exported(booted.client.export(), replaced.id);
+        expect(record.type).toBe("domainStory:actorSystem");
+        expect(record["x-vendor-element"]).toEqual({ ref: "A-17" });
 
         undo(booted);
         expectEveryUnknownField(booted.client.export());

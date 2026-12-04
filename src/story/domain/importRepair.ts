@@ -9,6 +9,7 @@ import {
     isWorkObject,
 } from "./elementPredicates";
 import { nextAvailableActivityNumber } from "./activityNumbering";
+import { BPMN_PROPERTIES } from "./unknownFields";
 
 /**
  * Repairs that make historical EGN files renderable. Egon.io has written
@@ -179,9 +180,6 @@ export function numberActivitiesFromActors(
 
     return elements;
 }
-
-/** BPMN moddle leftovers that v1.3.0–4.0.0 files still carry. */
-const BPMN_PROPERTIES = ["$type", "$descriptor", "di"] as const;
 
 /**
  * `delete`, not `= undefined`: import spreads the business object into the

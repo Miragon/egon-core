@@ -5,6 +5,7 @@ import {
     copyImportedWaypointRecord,
     exportedElementRecord,
     readUnknownFields,
+    replacementElementRecord,
     writeUnknownFields,
 } from "../unknownFields";
 
@@ -157,6 +158,19 @@ describe("writeUnknownFields", () => {
             expect(written).toEqual({});
         },
     );
+
+    it("never lets an unknown field replace a field the export writes, even one its level does not list", () => {
+        const written = writeUnknownFields(
+            "scope",
+            { granularity: "fine-grained", "x-editor": "current" },
+            { "x-editor": "stale" },
+        );
+
+        expect(written).toEqual({
+            granularity: "fine-grained",
+            "x-editor": "current",
+        });
+    });
 
     it("leaves the known fields untouched when there is nothing to add", () => {
         const known = { granularity: "fine-grained" };
@@ -333,5 +347,78 @@ describe("exportedElementRecord", () => {
         exportedElementRecord(live);
 
         expect(live).toEqual({ id: "shape_1", children: ["shape_2"] });
+    });
+});
+
+describe("replacementElementRecord", () => {
+    it("gives the replacement the unknown fields of the element it replaces", () => {
+        const record = replacementElementRecord(
+            { type: "domainStory:actorSystem", name: "Alice" },
+            {
+                id: "alice",
+                type: "domainStory:actorPerson",
+                name: "Alice",
+                "x-vendor": { ref: "A-17" },
+            },
+        );
+
+        expect(record).toEqual({
+            type: "domainStory:actorSystem",
+            name: "Alice",
+            "x-vendor": { ref: "A-17" },
+        });
+        expect(Object.keys(record)).toEqual(["type", "name", "x-vendor"]);
+    });
+
+    it("takes none of the known fields of the element it replaces", () => {
+        expect(
+            replacementElementRecord(
+                { type: "domainStory:workObjectEmail" },
+                {
+                    id: "invoice",
+                    type: "domainStory:workObjectDocument",
+                    name: "Invoice",
+                    text: "a note",
+                    pickedColor: "#123456",
+                    parent: "group_1",
+                    number: 1,
+                    multipleNumberAllowed: true,
+                    x: 1,
+                    y: 2,
+                    width: 3,
+                    height: 4,
+                    source: "a",
+                    target: "b",
+                    waypoints: [],
+                },
+            ),
+        ).toEqual({ type: "domainStory:workObjectEmail" });
+    });
+
+    it("takes neither the keys import repair strips nor diagram-js bookkeeping", () => {
+        expect(
+            replacementElementRecord(
+                { type: "domainStory:actorSystem" },
+                {
+                    $type: "bpmn:Task",
+                    $descriptor: {},
+                    di: {},
+                    children: ["shape_2"],
+                    ...BOOKKEEPING,
+                },
+            ),
+        ).toEqual({ type: "domainStory:actorSystem" });
+    });
+
+    it("copies the unknown fields deeply, so undoing the replacement keeps the original apart", () => {
+        const replaced = { id: "alice", "x-vendor": { tags: ["a"] } };
+
+        const record = replacementElementRecord({}, replaced) as Record<
+            string,
+            { tags: string[] }
+        >;
+        record["x-vendor"].tags.push("b");
+
+        expect(replaced["x-vendor"].tags).toEqual(["a"]);
     });
 });

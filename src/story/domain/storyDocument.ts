@@ -15,7 +15,7 @@ import {
 export const WRITTEN_EGN_VERSION = "4.0.0";
 
 /** What the editor holds of a story: everything an export writes but its unknown fields. */
-export interface EgnExportContent {
+export interface StoryDocumentContent {
     readonly iconSet: IconSetExportConfiguration;
     /** In the order the file lists them. */
     readonly businessObjects: readonly BusinessObject[];
@@ -30,8 +30,8 @@ export interface EgnExportContent {
  * its known fields first and the unknown fields the import kept after them
  * (ADR DOC-4).
  */
-export function createEgnExportFile(
-    content: EgnExportContent,
+export function createStoryDocument(
+    content: StoryDocumentContent,
     unknownFields: StoryDocumentUnknownFields,
 ): DomainStoryDocument {
     const domainStory: DomainStoryContent = {

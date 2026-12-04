@@ -164,12 +164,10 @@ export function extractDomainStory(parsed: unknown): DomainStory {
         return extractFromBareArray(parsed, domainStory);
     }
 
-    let content = isPresent(envelope?.domainStory)
-        ? envelope!.domainStory
-        : envelope!.dst;
+    let content = readStoryContent(envelope);
 
-    const contentRecord = asOptionalRecord(content);
-    if (Array.isArray(contentRecord?.businessObjects)) {
+    const contentRecord = readDomainStoryRecord(content);
+    if (contentRecord) {
         domainStory.businessObjects =
             contentRecord.businessObjects as BusinessObject[];
         if (hasOwn(contentRecord, "version")) {
@@ -210,20 +208,29 @@ function readStoryDocumentUnknownFields(
     iconSetRecord: ImportRecord | undefined,
 ): StoryDocumentUnknownFields {
     const envelope = asOptionalRecord(parsed);
-    const content = asOptionalRecord(
-        isPresent(envelope?.domainStory)
-            ? envelope?.domainStory
-            : envelope?.dst,
-    );
-    const domainStory = Array.isArray(content?.businessObjects)
-        ? content
-        : undefined;
+    const domainStory = readDomainStoryRecord(readStoryContent(envelope));
     return {
         envelope: readUnknownFields("envelope", envelope),
         domainStory: readUnknownFields("domainStory", domainStory),
         scope: readUnknownFields("scope", asOptionalRecord(domainStory?.scope)),
         iconSet: readUnknownFields("iconSet", iconSetRecord),
     };
+}
+
+/** The v4 `domainStory` value, else the legacy `dst` value, as the file has it. */
+function readStoryContent(envelope: ImportRecord | undefined): unknown {
+    return isPresent(envelope?.domainStory)
+        ? envelope?.domainStory
+        : envelope?.dst;
+}
+
+/**
+ * The `domainStory` level exists only as an object with an element array; a
+ * legacy `dst` array, as an array or as JSON text, has no such level.
+ */
+function readDomainStoryRecord(content: unknown): ImportRecord | undefined {
+    const record = asOptionalRecord(content);
+    return Array.isArray(record?.businessObjects) ? record : undefined;
 }
 
 /**

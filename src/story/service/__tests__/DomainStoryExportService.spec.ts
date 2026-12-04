@@ -132,7 +132,7 @@ describe("DomainStoryExportService", () => {
         expect(actors.Person).toBe("<svg/>");
     });
 
-    it("writes back the unknown fields the import kept on each level, after the known fields", () => {
+    it("writes back the unknown fields the import kept on each level", () => {
         const properties = new DomainStoryPropertiesService();
         properties.setProperties(
             "Title",
