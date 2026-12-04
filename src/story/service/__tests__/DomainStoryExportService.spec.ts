@@ -132,6 +132,81 @@ describe("DomainStoryExportService", () => {
         expect(actors.Person).toBe("<svg/>");
     });
 
+    it("writes back the unknown fields the import kept on each level, after the known fields", () => {
+        const properties = new DomainStoryPropertiesService();
+        properties.setProperties(
+            "Title",
+            "",
+            { pointInTime: "to-be" } as any,
+            "4.0.0",
+            {
+                envelope: { "x-vendor-envelope": "kept" },
+                domainStory: { "x-vendor-story": "kept" },
+                scope: { "x-vendor-scope": "kept" },
+                iconSet: { "x-vendor-icons": "kept" },
+            },
+        );
+
+        const result = new DomainStoryExportService(
+            makeRegistry([
+                {
+                    id: "shape_1",
+                    type: "domainStory:actorPerson",
+                    "x-vendor-element": "kept",
+                },
+            ]),
+            makeIconService({ name: "set", actors: {}, workObjects: {} }),
+            properties,
+        ).createDocument() as any;
+
+        expect(result).toEqual({
+            iconSet: {
+                name: "set",
+                actors: {},
+                workObjects: {},
+                "x-vendor-icons": "kept",
+            },
+            domainStory: {
+                businessObjects: [
+                    {
+                        id: "shape_1",
+                        type: "domainStory:actorPerson",
+                        "x-vendor-element": "kept",
+                    },
+                ],
+                title: "Title",
+                description: "",
+                version: "4.0.0",
+                scope: { pointInTime: "to-be", "x-vendor-scope": "kept" },
+                "x-vendor-story": "kept",
+            },
+            "x-vendor-envelope": "kept",
+        });
+    });
+
+    it("writes the unknown icon set fields on the empty icon set of a story without icons", () => {
+        const properties = new DomainStoryPropertiesService();
+        properties.setProperties("", "", undefined, "4.0.0", {
+            envelope: {},
+            domainStory: {},
+            scope: {},
+            iconSet: { "x-vendor-icons": "kept" },
+        });
+
+        const result = new DomainStoryExportService(
+            makeRegistry([]),
+            makeIconService(undefined),
+            properties,
+        ).createDocument() as any;
+
+        expect(result.iconSet).toEqual({
+            name: "",
+            actors: {},
+            workObjects: {},
+            "x-vendor-icons": "kept",
+        });
+    });
+
     it("omits scope when none was set and defaults to an empty icon set", () => {
         const result = new DomainStoryExportService(
             makeRegistry([]),

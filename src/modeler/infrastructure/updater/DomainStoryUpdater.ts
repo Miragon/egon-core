@@ -8,6 +8,7 @@ import { Connection, Element, Parent, Shape } from "diagram-js/lib/model/Types";
 import { isConnection } from "diagram-js/lib/util/ModelUtil";
 import { isBackground, isGroup } from "../../../story/domain/elementPredicates";
 import { isTopLeftInsideGroup } from "../../../story/domain/groupMembership";
+import { LiveWaypoint, waypointRecord } from "../../../story/domain/waypoint";
 import { DomainStoryModeling } from "../modeling/DomainStoryModeling";
 
 const NO_MOVE: Point = { x: 0, y: 0 };
@@ -449,26 +450,14 @@ export class DomainStoryUpdater extends CommandInterceptor {
         };
     }
 
-    private copyWaypoints(connection: Connection): Point[] {
-        return connection.waypoints.map(function (p) {
-            // @ts-expect-error Property original does exist on type Point
-            const original: Point | undefined = p.original;
-
-            if (original) {
-                return {
-                    original: {
-                        x: original.x,
-                        y: original.y,
-                    },
-                    x: p.x,
-                    y: p.y,
-                };
-            } else {
-                return {
-                    x: p.x,
-                    y: p.y,
-                };
-            }
-        });
+    /**
+     * diagram-js moves a point in place and replaces only the points a layout
+     * recomputes, so an imported point keeps its unknown fields until its
+     * route changes, and an undo restores them (ADR DOC-4).
+     */
+    private copyWaypoints(connection: Connection): Record<string, unknown>[] {
+        return connection.waypoints.map((point) =>
+            waypointRecord(point as unknown as LiveWaypoint),
+        );
     }
 }

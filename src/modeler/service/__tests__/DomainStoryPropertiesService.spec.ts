@@ -32,6 +32,36 @@ describe("DomainStoryPropertiesService", () => {
         expect(service.getVersion()).toBe("4.0.0");
     });
 
+    it("has no unknown fields before any import", () => {
+        expect(new DomainStoryPropertiesService().getUnknownFields()).toEqual({
+            envelope: {},
+            domainStory: {},
+            scope: {},
+            iconSet: {},
+        });
+    });
+
+    it("keeps the unknown fields of the last import, and an import without any clears them", () => {
+        const service = new DomainStoryPropertiesService();
+        const unknownFields = {
+            envelope: { "x-vendor-envelope": "kept" },
+            domainStory: { "x-vendor-story": "kept" },
+            scope: { "x-vendor-scope": "kept" },
+            iconSet: { "x-vendor-icons": "kept" },
+        };
+
+        service.setProperties("A", "B", undefined, "4.0.0", unknownFields);
+        expect(service.getUnknownFields()).toEqual(unknownFields);
+
+        service.setProperties("C", "D", undefined, "4.0.0");
+        expect(service.getUnknownFields()).toEqual({
+            envelope: {},
+            domainStory: {},
+            scope: {},
+            iconSet: {},
+        });
+    });
+
     it("overwrites previous properties and can clear the scope", () => {
         const service = new DomainStoryPropertiesService();
 

@@ -71,7 +71,8 @@ export class DomainStoryImportService {
      */
     prepare(story: unknown): PreparedImport {
         const parsed = typeof story === "string" ? JSON.parse(story) : story;
-        const { iconSetConfiguration, domainStory } = parseExportFile(parsed);
+        const { iconSetConfiguration, domainStory, unknownFields } =
+            parseExportFile(parsed);
         const availableIconNames = new Set(
             this.iconDictionaryService.getFullDictionary().keysArray(),
         );
@@ -133,6 +134,7 @@ export class DomainStoryImportService {
                 description: domainStory.description,
                 version: domainStory.version,
                 scope: domainStory.scope,
+                unknownFields,
             },
             groups,
             shapes,
@@ -172,6 +174,7 @@ export class DomainStoryImportService {
             prepared.metadata.description,
             prepared.metadata.scope,
             prepared.metadata.version,
+            prepared.metadata.unknownFields,
         );
     }
 

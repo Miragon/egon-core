@@ -5,7 +5,7 @@ import {
 import { BusinessObject } from "../domain/businessObject";
 import { IconSetExportConfiguration } from "../domain/iconSet";
 import { IconSetImportExportService } from "../../iconSet/service";
-import { EgnExportFile, WRITTEN_EGN_VERSION } from "../domain/egnExportFile";
+import { createEgnExportFile } from "../domain/egnExportFile";
 import type { CanvasObject } from "../domain/canvasObject";
 import type { DomainStoryDocument } from "../domain/DomainStoryDocument";
 import { isAnnotation } from "../domain/elementPredicates";
@@ -59,19 +59,24 @@ export class DomainStoryExportService {
             });
     }
 
-    private createExportFile(businessObjects: BusinessObject[]): EgnExportFile {
+    private createExportFile(
+        businessObjects: BusinessObject[],
+    ): DomainStoryDocument {
         const iconSet =
             this.iconSetImportExportService.getConfigurationForStoryExport(
                 this.elementRegistryService.getUsedIcons(),
             ) ?? EMPTY_ICON_SET;
 
-        return new EgnExportFile(iconSet, {
-            businessObjects,
-            title: this.propertiesService.getTitle(),
-            description: this.propertiesService.getDescription(),
-            version: WRITTEN_EGN_VERSION,
-            scope: this.propertiesService.getScope(),
-        });
+        return createEgnExportFile(
+            {
+                iconSet,
+                businessObjects,
+                title: this.propertiesService.getTitle(),
+                description: this.propertiesService.getDescription(),
+                scope: this.propertiesService.getScope(),
+            },
+            this.propertiesService.getUnknownFields(),
+        );
     }
 }
 

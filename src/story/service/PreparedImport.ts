@@ -1,5 +1,6 @@
 import type { BusinessObject } from "../domain/businessObject";
 import type { Scope } from "../domain/scope";
+import type { StoryDocumentUnknownFields } from "../domain/unknownFields";
 import type { FileConfiguration } from "../../iconSet/service";
 
 /** A validated point which is safe to hand to diagram-js. */
@@ -17,6 +18,7 @@ export interface PreparedMetadata {
     readonly description: string;
     readonly version: string;
     readonly scope?: Scope;
+    readonly unknownFields: StoryDocumentUnknownFields;
 }
 
 export interface PreparedShape {

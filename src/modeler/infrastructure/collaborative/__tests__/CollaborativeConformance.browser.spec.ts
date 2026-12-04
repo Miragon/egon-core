@@ -81,15 +81,6 @@ const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
         ],
         reason: "the harness has no openInteraction yet: no label-editor driver",
     },
-    "L6: foreign content survives an import → export round-trip": {
-        shortfalls: [
-            {
-                kind: "fails",
-                detail: /foreign content was dropped on import → export: '"x-vendor-envelope": "kept"' is missing$/,
-            },
-        ],
-        reason: "DOC-4 is not built: unknown fields of the envelope, domainStory, scope and iconSet are dropped",
-    },
     // Recommendations (API-4 holds the client to them)
     "L1 (recommended, 1.5): an accepted import cancels a running gesture, its release included, and a rejected one leaves it running":
         {

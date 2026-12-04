@@ -7,6 +7,7 @@ import {
 } from "../ExportFileParser";
 import { importFixture } from "../../../__tests__/helpers/importFixture";
 import { aStory } from "../../../__tests__/builders/aStory";
+import { PointInTime } from "../../domain/scope";
 
 /**
  * `stringPayload` marks the v1.x files whose `domain` and `dst` are JSON
@@ -667,5 +668,176 @@ describe("untrusted import validation", () => {
         expect(element).not.toHaveProperty("$instanceOf");
         expect(element).not.toHaveProperty("labels");
         expect(element.businessData).toEqual({ owner: "team" });
+    });
+});
+
+/**
+ * Every level a story document has keeps the fields the parser does not read;
+ * a level an older format lacks has nothing to keep (ADR DOC-4).
+ */
+describe("unknown fields", () => {
+    const v4Document = (): any => {
+        const document: any = aStory()
+            .titled("title")
+            .scoped({ pointInTime: PointInTime.TO_BE })
+            .actor("alice", { label: "Alice" })
+            .workObject("invoice", { label: "Invoice" })
+            .activity("alice", "invoice", { label: "writes" })
+            .toDocument({
+                name: "set",
+                actors: { Person: "<svg/>" },
+                workObjects: { Document: "<svg/>" },
+            });
+        document["x-vendor-envelope"] = "kept";
+        document.iconSet["x-vendor-icons"] = { license: "CC-BY" };
+        document.domainStory["x-vendor-story"] = ["kept", 1];
+        document.domainStory.scope["x-vendor-scope"] = null;
+        return document;
+    };
+
+    it("keeps the unknown fields of the envelope, domainStory, scope and iconSet of a v4 file", () => {
+        expect(parseExportFile(v4Document()).unknownFields).toEqual({
+            envelope: { "x-vendor-envelope": "kept" },
+            domainStory: { "x-vendor-story": ["kept", 1] },
+            scope: { "x-vendor-scope": null },
+            iconSet: { "x-vendor-icons": { license: "CC-BY" } },
+        });
+    });
+
+    it("still reads the known fields beside them", () => {
+        const { domainStory, iconSetConfiguration } =
+            parseExportFile(v4Document());
+
+        expect(domainStory.title).toBe("title");
+        expect(domainStory.scope).toEqual({ pointInTime: "to-be" });
+        expect(iconSetConfiguration).toEqual({
+            name: "set",
+            actors: { Person: "<svg/>" },
+            workObjects: { Document: "<svg/>" },
+        });
+    });
+
+    it("finds nothing to keep in a v4 file without unknown fields or scope", () => {
+        const document = aStory().actor("alice").toDocument({
+            actors: {},
+            workObjects: {},
+        });
+
+        expect(parseExportFile(document).unknownFields).toEqual({
+            envelope: {},
+            domainStory: {},
+            scope: {},
+            iconSet: {},
+        });
+    });
+
+    it("keeps an element's unknown fields on its record", () => {
+        const document = v4Document();
+        document.domainStory.businessObjects[0]["x-vendor-element"] = {
+            ref: "A-17",
+        };
+
+        const alice = parseExportFile(document).domainStory
+            .businessObjects[0] as any;
+
+        expect(alice["x-vendor-element"]).toEqual({ ref: "A-17" });
+    });
+
+    it("keeps the unknown fields of a waypoint and of its original", () => {
+        const document = v4Document();
+        const activity = document.domainStory.businessObjects[2];
+        activity.waypoints = [
+            { x: 1, y: 2, curve: "smooth" },
+            { x: 3, y: 4, original: { x: 5, y: 6, snapped: true } },
+        ];
+        const { domainStory } = parseExportFile(document);
+
+        validateRetainedGeometry(domainStory.businessObjects);
+
+        expect((domainStory.businessObjects[2] as any).waypoints).toEqual([
+            { x: 1, y: 2, curve: "smooth" },
+            { x: 3, y: 4, original: { x: 5, y: 6, snapped: true } },
+        ]);
+    });
+
+    it("validates a known field beside unknown ones as before", () => {
+        const document = v4Document();
+        document.domainStory.scope.pointInTime = "yesterday";
+
+        expect(() => parseExportFile(document)).toThrow(
+            new Error(
+                'domainStory.scope.pointInTime: invalid value "yesterday"',
+            ),
+        );
+    });
+
+    it("keeps the unknown fields of a legacy { domain, dst } envelope and its icon set", () => {
+        const document: any = importFixture("dst_export_version_2_2_0.json");
+        document["x-vendor-envelope"] = "kept";
+        document.domain["x-vendor-icons"] = "kept";
+
+        expect(parseExportFile(document).unknownFields).toEqual({
+            envelope: { "x-vendor-envelope": "kept" },
+            domainStory: {},
+            scope: {},
+            iconSet: { "x-vendor-icons": "kept" },
+        });
+    });
+
+    it("keeps the unknown fields of a v1.x icon set written as JSON text", () => {
+        const document: any = importFixture("dst_export_version_1_5_0.json");
+        const iconSet = JSON.parse(document.domain);
+        iconSet["x-vendor-icons"] = "kept";
+        document.domain = JSON.stringify(iconSet);
+
+        expect(parseExportFile(document).unknownFields.iconSet).toEqual({
+            "x-vendor-icons": "kept",
+        });
+    });
+
+    it("keeps the unknown fields of the oldest `config` icon set", () => {
+        const document = {
+            config: { actors: {}, workObjects: {}, "x-vendor-icons": "kept" },
+            dst: [],
+        };
+
+        expect(parseExportFile(document).unknownFields.iconSet).toEqual({
+            "x-vendor-icons": "kept",
+        });
+    });
+
+    it("keeps the unknown fields of a legacy dst that holds a v4 domain story", () => {
+        const document = {
+            dst: { businessObjects: [], "x-vendor-story": "kept" },
+        };
+
+        expect(parseExportFile(document).unknownFields.domainStory).toEqual({
+            "x-vendor-story": "kept",
+        });
+    });
+
+    it("finds no envelope, domain story, scope or icon set in a bare element array", () => {
+        const document = [
+            {
+                id: "shape_1",
+                type: "domainStory:actorPerson",
+                x: 0,
+                y: 0,
+                "x-vendor-element": "kept",
+            },
+            { version: "0.4.0" },
+        ];
+
+        const { unknownFields, domainStory } = parseExportFile(document);
+
+        expect(unknownFields).toEqual({
+            envelope: {},
+            domainStory: {},
+            scope: {},
+            iconSet: {},
+        });
+        expect(
+            (domainStory.businessObjects[0] as any)["x-vendor-element"],
+        ).toBe("kept");
     });
 });

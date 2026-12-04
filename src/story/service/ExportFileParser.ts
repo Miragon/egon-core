@@ -13,6 +13,12 @@ import {
     isConnection,
     isDomainStoryElement,
 } from "../domain/elementPredicates";
+import {
+    copyImportedElementRecord,
+    copyImportedWaypointRecord,
+    readUnknownFields,
+    StoryDocumentUnknownFields,
+} from "../domain/unknownFields";
 
 interface ImportRecord extends Record<string, unknown> {
     iconSet?: unknown;
@@ -71,18 +77,26 @@ function isPresent(value: unknown): boolean {
 /**
  * The icon-set configuration is the string-decoded `{ name?, actors,
  * workObjects }` object, or `undefined` for the oldest files, which carry none.
+ * The unknown fields are those of every level the file has (ADR DOC-4).
  */
 export function parseExportFile(parsed: unknown): {
     iconSetConfiguration: FileConfiguration | undefined;
     domainStory: DomainStory;
+    unknownFields: StoryDocumentUnknownFields;
 } {
-    const iconSetConfiguration = extractIconSetConfiguration(parsed);
+    const iconSetRecord = readIconSetRecord(parsed);
+    const iconSetConfiguration =
+        iconSetRecord && validateIconSetConfiguration(iconSetRecord);
     const domainStory = extractDomainStory(parsed);
 
     validateMetadata(domainStory);
     domainStory.businessObjects = validateElements(domainStory.businessObjects);
 
-    return { iconSetConfiguration, domainStory };
+    return {
+        iconSetConfiguration,
+        domainStory,
+        unknownFields: readStoryDocumentUnknownFields(parsed, iconSetRecord),
+    };
 }
 
 /**
@@ -93,6 +107,11 @@ export function parseExportFile(parsed: unknown): {
 export function extractIconSetConfiguration(
     parsed: unknown,
 ): FileConfiguration | undefined {
+    const iconSetRecord = readIconSetRecord(parsed);
+    return iconSetRecord && validateIconSetConfiguration(iconSetRecord);
+}
+
+function readIconSetRecord(parsed: unknown): ImportRecord | undefined {
     const envelope = asOptionalRecord(parsed);
     const raw = envelope
         ? [envelope.iconSet, envelope.domain, envelope.config].find(isPresent)
@@ -101,7 +120,12 @@ export function extractIconSetConfiguration(
         return undefined;
     }
     const decoded = typeof raw === "string" ? parseJson(raw, "iconSet") : raw;
-    const configuration = requireRecord(decoded, "iconSet");
+    return requireRecord(decoded, "iconSet");
+}
+
+function validateIconSetConfiguration(
+    configuration: ImportRecord,
+): FileConfiguration {
     const name = optionalString(configuration, "name", "iconSet.name") ?? "";
     const actors = validateIconDictionary(
         configuration.actors,
@@ -177,6 +201,32 @@ export function extractDomainStory(parsed: unknown): DomainStory {
 }
 
 /**
+ * A level exists only where the file has it as an object: a bare element
+ * array has no envelope, and a legacy `dst` array no domain story or scope.
+ * Runs after validation, so `scope` is an object wherever it is present.
+ */
+function readStoryDocumentUnknownFields(
+    parsed: unknown,
+    iconSetRecord: ImportRecord | undefined,
+): StoryDocumentUnknownFields {
+    const envelope = asOptionalRecord(parsed);
+    const content = asOptionalRecord(
+        isPresent(envelope?.domainStory)
+            ? envelope?.domainStory
+            : envelope?.dst,
+    );
+    const domainStory = Array.isArray(content?.businessObjects)
+        ? content
+        : undefined;
+    return {
+        envelope: readUnknownFields("envelope", envelope),
+        domainStory: readUnknownFields("domainStory", domainStory),
+        scope: readUnknownFields("scope", asOptionalRecord(domainStory?.scope)),
+        iconSet: readUnknownFields("iconSet", iconSetRecord),
+    };
+}
+
+/**
  * Legacy `dst` array walk: elements carry a `type`; the web export appends two
  * trailer objects, `{info}` (→ description) and `{version}` (→ version).
  */
@@ -243,17 +293,6 @@ const VALID_GRANULARITIES: readonly string[] = [
 ];
 const VALID_POINTS_IN_TIME: readonly string[] = Object.values(PointInTime);
 const VALID_DOMAIN_PURITY: readonly string[] = Object.values(DomainPurity);
-const BOOKKEEPING_FIELDS: readonly string[] = [
-    "businessObject",
-    "get",
-    "set",
-    "$instanceOf",
-    "incoming",
-    "outgoing",
-    "attachers",
-    "host",
-    "labels",
-];
 
 function validateMetadata(domainStory: DomainStory): void {
     assertString(domainStory.title, "domainStory.title");
@@ -361,26 +400,7 @@ export function validateRetainedGeometry(
                     finiteNumber(original.y, `${waypointPath}.original.y`);
                 }
 
-                // Keep the source order of the three supported keys so an
-                // untouched save/open/save remains byte-stable, while dropping
-                // unchecked extras before diagram-js sees the point.
-                const prepared: ImportRecord = {};
-                Object.keys(waypoint).forEach((key) => {
-                    if (key === "x" || key === "y") {
-                        prepared[key] = waypoint[key];
-                    } else if (key === "original") {
-                        const original = waypoint.original as ImportRecord;
-                        const preparedOriginal: ImportRecord = {};
-                        Object.keys(original).forEach((originalKey) => {
-                            if (originalKey === "x" || originalKey === "y") {
-                                preparedOriginal[originalKey] =
-                                    original[originalKey];
-                            }
-                        });
-                        prepared.original = preparedOriginal;
-                    }
-                });
-                return prepared;
+                return copyImportedWaypointRecord(waypoint);
             });
         } else {
             finiteNumber(record.x, `${path}.x`);
@@ -432,37 +452,11 @@ function copyBusinessObject(
     id: string,
     type: string,
 ): BusinessObject {
-    const copy: ImportRecord = {};
-    for (const key of Object.keys(source)) {
-        if (!BOOKKEEPING_FIELDS.includes(key)) {
-            Object.defineProperty(copy, key, {
-                value: cloneImportValue(source[key]),
-                enumerable: true,
-                writable: true,
-                configurable: true,
-            });
-        }
-    }
+    const copy = copyImportedElementRecord(source) as ImportRecord;
     copy.id = id;
     copy.type = type;
     copy.name ??= "";
     return copy as unknown as BusinessObject;
-}
-
-function cloneImportValue(value: unknown): unknown {
-    if (Array.isArray(value)) return value.map(cloneImportValue);
-    const record = asOptionalRecord(value);
-    if (!record) return value;
-    const copy: ImportRecord = {};
-    for (const key of Object.keys(record)) {
-        Object.defineProperty(copy, key, {
-            value: cloneImportValue(record[key]),
-            enumerable: true,
-            writable: true,
-            configurable: true,
-        });
-    }
-    return copy;
 }
 
 function validateIconDictionary(

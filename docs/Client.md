@@ -142,6 +142,15 @@ Malformed records, duplicate or reserved ids, unsupported element families,
 invalid metadata/scope, non-finite geometry, non-positive supplied dimensions,
 and retained connections with fewer than two valid waypoints are rejected.
 
+Fields the core does not read are kept: on the envelope, on `domainStory`, on
+`scope`, on `iconSet`, on elements and on waypoints. An unknown field never
+makes an import fail, and `export` writes it back unchanged after the known
+fields of its level. Icon-set edits keep the unknown `iconSet` fields; only the
+next import replaces them. A pasted element gets none of the unknown fields of
+its original, and a waypoint loses its unknown fields when a layout replaces
+its route. BPMN leftovers (`$type`, `$descriptor`, `di`) and `children` are
+dropped on import and never written.
+
 The replacement is atomic: parsing, icon preparation, module construction, and
 rendering happen in an isolated editor session. If any of them throws, the
 current story, icons, metadata, viewport, undo/redo history, subscriptions, and

@@ -20,6 +20,10 @@ _Avoid_: export file
 The file format in which a **story document** is saved, in all its versions.
 _Avoid_: DST
 
+**Unknown field**:
+A field of a **story document** that the **core** does not read, kept as it stands from **import** to **export**.
+_Avoid_: foreign field, extra field
+
 **Scope**:
 The framing chosen for a **domain story**: its **granularity**, its **point in time** and its **domain purity**.
 
