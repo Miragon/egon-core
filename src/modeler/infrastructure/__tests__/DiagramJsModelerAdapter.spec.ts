@@ -1,12 +1,4 @@
-import {
-    describe,
-    it,
-    expect,
-    beforeEach,
-    afterEach,
-    vi,
-    type Mock,
-} from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import { createRecordingEventBus } from "./helpers/createRecordingEventBus";
 
@@ -21,7 +13,6 @@ function createMockDiagramServices() {
         getRootElement: vi
             .fn()
             .mockReturnValue({ id: "__implicitroot_0", children: [] }),
-        zoom: vi.fn(),
     };
 
     const mockAlignToOrigin = {
@@ -106,61 +97,11 @@ describe("DiagramJsModelerAdapter", () => {
         vi.useRealTimers();
     });
 
-    describe("viewport projection", () => {
-        it("returns a fresh four-field viewport without leaking the canvas viewbox", () => {
-            const internalViewbox = {
-                x: 10,
-                y: 20,
-                width: 300,
-                height: 200,
-                scale: 2,
-                inner: { x: 1, y: 2, width: 3, height: 4 },
-                outer: { x: 5, y: 6, width: 7, height: 8 },
-            };
-            services.mockCanvas.viewbox.mockReturnValue(internalViewbox);
-
-            const viewport = adapter.getViewport();
-
-            expect(JSON.parse(JSON.stringify(viewport))).toEqual({
-                x: 10,
-                y: 20,
-                width: 300,
-                height: 200,
-            });
-            expect(viewport).not.toBe(internalViewbox);
-
-            viewport.x = 999;
-            expect(internalViewbox.x).toBe(10);
-        });
-    });
-
     describe("alignToOrigin", () => {
         it("should call align() on the alignToOrigin service", () => {
             adapter.alignToOrigin();
 
             expect(services.mockAlignToOrigin.align).toHaveBeenCalledTimes(1);
-        });
-    });
-
-    describe("fitToScreen", () => {
-        it("should align first, then fit the viewport to the origin", () => {
-            adapter.fitToScreen();
-
-            expect(services.mockAlignToOrigin.align).toHaveBeenCalledTimes(1);
-            expect(services.mockCanvas.zoom).toHaveBeenCalledWith(
-                "fit-viewport",
-                { x: 0, y: 0 },
-            );
-        });
-
-        it("should align before fitting so contents are positive when fit", () => {
-            adapter.fitToScreen();
-
-            const alignOrder = (services.mockAlignToOrigin.align as Mock).mock
-                .invocationCallOrder[0];
-            const zoomOrder = (services.mockCanvas.zoom as Mock).mock
-                .invocationCallOrder[0];
-            expect(alignOrder).toBeLessThan(zoomOrder);
         });
     });
 

@@ -29,6 +29,17 @@ export function exportStaticSvg(
         (measurementError as Error & { cause?: unknown }).cause = error;
         throw measurementError;
     }
+    // A drawing that is not laid out measures as an empty box; the image
+    // would show only the padding.
+    if (
+        !measured.width &&
+        !measured.height &&
+        document.domainStory.businessObjects.length > 0
+    ) {
+        throw new Error(
+            "Could not measure the story for the visual export: its drawing has an empty box",
+        );
+    }
 
     const contentWidth = Math.max(MIN_CONTENT_SIZE, measured.width || 0);
     const contentHeight = Math.max(MIN_CONTENT_SIZE, measured.height || 0);

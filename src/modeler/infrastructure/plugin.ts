@@ -22,6 +22,7 @@ import DomainStoryKeyboardBindings from "./keyboard";
 import DomainStoryPopupService from "./popup";
 import DomainStoryDirtyFlag from "./dirty-flag";
 import DomainStoryColorPicker from "./color-picker";
+import DomainStoryCanvasViewport from "./viewport";
 import { StoryExportModule, StoryImportModule } from "../../story/service";
 
 const buildInModules = [
@@ -51,6 +52,7 @@ const domainStoryModules = [
     DomainStoryPopupService,
     DomainStoryDirtyFlag,
     DomainStoryColorPicker,
+    DomainStoryCanvasViewport,
     StoryExportModule,
     StoryImportModule,
 ];

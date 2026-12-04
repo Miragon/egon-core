@@ -363,7 +363,7 @@ describe.each<HostLayout>(["separate hosts", "shared host"])(
                 expect(failedCandidate.canvasContainer.isConnected).toBe(false);
                 expect(failedCandidate.styleElement.isConnected).toBe(false);
                 expect(
-                    recreateHost.querySelector("[data-egon-import-candidate]"),
+                    document.querySelector("[data-egon-import-candidate]"),
                 ).toBeNull();
                 expect(snapshot(recreatedProbe, "C")).toEqual(recreatedMasks);
                 expect(snapshot(survivorProbe, survivorVersion)).toEqual(

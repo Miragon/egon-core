@@ -196,7 +196,7 @@ describe("atomic document import", () => {
         expect(probe.records[2].destroyed).toBe(true);
         expect(probe.records[2].canvasContainer.isConnected).toBe(false);
         expect(
-            diagram.container.querySelector("[data-egon-import-candidate]"),
+            document.querySelector("[data-egon-import-candidate]"),
         ).toBeNull();
         expect(
             diagram.container.querySelectorAll("[data-egon-icons-css]"),
@@ -334,7 +334,7 @@ describe("atomic document import", () => {
         expect(JSON.stringify(diagram.client.export())).toBe(before);
         expect(diagram.client.getIcons()).toEqual(beforeIcons);
         expect(
-            diagram.container.querySelector("[data-egon-import-candidate]"),
+            document.querySelector("[data-egon-import-candidate]"),
         ).toBeNull();
     });
 });

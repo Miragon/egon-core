@@ -299,7 +299,11 @@ instance anyway, so clients contaminated each other.
   `ModelerPort` split ([API-1](public-api.md#api-1)); 2026-12-04 a candidate
   receives only the host's icon registrations, not the whole icon catalog,
   so no story document's artwork reaches the next one
-  ([ICO-7](icons.md#ico-7))
+  ([ICO-7](icons.md#ico-7)); 2026-12-04 a candidate is laid out in an
+  off-screen staging element attached to the document and sized from the
+  live canvas's content box, and a canvas without a size keeps its last good
+  view, because an import into a hidden, detached or padded container threw,
+  drew the story at zoom 0 or changed the zoom
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -311,7 +315,12 @@ or icon catalog.
 
 **Decision.** `EditorSessionOwner` (modeler infrastructure) owns the active
 session. Work that replaces or renders a whole document first builds a
-complete candidate session in a hidden, measurable container. The candidate
+complete candidate session in an off-screen staging element of its own, which
+the core creates: hidden, attached to the host container's document, laid
+out, and as large as the live canvas's content box, with a fixed fallback
+size while the container has none. The candidate is never staged in the
+host's container, because it may be hidden or not in the document, and then
+nothing in it can be measured. The candidate
 uses the same configuration, text renderer, and additional modules as the
 active session. It has its own DOM, inactive icon stylesheet, and injector,
 and a sanitized copy of what the host registered in the active session's
@@ -336,6 +345,19 @@ synchronous swap promote the candidate. The swap is a `PromotionStrategy`;
 A failure before the swap destroys only the candidate. Session-scoped work
 (color-picker requests, replay, pending PNG exports) is invalidated by a
 successful swap or by destruction. A failed import does not invalidate it.
+
+The import hands the live session's viewport to the candidate. Each
+session's view is owned by a `ViewportKeeper` (modeler domain), whose
+decisions `CanvasViewport` applies to the canvas. A canvas without a size,
+because its container is hidden or not in the document, never gets a
+viewport without an area: it keeps the last good view and shows it once it
+has a size again, and a fit waits the same way, also the fit of
+`fitToScreen()`. The last good view is the last view the canvas showed, also
+when nobody navigated. A session that keeps no view, because its canvas never
+had a size and none was set, hands none on; a host that reads its view gets a
+placeholder the keeper decides. The swap calls `canvas.resized()` once the
+candidate's canvas is in the host's container, and a `ResizeObserver` reports
+when a hidden container is shown again.
 
 `DiagramJsModelerAdapter` composes both services and calls them from
 `ModelerPort.import` and the visual exports, because their role ports
@@ -376,6 +398,25 @@ change the public surface.
   Its rejection branches still change how the transaction completes: a
   rejected import must not publish the rejected document's commit or repair,
   and it lets two sessions go instead of one.
+- An import works the same while the host's container is hidden, not in the
+  document, or padded and bordered: padding and border do not change the
+  zoom, and `getViewport()` never returns zeros or `NaN`. A view shown again
+  in a container of another size keeps its box, so its zoom follows the new
+  size. `ContainerLayout.browser.spec.ts` and, for the collaborative facade,
+  `HiddenHost.browser.spec.ts` pin this.
+- Showing a kept view or a waiting fit, once a hidden container has a size
+  again, fires `viewport.changed`. It can fire without any host call, or
+  inside a `getViewport()` that notices the new size first, so hosts must
+  not read it as navigation by the user. A client whose container never had
+  a size reports a placeholder view, `{0, 0, 1024, 768}`, which is scale 1
+  only in a canvas of that size; handed back while a fit waits, it replaces
+  the fit like any viewport set later.
+- The candidate is drawn outside the host's container, so host CSS scoped
+  under the container does not reach it until the swap. Label text was
+  already measured outside it, by diagram-js in the document body.
+- [ARC-8](#arc-8)'s apply in place keeps the live session and its kept view,
+  so nothing is handed on; rehearsals and visual exports keep the staging
+  element.
 
 ## <a id="arc-7"></a>ARC-7 — Domain objects own invariants and return decisions; diagram-js stays the system of record
 
@@ -387,7 +428,9 @@ change the public surface.
   domain language, because there are no sync rounds left to pair the names
   for ([FND-3](foundations.md#fnd-3)); 2026-12-04 `IconCatalog` exists and
   owns the session's artwork and the host's registrations, while the icon set
-  stays planned ([ICO-7](icons.md#ico-7))
+  stays planned ([ICO-7](icons.md#ico-7)); 2026-12-04 `ViewportKeeper` owns
+  a session's view while its canvas has no size, which diagram-js cannot
+  hold ([ARC-6](#arc-6))
 
 **Context.** The domain layers were a functional core of interfaces and free
 functions, and no domain object owned an invariant. An architecture review
@@ -421,7 +464,9 @@ functions to objects that protect an invariant.
   `IconCatalog` owns the icon catalog of an editor session: its artwork and
   the host's registrations, kept apart from the artwork a story document
   brought ([ICO-7](icons.md#ico-7)). Moving the icon set into it is still
-  open. Everything element-shaped stays in the registry.
+  open. `ViewportKeeper` owns the view of a session's canvas while the canvas
+  has no size and decides what the canvas shows once it has one again
+  ([ARC-6](#arc-6)). Everything element-shaped stays in the registry.
 - **Planned objects:** `ElementType`, `ActivitySequence`, `GroupTree`, the
   label-dictionary projection, the icon set inside `IconCatalog`, and
   `StoryGraph`.

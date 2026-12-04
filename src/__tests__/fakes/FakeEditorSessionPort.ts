@@ -1,4 +1,7 @@
-import type { ViewportData } from "../../modeler/domain/model/Viewport";
+import {
+    Viewport,
+    type ViewportData,
+} from "../../modeler/domain/model/Viewport";
 import type {
     EditorSessionPort,
     PreparedStory,
@@ -64,7 +67,8 @@ interface StoryRecord {
 export class FakeSession {
     story: DomainStoryDocument | undefined;
     iconCatalog = new IconCatalog();
-    viewport: ViewportData = { ...INITIAL_SESSION_VIEWPORT };
+    /** `undefined`: a canvas without a size that keeps no view. */
+    viewport: ViewportData | undefined = { ...INITIAL_SESSION_VIEWPORT };
     openColorRequest: string | undefined;
     disposed = false;
     private readonly published: FakeSessionNotification[] = [];
@@ -232,11 +236,16 @@ export class FakeEditorSessionPort implements EditorSessionPort<
         return {
             get: () => {
                 this.failures.throwIfArmed("readViewport");
-                return { ...session.viewport };
+                return session.viewport && { ...session.viewport };
             },
             set: (viewport) => {
                 this.failures.throwIfArmed("setViewport");
                 this.requireUsable(session);
+                if (!Viewport.isShowable(viewport)) {
+                    throw new TypeError(
+                        "A viewport is { x, y, width, height } with finite numbers and a positive width and height",
+                    );
+                }
                 session.viewport = { ...viewport };
             },
         };

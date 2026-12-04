@@ -96,7 +96,9 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
                     sessions.iconCatalog(previous).readHostRegistrations(),
                 );
             sessions.importer(candidate).materialize(prepared);
-            sessions.viewport(candidate).set(viewport);
+            // A previous session that keeps no view leaves the candidate's
+            // own, as a client that has not shown a story yet has it.
+            if (viewport) sessions.viewport(candidate).set(viewport);
         } catch (error) {
             this.disposeRejected(candidate);
             throw error;

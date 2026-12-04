@@ -8,7 +8,10 @@ renames, replay, undo steps, and group removal.
 - Status: accepted
 - History: 2026-07-23 decided (ADR 0011); 2026-12-01 the pinned version is
   no longer tied to the one upstream ships, because upstream's dependency
-  versions are no longer a rule ([FND-3](foundations.md#fnd-3))
+  versions are no longer a rule ([FND-3](foundations.md#fnd-3)); 2026-12-04
+  `fitToScreen()` fits once the canvas has a size, because on a hidden
+  container the zoom threw after the story was aligned
+  ([ARC-6](architecture.md#arc-6))
 
 **Context.** Stories can contain elements at negative coordinates, and
 external tools break when they re-export such stories. Upstream bundles `@bpmn-io/align-to-origin` and aligns the
@@ -22,7 +25,9 @@ story before fitting it to the screen. Hosts here had only raw viewbox access.
   when downstream tools need positive coordinates.
 - `fitToScreen()` aligns, then calls
   `canvas.zoom("fit-viewport", { x: 0, y: 0 })`. That public call behaves the
-  same as upstream's private `_fitViewport`.
+  same as upstream's private `_fitViewport`. While the canvas has no size,
+  because the container is hidden or not in the document, the zoom waits
+  until it has one ([ARC-6](architecture.md#arc-6)).
 
 The core never aligns implicitly ([API-3](public-api.md#api-3)).
 
