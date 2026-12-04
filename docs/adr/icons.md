@@ -132,7 +132,8 @@ Security Policy cannot be relied on, because hosts may not deploy one.
 - History: 2026-07-22 import replaces the selection (ADR 0009); 2026-09-11
   configuration snapshot and explicit order (ADR 0033); 2026-12-04 a story
   document without an icon set gets the icon set the host chose last, not an
-  empty one ([ICO-7](#ico-7))
+  empty one, and a `loadIcons()` call without a name keeps the host's
+  earlier name as its choice ([ICO-7](#ico-7))
 
 **Context.** `loadConfiguration` merged an imported icon set into the current
 selection. The palette collected stale entries and did not match what the
@@ -180,7 +181,14 @@ configuration without separate draft APIs.
   them.
 - Icon-set edits made in one story (`addIcon`, `removeIcon`,
   `setIconOrder`) do not reach the selection of a story document without an
-  icon set imported after it.
+  icon set imported after it. The one exception is artwork: artwork that
+  `addIcon` registered under a name of the icon set the host chose last
+  replaces the artwork there, because artwork is shared by name
+  ([ICO-4](#ico-4)), but `addIcon` adds no name to it.
+- A `loadIcons()` call without a name keeps the selection's current name, so
+  the shown story's next export keeps it. The icon set the host chose last
+  keeps the name the host gave before, never the name of a story document's
+  icon set ([ICO-7](#ico-7)).
 - The order holds within a session. EGN stores icons as object keys, so names
   that look like integers are reordered when a file is saved and reopened.
 - Built-in catalogs, filtering, drafts, reset, and cancellation are host
@@ -195,7 +203,7 @@ configuration without separate draft APIs.
   story document brought, so export fills missing artwork only from those
   ([ICO-7](#ico-7))
 
-**Context.** Shapes look up artwork by icon name in one icon catalog shared
+**Context.** Elements look up artwork by icon name in one icon catalog shared
 by actors and work objects. Neither the API nor EGN v4 has an asset identity
 per category. Removing or replacing an icon in the selection must remove it
 from `getIcons()` and `hasIcon()` immediately, but existing elements still
@@ -342,9 +350,11 @@ requires a change event for every edit that changes the exported text
 - History: 2026-12-02 decided; 2026-12-04 accepted: the icon catalog knows
   which artwork the host registered, an import carries only that over, and a
   story document without an icon set gets the icon set the host chose last;
-  [ICO-3](#ico-3), [ICO-4](#ico-4), [ICO-5](#ico-5) and the glossary's
-  Import and Icon catalog entries were edited to match
-- Enforced by: `IconReferenceResolution.browser.spec.ts`, and the domain
+  [ICO-3](#ico-3), [ICO-4](#ico-4), [ICO-5](#ico-5),
+  [ARC-6](architecture.md#arc-6), [ARC-7](architecture.md#arc-7) and the
+  glossary's Import and Icon catalog entries were edited to match
+- Enforced by: `IconReferenceResolution.browser.spec.ts` (story export,
+  visual export and import), the `EditorSessionPort` contract, and the domain
   specs of `IconCatalog` and `HostIconRegistrations`
 
 **Context.** egon.io writes story documents in which an element refers to an
@@ -371,7 +381,9 @@ back to its default icon set in that case.
   `loadIcons` call. An icon set that an earlier story document brought is
   never kept. Artwork the host registers later with `addIcon` under a name of
   that icon set replaces the artwork there too, because artwork is shared by
-  name ([ICO-4](#ico-4)), but `addIcon` adds no name to it.
+  name ([ICO-4](#ico-4)), but `addIcon` adds no name to it. The name belongs
+  to the icon set: a `loadIcons` call without a name keeps the name the host
+  chose before, or none, never the name of a story document's icon set.
 
 **Rejected alternatives.**
 

@@ -385,7 +385,9 @@ change the public surface.
   [TST-5](testing.md#tst-5) applies it to every layer; 2026-12-01 the rule
   that upstream names survive moves replaced by naming in the project's
   domain language, because there are no sync rounds left to pair the names
-  for ([FND-3](foundations.md#fnd-3))
+  for ([FND-3](foundations.md#fnd-3)); 2026-12-04 `IconCatalog` exists and
+  owns the session's artwork and the host's registrations, while the icon set
+  stays planned ([ICO-7](icons.md#ico-7))
 
 **Context.** The domain layers were a functional core of interfaces and free
 functions, and no domain object owned an invariant. An architecture review
@@ -416,10 +418,13 @@ functions to objects that protect an invariant.
   `StoryGraph` and persisted element records are built by infrastructure from
   the element registry, and they replace `CanvasObject`.
 - **A classic aggregate only where diagram-js does not own the state.**
-  `IconCatalog` owns the icon pool. Everything element-shaped stays in
-  the registry.
+  `IconCatalog` owns the icon catalog of an editor session: its artwork and
+  the host's registrations, kept apart from the artwork a story document
+  brought ([ICO-7](icons.md#ico-7)). Moving the icon set into it is still
+  open. Everything element-shaped stays in the registry.
 - **Planned objects:** `ElementType`, `ActivitySequence`, `GroupTree`, the
-  label-dictionary projection, `IconCatalog`, and `StoryGraph`.
+  label-dictionary projection, the icon set inside `IconCatalog`, and
+  `StoryGraph`.
 - **Classes only for invariants.** Pure functions that own no invariant stay
   functions.
 - **Names follow the domain language.** A domain object, and the logic that

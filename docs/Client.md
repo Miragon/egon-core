@@ -68,8 +68,11 @@ actor and `Document` work object. Omitting the option or setting it to `false`
 keeps the initial palette empty; a host may pass its own `IconSetData` through
 the same option. Initialization uses the normal icon sanitization and loading
 pipeline before `create()` resolves. If it fails, creation disposes the new
-client and rejects. Later `loadIcons()` calls and document imports replace this
-initial selection normally; removed starters do not return automatically.
+client and rejects. Later `loadIcons()` calls and imports of a document with
+an icon set replace this initial selection. A document without an icon set
+gets the icon set the host chose last again: `defaultIcons`, or the icon set of
+the last `loadIcons()` call, including icons the host removed from it in an
+earlier story.
 
 ### Test doubles through `ports`
 
@@ -135,11 +138,16 @@ reference is resolved only from artwork the host registered (`defaultIcons`,
 `loadIcons`, `addIcon`), never from artwork that an earlier imported
 document brought; if the host registered none under that name, the element
 stays without artwork and the export leaves the icon out, exactly as in a
-fresh client. A document without an icon set (a bare element array, or a
-legacy `dst` file without `domain`) gets the icon set the host chose last:
-`defaultIcons`, or the
-icon set of the last `loadIcons` call. Icon-set edits made in an earlier
-story (`addIcon`, `removeIcon`, `setIconOrder`) do not carry over to it.
+fresh client. A document that carries no icon set (`iconSet`, `domain` or
+`config`), such as a bare element array or a legacy `dst` file, gets the icon
+set the host chose last: `defaultIcons`, or the icon set of the last
+`loadIcons` call. A `loadIcons` call without a name keeps the shown story's
+icon-set name for that story's export, but such a later document gets the name
+the host gave before, never the name of an earlier document's icon set. Icon-set
+edits made in an earlier story (`addIcon`, `removeIcon`, `setIconOrder`) do not
+carry over to it, with one exception: artwork that `addIcon` registered under
+a name of that icon set replaces the artwork there, because artwork is shared
+by name, but `addIcon` adds no name to it.
 
 Import treats every element, metadata field, scope value, and icon source as
 untrusted at runtime, even when a caller has typed the value as
@@ -380,9 +388,10 @@ interface IconConfiguration {
 ```
 
 `catalog` includes the artwork the host registered and the artwork the current
-story brought, including assets kept for live shapes after removal from the
-creation selection. Artwork of previously imported stories is not kept. `selected` is the current
-palette order and `used` lists distinct names referenced by the story.
+story brought, including artwork kept for elements after removal from the
+creation selection. Artwork of previously imported stories is not kept.
+`selected` is the current palette order and `used` lists distinct names
+referenced by the story.
 `setIconOrder` requires an exact permutation of the selected names in one
 category. Duplicates, omissions, and extras throw before mutation; an unchanged
 order is a no-op and does not emit `icons.changed`.
