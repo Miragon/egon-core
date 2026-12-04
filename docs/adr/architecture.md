@@ -303,7 +303,9 @@ instance anyway, so clients contaminated each other.
   off-screen staging element attached to the document and sized from the
   live canvas's content box, and a canvas without a size keeps its last good
   view, because an import into a hidden, detached or padded container threw,
-  drew the story at zoom 0 or changed the zoom
+  drew the story at zoom 0 or changed the zoom; 2026-12-04 a committed import
+  reopens the interaction the user had open in the new session, uncommitted
+  ([EDT-7](editor-features.md#edt-7))
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -340,7 +342,10 @@ synchronous swap promote the candidate. The swap is a `PromotionStrategy`;
 1. Subscriptions move to the new event bus.
 2. Pending deliveries that no longer apply are cancelled.
 3. Public notifications are published.
-4. The previous session is destroyed.
+4. The label editor or activity popup the user had open is reopened,
+   uncommitted, on the element with the same id in the new session, with
+   the input the user changed ([EDT-7](editor-features.md#edt-7)).
+5. The previous session is destroyed.
 
 A failure before the swap destroys only the candidate. Session-scoped work
 (color-picker requests, replay, pending PNG exports) is invalidated by a
@@ -512,7 +517,9 @@ functions to objects that protect an invariant.
 
 - Status: proposed
 - History: 2026-12-02 decided for the collaborative-modeler contract
-  ([API-4](public-api.md#api-4))
+  ([API-4](public-api.md#api-4)); 2026-12-04 a suspended interaction is
+  reopened after the import, as the swap already does
+  ([EDT-7](editor-features.md#edt-7))
 - Changes when accepted: [ARC-6](#arc-6) and
   [DOC-2](documents.md#doc-2) for imports,
   [DOC-3](documents.md#doc-3) and [EDT-2](editor-features.md#edt-2) (what
@@ -520,8 +527,9 @@ functions to objects that protect an invariant.
   Visual export keeps its candidate session.
 
 **Context.** [ARC-6](#arc-6) promotes a complete candidate session on every
-import, so every import replaces the canvas `<svg>`. Focus, selection and an
-open label editor are lost. The collaborative-modeler contract does not state
+import, so every import replaces the canvas `<svg>`. Focus and selection
+on the canvas are lost, and an open label editor or activity popup has to be
+rebuilt in the new canvas ([EDT-7](editor-features.md#edt-7)). The collaborative-modeler contract does not state
 that the canvas element survives an import, but it assumes it: the canvas is
 mounted once, a host hands it focus with `focus()` on the canvas element, and
 a running pan must keep running across an import. The contract's conformance
@@ -539,8 +547,11 @@ drawing the previous document again when the import throws.
   text or document the candidate rejects leaves the live session untouched.
 - After the candidate succeeds, the import is applied in place to the live
   session. The canvas element, the injector and its subscriptions stay.
-- Before the live canvas is cleared, an open label editor is suspended
-  without committing, and a held gesture is cancelled (`dragging.cancel`).
+- Before the live canvas is cleared, an open label editor or activity popup
+  is suspended without committing, and a held gesture is cancelled
+  (`dragging.cancel`). After the import, the suspended interaction is
+  reopened with the input the user changed on the element with the same
+  id, when that element still takes it ([EDT-7](editor-features.md#edt-7)).
   The undo history is cleared without a `commandStack.changed` event, so the
   import adds no undo step and fires no `story.changed`. A running pan keeps
   running.

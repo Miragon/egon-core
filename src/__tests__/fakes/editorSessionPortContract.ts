@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type {
     EditorSessionPort,
     PreparedStory,
+    SuspendedInteraction,
 } from "../../modeler/domain/ports/EditorSessionPort";
 import { HostIconRegistrations } from "../../iconSet/domain/HostIconRegistrations";
 import { Dictionary } from "../../story/domain/dictionary";
@@ -259,6 +260,171 @@ export function describeEditorSessionPortContract<
             expect(port.active()).toBe(candidate);
             expect(idsShownBy(port, port.active())).toHaveLength(3);
             port.dispose(previous);
+        });
+
+        describe("the interaction open in a session (ADR EDT-7)", () => {
+            const showStory = (port: typeof underTest.port) => {
+                const previous = port.active();
+                const candidate = port.createCandidate();
+                const importer = port.importer(candidate);
+                importer.materialize(importer.prepare(story()));
+                port.promote(candidate);
+                port.dispose(previous);
+                return candidate;
+            };
+
+            it("is none in a session where nothing was opened", () => {
+                const port = begin();
+                const live = showStory(port);
+
+                expect(port.interaction(live).suspend()).toBeUndefined();
+            });
+
+            it.each<SuspendedInteraction>([
+                {
+                    interaction: "labelEditor",
+                    elementId: "actor_alice",
+                    text: "Alice at noon",
+                    openedWith: { text: "Alice" },
+                    selection: { anchor: 5, focus: 5 },
+                },
+                {
+                    interaction: "activityPopup",
+                    elementId: "activity_writes",
+                    label: "signs",
+                    sequenceNumber: 3,
+                    allowsParallelActivities: true,
+                    openedWith: {
+                        label: "writes",
+                        sequenceNumber: 1,
+                        allowsParallelActivities: false,
+                    },
+                    focus: {
+                        field: "label",
+                        selection: { anchor: 5, focus: 2 },
+                    },
+                },
+            ])(
+                "reopens a suspended $interaction on the element with the same id, and suspends it again with its input, once",
+                (suspended) => {
+                    const port = begin();
+                    const live = showStory(port);
+                    const interaction = port.interaction(live);
+
+                    interaction.resume(suspended);
+
+                    expect(interaction.suspend()).toEqual(suspended);
+                    expect(interaction.suspend()).toBeUndefined();
+                },
+            );
+
+            it.each<{
+                suspended: SuspendedInteraction;
+                reopened: SuspendedInteraction;
+            }>([
+                {
+                    suspended: {
+                        interaction: "labelEditor",
+                        elementId: "actor_alice",
+                        text: "Al",
+                        openedWith: { text: "Al" },
+                        selection: { anchor: 1, focus: 2 },
+                    },
+                    reopened: {
+                        interaction: "labelEditor",
+                        elementId: "actor_alice",
+                        text: "Alice",
+                        openedWith: { text: "Alice" },
+                        selection: { anchor: 1, focus: 2 },
+                    },
+                },
+                {
+                    suspended: {
+                        interaction: "activityPopup",
+                        elementId: "activity_writes",
+                        label: "signs",
+                        sequenceNumber: 2,
+                        allowsParallelActivities: false,
+                        openedWith: {
+                            label: "draws",
+                            sequenceNumber: 2,
+                            allowsParallelActivities: false,
+                        },
+                        focus: {
+                            field: "sequenceNumber",
+                            selection: undefined,
+                        },
+                    },
+                    reopened: {
+                        interaction: "activityPopup",
+                        elementId: "activity_writes",
+                        label: "signs",
+                        sequenceNumber: 1,
+                        allowsParallelActivities: false,
+                        openedWith: {
+                            label: "draws",
+                            sequenceNumber: 1,
+                            allowsParallelActivities: false,
+                        },
+                        focus: {
+                            field: "sequenceNumber",
+                            selection: undefined,
+                        },
+                    },
+                },
+            ])(
+                "reopens a $suspended.interaction with the element's current values where the user changed nothing",
+                ({ suspended, reopened }) => {
+                    const port = begin();
+                    const live = showStory(port);
+                    const interaction = port.interaction(live);
+
+                    interaction.resume(suspended);
+
+                    expect(interaction.suspend()).toEqual(reopened);
+                },
+            );
+
+            it.each<SuspendedInteraction>([
+                {
+                    interaction: "labelEditor",
+                    elementId: "actor_bob",
+                    text: "Bob",
+                    openedWith: { text: "" },
+                    selection: undefined,
+                },
+                {
+                    interaction: "labelEditor",
+                    elementId: "activity_writes",
+                    text: "signs",
+                    openedWith: { text: "writes" },
+                    selection: undefined,
+                },
+                {
+                    interaction: "activityPopup",
+                    elementId: "actor_alice",
+                    label: "signs",
+                    sequenceNumber: 1,
+                    allowsParallelActivities: false,
+                    openedWith: {
+                        label: "",
+                        sequenceNumber: 1,
+                        allowsParallelActivities: false,
+                    },
+                    focus: undefined,
+                },
+            ])(
+                "reopens nothing on $elementId, which does not take a $interaction",
+                (suspended) => {
+                    const port = begin();
+                    const live = showStory(port);
+                    const interaction = port.interaction(live);
+
+                    interaction.resume(suspended);
+
+                    expect(interaction.suspend()).toBeUndefined();
+                },
+            );
         });
     });
 }

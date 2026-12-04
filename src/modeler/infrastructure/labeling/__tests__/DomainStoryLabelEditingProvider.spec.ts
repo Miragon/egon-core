@@ -49,6 +49,7 @@ function setup() {
         directEditing,
         resizeHandles,
         commandStack,
+        { get: vi.fn() } as any,
     );
 
     return { provider, updateLabel, eventBus, directEditing, canvas };

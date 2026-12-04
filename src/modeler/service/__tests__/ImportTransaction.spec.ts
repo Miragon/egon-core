@@ -12,12 +12,21 @@ import {
 import { FakeVisualRenderingPort } from "../../../__tests__/fakes/FakeVisualRenderingPort";
 import { RecordingErrorReporter } from "../../../__tests__/fakes/RecordingErrorReporter";
 import { Dictionary } from "../../../story/domain/dictionary";
+import type { SuspendedInteraction } from "../../domain/ports/EditorSessionPort";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import { ImportTransaction } from "../ImportTransaction";
 import { PromoteCandidate } from "../PromoteCandidate";
 import { VisualExportService } from "../VisualExportService";
 
 const ICON = "<svg/>";
+
+const OPEN_LABEL_EDITOR: SuspendedInteraction = {
+    interaction: "labelEditor",
+    elementId: "shape_alice",
+    text: "Alice at noon",
+    openedWith: { text: "Alice" },
+    selection: { anchor: 5, focus: 5 },
+};
 
 function story(title: string): DomainStoryDocument {
     return aStory()
@@ -74,6 +83,7 @@ function setup() {
     original.iconCatalog.registerByHost("Kept", ICON);
     original.viewport = { x: 21, y: 34, width: 410, height: 310 };
     original.openColorRequest = "request_1";
+    original.openInteraction = OPEN_LABEL_EDITOR;
 
     const hostSubscriptions = new FakeSessionFollower(original);
     const replay = new FakeSessionFollower(original);
@@ -197,6 +207,31 @@ describe("ImportTransaction", () => {
             expect(original.openColorRequest).toBeUndefined();
         });
 
+        it("reopens the interaction open in the previous session, uncommitted, on the element with the same id in the new one (ADR EDT-7)", () => {
+            const { sessions, original, transaction, errors } = setup();
+
+            transaction.run(story("imported"));
+
+            expect(sessions.active().openInteraction).toEqual(
+                OPEN_LABEL_EDITOR,
+            );
+            expect(original.openInteraction).toBeUndefined();
+            expect(errors.reported).toEqual([]);
+        });
+
+        it("closes the interaction of an element the imported story lacks", () => {
+            const { sessions, original, transaction } = setup();
+            original.openInteraction = {
+                ...OPEN_LABEL_EDITOR,
+                elementId: "shape_bob",
+            };
+
+            transaction.run(story("imported"));
+
+            expect(sessions.active().openInteraction).toBeUndefined();
+            expect(original.openInteraction).toBeUndefined();
+        });
+
         it("publishes the icon set and the commit on the new session only", () => {
             const { sessions, original, transaction, errors } = setup();
 
@@ -310,6 +345,7 @@ describe("ImportTransaction", () => {
                 expect(replay.moves).toEqual([]);
                 expect(pendingExports.aborted).toBe(0);
                 expect(original.openColorRequest).toBe("request_1");
+                expect(original.openInteraction).toEqual(OPEN_LABEL_EDITOR);
                 expect(errors.reported).toEqual([]);
             },
         );
@@ -363,6 +399,8 @@ describe("ImportTransaction", () => {
             ["iconSetChanged", "publishing the icon set"],
             ["importCommitted", "publishing the commit"],
             ["importRepaired", "publishing the repair"],
+            ["suspendInteraction", "suspending the open interaction"],
+            ["resumeInteraction", "reopening the interaction"],
         ])(
             "at %s (%s) is reported, keeps the import and runs every other step",
             (step) => {

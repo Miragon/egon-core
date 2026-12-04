@@ -4,9 +4,11 @@ import type {
     SessionExporter,
     SessionIconCatalog,
     SessionImporter,
+    SessionInteraction,
     SessionNotifications,
     SessionViewport,
 } from "../domain/ports/EditorSessionPort";
+import type { FreeAreaInsets } from "../domain/model/FreeArea";
 import type { IconDictionaryService } from "../../iconSet/service";
 import type {
     DomainStoryExportService,
@@ -16,6 +18,7 @@ import type {
 import type { ColorPickerCoordinator } from "./color-picker/ColorPickerCoordinator";
 import type { EditorSession, EditorSessionOwner } from "./EditorSessionOwner";
 import { fireEditorEvent } from "./events/editorEvents";
+import type { DomainStoryInteractions } from "./interaction/DomainStoryInteractions";
 import type { CanvasViewport } from "./viewport/CanvasViewport";
 
 /** The view of one session's canvas, which survives a canvas without a size. */
@@ -74,11 +77,22 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
         };
     }
 
-    viewport(session: EditorSession): SessionViewport {
+    /** Setting and fitting the view are the host's view changes (ADR EDT-7). */
+    viewport(session: EditorSession): SessionViewport & {
+        fit(readInsets?: () => FreeAreaInsets | undefined): void;
+    } {
         const viewport = canvasViewportOf(session);
+        const interactions = session.diagram.get<DomainStoryInteractions>(
+            "domainStoryInteractions",
+        );
         return {
             get: () => viewport.read(),
-            set: (shown) => viewport.show(shown),
+            set: (shown) => {
+                interactions.keepOpenThrough(() => viewport.show(shown));
+            },
+            fit: (readInsets) => {
+                interactions.keepOpenThrough(() => viewport.fit(readInsets));
+            },
         };
     }
 
@@ -101,5 +115,11 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
             "domainStoryColorPickerCoordinator",
         );
         return { cancelActive: () => coordinator.cancelActive() };
+    }
+
+    interaction(session: EditorSession): SessionInteraction {
+        return session.diagram.get<DomainStoryInteractions>(
+            "domainStoryInteractions",
+        );
     }
 }

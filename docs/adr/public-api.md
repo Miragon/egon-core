@@ -190,7 +190,8 @@ problems followed:
 - Status: accepted
 - History: 2026-07-23 no hidden alignment on export (ADR 0011); 2026-09-08
   export is read-only (ADR 0025); 2026-09-11 host-neutral export, label and
-  replay primitives (ADRs 0030–0034)
+  replay primitives (ADRs 0030–0034); 2026-12-04 a host's view change never
+  commits what the user has open ([EDT-7](editor-features.md#edt-7))
 
 **Context.** The documented save pattern is
 `on("story.changed", () => export())`, so a hidden model write on a read path
@@ -206,6 +207,10 @@ inside the core would collide with the host's.
 - Model changes that the host asks for are explicit calls. Each runs as an
   undoable command and fires `story.changed`, for example `alignToOrigin()` and
   `renameLabels()`. The core never makes these changes implicitly.
+- A view change the host asks for (`setViewport()`, the fit of
+  `fitToScreen()`) is no story change. It never commits the label editor or
+  the activity popup the user has open, and leaves it open with its input
+  ([EDT-7](editor-features.md#edt-7)).
 - The core provides host-neutral building blocks and leaves presentation,
   scheduling, and persistence to hosts:
     - exports return bytes, not `Blob`s or downloads

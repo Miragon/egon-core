@@ -1,4 +1,4 @@
-import { html, useState } from "diagram-js/lib/ui";
+import { html, useEffect, useRef, useState } from "diagram-js/lib/ui";
 import Button from "./Button";
 
 interface PopupProps {
@@ -8,6 +8,8 @@ interface PopupProps {
     index?: number;
     isMultiple?: boolean;
     displayNumber?: boolean;
+    /** `false` when the caller puts the focus into a field itself. */
+    focusLabelOnMount?: boolean;
     onUpdate: (
         label: string,
         index: number | undefined,
@@ -49,11 +51,16 @@ export default function PopupMenu(props: PopupProps) {
         setLabel(event.target.value);
     };
 
-    const focusLabelInputOnMount = (element: HTMLInputElement | null) => {
-        if (element) {
-            setTimeout(() => element.focus(), 0);
+    const labelInput = useRef<HTMLInputElement>(null);
+    // Once, on mount: a ref callback runs again on every render, and each
+    // key typed into another field would send the focus back to the label.
+    useEffect(() => {
+        if (props.focusLabelOnMount === false) {
+            return;
         }
-    };
+        const timer = setTimeout(() => labelInput.current?.focus(), 0);
+        return () => clearTimeout(timer);
+    }, []);
 
     return html`
         <div
@@ -126,7 +133,7 @@ export default function PopupMenu(props: PopupProps) {
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <label for="label" style="min-width: 80px;">Label:</label>
                     <input
-                        ref=${focusLabelInputOnMount}
+                        ref=${labelInput}
                         name="label"
                         type="text"
                         value=${label}

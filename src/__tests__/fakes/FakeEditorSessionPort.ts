@@ -10,10 +10,13 @@ import type {
     SessionFollower,
     SessionIconCatalog,
     SessionImporter,
+    SessionInteraction,
     SessionNotifications,
     SessionViewport,
+    SuspendedInteraction,
 } from "../../modeler/domain/ports/EditorSessionPort";
 import { IconCatalog } from "../../iconSet/domain/IconCatalog";
+import { reopenInput } from "../../modeler/domain/model/InteractionInput";
 import { Dictionary } from "../../story/domain/dictionary";
 import type { IconSet } from "../../story/domain/iconSet";
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
@@ -51,7 +54,9 @@ export type FakeSessionStep =
     | "iconSetChanged"
     | "importCommitted"
     | "importRepaired"
-    | "cancelColorPicker";
+    | "cancelColorPicker"
+    | "suspendInteraction"
+    | "resumeInteraction";
 
 export interface FakePreparedStory extends PreparedStory {
     readonly document: DomainStoryDocument;
@@ -59,8 +64,12 @@ export interface FakePreparedStory extends PreparedStory {
 
 interface StoryRecord {
     readonly id?: unknown;
+    readonly type?: unknown;
     readonly source?: unknown;
     readonly target?: unknown;
+    readonly name?: string;
+    readonly number?: number | null;
+    readonly multipleNumberAllowed?: boolean;
 }
 
 /** One editor session of the fake: a story, a catalog, a view, nothing drawn. */
@@ -70,6 +79,7 @@ export class FakeSession {
     /** `undefined`: a canvas without a size that keeps no view. */
     viewport: ViewportData | undefined = { ...INITIAL_SESSION_VIEWPORT };
     openColorRequest: string | undefined;
+    openInteraction: SuspendedInteraction | undefined;
     disposed = false;
     private readonly published: FakeSessionNotification[] = [];
 
@@ -101,7 +111,10 @@ export class FakeSession {
  *   icon set the host chose last (ADR ICO-7);
  * - a session hands on only what the host registered, never the artwork its
  *   story document brought (ADR ICO-7);
- * - promoting returns the session that was active.
+ * - promoting returns the session that was active;
+ * - a suspended interaction reopens only on the element with the same id:
+ *   a label editor on an element that is no connection, an activity popup
+ *   on an activity (ADR EDT-7).
  * It is stricter than the real port on purpose, so a service that misuses
  * sessions fails its unit spec instead of leaking a canvas:
  * - a story is drawn only into a session that shows nothing yet, and a
@@ -282,6 +295,28 @@ export class FakeEditorSessionPort implements EditorSessionPort<
         };
     }
 
+    interaction(session: FakeSession): SessionInteraction {
+        return {
+            suspend: () => {
+                this.failures.throwIfArmed("suspendInteraction");
+                const suspended = session.openInteraction;
+                session.openInteraction = undefined;
+                return suspended;
+            },
+            resume: (interaction) => {
+                this.failures.throwIfArmed("resumeInteraction");
+                this.requireUsable(session);
+                const element = (
+                    (session.story?.domainStory.businessObjects ??
+                        []) as StoryRecord[]
+                ).find((record) => record.id === interaction.elementId);
+                if (element && takes(element, interaction)) {
+                    session.openInteraction = reopenedOn(element, interaction);
+                }
+            },
+        };
+    }
+
     private newSession(candidate: boolean): FakeSession {
         const session = new FakeSession(
             `session_${this.created.length + 1}`,
@@ -323,6 +358,46 @@ export class FakeSessionFollower implements SessionFollower<FakeSession> {
         this.changes.push(session);
         this.following = session;
     }
+}
+
+function takes(
+    element: StoryRecord,
+    interaction: SuspendedInteraction,
+): boolean {
+    if (interaction.interaction === "activityPopup") {
+        return element.type === "domainStory:activity";
+    }
+    return !("source" in element || "target" in element);
+}
+
+/**
+ * The record's values as the real popup reads them, simplified: a record
+ * with a sequence number counts as a numbered activity.
+ */
+function reopenedOn(
+    element: StoryRecord,
+    interaction: SuspendedInteraction,
+): SuspendedInteraction {
+    if (interaction.interaction === "labelEditor") {
+        const { input, openedWith } = reopenInput(
+            { text: interaction.text },
+            interaction.openedWith,
+            { text: element.name ?? "" },
+        );
+        return { ...interaction, ...input, openedWith };
+    }
+    const { label, sequenceNumber, allowsParallelActivities } = interaction;
+    const { input, openedWith } = reopenInput(
+        { label, sequenceNumber, allowsParallelActivities },
+        interaction.openedWith,
+        {
+            label: element.name ?? "",
+            sequenceNumber:
+                typeof element.number === "number" ? element.number : undefined,
+            allowsParallelActivities: !!element.multipleNumberAllowed,
+        },
+    );
+    return { ...interaction, ...input, openedWith };
 }
 
 function documentIconSet(document: DomainStoryDocument): IconSet | undefined {
