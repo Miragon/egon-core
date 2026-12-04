@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { Injector } from "didi";
 
+import IdFactoryModule from "..";
 import { DomainStoryIdFactory } from "../DomainStoryIdFactory";
 
 /**
@@ -81,8 +83,10 @@ describe("DomainStoryIdFactory", () => {
         });
     });
 
-    it("draws from the platform's cryptographic source by default", () => {
-        const factory = new DomainStoryIdFactory();
+    it("draws from the platform's cryptographic source in the id-factory module", () => {
+        const factory = new Injector([
+            IdFactoryModule,
+        ]).get<DomainStoryIdFactory>("domainStoryIdFactory");
 
         const ids = Array.from({ length: 50 }, () => factory.getId("shape"));
 

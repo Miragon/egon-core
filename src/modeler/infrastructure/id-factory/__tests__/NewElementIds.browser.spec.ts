@@ -24,11 +24,17 @@ import {
     addWorkObject,
     connect,
 } from "../../../../__tests__/helpers/storyBuilder";
-import { TEST_ICON_NAMES } from "../../../../__tests__/helpers/testIconSet";
+import {
+    TEST_ICON_NAMES,
+    TEST_ICON_SET,
+} from "../../../../__tests__/helpers/testIconSet";
+import { aStory } from "../../../../__tests__/builders/aStory";
+import { ELEMENT_ID_RANDOM_INDEX } from "../DomainStoryIdFactory";
 import { ElementTypes } from "../../../../story/domain/elementTypes";
 import type { DomainStoryDocument } from "../../../../story/domain/DomainStoryDocument";
 import type ElementFactory from "diagram-js/lib/core/ElementFactory";
 import type Modeling from "diagram-js/lib/features/modeling/Modeling";
+import type { ModuleDeclaration } from "didi";
 
 /**
  * Every way the editor creates an element ends in one id rule (ADR DOC-6):
@@ -41,6 +47,20 @@ import type Modeling from "diagram-js/lib/features/modeling/Modeling";
 
 const NEW_SHAPE_ID = /^shape_[a-z][a-z0-9]{11}$/;
 const NEW_CONNECTION_ID = /^connection_[a-z][a-z0-9]{11}$/;
+
+/**
+ * Replaces the random source port: every editor session draws index 0 for
+ * its first id (`shape_a00000000000`), 1 for its second, and so on.
+ */
+const ONE_INDEX_PER_ID: ModuleDeclaration = {
+    [ELEMENT_ID_RANDOM_INDEX]: [
+        "factory",
+        () => {
+            let draws = 0;
+            return (bound: number) => Math.floor(draws++ / 12) % bound;
+        },
+    ],
+};
 
 describe("new element ids (browser)", () => {
     let modeler: TestModeler | undefined;
@@ -157,6 +177,16 @@ describe("new element ids (browser)", () => {
         }
     });
 
+    it("gives a shape created without attributes a new id", () => {
+        modeler = createTestModeler();
+
+        const shape = modeler
+            .get<ElementFactory>("elementFactory")
+            .createShape();
+
+        expect(shape.id).toMatch(NEW_SHAPE_ID);
+    });
+
     it("gives pasted elements new ids of their own", () => {
         modeler = bootWithManualDragging();
         const actor = addActor(modeler, { point: { x: 100, y: 100 } });
@@ -211,6 +241,7 @@ describe("new element ids (browser)", () => {
         modeler = createTestModeler();
         const actor = addActor(modeler);
 
+        expect(actor.id).toMatch(NEW_SHAPE_ID);
         expect(CSS.escape(actor.id)).toBe(actor.id);
         expect(() => document.querySelector(`#${actor.id}`)).not.toThrow();
     });
@@ -258,5 +289,30 @@ describe("new element ids (browser)", () => {
         );
         expect(actor.id).toMatch(NEW_SHAPE_ID);
         expect(exportedIds).toContain(actor.id);
+    });
+
+    it("draws again when the new id is already used by an imported element", async () => {
+        diagram = await createTestDiagram({}, [ONE_INDEX_PER_ID]);
+        await diagram.client.import(
+            aStory()
+                .actor("shape_a00000000000", { icon: TEST_ICON_NAMES.person })
+                .toDocument({ actors: TEST_ICON_SET.actors }),
+        );
+
+        const elementFactory =
+            diagram.services.get<ElementFactory>("elementFactory");
+        const modeling = diagram.services.get<Modeling>("modeling");
+        const canvas = diagram.services.get<{ getRootElement(): Shape }>(
+            "canvas",
+        );
+        const actor = modeling.createShape(
+            elementFactory.createShape({
+                type: `${ElementTypes.ACTOR}${TEST_ICON_NAMES.person}`,
+            } as Partial<Shape>),
+            { x: 400, y: 400 },
+            canvas.getRootElement(),
+        );
+
+        expect(actor.id).toBe("shape_b11111111111");
     });
 });

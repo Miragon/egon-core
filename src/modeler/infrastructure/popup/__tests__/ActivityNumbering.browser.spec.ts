@@ -11,7 +11,7 @@ import {
     connect,
 } from "../../../../__tests__/helpers/storyBuilder";
 import type { DomainStoryNumberingRegistry } from "../DomainStoryNumberingRegistry";
-import { DomainStoryIdFactory } from "../../id-factory/DomainStoryIdFactory";
+import { ELEMENT_ID_RANDOM_INDEX } from "../../id-factory/DomainStoryIdFactory";
 
 /**
  * Automatic activity numbering, end to end. A number is the product of several
@@ -453,13 +453,12 @@ describe("activity numbering (browser)", () => {
             // same ids; a shared pool would make the second skip past them, so
             // identical ids prove independence.
             const pinnedIds = {
-                domainStoryIdFactory: [
+                [ELEMENT_ID_RANDOM_INDEX]: [
                     "factory",
                     () => {
                         let draws = 0;
-                        return new DomainStoryIdFactory(
-                            (bound) => Math.floor(draws++ / 12) % bound,
-                        );
+                        return (bound: number) =>
+                            Math.floor(draws++ / 12) % bound;
                     },
                 ],
             };

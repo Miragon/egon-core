@@ -1,8 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { Injector } from "didi";
 import IdFactoryModule from "../id-factory";
 import IconSetModule from "../../../iconSet/service";
-import { DomainStoryIdFactory } from "../id-factory/DomainStoryIdFactory";
+import {
+    DomainStoryIdFactory,
+    ELEMENT_ID_RANDOM_INDEX,
+} from "../id-factory/DomainStoryIdFactory";
 import { IconDictionaryService } from "../../../iconSet/service";
 import { Dictionary } from "../../../story/domain/dictionary";
 
@@ -19,6 +22,8 @@ function makeInjector(
 ): Injector {
     return new Injector([
         IdFactoryModule,
+        // Every draw is index 0, so each injector wants actor_a00000000000.
+        { [ELEMENT_ID_RANDOM_INDEX]: ["value", () => 0] },
         IconSetModule,
         // didi throws `No provider for "config"!` without a `config` provider.
         {
@@ -71,8 +76,8 @@ function selectorsOf(style: HTMLStyleElement): string[] {
 
 /** Asserts none of the offending services in an injector carry foreign state. */
 function expectPristine(injector: Injector): void {
-    // The caller fixes every random word at 0, so a pristine id factory hands
-    // out actor_a00000000000; a poisoned one finds that id taken and gives up.
+    // A pristine id factory hands out actor_a00000000000; a poisoned one finds
+    // that id taken and gives up.
     expect(
         injector
             .get<IconDictionaryService>("domainStoryIconDictionaryService")
@@ -84,15 +89,6 @@ function expectPristine(injector: Injector): void {
             .get<DomainStoryIdFactory>("domainStoryIdFactory")
             .getId("actor"),
     ).toBe("actor_a00000000000");
-}
-
-function fixRandomWordsAtZero(): void {
-    vi.spyOn(globalThis.crypto, "getRandomValues").mockImplementation(
-        <T extends ArrayBufferView | null>(array: T): T => {
-            new Uint8Array(array!.buffer).fill(0);
-            return array;
-        },
-    );
 }
 
 describe("multi-instance isolation", () => {
@@ -118,7 +114,6 @@ describe("multi-instance isolation", () => {
     });
 
     it("keeps mutations in one injector out of another", () => {
-        fixRandomWordsAtZero();
         const a = makeInjector();
         const b = makeInjector();
 
@@ -146,7 +141,6 @@ describe("multi-instance isolation", () => {
 
     it("leaves no residue after an injector is discarded", () => {
         // Module-level state would outlive A's injector and poison B.
-        fixRandomWordsAtZero();
         mutateAll(makeInjector());
 
         expectPristine(makeInjector());

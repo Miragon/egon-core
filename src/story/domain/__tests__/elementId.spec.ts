@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isNewElementId, newElementId } from "../elementId";
+import { compareElementIds, isNewElementId, newElementId } from "../elementId";
 
 /** Plays back fixed indices in order, so one call yields one worked example. */
 function indices(...values: number[]): (bound: number) => number {
@@ -172,5 +172,61 @@ describe("isNewElementId", () => {
         for (let count = 0; count < 100; count++) {
             expect(isNewElementId(newElementId("shape", source))).toBe(true);
         }
+    });
+});
+
+describe("compareElementIds", () => {
+    it.each([
+        // Lithuanian collation puts "y" between "i" and "j".
+        [
+            "a letter by its code point, whatever the locale",
+            "shape_kj",
+            "shape_ky",
+        ],
+        [
+            "an upper-case letter before every lower-case one",
+            "shape_B",
+            "shape_a",
+        ],
+        ["a digit before a letter", "shape_1234", "shape_a00000000000"],
+        ["an underscore after an upper-case letter", "shape_Z", "shape__"],
+        ["an underscore before a lower-case letter", "shape__", "shape_a"],
+        ["a shorter id before a longer one it starts", "shape_12", "shape_123"],
+        ["connections before shapes", "connection_zzzz", "shape_0000"],
+        // UTF-16 code units would put the emoji's surrogate pair first.
+        [
+            "an astral character after the basic plane",
+            "shape_\uFFFD",
+            "shape_\u{1F600}",
+        ],
+    ])("orders %s", (_, first, second) => {
+        expect(compareElementIds(first, second)).toBeLessThan(0);
+        expect(compareElementIds(second, first)).toBeGreaterThan(0);
+    });
+
+    it("finds an id equal to itself", () => {
+        expect(
+            compareElementIds("shape_k3x9q0a7m2bz", "shape_k3x9q0a7m2bz"),
+        ).toBe(0);
+    });
+
+    it("sorts a mixed story into one order", () => {
+        expect(
+            [
+                "shape_ky",
+                "shape_a",
+                "connection_9",
+                "shape_B",
+                "shape_kj",
+                "shape_1",
+            ].sort(compareElementIds),
+        ).toEqual([
+            "connection_9",
+            "shape_1",
+            "shape_B",
+            "shape_a",
+            "shape_kj",
+            "shape_ky",
+        ]);
     });
 });

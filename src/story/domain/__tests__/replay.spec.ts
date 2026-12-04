@@ -113,6 +113,27 @@ describe("createReplayStory", () => {
         );
     });
 
+    it("tells parallel activities in the code-point order of their ids", () => {
+        // A locale-aware order would put "activity_a" before "activity_B".
+        const graph = aStory()
+            .actor("actor")
+            .workObject("work-a")
+            .workObject("work-b")
+            .activity("actor", "work-a", { id: "activity_a", number: 1 })
+            .activity("actor", "work-b", { id: "activity_B", number: 1 })
+            .buildGraph();
+
+        const replay = createReplayStory(graph.elements, []);
+
+        expect(replay.steps[0].highlightedElementIds).toEqual([
+            "actor",
+            "activity_B",
+            "work-b",
+            "activity_a",
+            "work-a",
+        ]);
+    });
+
     it("traces downstream work objects, includes annotations, and terminates cycles", () => {
         const graph = aStory()
             .actor("actor")

@@ -32,8 +32,11 @@ export class DomainStoryElementFactory extends ElementFactory<
         attrs: Partial<ElementFactoryAttribute>,
     ): ElementFactoryAttribute {
         if (!attrs) {
+            // Without an id, diagram-js would number it egon.io style (ADR DOC-6).
             // @ts-expect-error TypeScript does not understand that all four types are possible
-            return super.create(type, attrs);
+            return super.create(type, {
+                id: this.domainStoryIdFactory.getId(type),
+            });
         }
 
         if (!attrs?.businessObject) {

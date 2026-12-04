@@ -9,6 +9,7 @@ import { EgnExportFile, WRITTEN_EGN_VERSION } from "../domain/egnExportFile";
 import type { CanvasObject } from "../domain/canvasObject";
 import type { DomainStoryDocument } from "../domain/DomainStoryDocument";
 import { isAnnotation } from "../domain/elementPredicates";
+import { compareElementIds } from "../domain/elementId";
 
 const EMPTY_ICON_SET: IconSetExportConfiguration = {
     name: "",
@@ -45,14 +46,14 @@ export class DomainStoryExportService {
         ) as DomainStoryDocument;
     }
 
-    /** Sorted by id so diffs between saves stay meaningful. */
+    /** Sorted by id so diffs between saves stay meaningful (ADR DOC-1). */
     private getStory(): BusinessObject[] {
         return this.elementRegistryService
             .createObjectListForDSTDownload()
             .map(projectBusinessObject)
             .sort((objA: BusinessObject, objB: BusinessObject) => {
                 if (objA.id !== undefined && objB.id !== undefined) {
-                    return objA.id.localeCompare(objB.id);
+                    return compareElementIds(objA.id, objB.id);
                 }
                 return 0;
             });
