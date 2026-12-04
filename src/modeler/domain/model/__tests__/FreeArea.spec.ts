@@ -1,0 +1,163 @@
+import { describe, expect, it } from "vitest";
+
+import { fitIntoFreeArea, readFreeAreaInsets } from "../FreeArea";
+
+const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
+
+describe("reading the insets a host's chrome covers", () => {
+    it("reads the four sides in px", () => {
+        expect(
+            readFreeAreaInsets({ top: 10, right: 20.5, bottom: 30, left: 0 }),
+        ).toEqual({ top: 10, right: 20.5, bottom: 30, left: 0 });
+    });
+
+    it.each([
+        ["negative", -1],
+        ["not a number", Number.NaN],
+        ["infinite", Number.POSITIVE_INFINITY],
+        ["not numeric", "12"],
+        ["missing", undefined],
+    ])("counts a side that is %s as no inset", (_case, value) => {
+        expect(
+            readFreeAreaInsets({ top: value, right: 5, bottom: 6, left: 7 }),
+        ).toEqual({ top: 0, right: 5, bottom: 6, left: 7 });
+    });
+
+    it.each([
+        ["null", null],
+        ["undefined", undefined],
+        ["a number", 42],
+        ["a string", "10px"],
+    ])("reads %s as no insets at all", (_case, value) => {
+        expect(readFreeAreaInsets(value)).toEqual(NO_INSETS);
+    });
+});
+
+describe("fitting the content into the free area", () => {
+    it("scales wide content down to the free width and centres it in the free rectangle", () => {
+        // The free rectangle is x 0..800, y 100..800: the content's 1600 px
+        // width halves the scale, and its centre lands on (400, 450).
+        const viewbox = fitIntoFreeArea(
+            { width: 1000, height: 800 },
+            { top: 100, right: 200, bottom: 0, left: 0 },
+            { x: 50, y: 60, width: 1600, height: 700 },
+        );
+
+        expect(viewbox).toEqual({
+            x: 50,
+            y: -490,
+            width: 2000,
+            height: 1600,
+        });
+    });
+
+    it("scales tall content down to the free height", () => {
+        // Free rectangle x 0..1000, y 0..400: scale 0.25, centre (500, 200).
+        const viewbox = fitIntoFreeArea(
+            { width: 1000, height: 800 },
+            { top: 0, right: 0, bottom: 400, left: 0 },
+            { x: 0, y: 0, width: 200, height: 1600 },
+        );
+
+        expect(viewbox).toEqual({
+            x: -1900,
+            y: 0,
+            width: 4000,
+            height: 3200,
+        });
+    });
+
+    it("never zooms small content in, and centres it in the free rectangle", () => {
+        // Free rectangle x 300..1000, y 0..800: scale 1, centre (650, 400).
+        const viewbox = fitIntoFreeArea(
+            { width: 1000, height: 800 },
+            { top: 0, right: 0, bottom: 0, left: 300 },
+            { x: 0, y: 0, width: 200, height: 100 },
+        );
+
+        expect(viewbox).toEqual({
+            x: -550,
+            y: -350,
+            width: 1000,
+            height: 800,
+        });
+    });
+
+    it("fits into the whole container without insets", () => {
+        const viewbox = fitIntoFreeArea(
+            { width: 800, height: 600 },
+            NO_INSETS,
+            { x: 100, y: 100, width: 1600, height: 600 },
+        );
+
+        expect(viewbox).toEqual({
+            x: 100,
+            y: -200,
+            width: 1600,
+            height: 1200,
+        });
+    });
+
+    it("centres an empty story's origin in the free rectangle", () => {
+        const viewbox = fitIntoFreeArea(
+            { width: 800, height: 600 },
+            { top: 0, right: 0, bottom: 0, left: 200 },
+            { x: 0, y: 0, width: 0, height: 0 },
+        );
+
+        expect(viewbox).toEqual({ x: -500, y: -300, width: 800, height: 600 });
+    });
+
+    it.each([
+        ["the side insets cover the width", { left: 500, right: 300 }],
+        ["the side insets exceed the width", { left: 900 }],
+        [
+            "the top and bottom insets cover the height",
+            { top: 300, bottom: 300 },
+        ],
+        ["the bottom inset exceeds the height", { bottom: 601 }],
+    ])("fits into the whole container when %s", (_case, coveringInsets) => {
+        const viewbox = fitIntoFreeArea(
+            { width: 800, height: 600 },
+            { ...NO_INSETS, ...coveringInsets },
+            { x: 0, y: 0, width: 400, height: 300 },
+        );
+
+        expect(viewbox).toEqual({
+            x: -200,
+            y: -150,
+            width: 800,
+            height: 600,
+        });
+    });
+
+    it("leaves a free area one px wide", () => {
+        // Free rectangle x 1023..1024: scale 1/256, centre (1023.5, 256).
+        const viewbox = fitIntoFreeArea(
+            { width: 1024, height: 512 },
+            { top: 0, right: 0, bottom: 0, left: 1023 },
+            { x: 0, y: 0, width: 256, height: 128 },
+        );
+
+        expect(viewbox).toEqual({
+            x: -261888,
+            y: -65472,
+            width: 262144,
+            height: 131072,
+        });
+    });
+
+    it.each([
+        ["no width", { width: 0, height: 600 }],
+        ["no height", { width: 800, height: 0 }],
+    ])("has no fit for a container with %s", (_case, container) => {
+        expect(
+            fitIntoFreeArea(container, NO_INSETS, {
+                x: 0,
+                y: 0,
+                width: 400,
+                height: 300,
+            }),
+        ).toBeUndefined();
+    });
+});
