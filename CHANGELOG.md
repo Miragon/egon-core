@@ -1,5 +1,70 @@
 # Changelog
 
+## [0.4.0](https://github.com/Miragon/egon-core/compare/v0.3.1...v0.4.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* ModelerPort no longer declares onColorPickerRequested, onColorPickerClosed, offColorPickerRequested, offColorPickerClosed, confirmPickedColor and cancelColorPicker. Host test doubles drop them; EgonClient no longer opens a color picker over ports passed to create. See ADR API-1 and docs/Client.md for the migration.
+
+### 🎉 New Features
+
+* canonical bytes for the collaborative document text ([#258](https://github.com/Miragon/egon-core/issues/258)) ([163eae1](https://github.com/Miragon/egon-core/commit/163eae1e9bc7ec144f2b9262b933d6f9cc1df360))
+* icon-set edits fire story.changed ([#260](https://github.com/Miragon/egon-core/issues/260)) ([779cb3f](https://github.com/Miragon/egon-core/commit/779cb3f2cf9be13f1776c6d73b419487d7bc42fa))
+* keep unknown fields at every level of a story document ([#253](https://github.com/Miragon/egon-core/issues/253)) ([781f34b](https://github.com/Miragon/egon-core/commit/781f34b68e56e2123576be3f30bf0837fa6eb181))
+* undoRedoKeys and freeArea options for the collaborative client ([#261](https://github.com/Miragon/egon-core/issues/261)) ([2200b7c](https://github.com/Miragon/egon-core/commit/2200b7caa1f430ba1e6ef6d0dd8d08d848c7018d))
+* wide random ids for new elements ([#252](https://github.com/Miragon/egon-core/issues/252)) ([28609ab](https://github.com/Miragon/egon-core/commit/28609ab54e70f5b3fbeb653081be942a8c5a309a))
+
+
+### 🐞 Bug Fixes
+
+* a host view change never commits an open label editor ([#262](https://github.com/Miragon/egon-core/issues/262)) ([185aea4](https://github.com/Miragon/egon-core/commit/185aea4e368510ff12a1b30638d3bd15fc886d9f))
+* bump transitive undici and brace-expansion for advisories ([#215](https://github.com/Miragon/egon-core/issues/215)) ([ea6ef2e](https://github.com/Miragon/egon-core/commit/ea6ef2eb2effbbf9fab531ce9cca46bb26a46101))
+* import and export while the host container is hidden, detached or padded ([#259](https://github.com/Miragon/egon-core/issues/259)) ([c43c11a](https://github.com/Miragon/egon-core/commit/c43c11ada2095e97eadb499ffb69db0693182b02))
+* keep every label intact in the .egn.svg export ([#238](https://github.com/Miragon/egon-core/issues/238)) ([bc61de7](https://github.com/Miragon/egon-core/commit/bc61de75ee130ea3fecbbc2f3358e01dbb217557))
+* keep icons saved by SVG editors ([#239](https://github.com/Miragon/egon-core/issues/239)) ([ed8f86c](https://github.com/Miragon/egon-core/commit/ed8f86cf8db6499c52836a8e921bd81254e893db))
+* one undo step per user action; removing a group keeps its members ([#255](https://github.com/Miragon/egon-core/issues/255)) ([d90268a](https://github.com/Miragon/egon-core/commit/d90268a26e13d45f1d4453cdbaf84d813997688a))
+* publish and dispose after an import even when a post-commit step fails ([#249](https://github.com/Miragon/egon-core/issues/249)) ([4a15c69](https://github.com/Miragon/egon-core/commit/4a15c696075bd37d4b3bf775ff8a12afcb8148ab))
+* resolve icon references only from host-registered icons and the story document ([#254](https://github.com/Miragon/egon-core/issues/254)) ([d6edc91](https://github.com/Miragon/egon-core/commit/d6edc9140e73df70851b5e24f87522bb7b3dcd1d))
+
+
+### 🔨 Refactoring
+
+* add the inert collaborative-modeler facade and its conformance kit ([#242](https://github.com/Miragon/egon-core/issues/242)) ([d130e32](https://github.com/Miragon/egon-core/commit/d130e323447ee76aa3738ff276595e32d67c7c1f))
+* browser harness without sleeps or probe copies ([#241](https://github.com/Miragon/egon-core/issues/241)) ([26741a0](https://github.com/Miragon/egon-core/commit/26741a0ab8e4144426bed398f7f85c2e714b700f))
+* domain and service test harness ([#247](https://github.com/Miragon/egon-core/issues/247)) ([0a1aae6](https://github.com/Miragon/egon-core/commit/0a1aae6c2ebfa8dbb22294f760161991ec74c4d0))
+* ImportTransaction and VisualExportService as application services ([#248](https://github.com/Miragon/egon-core/issues/248)) ([9bc1c04](https://github.com/Miragon/egon-core/commit/9bc1c04e16b1eedfc76e8a2add3c164e116a571f))
+* split ModelerPort by role and make the color-picker bridge internal ([#250](https://github.com/Miragon/egon-core/issues/250)) ([b1ee431](https://github.com/Miragon/egon-core/commit/b1ee431f0f63a0501f05950a1dc9bc37b3100369))
+* typed internal event catalogue and HostEventHub ([#245](https://github.com/Miragon/egon-core/issues/245)) ([e18d248](https://github.com/Miragon/egon-core/commit/e18d24801b43499665cf593f99d963768855dcc7))
+
+
+### 📔 Documentation
+
+* add the glossary and record it as the project's language ([#235](https://github.com/Miragon/egon-core/issues/235)) ([a092c6b](https://github.com/Miragon/egon-core/commit/a092c6b493acb29cc19173f9e46efc2dbffcc2d4))
+* apply test-first to every layer ([#230](https://github.com/Miragon/egon-core/issues/230)) ([85ce8d2](https://github.com/Miragon/egon-core/commit/85ce8d28507e663809884f90380c811c7fc13536))
+* consolidate ADRs into topic-based decision files ([#209](https://github.com/Miragon/egon-core/issues/209)) ([1dc05a4](https://github.com/Miragon/egon-core/commit/1dc05a4754d9e06708fa7484679c2686abc92652))
+* correct the README's export claim and the import-repair report ([#234](https://github.com/Miragon/egon-core/issues/234)) ([3332925](https://github.com/Miragon/egon-core/commit/333292530e32bf2ff47b8707c6ad514d402a69c9))
+* own the code and its names; stop upstream sync rounds ([#233](https://github.com/Miragon/egon-core/issues/233)) ([6a60354](https://github.com/Miragon/egon-core/commit/6a60354140eb9941e75aaba53bc5f68e18ec909e))
+* record rich domain model, mutation gate and trunk-based delivery ([#208](https://github.com/Miragon/egon-core/issues/208)) ([c311f7e](https://github.com/Miragon/egon-core/commit/c311f7e4a6ae4c33329d206101ec500655cce291))
+* record the collaborative-modeler decisions as proposed ADRs ([#240](https://github.com/Miragon/egon-core/issues/240)) ([055f75c](https://github.com/Miragon/egon-core/commit/055f75cee79eb7b47b51e1d4c9f8fdb2540df405))
+* trim comments to why-only and drop issue references ([#220](https://github.com/Miragon/egon-core/issues/220)) ([bff224f](https://github.com/Miragon/egon-core/commit/bff224fbf1458cda2234b09ceb6144f2e85dab3c))
+
+
+### 🛠️ Misc
+
+* check changed sources before Claude stops ([#232](https://github.com/Miragon/egon-core/issues/232)) ([ec9061e](https://github.com/Miragon/egon-core/commit/ec9061ef4a926e19e6ed9f66b3e408f02b7460e2))
+* **deps-dev:** bump vite from 8.2.2 to 8.2.4 ([#172](https://github.com/Miragon/egon-core/issues/172)) ([71e534d](https://github.com/Miragon/egon-core/commit/71e534d42431e60fcefb1d0efa77b14598c436df))
+* **deps:** bump cross-spawn from 7.0.6 to 7.1.2 ([#244](https://github.com/Miragon/egon-core/issues/244)) ([87c392b](https://github.com/Miragon/egon-core/commit/87c392bb55d0788b87b111cc0be427d6f6610c25))
+* **deps:** bump dompurify from 3.4.15 to 3.4.16 ([#166](https://github.com/Miragon/egon-core/issues/166)) ([4b7e98f](https://github.com/Miragon/egon-core/commit/4b7e98fb3902091e8a2d28f48bf71bb1c94921d4))
+* **deps:** bump handlebars from 4.7.9 to 4.7.10 ([#170](https://github.com/Miragon/egon-core/issues/170)) ([29ab6d8](https://github.com/Miragon/egon-core/commit/29ab6d8bace53dd286eea4027773a74c64d7309b))
+* **deps:** bump source-map-js from 1.2.1 to 1.2.2 ([#167](https://github.com/Miragon/egon-core/issues/167)) ([eaca0e7](https://github.com/Miragon/egon-core/commit/eaca0e792a2f7b29f68ace65ffc67501ebdc9a54))
+* **deps:** bump the github-actions-all group across 1 directory with 7 updates ([#171](https://github.com/Miragon/egon-core/issues/171)) ([47faf89](https://github.com/Miragon/egon-core/commit/47faf89b2874f82081d50cdfc5c66a65e306a749))
+* give the comment scan the same timeout as the graph build ([#236](https://github.com/Miragon/egon-core/issues/236)) ([7605595](https://github.com/Miragon/egon-core/commit/7605595d18a2b7f2fa17d67f4f43f78348d27fdd))
+* group dependabot security updates and split npm majors ([#210](https://github.com/Miragon/egon-core/issues/210)) ([d6a2ebb](https://github.com/Miragon/egon-core/commit/d6a2ebb2c65daa8e8c52f02f96d65c1287739915))
+* load project skills and add Claude Code permissions and format hook ([#229](https://github.com/Miragon/egon-core/issues/229)) ([6461fca](https://github.com/Miragon/egon-core/commit/6461fcaf8d416a3402a33efadf695c6e6c8ebbfc))
+* merge unit and browser coverage with per-layer ratchets ([#219](https://github.com/Miragon/egon-core/issues/219)) ([d7c3b0b](https://github.com/Miragon/egon-core/commit/d7c3b0b295ef61a1aad1c9d2027afaeeac17c9e6))
+* vendor grilling, design and domain-modeling skills ([#231](https://github.com/Miragon/egon-core/issues/231)) ([ac2f03a](https://github.com/Miragon/egon-core/commit/ac2f03a77b25a6d56ced1c6856ca8b1d4a8ed5da))
+
 ## [0.3.1](https://github.com/Miragon/egon-core/compare/v0.3.0...v0.3.1) (2026-10-07)
 
 ### 🐞 Bug Fixes
