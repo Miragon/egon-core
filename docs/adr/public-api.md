@@ -266,13 +266,14 @@ label dictionary, replay or visual export.
 - `createCollaborativeModeler` takes the contract's options under the
   contract's names and defaults, plus `additionalModules`:
     - `fitOnImport` (default true) fits the story into the view after every
-      import. A container without width or height, such as a hidden one,
-      gets no fit and keeps its view, so the committed import does not
-      reject (L7).
+      import. In a container without width or height, such as a hidden
+      one, the fit waits until the container has a size, unless the host
+      sets a view first ([ARC-6](architecture.md#arc-6)), so the committed
+      import does not reject (L7).
     - `freeArea`: given `insets`, that fit shows the story centred in the
       free rectangle the insets leave, scaled down but never zoomed in. The
       facade reads the insets and the container's size each time the fit
-      runs. A side that is negative or not a finite number counts as no
+      runs, so a fit that waits for a size reads them once it has one. A side that is negative or not a finite number counts as no
       inset. Insets that leave no free width or height, and an `insets`
       function that throws, give the fit into the whole container; the
       error goes to the post-commit error reporter, because the import has

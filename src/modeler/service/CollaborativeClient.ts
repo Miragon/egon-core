@@ -32,8 +32,9 @@ export interface CollaborativeClientSetup {
     readonly fitOnImport: boolean;
     /**
      * What the host's chrome covers along the container's edges, read each
-     * time the client fits the view after an import; absent, the fit uses the
-     * whole container.
+     * time a fit of the view after an import runs, which in a container
+     * without a size is once it has one; absent, the fit uses the whole
+     * container.
      */
     readonly freeAreaInsets?: () => unknown;
     readonly mountEngine: (host: Element) => CollaborativeEnginePort;
@@ -93,7 +94,11 @@ export class CollaborativeClient {
             this.importing = false;
         }
         if (this.fitOnImport) {
-            engine.fitViewport(this.readFreeAreaInsets());
+            const readHostInsets = this.freeAreaInsets;
+            engine.fitViewport(
+                readHostInsets &&
+                    (() => this.readFreeAreaInsets(readHostInsets)),
+            );
         }
         return {
             warnings: importWarnings(
@@ -158,16 +163,15 @@ export class CollaborativeClient {
     }
 
     /**
-     * The import has committed by now, so a host whose insets throw gets the
-     * fit without them instead of a rejection that would claim nothing was
-     * imported (contract law L7).
+     * The import has committed before any fit runs, so a host whose insets
+     * throw gets the fit without them instead of a rejection that would
+     * claim nothing was imported (contract law L7).
      */
-    private readFreeAreaInsets(): FreeAreaInsets | undefined {
-        if (!this.freeAreaInsets) {
-            return undefined;
-        }
+    private readFreeAreaInsets(
+        readHostInsets: () => unknown,
+    ): FreeAreaInsets | undefined {
         try {
-            return FreeAreaInsets.read(this.freeAreaInsets());
+            return FreeAreaInsets.read(readHostInsets());
         } catch (error) {
             this.reportError(error);
             return undefined;

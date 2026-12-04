@@ -19,10 +19,11 @@ export const DOMAIN_STORY_NOTATION = "domain-story";
  * `EgonClient`'s escape hatch for diagram-js modules (ADR API-4).
  *
  * - `fitOnImport` (default true): fit the story into the view after every
- *   import; a container without width or height keeps its view.
+ *   import; in a container without width or height the fit waits until it
+ *   has a size, unless the host sets a view first.
  * - `freeArea`: given `insets`, that fit shows the story in the free
  *   rectangle the insets leave, read from the host and from the container's
- *   size each time the fit runs. A side that is negative or not a finite
+ *   size each time the fit runs, also when it waited for a size. A side that is negative or not a finite
  *   number counts as no inset; insets that leave no free width or height,
  *   and insets that throw, give the fit into the whole container. Given only
  *   `center`, the fit is the one without the option.

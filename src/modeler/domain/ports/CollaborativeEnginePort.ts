@@ -40,10 +40,12 @@ export interface CollaborativeEnginePort {
 
     /**
      * Fits the whole story into the canvas without moving any element: into
-     * the free rectangle the insets leave in the container when they are
-     * given, into the whole container otherwise.
+     * the free rectangle the insets leave in the container when
+     * `readInsets` gives some, into the whole container otherwise. A canvas
+     * without a size fits once it has one, unless a view is set first, so
+     * `readInsets` is called when the fit runs, possibly later.
      */
-    fitViewport(insets?: FreeAreaInsets): void;
+    fitViewport(readInsets?: () => FreeAreaInsets | undefined): void;
 
     destroy(): void;
 }

@@ -7,11 +7,7 @@ import type {
 } from "../../domain/ports/CollaborativeEnginePort";
 import type { ImportRepairData } from "../../domain/ports";
 import type { DomainStoryDocument, ViewportData } from "../../domain";
-import {
-    canFitInto,
-    fitIntoFreeArea,
-    type FreeAreaInsets,
-} from "../../domain/model/FreeArea";
+import type { FreeAreaInsets } from "../../domain/model/FreeArea";
 import type { DomainStoryPropertiesService } from "../../service/DomainStoryPropertiesService";
 import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
 import { ColorPickerController } from "../../service/ColorPickerController";
@@ -116,27 +112,13 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         this.modelerAdapter.setViewport(viewport);
     }
 
-    /** Unlike `fitToScreen()`, aligns nothing, so the story stays unchanged. */
-    fitViewport(insets?: FreeAreaInsets): void {
-        const { canvas } = this.modelerAdapter
-            .getSessionOwner()
-            .getActiveSession();
-        const container = canvas.getSize();
-        // diagram-js's own fit throws for a container without a size, and
-        // the import has committed by now, so it must not reject (contract
-        // law L7): the view stays as it is.
-        if (!canFitInto(container)) {
-            return;
-        }
-        const fitted =
-            insets &&
-            fitIntoFreeArea(container, insets, canvas.viewbox().inner);
-        if (fitted) {
-            canvas.viewbox(fitted);
-            return;
-        }
-        // Any center object makes diagram-js centre the story.
-        canvas.zoom("fit-viewport", { x: 0, y: 0 });
+    /**
+     * Unlike `fitToScreen()`, aligns nothing, so the story stays unchanged. A
+     * hidden host fits once it is shown, unless the host sets a view first,
+     * and the insets are read then.
+     */
+    fitViewport(readInsets?: () => FreeAreaInsets | undefined): void {
+        this.modelerAdapter.fitViewport(readInsets);
     }
 
     destroy(): void {

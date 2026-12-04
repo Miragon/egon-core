@@ -47,6 +47,9 @@ class InMemoryEngine implements CollaborativeEnginePort {
     changeDuringImport = false;
     /** The free-area insets of every fit, `undefined` for a fit without. */
     readonly fits: (FreeAreaInsets | undefined)[] = [];
+    /** Holds each fit back, as a canvas without a size does, until `runWaitingFit()`. */
+    fitsWait = false;
+    private waitingFit?: () => void;
     private readonly storyListeners = new Set<() => void>();
 
     constructor(host: Element) {
@@ -84,9 +87,21 @@ class InMemoryEngine implements CollaborativeEnginePort {
         this.viewport = { ...viewport };
     }
 
-    fitViewport(insets?: FreeAreaInsets): void {
-        this.fits.push(insets);
-        this.viewport = { ...FITTED_VIEWPORT };
+    fitViewport(readInsets?: () => FreeAreaInsets | undefined): void {
+        const fit = () => {
+            this.fits.push(readInsets?.());
+            this.viewport = { ...FITTED_VIEWPORT };
+        };
+        if (this.fitsWait) {
+            this.waitingFit = fit;
+        } else {
+            fit();
+        }
+    }
+
+    runWaitingFit(): void {
+        this.waitingFit?.();
+        this.waitingFit = undefined;
     }
 
     destroy(): void {
@@ -307,6 +322,39 @@ describe("CollaborativeClient", () => {
                 { top: 10, right: 20, bottom: 30, left: 40 },
                 { top: 0, right: 300, bottom: 0, left: 0 },
             ]);
+        });
+
+        it("reads the insets when a fit that waits for a size runs, not when the import commits", async () => {
+            let insets = { top: 10, right: 0, bottom: 0, left: 0 };
+            const { client, engine } = attachedSetup({
+                freeAreaInsets: () => insets,
+            });
+            engine().fitsWait = true;
+
+            await client.importText(storyText("A"));
+            insets = { top: 0, right: 0, bottom: 0, left: 40 };
+            engine().runWaitingFit();
+
+            expect(engine().fits).toEqual([
+                { top: 0, right: 0, bottom: 0, left: 40 },
+            ]);
+        });
+
+        it("reports the error of insets that throw when a waiting fit runs", async () => {
+            const failure = new Error("the host's chrome is gone");
+            const { client, engine, reportedErrors } = attachedSetup({
+                freeAreaInsets: () => {
+                    throw failure;
+                },
+            });
+            engine().fitsWait = true;
+            await client.importText(storyText("A"));
+            expect(reportedErrors).toEqual([]);
+
+            engine().runWaitingFit();
+
+            expect(engine().fits).toEqual([undefined]);
+            expect(reportedErrors).toEqual([failure]);
         });
 
         it("counts an inset that is negative or not a number as none", async () => {

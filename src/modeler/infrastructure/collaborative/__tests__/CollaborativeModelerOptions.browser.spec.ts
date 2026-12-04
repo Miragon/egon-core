@@ -3,7 +3,7 @@ import type {
     CollaborativeModelerOptions,
 } from "@miragon/modeler-api";
 import { attachedHost } from "@miragon/modeler-api/conformance";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Injector } from "didi";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
@@ -439,6 +439,29 @@ describe("freeArea", () => {
             right: 700,
             bottom: 500,
         });
+    });
+
+    it("in a hidden container, fits once it is shown, with the insets read then", async () => {
+        let insets = { top: 0, right: 0, bottom: 0, left: 0 };
+        const client = mountClient(
+            { freeArea: insetsArea(() => insets) },
+            { width: 1000, height: 800 },
+        );
+        const wrapper = client.host.parentElement!;
+        wrapper.style.display = "none";
+
+        await client.modeler.importText(buyingACinemaTicket);
+        insets = { top: 0, right: 0, bottom: 300, left: 400 };
+        wrapper.style.display = "";
+
+        await vi.waitFor(() =>
+            expectCentredInside(storyOnScreen(client), {
+                left: 400,
+                top: 0,
+                right: 1000,
+                bottom: 500,
+            }),
+        );
     });
 
     it("given only a center, fits as without the option", async () => {

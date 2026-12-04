@@ -9,6 +9,7 @@ import {
     DiagramJsEditorSessions,
 } from "./DiagramJsEditorSessions";
 import { postCommitErrorReporter } from "./postCommitErrorReporter";
+import type { FreeAreaInsets } from "../domain/model/FreeArea";
 import { ImportTransaction } from "../service/ImportTransaction";
 import { PromoteCandidate } from "../service/PromoteCandidate";
 import { VisualExportService } from "../service/VisualExportService";
@@ -187,10 +188,11 @@ export class DiagramJsModelerAdapter
 
     /**
      * Fits the whole story without moving it, now or once the canvas has a
-     * size.
+     * size: into the free rectangle of the insets `readInsets` gives when
+     * the fit runs, into the whole canvas without them.
      */
-    fitViewport(): void {
-        canvasViewportOf(this.sessions.active()).fit();
+    fitViewport(readInsets?: () => FreeAreaInsets | undefined): void {
+        canvasViewportOf(this.sessions.active()).fit(readInsets);
     }
 
     /** Aligns now, and fits now or once the canvas has a size. */
