@@ -143,7 +143,7 @@ _Avoid_: icon selection, configuration
 Whether an **icon** is offered for **actors** or for **work objects**. One icon may be offered for both.
 
 **Icon catalog**:
-Every **artwork** a **client** has received, kept by **icon name** whether or not the **icon** is still in the **icon set**.
+The **artwork** a **client** draws with: what the **host** registered and what the current **story document** brought, kept by **icon name** whether or not the **icon** is still in the **icon set**. It never holds what an earlier **story document** brought.
 _Avoid_: pool, custom icons, dictionary
 
 **Starter icons**:
@@ -171,7 +171,7 @@ _Avoid_: instance, modeler
 One complete editor state behind a **client**: the **domain story** being edited, its undo history and its **icon set**. A successful **import** replaces it as a whole; a failed one leaves it untouched.
 
 **Import**:
-To replace the **domain story** in a **client** with the one in a given **story document**. The **icons** of that **story document** become the **icon set** of the **client**.
+To replace the **domain story** in a **client** with the one in a given **story document**. The **icon set** of that **story document** becomes the **icon set** of the **client**; a **story document** without one gets the **icon set** the **host** chose last.
 _Avoid_: open, load
 
 **Export**:

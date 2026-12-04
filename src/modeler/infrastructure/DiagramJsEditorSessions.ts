@@ -63,8 +63,9 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
             "domainStoryIconDictionaryService",
         );
         return {
-            read: () => icons.getFullDictionary(),
-            restore: (artwork) => icons.restoreCustomIcons(artwork),
+            readHostRegistrations: () => icons.hostRegistrations(),
+            restoreHostRegistrations: (registrations) =>
+                icons.restoreHostRegistrations(registrations),
         };
     }
 

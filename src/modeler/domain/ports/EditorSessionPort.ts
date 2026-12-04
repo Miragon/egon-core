@@ -1,5 +1,5 @@
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
-import type { Dictionary } from "../../../story/domain/dictionary";
+import type { HostIconRegistrations } from "../../../iconSet/domain/HostIconRegistrations";
 import type { ViewportData } from "../model/Viewport";
 
 /** A story document that an import checked and repaired, not yet drawn. */
@@ -18,9 +18,11 @@ export interface SessionImporter<Prepared extends PreparedStory> {
 
     /**
      * Draws a prepared story into a session that shows nothing yet, and adds
-     * the document's artwork to that session's icon catalog. A prepared story
-     * is drawn once: its element records become the drawn elements' records,
-     * so a second session needs a story prepared again.
+     * the document's artwork to that session's icon catalog (ADR ICO-7). A
+     * story document without an icon set is drawn with the icon set the host
+     * chose last, as restored into the session. A prepared story is drawn
+     * once: its element records become the drawn elements' records, so a
+     * second session needs a story prepared again.
      */
     materialize(prepared: Prepared): void;
 }
@@ -31,12 +33,20 @@ export interface SessionExporter {
     createDocument(): DomainStoryDocument;
 }
 
-/** The icon catalog of one editor session: artwork by icon name. */
+/**
+ * The icon catalog of one editor session. A session hands on only what the
+ * host registered, never the artwork its story document brought
+ * (ADR ICO-7).
+ */
 export interface SessionIconCatalog {
-    read(): Dictionary<string>;
+    readHostRegistrations(): HostIconRegistrations;
 
-    /** Adds the given artwork, sanitized, to this session's catalog. */
-    restore(artwork: Dictionary<string>): void;
+    /**
+     * Gives a session that shows nothing yet the host's registrations,
+     * sanitized: its catalog and the icon set a story document without one
+     * gets.
+     */
+    restoreHostRegistrations(registrations: HostIconRegistrations): void;
 }
 
 /** The part of the story one editor session's canvas shows. */

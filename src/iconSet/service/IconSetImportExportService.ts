@@ -3,6 +3,7 @@ import {
     IconSet,
     IconSetExportConfiguration,
 } from "../../story/domain/iconSet";
+import type { ChosenIconSet } from "../domain/HostIconRegistrations";
 import { Dictionary } from "../../story/domain/dictionary";
 import { ElementTypes } from "../../story/domain/elementTypes";
 import { UsedIconList } from "../../story/domain/UsedIconList";
@@ -44,8 +45,41 @@ export class IconSetImportExportService {
         };
     }
 
-    public loadConfiguration(customConfig: IconSet): void {
+    /**
+     * Loads an icon set the host chose. Without a name, the host keeps the
+     * name it chose before (ADR ICO-7).
+     */
+    public loadConfiguration(customConfig: ChosenIconSet): void {
         this.iconDictionaryService.updateIconRegistries(customConfig);
+    }
+
+    /**
+     * Selects the icon set an imported story document gets: its own, or for a
+     * document without one the icon set the host chose last (ADR ICO-7).
+     */
+    public importDocumentIconSet(
+        iconSetOfDocument: FileConfiguration | undefined,
+    ): IconSet {
+        return this.iconDictionaryService.importDocumentIconSet(
+            this.toIconSet(iconSetOfDocument),
+        );
+    }
+
+    /** The icon names a reference in the given story document may resolve to. */
+    public resolvableIconNames(
+        iconSetOfDocument: FileConfiguration | undefined,
+    ): ReadonlySet<string> {
+        return this.iconDictionaryService.resolvableIconNames(
+            this.toIconSet(iconSetOfDocument),
+        );
+    }
+
+    private toIconSet(
+        iconSetOfDocument: FileConfiguration | undefined,
+    ): IconSet | undefined {
+        return iconSetOfDocument === undefined
+            ? undefined
+            : this.createIconSetConfiguration(iconSetOfDocument);
     }
 
     getCurrentConfigurationForExport(): IconSetExportConfiguration | undefined {
@@ -63,8 +97,10 @@ export class IconSetImportExportService {
 
     /**
      * A diagram may still use an icon that was removed from the selection or
-     * displaced by `loadIcons()`; such icons are exported from the pool,
-     * without changing pool or selection as a side effect.
+     * displaced by `loadIcons()`; such icons are exported from the icon
+     * catalog, which holds only what the host registered and what this
+     * story document brought (ADR ICO-7), without changing catalog or
+     * selection as a side effect.
      */
     getConfigurationForStoryExport(
         usedIcons: UsedIconList,

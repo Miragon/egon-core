@@ -32,7 +32,11 @@ export type IconNamesByCategory = Readonly<
 /** Complete, detached icon configuration snapshot. */
 export interface IconConfiguration {
     readonly name: string;
-    /** All retained custom artwork, including icons used by live shapes. */
+    /**
+     * The artwork the host registered and the artwork the current story
+     * brought, including the artwork of icons that elements use; never
+     * artwork of an earlier imported story (ADR ICO-7).
+     */
     readonly catalog: IconMap;
     /** Ordered palette selections. */
     readonly selected: IconNamesByCategory;

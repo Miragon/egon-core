@@ -50,17 +50,19 @@ export class DiagramJsIconAdapter implements IconPort {
     }
 
     loadIcons(icons: Partial<IconSetData>): void {
-        const iconSetConfig =
+        const { actors, workObjects } =
             this.iconSetImportExportService().createIconSetConfiguration({
-                // Fall back to the loaded name, or reloading icons after an
-                // import strips the icon-set name from the next export.
-                name:
-                    icons.name ?? this.iconDictionaryService().getIconSetName(),
                 actors: icons.actors ?? {},
                 workObjects: icons.workObjects ?? {},
             });
 
-        this.iconSetImportExportService().loadConfiguration(iconSetConfig);
+        // The name as the host gave it, or none: the icon-set service decides
+        // which name a set without one keeps (ADR ICO-7).
+        this.iconSetImportExportService().loadConfiguration({
+            name: icons.name,
+            actors,
+            workObjects,
+        });
         this.fireIconsChangedEvent();
     }
 

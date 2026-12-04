@@ -15,10 +15,7 @@ import { BusinessObject } from "../domain/businessObject";
 import { isActivity, isConnection, isGroup } from "../domain/elementPredicates";
 import { needsPreV050Repair } from "../domain/importRepair";
 import { VersionBannerPort } from "../domain/ports/VersionBannerPort";
-import {
-    IconDictionaryService,
-    IconSetImportExportService,
-} from "../../iconSet/service";
+import { IconSetImportExportService } from "../../iconSet/service";
 import { IconSet } from "../domain/iconSet";
 import { DomainStoryPropertiesService } from "../../modeler/service";
 import {
@@ -33,7 +30,6 @@ export class DomainStoryImportService {
         "canvas",
         "elementRegistry",
         "elementFactory",
-        "domainStoryIconDictionaryService",
         "domainStoryIconSetImportExportService",
         "domainStoryPropertiesService",
         "domainStoryVersionBanner",
@@ -53,7 +49,6 @@ export class DomainStoryImportService {
             Root,
             Shape
         >,
-        private readonly iconDictionaryService: IconDictionaryService,
         private readonly iconSetImportExportService: IconSetImportExportService,
         private readonly propertiesService: DomainStoryPropertiesService,
         private readonly versionBanner: VersionBannerPort,
@@ -73,17 +68,11 @@ export class DomainStoryImportService {
         const parsed = typeof story === "string" ? JSON.parse(story) : story;
         const { iconSetConfiguration, domainStory, unknownFields } =
             parseExportFile(parsed);
-        const availableIconNames = new Set(
-            this.iconDictionaryService.getFullDictionary().keysArray(),
-        );
-        if (iconSetConfiguration) {
-            Object.keys(iconSetConfiguration.actors).forEach((name) =>
-                availableIconNames.add(name),
+        // Never the names an earlier story document brought (ADR ICO-7).
+        const availableIconNames =
+            this.iconSetImportExportService.resolvableIconNames(
+                iconSetConfiguration,
             );
-            Object.keys(iconSetConfiguration.workObjects).forEach((name) =>
-                availableIconNames.add(name),
-            );
-        }
 
         this.importRepairService.removeWhitespacesFromIcons(
             domainStory.businessObjects,
@@ -145,12 +134,11 @@ export class DomainStoryImportService {
 
     materialize(prepared: PreparedImport): void {
         const iconSet: IconSet =
-            this.iconSetImportExportService.createIconSetConfiguration(
+            this.iconSetImportExportService.importDocumentIconSet(
                 prepared.iconSetConfiguration,
             );
         const groupElements = new Map<string, ElementLike>();
 
-        this.iconSetImportExportService.loadConfiguration(iconSet);
         // Untyped: rule F keeps the typed helper in modeler infrastructure out
         // of this layer, so keep the payload in step with EditorEventMap.
         this.eventBus.fire("dst.config.changed", { iconSet });

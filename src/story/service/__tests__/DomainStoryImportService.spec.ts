@@ -11,6 +11,7 @@ import type {
 } from "diagram-js/lib/model/Types";
 import { DomainStoryImportService } from "../DomainStoryImportService";
 import { ElementTypes } from "../../domain/elementTypes";
+import { Dictionary } from "../../domain/dictionary";
 import { IconDictionaryService } from "../../../iconSet/service/IconDictionaryService";
 import { IconSetImportExportService } from "../../../iconSet/service/IconSetImportExportService";
 import type { IconStyleSheetPort } from "../../../iconSet/domain/ports/IconStyleSheetPort";
@@ -92,7 +93,6 @@ function makeHarness() {
         canvas,
         elementRegistry,
         elementFactory,
-        iconDictionaryService,
         iconSetService,
         propertiesService,
         { show: (version: string) => bannerCalls.push(version) },
@@ -255,6 +255,81 @@ describe("DomainStoryImportService icon-name preparation", () => {
         expect(document.domainStory.businessObjects[0].type).toBe(
             `${ElementTypes.ACTOR}Retained Icon`,
         );
+    });
+
+    it("does not repair a spaced icon name to an icon only an earlier story document brought (ADR ICO-7)", () => {
+        const harness = makeHarness();
+        harness.service.materialize(
+            harness.service.prepare({
+                ...JSON.parse(storyFile([])),
+                iconSet: {
+                    name: "story A",
+                    actors: { "Big-Boss": "<svg data-icon='boss'/>" },
+                    workObjects: {},
+                },
+            }),
+        );
+        const document = JSON.parse(
+            storyFile([
+                actor("shape_boss", {
+                    type: `${ElementTypes.ACTOR}Big Boss`,
+                }),
+            ]),
+        );
+
+        const prepared = harness.service.prepare(document);
+
+        expect(prepared.shapes[0].type).toBe(`${ElementTypes.ACTOR}Big Boss`);
+    });
+});
+
+describe("DomainStoryImportService icon set of the story document (ADR ICO-7)", () => {
+    const legacyStory = () => [
+        actor("shape_person"),
+        { info: "no icon set" },
+        { version: "1.5.0" },
+    ];
+
+    it("selects the icon set the host chose last for a story document without one", () => {
+        const harness = makeHarness();
+        new IconSetImportExportService(
+            harness.iconDictionaryService,
+        ).loadConfiguration(
+            new IconSetImportExportService(
+                harness.iconDictionaryService,
+            ).createIconSetConfiguration({
+                name: "host",
+                actors: { Person: "<svg data-icon='person'/>" },
+                workObjects: {},
+            }),
+        );
+        harness.iconDictionaryService.setIconSet({
+            name: "story A",
+            actors: new Dictionary<string>(),
+            workObjects: new Dictionary<string>(),
+        });
+
+        harness.service.materialize(harness.service.prepare(legacyStory()));
+
+        expect(harness.iconDictionaryService.getIconSetName()).toBe("host");
+        expect(
+            harness.iconDictionaryService.getActorsDictionary().toRecord(),
+        ).toEqual({ Person: "<svg data-icon='person'/>" });
+        const configChanged = harness.fired.find(
+            ({ event }) => event === "dst.config.changed",
+        )?.payload as { iconSet: { name: string } };
+        expect(configChanged.iconSet.name).toBe("host");
+    });
+
+    it("selects an empty icon set for a story document without one when the host chose none", () => {
+        const harness = makeHarness();
+
+        harness.service.materialize(harness.service.prepare(legacyStory()));
+
+        expect(harness.iconDictionaryService.getIconSetName()).toBe("");
+        expect(
+            harness.iconDictionaryService.getActorsDictionary().toRecord(),
+        ).toEqual({});
     });
 });
 

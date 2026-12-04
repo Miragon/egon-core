@@ -296,7 +296,10 @@ instance anyway, so clients contaminated each other.
   because the import's failure matrix could only be tested in Chromium while
   it lived in the diagram-js adapter; 2026-12-02 the reason for keeping the
   import in the adapter now cites the exported role ports after the
-  `ModelerPort` split ([API-1](public-api.md#api-1))
+  `ModelerPort` split ([API-1](public-api.md#api-1)); 2026-12-04 a candidate
+  receives only the host's icon registrations, not the whole icon catalog,
+  so no story document's artwork reaches the next one
+  ([ICO-7](icons.md#ico-7))
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -311,7 +314,10 @@ session. Work that replaces or renders a whole document first builds a
 complete candidate session in a hidden, measurable container. The candidate
 uses the same configuration, text renderer, and additional modules as the
 active session. It has its own DOM, inactive icon stylesheet, and injector,
-and a copy of the sanitized icon catalog.
+and a sanitized copy of what the host registered in the active session's
+icon catalog: its artwork and the icon set the host chose last. The artwork
+the active session's story document brought stays behind
+([ICO-7](icons.md#ico-7)).
 
 The import is an application service, `ImportTransaction` in
 `modeler/service`. It works against the `EditorSessionPort` domain port,
@@ -379,7 +385,9 @@ change the public surface.
   [TST-5](testing.md#tst-5) applies it to every layer; 2026-12-01 the rule
   that upstream names survive moves replaced by naming in the project's
   domain language, because there are no sync rounds left to pair the names
-  for ([FND-3](foundations.md#fnd-3))
+  for ([FND-3](foundations.md#fnd-3)); 2026-12-04 `IconCatalog` exists and
+  owns the session's artwork and the host's registrations, while the icon set
+  stays planned ([ICO-7](icons.md#ico-7))
 
 **Context.** The domain layers were a functional core of interfaces and free
 functions, and no domain object owned an invariant. An architecture review
@@ -410,10 +418,13 @@ functions to objects that protect an invariant.
   `StoryGraph` and persisted element records are built by infrastructure from
   the element registry, and they replace `CanvasObject`.
 - **A classic aggregate only where diagram-js does not own the state.**
-  `IconCatalog` owns the icon pool. Everything element-shaped stays in
-  the registry.
+  `IconCatalog` owns the icon catalog of an editor session: its artwork and
+  the host's registrations, kept apart from the artwork a story document
+  brought ([ICO-7](icons.md#ico-7)). Moving the icon set into it is still
+  open. Everything element-shaped stays in the registry.
 - **Planned objects:** `ElementType`, `ActivitySequence`, `GroupTree`, the
-  label-dictionary projection, `IconCatalog`, and `StoryGraph`.
+  label-dictionary projection, the icon set inside `IconCatalog`, and
+  `StoryGraph`.
 - **Classes only for invariants.** Pure functions that own no invariant stay
   functions.
 - **Names follow the domain language.** A domain object, and the logic that

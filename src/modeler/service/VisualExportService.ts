@@ -108,9 +108,13 @@ export class VisualExportService<
         const document = sessions.exporter(live).createDocument();
         const session = sessions.createCandidate();
         try {
+            // The exported document carries every used icon, so the capture
+            // draws what the live session shows.
             sessions
                 .iconCatalog(session)
-                .restore(sessions.iconCatalog(live).read());
+                .restoreHostRegistrations(
+                    sessions.iconCatalog(live).readHostRegistrations(),
+                );
             const importer = sessions.importer(session);
             importer.materialize(importer.prepare(document));
             return { document, session };

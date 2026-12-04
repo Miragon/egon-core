@@ -127,7 +127,7 @@ export default defineConfig({
                 "src/**/domain/**": {
                     statements: 99,
                     branches: 98,
-                    functions: 99,
+                    functions: 100,
                     lines: 99,
                 },
                 "src/*/service/**": {

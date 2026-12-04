@@ -4,6 +4,7 @@ import type {
     EditorSessionPort,
     PreparedStory,
 } from "../../modeler/domain/ports/EditorSessionPort";
+import { HostIconRegistrations } from "../../iconSet/domain/HostIconRegistrations";
 import { Dictionary } from "../../story/domain/dictionary";
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
 import { aStory } from "../builders/aStory";
@@ -66,10 +67,11 @@ function withDanglingActivity(document: DomainStoryDocument) {
     };
 }
 
-function catalogOf(names: Record<string, string>): Dictionary<string> {
-    const catalog = new Dictionary<string>();
-    Object.entries(names).forEach(([name, svg]) => catalog.set(name, svg));
-    return catalog;
+function registrationsOf(names: Record<string, string>): HostIconRegistrations {
+    return Object.entries(names).reduce(
+        (registrations, [name, svg]) => registrations.withArtwork(name, svg),
+        HostIconRegistrations.none(),
+    );
 }
 
 /**
@@ -135,40 +137,73 @@ export function describeEditorSessionPortContract<
             port.dispose(candidate);
         });
 
-        it("adds the drawn document's artwork to the catalog, over artwork of the same name", () => {
+        it("draws the document's artwork over the host's artwork of the same name, but hands on only the host's (ADR ICO-7)", () => {
             const port = begin();
             const candidate = port.createCandidate();
-            port.iconCatalog(candidate).restore(
-                catalogOf({ Person: artwork(OLD_FILL) }),
+            port.iconCatalog(candidate).restoreHostRegistrations(
+                registrationsOf({ Person: artwork(OLD_FILL) }),
             );
             const importer = port.importer(candidate);
 
             importer.materialize(importer.prepare(story(artwork(NEW_FILL))));
 
-            const person = port.iconCatalog(candidate).read().get("Person");
-            expect(person).toContain(NEW_FILL);
-            expect(person).not.toContain(OLD_FILL);
-            expect(port.iconCatalog(candidate).read().has("Document")).toBe(
-                true,
-            );
+            const exported = port.exporter(candidate).createDocument();
+            expect(exported.iconSet.actors["Person"]).toContain(NEW_FILL);
+            const handedOn = port
+                .iconCatalog(candidate)
+                .readHostRegistrations();
+            expect(handedOn.artworkFor("Person")).toContain(OLD_FILL);
+            expect(handedOn.artworkFor("Document")).toBeUndefined();
             port.dispose(candidate);
         });
 
-        it("restores a catalog by adding artwork and replacing the artwork of a known name", () => {
+        it("draws a story document without an icon set with the icon set the host chose last (ADR ICO-7)", () => {
+            const port = begin();
+            const candidate = port.createCandidate();
+            port.iconCatalog(candidate).restoreHostRegistrations(
+                HostIconRegistrations.none().withChosenIconSet({
+                    name: "host icons",
+                    actors: Dictionary.fromRecord({
+                        Person: artwork(OLD_FILL),
+                    }),
+                    workObjects: Dictionary.fromRecord({
+                        Document: artwork("#0000aa"),
+                    }),
+                }),
+            );
+            const importer = port.importer(candidate);
+            const withoutIconSet = {
+                domainStory: story().domainStory,
+            } as DomainStoryDocument;
+
+            importer.materialize(importer.prepare(withoutIconSet));
+
+            const exported = port.exporter(candidate).createDocument();
+            expect(exported.iconSet.name).toBe("host icons");
+            expect(Object.keys(exported.iconSet.actors)).toEqual(["Person"]);
+            expect(exported.iconSet.actors["Person"]).toContain(OLD_FILL);
+            expect(Object.keys(exported.iconSet.workObjects)).toEqual([
+                "Document",
+            ]);
+            port.dispose(candidate);
+        });
+
+        it("restores the host's registrations into a session, which hands them on", () => {
             const port = begin();
             const candidate = port.createCandidate();
             const catalog = port.iconCatalog(candidate);
-            catalog.restore(
-                catalogOf({
+
+            catalog.restoreHostRegistrations(
+                registrationsOf({
                     Kept: artwork("#123456"),
-                    Person: artwork(OLD_FILL),
+                    Person: artwork(NEW_FILL),
                 }),
             );
 
-            catalog.restore(catalogOf({ Person: artwork(NEW_FILL) }));
-
-            expect(catalog.read().get("Kept")).toContain("#123456");
-            expect(catalog.read().get("Person")).toContain(NEW_FILL);
+            const handedOn = catalog.readHostRegistrations();
+            expect(handedOn.artwork().keysArray()).toEqual(["Kept", "Person"]);
+            expect(handedOn.artworkFor("Kept")).toContain("#123456");
+            expect(handedOn.artworkFor("Person")).toContain(NEW_FILL);
             port.dispose(candidate);
         });
 

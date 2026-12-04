@@ -600,3 +600,142 @@ describe("IconDictionaryService icon-content boundary", () => {
         );
     });
 });
+
+describe("IconDictionaryService host registrations and story documents (ADR ICO-7)", () => {
+    function aService(port = new RecordingStyleSheetPort()) {
+        return new IconDictionaryService(port, passThroughIconSanitizer);
+    }
+
+    it("carries over the artwork and the icon set the host registered, not the artwork a story document brought", () => {
+        const service = aService();
+        service.updateIconRegistries(
+            iconSet({ Person: "<person/>" }, { Document: "<doc/>" }, "host"),
+        );
+        service.upsertIconForType(ElementTypes.ACTOR, "Added", "<added/>");
+        service.importDocumentIconSet(
+            iconSet({ Boss: "<boss/>" }, {}, "story A"),
+        );
+
+        const carried = service.hostRegistrations();
+
+        expect(carried.artwork().toRecord()).toEqual({
+            Person: "<person/>",
+            Document: "<doc/>",
+            Added: "<added/>",
+        });
+        expect(carried.iconSetFor(undefined).name).toBe("host");
+    });
+
+    it("selects a story document's own icon set and shows its artwork", () => {
+        const service = aService();
+        service.updateIconRegistries(iconSet({ Person: "<person/>" }, {}));
+
+        const selected = service.importDocumentIconSet(
+            iconSet({ Boss: "<boss/>" }, { Ticket: "<ticket/>" }, "story A"),
+        );
+
+        expect(selected.name).toBe("story A");
+        expect(service.getIconSetName()).toBe("story A");
+        expect(service.getActorsDictionary().toRecord()).toEqual({
+            Boss: "<boss/>",
+        });
+        expect(service.getWorkObjectsDictionary().toRecord()).toEqual({
+            Ticket: "<ticket/>",
+        });
+        expect(service.getIconSource("Boss")).toBe("<boss/>");
+    });
+
+    it("selects the icon set the host chose last for a story document without one", () => {
+        const service = aService();
+        service.updateIconRegistries(
+            iconSet({ Person: "<person/>" }, { Document: "<doc/>" }, "host"),
+        );
+        service.setIconSet(iconSet({ Boss: "<boss/>" }, {}, "story A"));
+
+        const selected = service.importDocumentIconSet(undefined);
+
+        expect(selected.name).toBe("host");
+        expect(service.getIconSetName()).toBe("host");
+        expect(service.getActorsDictionary().toRecord()).toEqual({
+            Person: "<person/>",
+        });
+        expect(service.getWorkObjectsDictionary().toRecord()).toEqual({
+            Document: "<doc/>",
+        });
+    });
+
+    it("keeps the shown story's icon-set name in the selection, and the host's earlier name as its choice, when the host chooses a set without a name", () => {
+        const service = aService();
+        service.updateIconRegistries(
+            iconSet({ Person: "<person/>" }, {}, "host"),
+        );
+        service.importDocumentIconSet(
+            iconSet({ Boss: "<boss/>" }, {}, "story A"),
+        );
+
+        service.updateIconRegistries({
+            actors: Dictionary.fromRecord({ Clerk: "<clerk/>" }),
+            workObjects: new Dictionary<string>(),
+        });
+
+        expect(service.getIconSetName()).toBe("story A");
+        expect(service.getActorsDictionary().toRecord()).toEqual({
+            Clerk: "<clerk/>",
+        });
+        expect(service.hostRegistrations().iconSetFor(undefined).name).toBe(
+            "host",
+        );
+    });
+
+    it("restores the host's registrations into a new session, published to CSS", () => {
+        const previous = aService();
+        previous.updateIconRegistries(iconSet({ Person: "<person/>" }, {}));
+        previous.importDocumentIconSet(iconSet({ Boss: "<boss/>" }, {}));
+        const port = new RecordingStyleSheetPort();
+        const next = aService(port);
+
+        next.restoreHostRegistrations(previous.hostRegistrations());
+
+        expect(next.getFullDictionary().toRecord()).toEqual({
+            Person: "<person/>",
+        });
+        expect(next.getIconSource("Boss")).toBe("");
+        expect(port.calls).toEqual([
+            [`${ICON_CSS_CLASS_PREFIX}person`, "<person/>"],
+        ]);
+        expect(
+            next.importDocumentIconSet(undefined).actors.keysArray(),
+        ).toEqual(["Person"]);
+    });
+
+    it("sanitizes the host's registrations it restores", () => {
+        const unsafe =
+            '<svg xmlns="http://www.w3.org/2000/svg" onload="window.__egonExecuted=true"><path d="M0 0h10v10z"/></svg>';
+        const previous = aService();
+        previous.updateIconRegistries(iconSet({ Person: unsafe }, {}));
+        const next = new IconDictionaryService(
+            new RecordingStyleSheetPort(),
+            new DomPurifyIconSanitizer(),
+        );
+
+        next.restoreHostRegistrations(previous.hostRegistrations());
+
+        expect(next.getIconSource("Person")).toContain("<path");
+        expect(next.getIconSource("Person")).not.toMatch(/onload/);
+        expect(
+            next.importDocumentIconSet(undefined).actors.get("Person"),
+        ).not.toMatch(/onload/);
+    });
+
+    it("names the icons a story document's references may resolve to, without those an earlier story document brought", () => {
+        const service = aService();
+        service.updateIconRegistries(iconSet({ Person: "<person/>" }, {}));
+        service.importDocumentIconSet(iconSet({ Boss: "<boss/>" }, {}));
+
+        const names = service.resolvableIconNames(
+            iconSet({}, { Ticket: "<ticket/>" }),
+        );
+
+        expect([...names].sort()).toEqual(["Person", "Ticket"]);
+    });
+});
