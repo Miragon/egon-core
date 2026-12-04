@@ -5,6 +5,7 @@ import PopupMenu from "../../../shared/infrastructure/ui/PopupMenu";
 import { ActivityCanvasObject } from "../../../story/domain/canvasObject";
 import CommandStack from "diagram-js/lib/command/CommandStack";
 import { ElementRegistryService } from "../../service/ElementRegistryService";
+import { changesActivity } from "../../../story/domain/activityEdit";
 import Canvas from "diagram-js/lib/core/Canvas";
 
 export class DomainStoryPopupService {
@@ -129,20 +130,37 @@ export class DomainStoryPopupService {
         this.close();
     };
 
-    /** Only executes `activity.changed`; any direct model write would escape undo. */
+    /**
+     * Only executes `activity.changed`; any direct model write would escape undo.
+     * An unchanged confirmation runs no command (ADR EDT-5).
+     */
     private handleUpdate = (
         element: ActivityCanvasObject,
         label: string,
         number: number | undefined,
         isMultiple: boolean,
     ) => {
+        // `PopupMenu` reports an empty number field as 0; "no number" has to
+        // reach the handler as undefined, not as a number to cascade from.
+        const newNumber = number || undefined;
+        const businessObject = element.businessObject;
+        const edit = {
+            label,
+            number: newNumber,
+            multipleNumberAllowed: isMultiple,
+        };
+        const current = {
+            label: businessObject.name,
+            number: businessObject.number,
+            multipleNumberAllowed: businessObject.multipleNumberAllowed,
+        };
+        if (!changesActivity(current, edit)) return;
+
         this.commandStack.execute("activity.changed", {
-            businessObject: element.businessObject,
+            businessObject,
             element,
             newLabel: label,
-            // `PopupMenu` reports an empty number field as 0; "no number" has to
-            // reach the handler as undefined, not as a number to cascade from.
-            newNumber: number || undefined,
+            newNumber,
             newMultipleNumberAllowed: isMultiple,
         });
     };

@@ -151,6 +151,7 @@ describe("DomainStoryPopupService", () => {
                 secondElement,
             );
 
+            await setInputValue(inputNamed(firstPopup, "label"), "edited");
             inputNamed(secondPopup, "label").dispatchEvent(
                 new MouseEvent("click", { bubbles: true }),
             );
@@ -186,6 +187,7 @@ describe("DomainStoryPopupService", () => {
                 container,
                 secondElement,
             );
+            await setInputValue(inputNamed(secondPopup, "label"), "edited");
             document.body.dispatchEvent(
                 new MouseEvent("click", { bubbles: true }),
             );
@@ -371,6 +373,7 @@ describe("DomainStoryPopupService", () => {
 
             expect(inputNamed(popup, "multiple").checked).toBe(true);
 
+            await setInputValue(inputNamed(popup, "label"), "new");
             clickUpdate(popup);
 
             expect(commandStack.execute).toHaveBeenCalledWith(
@@ -394,12 +397,29 @@ describe("DomainStoryPopupService", () => {
             // No number input is rendered at all for a response arrow.
             expect(popup.querySelector('input[name="index"]')).toBeNull();
 
+            await setInputValue(inputNamed(popup, "label"), "answers");
             clickUpdate(popup);
 
             expect(commandStack.execute).toHaveBeenCalledWith(
                 "activity.changed",
                 expect.objectContaining({ newNumber: undefined }),
             );
+        });
+
+        it("executes nothing when the form is confirmed unchanged", async () => {
+            const { commandStack, container, listeners } = makeSut();
+            const element = makeActivity({
+                id: "activity_1",
+                name: "old",
+                number: 1,
+                multipleNumberAllowed: false,
+            });
+            const popup = await openPopup(listeners, container, element);
+
+            clickUpdate(popup);
+
+            expect(commandStack.execute).not.toHaveBeenCalled();
+            expect(popup.isConnected).toBe(false);
         });
     });
 });
