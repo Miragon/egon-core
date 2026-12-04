@@ -7,6 +7,10 @@ import { ElementRegistryService } from "../../../service/ElementRegistryService"
 import { ActivityCanvasObject } from "../../../../story/domain/canvasObject";
 import { restoredNumberAssignments } from "../../../../story/domain/activityNumbering";
 import { isActor } from "../../../../story/domain/elementPredicates";
+import {
+    LiveWaypoint,
+    waypointRecord,
+} from "../../../../story/domain/waypoint";
 import { DomainStoryNumberingRegistry } from "../../popup/DomainStoryNumberingRegistry";
 
 /**
@@ -169,29 +173,13 @@ export class ActivityDirectionChangedHandler implements CommandHandler {
 }
 
 /**
- * Deep-copies waypoints, including the `original` docking anchor that diagram-js
- * leaves off its `Point` type, so persisted geometry never aliases the live one.
+ * Fresh records, so persisted geometry never aliases the live points, and each
+ * keeps the unknown fields its point carried in (ADR DOC-4).
  */
-function copyWaypoints(waypoints: readonly Point[]): Point[] {
-    return waypoints.map((point) => {
-        const original = (point as Point & { original?: Point }).original;
-
-        if (original) {
-            return {
-                x: point.x,
-                y: point.y,
-                original: {
-                    x: original.x,
-                    y: original.y,
-                },
-            } as Point;
-        }
-
-        return {
-            x: point.x,
-            y: point.y,
-        };
-    });
+function copyWaypoints(waypoints: readonly Point[]): Record<string, unknown>[] {
+    return waypoints.map((point) =>
+        waypointRecord(point as unknown as LiveWaypoint),
+    );
 }
 
 function revertAutomaticNumberGenerationChange(

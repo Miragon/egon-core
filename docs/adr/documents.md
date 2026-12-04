@@ -12,7 +12,9 @@ visual exports.
   ([FND-3](foundations.md#fnd-3)); 2026-12-04 export sorts `businessObjects`
   by the code-point order of their ids instead of `localeCompare()`, because
   new ids contain random letters ([DOC-6](#doc-6)) and the locale-aware order
-  differed between runtimes
+  differed between runtimes; 2026-12-04 the public type names the known
+  fields of the v4 shape, and unknown fields pass through it
+  ([DOC-4](#doc-4))
 - Enforced by: `FormatCompatibilityMatrix.browser.spec.ts`,
   `ExportFileParser.spec.ts`, `RenderFreeRoundTrip.browser.spec.ts`,
   `DomainStoryExportService.spec.ts`
@@ -41,8 +43,10 @@ That needs a deliberate compatibility policy, not piecemeal fixes.
 - Export always writes the v4.0.0 envelope: `businessObjects` sorted by the
   code-point order of their ids for stable diffs, metadata on `domainStory`,
   and no legacy trailer. The order does not depend on the runtime's locale.
-- The public `DomainStoryDocument` type matches the v4 file shape exactly, so
-  hosts round-trip files with plain `JSON.parse` and `JSON.stringify`.
+- The public `DomainStoryDocument` type matches the known fields of the v4
+  file shape, so hosts round-trip files with plain `JSON.parse` and
+  `JSON.stringify`. Unknown fields pass through without being named in the
+  type ([DOC-4](#doc-4)).
 - Story-level metadata lives in a session-scoped
   `DomainStoryPropertiesService`, because the element registry cannot hold
   story fields.
@@ -102,7 +106,11 @@ A written file follows these element-level rules:
   isolated session (ADR 0024); 2026-12-01 the repairs for annotation height,
   group membership and bpmn-js leftovers listed here, because the document
   that described them was deleted ([FND-3](foundations.md#fnd-3)), and the
-  list completed with the legacy work-object types and icon names
+  list completed with the legacy work-object types and icon names;
+  2026-12-04 the parser validates the fields it knows and keeps every other
+  field at every level, instead of rebuilding the envelope, `domainStory`,
+  `scope`, `iconSet` and waypoints from the fields it knows, and waypoints
+  reach diagram-js with their unknown fields ([DOC-4](#doc-4))
 
 **Context.** Imported files are untrusted and sometimes damaged. Activity
 edges can point at missing elements, which would hand diagram-js connections
@@ -114,7 +122,14 @@ save.
 
 - Normalize, validate, and repair the data before touching the active editor.
   Pass diagram-js explicit, validated attributes, not a spread of the imported
-  record.
+  record. A waypoint is the exception: diagram-js gets the validated waypoint
+  record itself, unknown fields included, because diagram-js moves a point in
+  place and the fields then move with it ([DOC-4](#doc-4)).
+- Validate the fields the parser reads and copy every other field as it
+  stands, at every level of the story document ([DOC-4](#doc-4)). The copy is
+  deep, so a host that changes the document after `import()` changes nothing
+  in the editor. An unknown field is never validated and never makes an import
+  fail.
 - Repair and continue instead of rejecting. The pure repair rules live in
   `story/domain/importRepair.ts`. Import does the following:
     - drop every connection whose source or target is not a shape in the
@@ -236,14 +251,21 @@ must work with negative coordinates.
 
 ## <a id="doc-4"></a>DOC-4 — Story documents keep unknown fields at every level
 
-- Status: proposed
-- History: 2026-12-02 decided
-- Changes when accepted: [DOC-2](#doc-2) (what the parser copies)
+- Status: accepted
+- History: 2026-12-02 decided; 2026-12-04 accepted: the parser and the export
+  keep unknown fields at every level, and the rules for icon-set edits, paste,
+  icon changes, field order and re-laid-out waypoints were added;
+  [DOC-1](#doc-1) and [DOC-2](#doc-2) edited in place
+- Enforced by: `unknownFields.spec.ts`, `storyDocument.spec.ts` and
+  `waypoint.spec.ts` (domain), `ExportFileParser.spec.ts`,
+  `UnknownFieldsRoundTrip.browser.spec.ts`, and law L6 of the conformance kit
+  in `CollaborativeConformance.browser.spec.ts`
 
-**Context.** The parser keeps unknown fields on elements, apart from the
-keys that import repair strips, but rebuilds the envelope, `domainStory`, `scope`, `iconSet` and waypoints from the fields it
-knows. A field that a newer egon.io or another tool writes is therefore lost
-when the story document passes through this core. Law L6 of the
+**Context.** The parser kept unknown fields on elements, apart from the keys
+that import repair strips, but rebuilt the envelope, `domainStory`, `scope`,
+`iconSet` and waypoints from the fields it knew. A field that a newer egon.io
+or another tool writes was therefore lost when the story document passed
+through this core. Law L6 of the
 collaborative-modeler contract requires a total export
 ([API-4](public-api.md#api-4)). egon.io reads only the fields it knows and
 ignores the rest.
@@ -260,12 +282,55 @@ ignores the rest.
   `children`) are not unknown fields: an import drops them and an export never
   writes them ([DOC-1](#doc-1)). Neither does it write the bookkeeping fields
   diagram-js adds at runtime.
+- An unknown field is any field the parser does not read at its level in any
+  EGN version. The legacy envelope keys `domain`, `dst` and `config` are
+  known, so a v4 export never writes them back. An unknown field never
+  replaces a field the export writes.
+- On the envelope, on `domainStory`, on `scope` and on `iconSet`, an export
+  writes the known fields first and the unknown ones after them. An element
+  record keeps the field order it was imported with, and a field the editor
+  adds later comes last. A waypoint keeps its imported field order until an
+  edit writes its record anew; then its known fields come first. A canonical
+  order is left to [DOC-5](#doc-5).
+- A level that an older format lacks has nothing to keep: a bare element
+  array has no envelope and no icon set, and a legacy `dst` array has no
+  `domainStory` object and no `scope`. Where an older format has the level,
+  such as the `{ domain, dst }` envelope or its icon set, written as an object
+  or as JSON text, its unknown fields are kept.
+
+**Rejected alternatives.**
+
+- **Drop the unknown `iconSet` fields on `loadIcons()`:** `loadIcons()`
+  replaces the icons, not the story document. It already keeps the icon-set
+  name when it is given none, because hosts reload icons right after an
+  import, and the same hosts would lose these fields.
+- **Paste the unknown fields with the element:** the core cannot know what a
+  field means. A field that refers to the original, such as an external id,
+  would then name two elements.
 
 **Consequences.**
 
 - Story documents from newer or other tools pass through without loss.
+- The unknown fields of the envelope, `domainStory`, `scope` and `iconSet`
+  belong to the story document, not to the icon set the editor shows. No edit
+  changes them: `loadIcons()`, `addIcon()`, `removeIcon()` and
+  `setIconOrder()` keep them, and only the next import replaces them.
+- An element keeps its unknown fields through every edit of it. Changing the
+  icon of an actor or a work object replaces it with a new element under a
+  new id, but the user sees the same element, so the replacement takes the
+  unknown fields of the element it replaces. An undo restores the original
+  with its own fields. A pasted copy gets a new id and none of the unknown
+  fields of its original, because the original stays; the copy carries only
+  what the editor knows, such as its label and color.
+- A waypoint keeps its unknown fields while diagram-js moves it, because
+  diagram-js moves a point in place, and when the direction of its activity
+  is reversed, because that reuses the points. A layout that replaces the
+  route of a connection replaces its points, and the new points carry none.
+  An undo restores the old points and their fields.
 - The parser and the export need a pass-through for each level, and specs
   that prove it per level.
+- The public `DomainStoryDocument` type does not list unknown fields, so an
+  exported document can carry keys its type does not name.
 - An unknown field cannot be edited here, and nothing checks that it stays
   consistent with the rest of the document.
 

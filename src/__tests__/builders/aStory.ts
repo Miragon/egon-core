@@ -1,6 +1,6 @@
 import type { BusinessObject } from "../../story/domain/businessObject";
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
-import { WRITTEN_EGN_VERSION } from "../../story/domain/egnExportFile";
+import { WRITTEN_EGN_VERSION } from "../../story/domain/storyDocument";
 import { ElementTypes } from "../../story/domain/elementTypes";
 import type { Scope } from "../../story/domain/scope";
 import {

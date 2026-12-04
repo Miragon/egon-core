@@ -1,22 +1,21 @@
 import type { BusinessObject } from "../domain/businessObject";
 import type { Scope } from "../domain/scope";
+import type { StoryDocumentUnknownFields } from "../domain/unknownFields";
+import type { LiveWaypoint } from "../domain/waypoint";
 import type { FileConfiguration } from "../../iconSet/service";
 
-/** A validated point which is safe to hand to diagram-js. */
-export interface PreparedWaypoint {
-    readonly x: number;
-    readonly y: number;
-    readonly original?: {
-        readonly x: number;
-        readonly y: number;
-    };
-}
+/**
+ * A point whose position is validated. It reaches diagram-js with its unknown
+ * fields, so that they move with it (ADR DOC-4).
+ */
+export type PreparedWaypoint = LiveWaypoint;
 
 export interface PreparedMetadata {
     readonly title: string;
     readonly description: string;
     readonly version: string;
     readonly scope?: Scope;
+    readonly unknownFields: StoryDocumentUnknownFields;
 }
 
 export interface PreparedShape {

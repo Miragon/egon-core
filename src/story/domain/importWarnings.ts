@@ -1,5 +1,5 @@
 import { UNKNOWN_EGN_VERSION } from "./domainStory";
-import { WRITTEN_EGN_VERSION } from "./egnExportFile";
+import { WRITTEN_EGN_VERSION } from "./storyDocument";
 
 /**
  * The non-fatal notes of an import, for hosts that show or log them: a
