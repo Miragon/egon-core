@@ -5,6 +5,8 @@ import { sanitizeForCss } from "../../shared/domain/sanitizer";
 import { IconStyleSheetPort } from "../domain/ports/IconStyleSheetPort";
 import { IconSanitizerPort } from "../domain/ports/IconSanitizerPort";
 import type { IconCategory } from "../domain/IconTypes";
+import { IconCatalog } from "../domain/IconCatalog";
+import type { HostIconRegistrations } from "../domain/HostIconRegistrations";
 
 export const ICON_CSS_CLASS_PREFIX = "icon-domain-story-";
 
@@ -19,7 +21,7 @@ export class IconDictionaryService {
 
     // Instance-owned so two EgonClient instances on one page never share icons
     // (ADR ARC-5).
-    private readonly customIcons = new Dictionary<string>();
+    private catalog = new IconCatalog();
 
     // Kept here so export can round-trip it; the element registry holds no
     // icon-set metadata.
@@ -58,7 +60,7 @@ export class IconDictionaryService {
                 ? this.selectedWorkObjectsDictionary
                 : this.selectedActorsDictionary;
 
-        this.replaceEntry(this.customIcons, name, sanitized);
+        this.catalog.registerByHost(name, sanitized);
         this.replaceEntry(selected, name, sanitized);
         if (otherSelected.has(name)) {
             this.replaceEntry(otherSelected, name, sanitized);
@@ -75,31 +77,59 @@ export class IconDictionaryService {
         this.getSelectedDictionary(type).delete(name);
     }
 
+    /** The host chose this icon set (`loadIcons`, `defaultIcons`). */
     updateIconRegistries(config: IconSet): void {
         const sanitizedConfig = this.sanitizeIconSet(config);
-        const currentIcons = new Dictionary<string>();
-        // Dictionary is first-write-wins, so actors deliberately take
-        // precedence when one imported set uses the same name in both halves.
-        currentIcons.appendDict(sanitizedConfig.actors);
-        currentIcons.appendDict(sanitizedConfig.workObjects);
-
-        // Replace incoming values explicitly (Dictionary.set() never
-        // overwrites) and keep pool entries this import lacks.
-        currentIcons.keysArray().forEach((key) => {
-            this.customIcons.delete(key);
-            this.customIcons.set(key, currentIcons.get(key));
-        });
-
-        this.addIconsToCss(currentIcons);
+        this.catalog.chooseHostIconSet(sanitizedConfig);
+        this.addIconsToCss(artworkOf(sanitizedConfig));
 
         // Import replaces the selection rather than merging (ADR ICO-3).
         this.setIconSet(sanitizedConfig);
     }
 
+    /**
+     * Selects the icon set an imported story document gets (ADR ICO-7): its
+     * own, whose artwork the catalog shows without the host registering it,
+     * or the icon set the host chose last.
+     */
+    importDocumentIconSet(documentIconSet: IconSet | undefined): IconSet {
+        const iconSet = this.sanitizeIconSet(
+            this.catalog.hostRegistrations().iconSetFor(documentIconSet),
+        );
+        this.catalog.receiveDocumentIconSet(iconSet);
+        this.addIconsToCss(artworkOf(iconSet));
+        this.setIconSet(iconSet);
+        return iconSet;
+    }
+
+    /** All that the session of a story document imported next may draw on. */
+    hostRegistrations(): HostIconRegistrations {
+        return this.catalog.hostRegistrations();
+    }
+
+    /** Seeds a new editor session with the host's sanitized registrations. */
+    restoreHostRegistrations(registrations: HostIconRegistrations): void {
+        this.catalog = new IconCatalog(
+            registrations.mapArtwork((artwork) =>
+                this.iconSanitizer.sanitize(artwork),
+            ),
+        );
+        this.addIconsToCss(this.catalog.toDictionary());
+    }
+
+    /** The icon names a reference in the given story document may resolve to. */
+    resolvableIconNames(
+        documentIconSet: IconSet | undefined,
+    ): ReadonlySet<string> {
+        return this.catalog
+            .hostRegistrations()
+            .resolvableIconNames(documentIconSet);
+    }
+
     addIMGToIconDictionary(input: string, name: string): string {
         const sanitized = this.iconSanitizer.sanitize(input);
-        this.customIcons.set(name, sanitized);
-        return this.customIcons.get(name);
+        this.catalog.registerByHost(name, sanitized);
+        return sanitized;
     }
 
     addIconsToCss(icons: Dictionary<string>) {
@@ -112,19 +142,7 @@ export class IconDictionaryService {
     }
 
     getFullDictionary(): Dictionary<string> {
-        const fullDictionary = new Dictionary<string>();
-        fullDictionary.appendDict(this.customIcons);
-        return fullDictionary;
-    }
-
-    /** Seed a new editor session with an isolated copy of the sanitized pool. */
-    restoreCustomIcons(icons: Dictionary<string>): void {
-        const restored = this.sanitizeDictionary(icons);
-        restored.keysArray().forEach((name) => {
-            this.customIcons.delete(name);
-            this.customIcons.set(name, restored.get(name));
-        });
-        this.addIconsToCss(restored);
+        return this.catalog.toDictionary();
     }
 
     getIconsAssignedAs(type: ElementTypes): Dictionary<string> {
@@ -147,7 +165,7 @@ export class IconDictionaryService {
      */
     getIconSource(name: string): string {
         return (
-            this.customIcons.find(name) ??
+            this.catalog.artworkFor(name) ??
             this.selectedActorsDictionary.find(name) ??
             this.selectedWorkObjectsDictionary.find(name) ??
             ""
@@ -246,4 +264,12 @@ export class IconDictionaryService {
         }
         throw new Error(`Unsupported icon element type: ${type}`);
     }
+}
+
+/** `Dictionary.set` keeps the first value, so actors win over work objects. */
+function artworkOf(iconSet: IconSet): Dictionary<string> {
+    const artwork = new Dictionary<string>();
+    artwork.appendDict(iconSet.actors);
+    artwork.appendDict(iconSet.workObjects);
+    return artwork;
 }

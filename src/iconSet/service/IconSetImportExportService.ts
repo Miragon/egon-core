@@ -44,8 +44,38 @@ export class IconSetImportExportService {
         };
     }
 
+    /** Loads an icon set the host chose. */
     public loadConfiguration(customConfig: IconSet): void {
         this.iconDictionaryService.updateIconRegistries(customConfig);
+    }
+
+    /**
+     * Loads the icon set an imported story document gets: its own, or for a
+     * document without one the icon set the host chose last (ADR ICO-7).
+     */
+    public loadDocumentConfiguration(
+        fileConfiguration: FileConfiguration | undefined,
+    ): IconSet {
+        return this.iconDictionaryService.importDocumentIconSet(
+            this.documentIconSet(fileConfiguration),
+        );
+    }
+
+    /** The icon names a reference in the given story document may resolve to. */
+    public resolvableIconNames(
+        fileConfiguration: FileConfiguration | undefined,
+    ): ReadonlySet<string> {
+        return this.iconDictionaryService.resolvableIconNames(
+            this.documentIconSet(fileConfiguration),
+        );
+    }
+
+    private documentIconSet(
+        fileConfiguration: FileConfiguration | undefined,
+    ): IconSet | undefined {
+        return fileConfiguration === undefined
+            ? undefined
+            : this.createIconSetConfiguration(fileConfiguration);
     }
 
     getCurrentConfigurationForExport(): IconSetExportConfiguration | undefined {
@@ -63,8 +93,10 @@ export class IconSetImportExportService {
 
     /**
      * A diagram may still use an icon that was removed from the selection or
-     * displaced by `loadIcons()`; such icons are exported from the pool,
-     * without changing pool or selection as a side effect.
+     * displaced by `loadIcons()`; such icons are exported from the icon
+     * catalog, which holds only what the host registered and what this
+     * story document brought (ADR ICO-7), without changing catalog or
+     * selection as a side effect.
      */
     getConfigurationForStoryExport(
         usedIcons: UsedIconList,

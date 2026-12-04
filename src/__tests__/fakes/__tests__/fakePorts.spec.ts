@@ -12,7 +12,7 @@ import {
 import { FakeVisualRenderingPort } from "../FakeVisualRenderingPort";
 import { RecordingErrorReporter } from "../RecordingErrorReporter";
 import { describeEditorSessionPortContract } from "../editorSessionPortContract";
-import { Dictionary } from "../../../story/domain/dictionary";
+import { HostIconRegistrations } from "../../../iconSet/domain/HostIconRegistrations";
 
 /**
  * Service specs trust these fakes to behave like the real ports, so their
@@ -261,8 +261,8 @@ describe("FakeEditorSessionPort", () => {
     it("adds the document's artwork to the catalog it draws into, over artwork of the same name and with actors first", () => {
         const port = new FakeEditorSessionPort();
         const session = port.active();
-        session.iconCatalog.set("Kept", "<kept/>");
-        session.iconCatalog.set("Person", "<old person/>");
+        session.iconCatalog.registerByHost("Kept", "<kept/>");
+        session.iconCatalog.registerByHost("Person", "<old person/>");
         const importer = port.importer(session);
         const prepared = importer.prepare({
             ...document(),
@@ -275,7 +275,7 @@ describe("FakeEditorSessionPort", () => {
 
         importer.materialize(prepared);
 
-        expect(port.iconCatalog(session).read().toRecord()).toEqual({
+        expect(session.iconCatalog.toDictionary().toRecord()).toEqual({
             Kept: "<kept/>",
             Person: "<new person/>",
             Both: "<actor/>",
@@ -334,7 +334,9 @@ describe("FakeEditorSessionPort", () => {
             importer.materialize(importer.prepare(document())),
         ).toThrow("session_2 is disposed");
         expect(() =>
-            port.iconCatalog(candidate).restore(new Dictionary()),
+            port
+                .iconCatalog(candidate)
+                .restoreHostRegistrations(HostIconRegistrations.none()),
         ).toThrow("session_2 is disposed");
         expect(() =>
             port.viewport(candidate).set({ x: 1, y: 2, width: 3, height: 4 }),

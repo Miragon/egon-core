@@ -88,9 +88,13 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
 
         const candidate = sessions.createCandidate();
         try {
+            // Only the host's registrations: the artwork the previous story
+            // document brought must not reach this one (ADR ICO-7).
             sessions
                 .iconCatalog(candidate)
-                .restore(sessions.iconCatalog(previous).read());
+                .restoreHostRegistrations(
+                    sessions.iconCatalog(previous).readHostRegistrations(),
+                );
             sessions.importer(candidate).materialize(prepared);
             sessions.viewport(candidate).set(viewport);
         } catch (error) {

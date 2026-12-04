@@ -40,7 +40,7 @@ function setup() {
     const live = sessions.active();
     const importer = sessions.importer(live);
     importer.materialize(importer.prepare(story("live story")));
-    live.iconCatalog.set("Kept", "<kept/>");
+    live.iconCatalog.registerByHost("Kept", "<kept/>");
     const rendering = new FakeVisualRenderingPort();
     const exports = new VisualExportService(sessions, rendering);
     const captures = () =>
@@ -69,7 +69,7 @@ describe("VisualExportService", () => {
                 },
             ]);
             expect(capture!.story).toEqual(live.story);
-            expect(capture!.iconCatalog.toRecord()).toEqual({
+            expect(capture!.iconCatalog.toDictionary().toRecord()).toEqual({
                 Kept: "<kept/>",
                 Person: "<svg/>",
             });

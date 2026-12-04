@@ -10,6 +10,7 @@ import {
 } from "../../../__tests__/fakes/FakeEditorSessionPort";
 import { FakeVisualRenderingPort } from "../../../__tests__/fakes/FakeVisualRenderingPort";
 import { RecordingErrorReporter } from "../../../__tests__/fakes/RecordingErrorReporter";
+import { Dictionary } from "../../../story/domain/dictionary";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import { ImportTransaction } from "../ImportTransaction";
 import { PromoteCandidate } from "../PromoteCandidate";
@@ -69,7 +70,7 @@ function setup() {
     const original = sessions.active();
     const importer = sessions.importer(original);
     importer.materialize(importer.prepare(story("original")));
-    original.iconCatalog.set("Kept", ICON);
+    original.iconCatalog.registerByHost("Kept", ICON);
     original.viewport = { x: 21, y: 34, width: 410, height: 310 };
     original.openColorRequest = "request_1";
 
@@ -100,7 +101,7 @@ function setup() {
 
 describe("ImportTransaction", () => {
     describe("a successful import", () => {
-        it("shows the imported story in a new session with the viewport and icon catalog of the previous one", () => {
+        it("shows the imported story in a new session with the viewport and the host's icons of the previous one", () => {
             const { sessions, original, transaction, titleOf } = setup();
 
             transaction.run(story("imported"));
@@ -114,16 +115,30 @@ describe("ImportTransaction", () => {
                 width: 410,
                 height: 310,
             });
-            expect(live.iconCatalog.toRecord()).toEqual({
+            expect(live.iconCatalog.toDictionary().toRecord()).toEqual({
                 Kept: ICON,
                 Person: ICON,
             });
         });
 
-        it("keeps the imported artwork over the previous session's artwork of the same icon name", () => {
+        it("leaves the artwork the previous story document brought behind (ADR ICO-7)", () => {
             const { sessions, original, transaction } = setup();
-            original.iconCatalog.delete("Person");
-            original.iconCatalog.set("Person", "<previous person/>");
+            original.iconCatalog.receiveDocumentIconSet({
+                name: "original",
+                actors: Dictionary.fromRecord({ Boss: "<boss/>" }),
+                workObjects: new Dictionary<string>(),
+            });
+
+            transaction.run(story("imported"));
+
+            expect(
+                sessions.active().iconCatalog.toDictionary().toRecord(),
+            ).toEqual({ Kept: ICON, Person: ICON });
+        });
+
+        it("keeps the imported artwork over the host's artwork of the same icon name", () => {
+            const { sessions, original, transaction } = setup();
+            original.iconCatalog.registerByHost("Person", "<previous person/>");
             const imported = story("imported");
 
             transaction.run({
@@ -131,7 +146,9 @@ describe("ImportTransaction", () => {
                 iconSet: { ...imported.iconSet, actors: { Person: "<new/>" } },
             });
 
-            expect(sessions.active().iconCatalog.toRecord()).toEqual({
+            expect(
+                sessions.active().iconCatalog.toDictionary().toRecord(),
+            ).toEqual({
                 Kept: ICON,
                 Person: "<new/>",
             });

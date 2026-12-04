@@ -10,7 +10,9 @@ import type {
     SessionNotifications,
     SessionViewport,
 } from "../../modeler/domain/ports/EditorSessionPort";
+import { IconCatalog } from "../../iconSet/domain/IconCatalog";
 import { Dictionary } from "../../story/domain/dictionary";
+import type { IconSet } from "../../story/domain/iconSet";
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
 import { InjectedFailures } from "./Subscriptions";
 
@@ -61,7 +63,7 @@ interface StoryRecord {
 /** One editor session of the fake: a story, a catalog, a view, nothing drawn. */
 export class FakeSession {
     story: DomainStoryDocument | undefined;
-    readonly iconCatalog = new Dictionary<string>();
+    iconCatalog = new IconCatalog();
     viewport: ViewportData = { ...INITIAL_SESSION_VIEWPORT };
     openColorRequest: string | undefined;
     disposed = false;
@@ -91,8 +93,8 @@ export class FakeSession {
  * - drawing a story adds the document's actor and work-object artwork to the
  *   session's icon catalog, over artwork of the same name; an actor wins
  *   over a work object of the same name;
- * - restoring an icon catalog adds artwork and replaces the artwork of an
- *   icon name it already has;
+ * - a session hands on only what the host registered, never the artwork its
+ *   story document brought (ADR ICO-7);
  * - promoting returns the session that was active.
  * It is stricter than the real port on purpose, so a service that misuses
  * sessions fails its unit spec instead of leaking a canvas:
@@ -103,7 +105,8 @@ export class FakeSession {
  *   and only a session that is not active can be disposed, once;
  * - a disposed session refuses every change.
  * Preparing ignores the session's icon catalog, which the real port reads
- * to repair icon names with whitespace.
+ * to repair icon names with whitespace, and the fake keeps no icon set, so
+ * a story document without one draws no artwork.
  * A step armed with `failNext` throws before it changes anything.
  */
 export class FakeEditorSessionPort implements EditorSessionPort<
@@ -185,9 +188,8 @@ export class FakeEditorSessionPort implements EditorSessionPort<
                 }
                 this.drawn.add(prepared);
                 session.story = structuredClone(prepared.document);
-                replaceArtwork(
-                    session.iconCatalog,
-                    documentArtwork(prepared.document),
+                session.iconCatalog.receiveDocumentIconSet(
+                    documentIconSet(prepared.document),
                 );
             },
         };
@@ -204,16 +206,14 @@ export class FakeEditorSessionPort implements EditorSessionPort<
 
     iconCatalog(session: FakeSession): SessionIconCatalog {
         return {
-            read: () => {
+            readHostRegistrations: () => {
                 this.failures.throwIfArmed("readIconCatalog");
-                const copy = new Dictionary<string>();
-                copy.appendDict(session.iconCatalog);
-                return copy;
+                return session.iconCatalog.hostRegistrations();
             },
-            restore: (artwork) => {
+            restoreHostRegistrations: (registrations) => {
                 this.failures.throwIfArmed("restoreIconCatalog");
                 this.requireUsable(session);
-                replaceArtwork(session.iconCatalog, artwork);
+                session.iconCatalog = new IconCatalog(registrations);
             },
         };
     }
@@ -306,24 +306,13 @@ export class FakeSessionFollower implements SessionFollower<FakeSession> {
     }
 }
 
-function replaceArtwork(
-    catalog: Dictionary<string>,
-    artwork: Dictionary<string>,
-): void {
-    artwork.keysArray().forEach((name) => {
-        catalog.delete(name);
-        catalog.set(name, artwork.get(name));
-    });
-}
-
-/** `Dictionary.set` keeps the first value, so actors win over work objects. */
-function documentArtwork(document: DomainStoryDocument): Dictionary<string> {
-    const artwork = new Dictionary<string>();
-    const { actors = {}, workObjects = {} } = document.iconSet ?? {};
-    [actors, workObjects].forEach((icons) =>
-        Object.entries(icons).forEach(([name, svg]) => artwork.set(name, svg)),
-    );
-    return artwork;
+function documentIconSet(document: DomainStoryDocument): IconSet {
+    const { name = "", actors = {}, workObjects = {} } = document.iconSet ?? {};
+    return {
+        name,
+        actors: Dictionary.fromRecord(actors),
+        workObjects: Dictionary.fromRecord(workObjects),
+    };
 }
 
 function emptyStory(): DomainStoryDocument {

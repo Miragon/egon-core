@@ -130,6 +130,17 @@ export(): DomainStoryDocument
 document's domain section are loaded automatically). `export` returns the
 current diagram state as a `DomainStoryDocument`.
 
+An element may refer to an icon that the document's icon set lacks. Such a
+reference is resolved only from artwork the host registered (`defaultIcons`,
+`loadIcons`, `addIcon`), never from artwork that an earlier imported
+document brought; if the host registered none under that name, the element
+stays without artwork and the export leaves the icon out, exactly as in a
+fresh client. A document without an icon set (a bare element array, or a
+legacy `dst` file without `domain`) gets the icon set the host chose last:
+`defaultIcons`, or the
+icon set of the last `loadIcons` call. Icon-set edits made in an earlier
+story (`addIcon`, `removeIcon`, `setIconOrder`) do not carry over to it.
+
 Import treats every element, metadata field, scope value, and icon source as
 untrusted at runtime, even when a caller has typed the value as
 `DomainStoryDocument`. It accepts the current EGN v4 envelope and the supported
@@ -368,8 +379,9 @@ interface IconConfiguration {
 }
 ```
 
-`catalog` includes all retained custom artwork, including assets kept for live
-shapes after removal from the creation selection. `selected` is the current
+`catalog` includes the artwork the host registered and the artwork the current
+story brought, including assets kept for live shapes after removal from the
+creation selection. Artwork of previously imported stories is not kept. `selected` is the current
 palette order and `used` lists distinct names referenced by the story.
 `setIconOrder` requires an exact permutation of the selected names in one
 category. Duplicates, omissions, and extras throw before mutation; an unchanged
