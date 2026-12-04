@@ -4,6 +4,7 @@ import { CollaborativeClient } from "../CollaborativeClient";
 import type { CollaborativeEnginePort } from "../../domain/ports/CollaborativeEnginePort";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type { ViewportData } from "../../domain/model/Viewport";
+import type { FreeAreaInsetsData } from "../../domain/model/FreeArea";
 import { aStory } from "../../../__tests__/builders/aStory";
 
 /**
@@ -44,6 +45,8 @@ class InMemoryEngine implements CollaborativeEnginePort {
     importedVersion = "4.0.0";
     rejectNextImport = false;
     changeDuringImport = false;
+    /** The free-area insets of every fit, `undefined` for a fit without. */
+    readonly fits: (FreeAreaInsetsData | undefined)[] = [];
     private readonly storyListeners = new Set<() => void>();
 
     constructor(host: Element) {
@@ -81,7 +84,8 @@ class InMemoryEngine implements CollaborativeEnginePort {
         this.viewport = { ...viewport };
     }
 
-    fitViewport(): void {
+    fitViewport(insets?: FreeAreaInsetsData): void {
+        this.fits.push(insets);
         this.viewport = { ...FITTED_VIEWPORT };
     }
 
@@ -111,12 +115,18 @@ interface Setup {
     engine(): InMemoryEngine;
 }
 
-function setup(options: { fitOnImport?: boolean } = {}): Setup {
+interface SetupOptions {
+    fitOnImport?: boolean;
+    freeAreaInsets?: () => unknown;
+}
+
+function setup(options: SetupOptions = {}): Setup {
     const engines: InMemoryEngine[] = [];
     const reportedErrors: unknown[] = [];
     const client = new CollaborativeClient({
         meta: META,
         fitOnImport: options.fitOnImport ?? true,
+        freeAreaInsets: options.freeAreaInsets,
         mountEngine: (host) => {
             const engine = new InMemoryEngine(host);
             engines.push(engine);
@@ -136,7 +146,7 @@ function setup(options: { fitOnImport?: boolean } = {}): Setup {
     };
 }
 
-function attachedSetup(options: { fitOnImport?: boolean } = {}): Setup {
+function attachedSetup(options: SetupOptions = {}): Setup {
     const result = setup(options);
     result.client.attachTo(document.createElement("div"));
     return result;
@@ -273,6 +283,80 @@ describe("CollaborativeClient", () => {
             await client.importText(storyText("A")).catch(() => undefined);
 
             expect(client.getViewState()).toEqual(INITIAL_VIEWPORT);
+        });
+
+        it("fits without a free area when the host passes no insets", async () => {
+            const { client, engine } = attachedSetup();
+
+            await client.importText(storyText("A"));
+
+            expect(engine().fits).toEqual([undefined]);
+        });
+
+        it("fits into the free area the host's insets leave, read when each fit runs", async () => {
+            let insets = { top: 10, right: 20, bottom: 30, left: 40 };
+            const { client, engine } = attachedSetup({
+                freeAreaInsets: () => insets,
+            });
+
+            await client.importText(storyText("A"));
+            insets = { top: 0, right: 300, bottom: 0, left: 0 };
+            await client.importText(storyText("B"));
+
+            expect(engine().fits).toEqual([
+                { top: 10, right: 20, bottom: 30, left: 40 },
+                { top: 0, right: 300, bottom: 0, left: 0 },
+            ]);
+        });
+
+        it("counts an inset that is negative or not a number as none", async () => {
+            const { client, engine } = attachedSetup({
+                freeAreaInsets: () => ({
+                    top: -5,
+                    right: Number.NaN,
+                    bottom: 30,
+                    left: 40,
+                }),
+            });
+
+            await client.importText(storyText("A"));
+
+            expect(engine().fits).toEqual([
+                { top: 0, right: 0, bottom: 30, left: 40 },
+            ]);
+        });
+
+        it("reads no insets when the host fits on its own", async () => {
+            let reads = 0;
+            const { client, engine } = attachedSetup({
+                fitOnImport: false,
+                freeAreaInsets: () => {
+                    reads += 1;
+                    return { top: 10, right: 0, bottom: 0, left: 0 };
+                },
+            });
+
+            await client.importText(storyText("A"));
+
+            expect(reads).toBe(0);
+            expect(engine().fits).toEqual([]);
+        });
+
+        it("fits without a free area and reports the error when reading the insets throws", async () => {
+            const failure = new Error("the host's chrome is gone");
+            const { client, engine, reportedErrors } = attachedSetup({
+                freeAreaInsets: () => {
+                    throw failure;
+                },
+            });
+
+            await expect(client.importText(storyText("A"))).resolves.toEqual({
+                warnings: [],
+            });
+
+            expect(engine().fits).toEqual([undefined]);
+            expect(reportedErrors).toEqual([failure]);
+            expect(JSON.parse(client.exportText()).domainStory.title).toBe("A");
         });
     });
 

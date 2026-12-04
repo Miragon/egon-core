@@ -1,5 +1,6 @@
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type { ViewportData } from "../model/Viewport";
+import type { FreeAreaInsetsData } from "../model/FreeArea";
 import type { ImportRepairData } from "./ModelerPort";
 
 /** What an import read and what its repair had to drop. */
@@ -37,8 +38,12 @@ export interface CollaborativeEnginePort {
 
     setViewport(viewport: ViewportData): void;
 
-    /** Fits the whole story into the canvas without moving any element. */
-    fitViewport(): void;
+    /**
+     * Fits the whole story into the canvas without moving any element: into
+     * the free rectangle the insets leave in the container when they are
+     * given, into the whole container otherwise.
+     */
+    fitViewport(insets?: FreeAreaInsetsData): void;
 
     destroy(): void;
 }

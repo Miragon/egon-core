@@ -232,7 +232,9 @@ inside the core would collide with the host's.
 ## <a id="api-4"></a>API-4 — The collaborative-modeler contract is a second facade on its own entry
 
 - Status: proposed
-- History: 2026-12-02 decided
+- History: 2026-12-02 decided; 2026-12-04 the facade's reading of the
+  contract options `freeArea` and `undoRedoKeys` recorded, because the
+  contract leaves the post-import fit with a free area to the renderer
 - Changes when accepted: [API-1](#api-1) (a third entry and its frozen
   list), [ARC-2](architecture.md#arc-2) (rule G covers three entries),
   [REL-1](release-and-distribution.md#rel-1) (three entries)
@@ -260,6 +262,24 @@ label dictionary, replay or visual export.
   icons, the label dictionary, replay and visual export. It has no
   `import`, `export`, `on`, `off` or `destroy`, so a host cannot bypass the
   facade's import queue or its change delivery.
+- `createCollaborativeModeler` takes the contract's options under the
+  contract's names and defaults, plus `additionalModules`:
+    - `fitOnImport` (default true) fits the story into the view after every
+      import.
+    - `freeArea`: given `insets`, that fit shows the story centred in the
+      free rectangle the insets leave, scaled down but never zoomed in. The
+      facade reads the insets and the container's size each time the fit
+      runs. A side that is negative or not a finite number counts as no
+      inset. Insets that leave no free width or height, and an `insets`
+      function that throws, give the fit into the whole container; the
+      error goes to the post-commit error reporter, because the import has
+      committed and must not reject (L7). Given only `center`, the fit is
+      the one without the option. The fit geometry is a domain rule.
+    - `undoRedoKeys` (default true): `false` leaves Cmd/Ctrl+Z,
+      Cmd/Ctrl+Shift+Z and Cmd/Ctrl+Y on the canvas to the host, neither
+      prevented nor stopped, in every editor session of that client. Every
+      other key binding stays, and a label being edited keeps its own undo
+      either way.
 - Conformance level: the laws and the recommendations. The contract's
   conformance kit runs in the browser tier as the acceptance test, and its
   merge cases (M1–M5) in the unit tier. Skip and advisory results fail the

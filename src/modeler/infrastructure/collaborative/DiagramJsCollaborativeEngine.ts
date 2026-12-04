@@ -7,16 +7,31 @@ import type {
 } from "../../domain/ports/CollaborativeEnginePort";
 import type { ImportRepairData } from "../../domain/ports";
 import type { DomainStoryDocument, ViewportData } from "../../domain";
+import {
+    fitIntoFreeArea,
+    type FreeAreaInsetsData,
+} from "../../domain/model/FreeArea";
 import type { DomainStoryPropertiesService } from "../../service/DomainStoryPropertiesService";
 import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
 import { ColorPickerController } from "../../service/ColorPickerController";
 import { postCommitErrorReporter } from "../postCommitErrorReporter";
 import { createDefaultColorPickerProvider } from "../color-picker/DefaultColorPickerProvider";
+import { hostOwnedHistoryKeysModule } from "../keyboard/HostOwnedHistoryKeys";
 import {
     offEditorEvent,
     onEditorEvent,
     type EditorEventListener,
 } from "../events/editorEvents";
+
+export interface CollaborativeEngineOptions {
+    /** Extra diagram-js modules for every editor session. */
+    readonly additionalModules?: ModuleDeclaration[];
+    /**
+     * `false` leaves Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z and Cmd/Ctrl+Y to the host
+     * in every editor session.
+     */
+    readonly undoRedoKeys: boolean;
+}
 
 /**
  * `EgonClient`'s engine for the collaborative client: the same adapter and
@@ -29,15 +44,15 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     private readonly storyListeners = new Set<() => void>();
     private readonly stopFollowingPromotions: () => void;
 
-    constructor(
-        container: HTMLElement,
-        additionalModules: ModuleDeclaration[] = [],
-    ) {
+    constructor(container: HTMLElement, options: CollaborativeEngineOptions) {
         this.modelerAdapter = new DiagramJsModelerAdapter(
             container,
             "100%",
             "100%",
-            additionalModules,
+            [
+                ...(options.additionalModules ?? []),
+                ...(options.undoRedoKeys ? [] : [hostOwnedHistoryKeysModule]),
+            ],
         );
         // Only listener registrations follow, so no rollback of the adapter
         // is needed: none of them can throw.
@@ -99,12 +114,22 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         this.modelerAdapter.setViewport(viewport);
     }
 
-    /**
-     * Unlike `fitToScreen()`, aligns nothing, so the story stays unchanged. A
-     * hidden host fits once it is shown, unless the host sets a view first.
-     */
-    fitViewport(): void {
-        this.modelerAdapter.fitViewport();
+    /** Unlike `fitToScreen()`, aligns nothing, so the story stays unchanged. */
+    fitViewport(insets?: FreeAreaInsetsData): void {
+        const { canvas } = this.modelerAdapter
+            .getSessionOwner()
+            .getActiveSession();
+        // The container's size is read now, not from the cached viewbox,
+        // which a resize without `canvas.resized()` leaves stale.
+        const fitted =
+            insets &&
+            fitIntoFreeArea(canvas.getSize(), insets, canvas.viewbox().inner);
+        if (fitted) {
+            canvas.viewbox(fitted);
+            return;
+        }
+        // Any center object makes diagram-js centre the story.
+        canvas.zoom("fit-viewport", { x: 0, y: 0 });
     }
 
     destroy(): void {
