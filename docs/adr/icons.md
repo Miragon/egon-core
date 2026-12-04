@@ -130,7 +130,9 @@ Security Policy cannot be relied on, because hosts may not deploy one.
 
 - Status: accepted
 - History: 2026-07-22 import replaces the selection (ADR 0009); 2026-09-11
-  configuration snapshot and explicit order (ADR 0033)
+  configuration snapshot and explicit order (ADR 0033); 2026-12-04 a story
+  document without an icon set gets the icon set the host chose last, not an
+  empty one ([ICO-7](#ico-7))
 
 **Context.** `loadConfiguration` merged an imported icon set into the current
 selection. The palette collected stale entries and did not match what the
@@ -142,8 +144,12 @@ configuration without separate draft APIs.
 
 - Importing an icon set, whether through a document import or `loadIcons()`,
   replaces the selected actor and work-object dictionaries and the set name.
-  Custom artwork is still registered in the artwork pool
+  Custom artwork is still kept in the icon catalog
   ([ICO-4](#ico-4)). The old merge code is deleted, not deprecated.
+- A story document without an icon set, which the formats before EGN v4 can
+  be, replaces the selection with the icon set the host chose last:
+  `defaultIcons`, or the icon set of the host's last `loadIcons()` call. If
+  the host chose none, the selection becomes empty ([ICO-7](#ico-7)).
 - When an imported actor and work object share a name, the actor wins.
 - `getIconConfiguration()` returns a detached snapshot with:
     - the set name
@@ -170,38 +176,51 @@ configuration without separate draft APIs.
 
 - After an import, the palette equals the imported configuration. Icons a host
   added with `addIcon` that are not in the imported set leave the selection,
-  but stay in the pool. Hosts re-add them after import if they want them.
+  but stay in the icon catalog. Hosts re-add them after import if they want
+  them.
+- Icon-set edits made in one story (`addIcon`, `removeIcon`,
+  `setIconOrder`) do not reach the selection of a story document without an
+  icon set imported after it.
 - The order holds within a session. EGN stores icons as object keys, so names
   that look like integers are reordered when a file is saved and reopened.
 - Built-in catalogs, filtering, drafts, reset, and cancellation are host
   concerns.
 
-## <a id="ico-4"></a>ICO-4 — Artwork is a name-keyed pool that outlives the selection
+## <a id="ico-4"></a>ICO-4 — Artwork is a name-keyed icon catalog that outlives the selection
 
 - Status: accepted
 - History: 2026-09-08 live assets retained on export (ADR 0025); 2026-09-11
-  `addIcon` replaces by name and repaints (ADR 0027)
+  `addIcon` replaces by name and repaints (ADR 0027); 2026-12-04 the icon
+  catalog holds only artwork the host registered and artwork the current
+  story document brought, so export fills missing artwork only from those
+  ([ICO-7](#ico-7))
 
-**Context.** Shapes look up artwork by icon name in one pool shared by actors
-and work objects. Neither the API nor EGN v4 has an asset identity per
-category. Removing or replacing an icon in the selection must remove it from
-`getIcons()` and `hasIcon()` immediately, but existing elements still refer to
-it. This caused two problems:
+**Context.** Shapes look up artwork by icon name in one icon catalog shared
+by actors and work objects. Neither the API nor EGN v4 has an asset identity
+per category. Removing or replacing an icon in the selection must remove it
+from `getIcons()` and `hasIcon()` immediately, but existing elements still
+refer to it. This caused two problems:
 
 - Exports serialized only the selection, so saved files were missing the
   artwork of live elements.
-- The pool kept the first artwork registered for a name. `addIcon()` with an
-  existing name, even after a remove, kept the old artwork.
+- The catalog kept the first artwork registered for a name. `addIcon()` with
+  an existing name, even after a remove, kept the old artwork.
 
 **Decision.**
 
 - Story export writes the union of the selection and the icon names used by
   live actor and work-object elements, including elements inside groups.
-  Names missing from the selection are filled from the pool under their
-  original category and name. `getIcons()`, `hasIcon()`, and icon events stay
-  selection-only. The v4 envelope does not change.
+  Names missing from the selection are filled from the icon catalog under
+  their original category and name. `getIcons()`, `hasIcon()`, and icon
+  events stay selection-only. The v4 envelope does not change.
+- The icon catalog of an editor session holds the artwork the host
+  registered (`defaultIcons`, `loadIcons()`, `addIcon()`) and the artwork
+  that session's story document brought, never the artwork of a story
+  document imported earlier ([ICO-7](#ico-7)). A name with no artwork there
+  stays unfilled.
 - `addIcon()` replaces by name. It validates and sanitizes the input first.
-  Then it replaces the pool entry and the requested category's selected entry.
+  Then it replaces the catalog entry and the requested category's selected
+  entry.
   If the other category also has that name selected, its artwork is refreshed
   too, but the name is not added to that category.
 - After storing the artwork, the session republishes the CSS and fires
@@ -224,8 +243,9 @@ it. This caused two problems:
 
 **Consequences.**
 
-- Saved documents contain the artwork for every live element. Unrelated
-  historical artwork stays out of the file.
+- Saved documents contain the artwork for every live element whose artwork
+  the host registered or the story document brought. Unrelated historical
+  artwork, and artwork of earlier story documents, stays out of the file.
 - After reopening a file, retained icons appear in the creation palette,
   because EGN v4 cannot mark them as retained-only. This is accepted.
 - An actor and a work object with the same name cannot show different
@@ -234,7 +254,9 @@ it. This caused two problems:
 ## <a id="ico-5"></a>ICO-5 — Starter icons are an optional, data-only package entry
 
 - Status: accepted
-- History: 2026-09-15 decided (ADR 0039)
+- History: 2026-09-15 decided (ADR 0039); 2026-12-04 a story document without
+  an icon set brings the starter icons back while they are the icon set the
+  host chose last ([ICO-7](#ico-7))
 
 **Context.** The core starts with an empty palette unless a host loads icons.
 The demo carried its own `Person` and `Document` SVGs, so a host that wanted
@@ -252,8 +274,10 @@ make every consumer ship that artwork, including hosts with their own catalog.
   promise resolves. If loading fails, the new client is destroyed and creation
   rejects.
 - The option applies to initialization only. Later `loadIcons()` calls and
-  imports replace the selection and never bring the starter icons back
-  ([ICO-3](#ico-3)).
+  imports replace the selection ([ICO-3](#ico-3)). Only a story document
+  without an icon set brings the starter icons back, and only while no later
+  `loadIcons()` call replaced them as the icon set the host chose last
+  ([ICO-7](#ico-7)).
 
 **Rejected alternatives.**
 
@@ -314,22 +338,24 @@ requires a change event for every edit that changes the exported text
 
 ## <a id="ico-7"></a>ICO-7 — Icon references resolve from registered icons and the document only
 
-- Status: proposed
-- History: 2026-12-02 decided
-- Changes when accepted: [ICO-4](#ico-4) (where export fills missing
-  artwork from), [ICO-3](#ico-3) (story documents without an icon set get
-  the host's icon set), and
-  the glossary's Import and Icon catalog entries
+- Status: accepted
+- History: 2026-12-02 decided; 2026-12-04 accepted: the icon catalog knows
+  which artwork the host registered, an import carries only that over, and a
+  story document without an icon set gets the icon set the host chose last;
+  [ICO-3](#ico-3), [ICO-4](#ico-4), [ICO-5](#ico-5) and the glossary's
+  Import and Icon catalog entries were edited to match
+- Enforced by: `IconReferenceResolution.browser.spec.ts`, and the domain
+  specs of `IconCatalog` and `HostIconRegistrations`
 
 **Context.** egon.io writes story documents in which an element refers to an
-icon that the document's icon set lacks. The export then fills that artwork
-from the icon catalog, which holds artwork from every story document the
-client imported before. So the same story document exports differently
-depending on what the client showed earlier, and one story's artwork can end
-up in another story document. Separately, when `defaultIcons` is configured,
-importing an old story document that has no icon set leaves the icon set
-empty, so no actors or work objects can be created. egon.io falls back to its
-default icon set in that case.
+icon that the document's icon set lacks. The export filled that artwork from
+the icon catalog, which held artwork from every story document the client
+had imported before. So the same story document exported differently
+depending on what the client showed earlier, and one story's artwork could
+end up in another story document. Separately, when `defaultIcons` was
+configured, importing an old story document that has no icon set left the
+icon set empty, so no actors or work objects could be created. egon.io falls
+back to its default icon set in that case.
 
 **Decision.**
 
@@ -337,11 +363,15 @@ default icon set in that case.
   resolved only from icons the host registered (`defaultIcons`, `loadIcons`,
   `addIcon`) and from the document itself, never from artwork that an earlier
   story document brought. If none of them has it, the reference stays
-  unresolved, as it would in a fresh client.
+  unresolved, as it would in a fresh client. This holds for drawing, for the
+  export's fill ([ICO-4](#ico-4)) and for the import repair that maps a
+  space-separated icon name to its hyphenated form ([ICO-1](#ico-1)).
 - Importing a story document that has no icon set gives the client the icon
   set the host chose last: `defaultIcons`, or the icon set of the host's last
   `loadIcons` call. An icon set that an earlier story document brought is
-  never kept.
+  never kept. Artwork the host registers later with `addIcon` under a name of
+  that icon set replaces the artwork there too, because artwork is shared by
+  name ([ICO-4](#ico-4)), but `addIcon` adds no name to it.
 
 **Rejected alternatives.**
 
@@ -359,7 +389,11 @@ default icon set in that case.
 - One story's artwork no longer leaks into another story document.
 - The catalog has to know which artwork the host registered and which a
   document brought, and the client has to remember the icon set the host
-  chose last.
+  chose last. The domain object `IconCatalog` keeps both apart, and an import
+  hands only the host's registrations to the new editor session
+  ([ARC-6](architecture.md#arc-6)).
+- `getIconConfiguration().catalog` no longer lists the artwork of story
+  documents imported earlier.
 - Icon-set edits made in story A (`addIcon`, `removeIcon`, `setIconOrder`)
   belong to story A ([ICO-6](#ico-6)). They do not carry over to an old story
   document imported after it.
