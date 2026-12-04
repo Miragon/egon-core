@@ -10,11 +10,9 @@ import type {
 import { isConnection } from "diagram-js/lib/util/ModelUtil";
 import type { Point } from "diagram-js/lib/util/Types";
 
-import {
-    membersKeptOnRemoval,
-    type StoryTreeNode,
-} from "../../../story/domain/groupRemoval";
+import { membersKeptOnRemoval } from "../../../story/domain/groupRemoval";
 import { DomainStoryModeling } from "./DomainStoryModeling";
+import { storyTreeOf } from "./storyTree";
 
 /** Lifting a member out of its group is bookkeeping, not a drag: nothing moves. */
 const NO_MOVE: Point = { x: 0, y: 0 };
@@ -54,7 +52,7 @@ export class GroupMemberKeeping extends CommandInterceptor {
     private liftKeptMembers(removedElements: readonly Element[]): void {
         const lifts = membersKeptOnRemoval(
             removedElements.map(({ id }) => id),
-            this.storyTree(),
+            storyTreeOf(this.elementRegistry),
         );
 
         lifts.forEach(({ memberId, newParentId }) => {
@@ -76,13 +74,5 @@ export class GroupMemberKeeping extends CommandInterceptor {
                 );
             }
         });
-    }
-
-    private storyTree(): StoryTreeNode[] {
-        return (this.elementRegistry.getAll() as Element[]).map((element) => ({
-            id: element.id,
-            type: element["type"],
-            ...(element.parent ? { parentId: element.parent.id } : {}),
-        }));
     }
 }

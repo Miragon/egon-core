@@ -249,6 +249,30 @@ describe("removing groups", () => {
         );
     });
 
+    // dave lies in `inner`, which nobody selected, inside the selected `outer`.
+    it.each(Object.entries(GESTURES))(
+        "removes a selected member of a nested group that stays through %s",
+        async (_name, gesture) => {
+            session = await sessionShowing(nestedStory());
+            const current = session;
+            current.selection.select([
+                current.element("outer"),
+                current.element("dave"),
+            ]);
+
+            await gesture(current);
+
+            expect(current.liveIds(["dave", "inner", "outer"])).toEqual([
+                "inner",
+            ]);
+            expect(current.parentOf("inner")).toBe(ROOT);
+            current.commandStack.undo();
+            expect(current.parentOf("dave")).toBe("inner");
+            expect(current.parentOf("inner")).toBe("outer");
+            expect(current.commandStack.canUndo()).toBe(false);
+        },
+    );
+
     it("lifts a member of two nested removed groups to the background", async () => {
         session = await sessionShowing(nestedStory());
         const current = session;
@@ -318,6 +342,19 @@ describe("removing groups", () => {
                 expect(clipboardIds(current)).toEqual(expected);
             },
         );
+
+        it("puts a selected member of a nested group that stays on the clipboard", async () => {
+            session = await sessionShowing(nestedStory());
+            const current = session;
+            current.selection.select([
+                current.element("outer"),
+                current.element("dave"),
+            ]);
+
+            GESTURES["the cut editor action"](current);
+
+            expect(clipboardIds(current)).toEqual(["dave", "outer"]);
+        });
 
         it("pastes a cut group without duplicating the members it left behind", async () => {
             session = await sessionShowing(billingStory());
