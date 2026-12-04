@@ -9,12 +9,12 @@ describe("changesActivity", () => {
         multipleNumberAllowed: false,
     };
 
-    it("changes nothing when label, number and multiple allowance stay", () => {
+    it("changes nothing when label, sequence number and allowance for parallel activities stay", () => {
         expect(
             changesActivity(numbered, {
                 label: "writes",
-                number: 1,
-                multipleNumberAllowed: false,
+                sequenceNumber: 1,
+                allowsParallelActivities: false,
             }),
         ).toBe(false);
     });
@@ -22,45 +22,61 @@ describe("changesActivity", () => {
     it.each([
         [
             "the label",
-            { label: "signs", number: 1, multipleNumberAllowed: false },
+            {
+                label: "signs",
+                sequenceNumber: 1,
+                allowsParallelActivities: false,
+            },
         ],
         [
             "the sequence number",
-            { label: "writes", number: 2, multipleNumberAllowed: false },
+            {
+                label: "writes",
+                sequenceNumber: 2,
+                allowsParallelActivities: false,
+            },
         ],
         [
-            "the multiple allowance",
-            { label: "writes", number: 1, multipleNumberAllowed: true },
+            "the allowance for parallel activities",
+            {
+                label: "writes",
+                sequenceNumber: 1,
+                allowsParallelActivities: true,
+            },
         ],
-        // Clearing the number of a numbered activity mints a new one.
+        // Clearing the sequence number of a numbered activity mints a new one.
         [
             "a cleared sequence number",
-            { label: "writes", multipleNumberAllowed: false },
+            { label: "writes", allowsParallelActivities: false },
         ],
     ])("changes %s", (_name, edit) => {
         expect(changesActivity(numbered, edit)).toBe(true);
     });
 
-    it("reads a missing label, number and multiple allowance as empty, none and not allowed", () => {
+    it("reads a missing label, sequence number and allowance for parallel activities as empty, none and not allowed", () => {
         expect(
             changesActivity(
                 { label: undefined, number: null },
-                { label: "", multipleNumberAllowed: false },
+                { label: "", allowsParallelActivities: false },
             ),
         ).toBe(false);
         expect(
             changesActivity(
                 { label: null, multipleNumberAllowed: null },
-                { label: "", multipleNumberAllowed: false },
+                { label: "", allowsParallelActivities: false },
             ),
         ).toBe(false);
     });
 
-    it("gives an unnumbered activity a number", () => {
+    it("gives an unnumbered activity a sequence number", () => {
         expect(
             changesActivity(
                 { label: "", number: null },
-                { label: "", number: 3, multipleNumberAllowed: false },
+                {
+                    label: "",
+                    sequenceNumber: 3,
+                    allowsParallelActivities: false,
+                },
             ),
         ).toBe(true);
     });

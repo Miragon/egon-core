@@ -55,9 +55,11 @@ export class GroupMemberKeeping extends CommandInterceptor {
             storyTreeOf(this.elementRegistry),
         );
 
-        lifts.forEach(({ memberId, newParentId }) => {
+        lifts.forEach(({ memberId, newContainerId }) => {
             const member = this.elementRegistry.get(memberId) as Element;
-            const newParent = this.elementRegistry.get(newParentId) as Parent;
+            const newParent = this.elementRegistry.get(
+                newContainerId,
+            ) as Parent;
             if (isConnection(member)) {
                 this.modeling.moveConnection(
                     member as Connection,

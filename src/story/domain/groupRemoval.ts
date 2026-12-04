@@ -4,14 +4,17 @@ import { isGroup } from "./elementPredicates";
 export interface StoryTreeNode {
     readonly id: string;
     readonly type: string;
-    /** Absent only for the background, which lies inside nothing. */
-    readonly parentId?: string;
+    /**
+     * The enclosing group or the background. Absent only for the background,
+     * which lies inside nothing.
+     */
+    readonly containerId?: string;
 }
 
 /** A member that stays when its group is removed, and where it goes. */
 export interface MemberLift {
     readonly memberId: string;
-    readonly newParentId: string;
+    readonly newContainerId: string;
 }
 
 /**
@@ -31,13 +34,13 @@ export function membersKeptOnRemoval(
     const lifts: MemberLift[] = [];
 
     tree.forEach((node) => {
-        const group = nodesById.get(node.parentId);
+        const group = nodesById.get(node.containerId);
         if (removed.has(node.id) || !group || !removed.has(group.id)) return;
         if (!isGroup(group)) return;
 
-        const newParentId = nearestKeptAncestor(group, removed, nodesById);
-        if (newParentId !== undefined) {
-            lifts.push({ memberId: node.id, newParentId });
+        const newContainerId = nearestKeptAncestor(group, removed, nodesById);
+        if (newContainerId !== undefined) {
+            lifts.push({ memberId: node.id, newContainerId });
         }
     });
 
@@ -49,9 +52,9 @@ function nearestKeptAncestor(
     removed: ReadonlySet<string | undefined>,
     nodesById: ReadonlyMap<string | undefined, StoryTreeNode>,
 ): string | undefined {
-    let ancestorId = removedGroup.parentId;
+    let ancestorId = removedGroup.containerId;
     while (removed.has(ancestorId)) {
-        ancestorId = nodesById.get(ancestorId)?.parentId;
+        ancestorId = nodesById.get(ancestorId)?.containerId;
     }
     return ancestorId;
 }

@@ -259,7 +259,7 @@ The gestures of the core's own UI and how they meet this:
   `preExecute` lifts the members of removed groups out ([EDT-6](#edt-6)).
 - Recoloring: one `elements.colorChange` parent command ([EDT-2](#edt-2)).
 - Confirming the activity popup: one `activity.changed`, or none when the
-  label, the sequence number and the multiple allowance stay.
+  label, the sequence number and the allowance for parallel activities stay.
 - Label renames through the label dictionary: one `labels.renameBatch`
   ([EDT-3](#edt-3)).
 - Moving, pasting, duplicating, appending, creating, resizing, the space

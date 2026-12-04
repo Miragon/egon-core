@@ -146,8 +146,8 @@ export class DomainStoryPopupService {
         const businessObject = element.businessObject;
         const edit = {
             label,
-            number: newNumber,
-            multipleNumberAllowed: isMultiple,
+            sequenceNumber: newNumber,
+            allowsParallelActivities: isMultiple,
         };
         const current = {
             label: businessObject.name,

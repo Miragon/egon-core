@@ -28,7 +28,7 @@ describe("group member keeping (browser)", () => {
     });
 
     describe("removing a group", () => {
-        it("lifts the children back onto the canvas root", () => {
+        it("lifts the members onto the background", () => {
             modeler = createTestModeler();
             const group = addGroup(modeler, { point: { x: 400, y: 300 } });
             const actor = addActor(modeler, { point: { x: 400, y: 300 } });
@@ -77,7 +77,7 @@ describe("group member keeping (browser)", () => {
         });
 
         /** Otherwise the next export drops containment the user never removed. */
-        it("undo re-adopts the children into the restored group", () => {
+        it("undo puts the members back into the restored group", () => {
             modeler = createTestModeler();
             const group = addGroup(modeler, { point: { x: 400, y: 300 } });
             const actor = addActor(modeler, { point: { x: 400, y: 300 } });
@@ -136,7 +136,7 @@ describe("group member keeping (browser)", () => {
             ).toEqual(waypointsBefore);
         });
 
-        it("keeps an activity that is parented to the group being removed", () => {
+        it("keeps an activity that lies in the group being removed", () => {
             modeler = createTestModeler();
             const group = addGroup(modeler, { point: { x: 400, y: 300 } });
             const actor = addActor(modeler, { point: { x: 400, y: 300 } });
@@ -156,30 +156,30 @@ describe("group member keeping (browser)", () => {
             expect(activity.parent).toBe(modeler.root);
         });
 
-        /** `recurse: false` keeps `MoveShapeHandler` out of the child group. */
-        it("lifts out a child group with its own contents intact", () => {
+        /** `recurse: false` keeps `MoveShapeHandler` out of the nested group. */
+        it("lifts out a nested group with its own members intact", () => {
             modeler = createTestModeler();
             const actor = addActor(modeler, { point: { x: 400, y: 300 } });
-            const childGroup = addGroup(modeler, {
+            const nestedGroup = addGroup(modeler, {
                 point: { x: 400, y: 300 },
                 width: 120,
                 height: 100,
             });
             const group = addGroup(modeler, { point: { x: 400, y: 300 } });
-            expect(childGroup.children).toContain(actor);
-            expect(group.children).toContain(childGroup);
+            expect(nestedGroup.children).toContain(actor);
+            expect(group.children).toContain(nestedGroup);
 
             modeler.modeling.removeElements([group]);
 
             expect(modeler.elementRegistry.get(group.id)).toBeUndefined();
-            expect(childGroup.parent).toBe(modeler.root);
-            expect(actor.parent).toBe(childGroup);
+            expect(nestedGroup.parent).toBe(modeler.root);
+            expect(actor.parent).toBe(nestedGroup);
         });
 
-        it("does not adopt a root shape into the child group it uncovers", () => {
+        it("does not put a shape on the background into the nested group it uncovers", () => {
             modeler = createTestModeler();
             const group = addGroup(modeler, { point: { x: 400, y: 300 } });
-            const childGroup = addGroup(modeler, {
+            const nestedGroup = addGroup(modeler, {
                 point: { x: 400, y: 300 },
                 width: 120,
                 height: 100,
@@ -187,21 +187,21 @@ describe("group member keeping (browser)", () => {
             // A new group only adopts what it is drawn over; the nudge makes the
             // outer group take in the inner one.
             modeler.modeling.moveElements([group], { x: 0, y: 0 });
-            expect(childGroup.parent).toBe(group);
+            expect(nestedGroup.parent).toBe(group);
 
-            // Inside the child group's box, but creating a shape does not adopt it.
+            // Inside the nested group's box, but creating a shape does not adopt it.
             const actor = addActor(modeler, { point: { x: 400, y: 300 } });
             expect(actor.parent).toBe(modeler.root);
 
             modeler.modeling.removeElements([group]);
 
-            // Without `groupTeardown` the child group's move would adopt the actor.
+            // Without `groupTeardown` the nested group's move would pull in the actor.
             expect(actor.parent).toBe(modeler.root);
-            expect(childGroup.children).not.toContain(actor);
+            expect(nestedGroup.children).not.toContain(actor);
 
             modeler.commandStack.undo();
 
-            expect(childGroup.parent).toBe(group);
+            expect(nestedGroup.parent).toBe(group);
         });
     });
 });

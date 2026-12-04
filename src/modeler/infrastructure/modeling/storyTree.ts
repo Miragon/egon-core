@@ -8,6 +8,6 @@ export function storyTreeOf(elementRegistry: ElementRegistry): StoryTreeNode[] {
     return (elementRegistry.getAll() as Element[]).map((element) => ({
         id: element.id,
         type: element["type"],
-        ...(element.parent ? { parentId: element.parent.id } : {}),
+        ...(element.parent ? { containerId: element.parent.id } : {}),
     }));
 }

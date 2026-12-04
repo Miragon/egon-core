@@ -5,17 +5,20 @@ export interface ActivityState {
     readonly multipleNumberAllowed?: boolean | null;
 }
 
-/** What the user confirms for an activity; no number clears it. */
+/**
+ * What the user confirms for an activity; no sequence number clears it.
+ * `allowsParallelActivities` lets other activities share the sequence number.
+ */
 export interface ActivityEditInput {
     readonly label: string;
-    readonly number?: number;
-    readonly multipleNumberAllowed: boolean;
+    readonly sequenceNumber?: number;
+    readonly allowsParallelActivities: boolean;
 }
 
 /**
  * Whether confirming `edit` changes the activity. Confirming an activity
- * unchanged adds no undo step (ADR EDT-5). A cleared number counts as a
- * change on a numbered activity, which then gets a new one.
+ * unchanged adds no undo step (ADR EDT-5). A cleared sequence number counts
+ * as a change on a numbered activity, which then gets a new one.
  */
 export function changesActivity(
     current: ActivityState,
@@ -23,7 +26,8 @@ export function changesActivity(
 ): boolean {
     return (
         (current.label ?? "") !== edit.label ||
-        (current.number ?? undefined) !== edit.number ||
-        (current.multipleNumberAllowed ?? false) !== edit.multipleNumberAllowed
+        (current.number ?? undefined) !== edit.sequenceNumber ||
+        (current.multipleNumberAllowed ?? false) !==
+            edit.allowsParallelActivities
     );
 }
