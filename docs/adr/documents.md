@@ -314,12 +314,18 @@ facades put the elements of a story in the same order.
 
 ## <a id="doc-6"></a>DOC-6 — New element ids are random and wide; existing ids stay
 
-- Status: proposed
-- History: 2026-12-02 decided
+- Status: accepted
+- History: 2026-12-02 decided; 2026-12-04 accepted: every path that creates
+  an element (palette, context pad, connect, paste, replace) now draws its id
+  from one domain rule, with the random source passed in
+- Enforced by: `story/domain/elementId.ts` and its spec;
+  `NewElementIds.browser.spec.ts` covers each creation path and an imported
+  egon.io story
 
-**Context.** New element ids are the element type's prefix (`shape_`,
-`connection_`) plus four random digits, as in egon.io. Two peers that create
-an element at the same time collide about once in 10,000 pairs. The
+**Context.** egon.io's new element ids are a prefix (`shape_` for shapes,
+`connection_` for connections) plus four random digits, and egon-core used
+the same rule. Two peers that create an element at the same time collide
+about once in 10,000 pairs. The
 collaborative-modeler contract recommends ids that do not collide across
 peers and names random ids as one way. egon.io does not check the id format
 on import. Its replay builds unquoted CSS selectors from ids, so an id must be
@@ -332,6 +338,9 @@ new id must not start with an existing short id.
   lowercase base36 characters, for example `shape_k3x9q0a7m2bz`.
 - Ids already in a story document are kept as they are. There is no
   migration.
+- The format is a domain rule that takes its random source as an argument.
+  Infrastructure supplies `crypto.getRandomValues`, without modulo bias, and
+  draws again if the id is already used in the diagram.
 
 **Rejected alternatives.**
 
