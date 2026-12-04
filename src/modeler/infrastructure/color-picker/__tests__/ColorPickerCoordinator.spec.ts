@@ -114,7 +114,7 @@ describe("ColorPickerCoordinator", () => {
         ]);
     });
 
-    it("confirms through one color command per target and then closes", () => {
+    it("confirms through one parent color command for all targets and then closes", () => {
         const alpha = element("Actor_1", ElementTypes.ACTOR, "#1234");
         const named = element("Actor_2", ElementTypes.ACTOR, "black");
         const subject = setup([alpha, named]);
@@ -124,22 +124,30 @@ describe("ColorPickerCoordinator", () => {
             subject.coordinator.confirm(requestId, "rgba(1, 2, 3, .5)"),
         ).toBe(true);
 
-        expect(subject.commandStack.execute).toHaveBeenNthCalledWith(
-            1,
-            "element.colorChange",
-            expect.objectContaining({ element: alpha, newColor: "#01020380" }),
-        );
-        expect(subject.commandStack.execute).toHaveBeenNthCalledWith(
-            2,
-            "element.colorChange",
-            expect.objectContaining({
-                element: named,
-                newColor: "rgba(1, 2, 3, .5)",
-            }),
+        expect(subject.commandStack.execute).toHaveBeenCalledTimes(1);
+        expect(subject.commandStack.execute).toHaveBeenCalledWith(
+            "elements.colorChange",
+            {
+                recolorings: [
+                    { element: alpha, newColor: "#01020380" },
+                    { element: named, newColor: "rgba(1, 2, 3, .5)" },
+                ],
+            },
         );
         expect(subject.closed).toHaveLength(1);
         expect(subject.closed[0].requestId).toBe(requestId);
         expect(subject.coordinator.confirm(requestId, "#ffffff")).toBe(false);
+    });
+
+    it("confirms a color every target already shows without a command, and still closes", () => {
+        const actor = element("Actor_1", ElementTypes.ACTOR, "#8844cc");
+        const subject = setup([actor]);
+        const requestId = open(subject, actor);
+
+        expect(subject.coordinator.confirm(requestId, "#8844cc")).toBe(true);
+
+        expect(subject.commandStack.execute).not.toHaveBeenCalled();
+        expect(subject.closed).toHaveLength(1);
     });
 
     it("replaces one active request without letting stale cancellation affect its successor", () => {
