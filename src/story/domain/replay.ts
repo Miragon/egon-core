@@ -1,4 +1,5 @@
 import type { ActivityCanvasObject, CanvasObject } from "./canvasObject";
+import { compareElementIds } from "./elementId";
 import {
     isActivity,
     isActor,
@@ -45,7 +46,7 @@ export function createReplayStory(
             (left, right) =>
                 Number(left.businessObject.number) -
                     Number(right.businessObject.number) ||
-                left.id.localeCompare(right.id),
+                compareElementIds(left.id, right.id),
         );
     const rootsByNumber = new Map<number, ActivityCanvasObject[]>();
 

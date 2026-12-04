@@ -70,7 +70,7 @@ describe("activity connections (browser)", () => {
             expect(actor.outgoing).toContain(activity);
             expect(workObject.incoming).toContain(activity);
             // Keyed on the diagram-js *factory* type, as in ModelingCommands.
-            expect(activity.id).toMatch(/^connection_\d{4}$/);
+            expect(activity.id).toMatch(/^connection_[a-z][a-z0-9]{11}$/);
         });
 
         it("types an edge onto an annotation as a plain connection", () => {

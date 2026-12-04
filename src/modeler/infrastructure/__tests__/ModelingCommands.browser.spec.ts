@@ -64,7 +64,7 @@ describe("modeling commands (browser)", () => {
 
             expect(modeler.elementRegistry.get(actor.id)).toBe(actor);
             // Ids use diagram-js' factory type ("shape"), not the element type.
-            expect(actor.id).toMatch(/^shape_\d{4}$/);
+            expect(actor.id).toMatch(/^shape_[a-z][a-z0-9]{11}$/);
             expect({ width: actor.width, height: actor.height }).toEqual({
                 width: 75,
                 height: 75,

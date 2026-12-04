@@ -1,39 +1,41 @@
-/** Collision-free ids for one diagram; the pool is per instance (ADR ARC-5). */
+import {
+    newElementId,
+    type RandomIndexSource,
+} from "../../../story/domain/elementId";
+
+/** The didi token of the random source, so a spec can fix the draws. */
+export const ELEMENT_ID_RANDOM_INDEX = "elementIdRandomIndex";
+
+// A collision is practically impossible (ADR DOC-6); this many in a row means
+// the random source is broken, and looping on would hang the editor.
+const MAX_DRAWS = 100;
+
+/**
+ * Hands out new element ids that are not yet taken in this editor session:
+ * not registered on import or creation, and not handed out before, even if
+ * that element was deleted since. The record is per instance (ADR ARC-5).
+ */
 export class DomainStoryIdFactory {
+    static $inject: string[] = [ELEMENT_ID_RANDOM_INDEX];
+
     private readonly ids = new Set<string>();
 
-    getId(type: string) {
-        return this.generateId(type);
-    }
+    constructor(private readonly randomIndex: RandomIndexSource) {}
 
-    registerId(id: string) {
-        this.ids.add(id);
-    }
-
-    private generateId(type: string) {
-        let idNumber = this.fourDigitsId();
-
-        let id = `${type}_${this.idSuffix(idNumber)}`;
-
-        while (this.containsId(id)) {
-            idNumber += 1;
-            id = `${type}_${this.idSuffix(idNumber)}`;
+    getId(prefix: string): string {
+        for (let draw = 0; draw < MAX_DRAWS; draw++) {
+            const id = newElementId(prefix, this.randomIndex);
+            if (!this.ids.has(id)) {
+                this.ids.add(id);
+                return id;
+            }
         }
+        throw new Error(
+            `no free element id after ${MAX_DRAWS} draws; the random source is broken`,
+        );
+    }
 
+    registerId(id: string): void {
         this.ids.add(id);
-
-        return id;
-    }
-
-    private containsId(id: string) {
-        return this.ids.has(id);
-    }
-
-    private fourDigitsId() {
-        return Math.floor(Math.random() * 10000);
-    }
-
-    private idSuffix(idNumber: number) {
-        return String(idNumber).padStart(4, "0");
     }
 }

@@ -77,6 +77,29 @@ describe("DomainStoryExportService", () => {
         ).toBe(true);
     });
 
+    it("sorts element records by the code-point order of their ids, whatever the locale", () => {
+        const registry = makeRegistry([
+            { id: "shape_ky", type: "domainStory:actorPerson" },
+            { id: "shape_a", type: "domainStory:actorPerson" },
+            { id: "shape_kj", type: "domainStory:actorPerson" },
+            { id: "shape_B", type: "domainStory:actorPerson" },
+        ]);
+
+        const result = new DomainStoryExportService(
+            registry,
+            makeIconService(undefined),
+            new DomainStoryPropertiesService(),
+        ).createDocument();
+
+        // localeCompare() puts "shape_a" before "shape_B" in English, and
+        // "shape_ky" before "shape_kj" in Lithuanian.
+        expect(
+            result.domainStory.businessObjects.map(
+                (element) => (element as { id: string }).id,
+            ),
+        ).toEqual(["shape_B", "shape_a", "shape_kj", "shape_ky"]);
+    });
+
     it("hands out a plain document that shares nothing with the live story", () => {
         const waypoints = [{ x: 1, y: 2, original: { x: 1, y: 2 } }];
         const live = {

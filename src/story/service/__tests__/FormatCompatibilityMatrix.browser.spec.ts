@@ -116,16 +116,20 @@ function expectedBusinessObjects(fixture: any) {
         raw = JSON.parse(raw); // v1.x wrote the story as a JSON string
     }
     const elements = Array.isArray(raw) ? raw : raw.businessObjects;
-    return elements
-        .filter((element: any) => "type" in element) // drop the {info}/{version} trailer
-        .map((element: any) =>
-            Object.fromEntries(
-                Object.entries(element).filter(
-                    ([key]) => !CANONICALIZED_AWAY.includes(key as never),
+    return (
+        elements
+            .filter((element: any) => "type" in element) // drop the {info}/{version} trailer
+            .map((element: any) =>
+                Object.fromEntries(
+                    Object.entries(element).filter(
+                        ([key]) => !CANONICALIZED_AWAY.includes(key as never),
+                    ),
                 ),
-            ),
-        )
-        .sort((a: any, b: any) => a.id.localeCompare(b.id));
+            )
+            // Export orders by code point (ADR DOC-1); for these ASCII ids that
+            // is the order `<` gives.
+            .sort((a: any, b: any) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    );
 }
 
 /** What must hold for every row. */

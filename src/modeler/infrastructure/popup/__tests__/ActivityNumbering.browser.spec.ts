@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { Connection, Shape } from "diagram-js/lib/model/Types";
 
 import {
@@ -11,6 +11,7 @@ import {
     connect,
 } from "../../../../__tests__/helpers/storyBuilder";
 import type { DomainStoryNumberingRegistry } from "../DomainStoryNumberingRegistry";
+import { ELEMENT_ID_RANDOM_INDEX } from "../../id-factory/DomainStoryIdFactory";
 
 /**
  * Automatic activity numbering, end to end. A number is the product of several
@@ -29,8 +30,8 @@ describe("activity numbering (browser)", () => {
     });
 
     /** Registers the modeler for teardown; leaked canvases are what cost time. */
-    function boot(): TestModeler {
-        const modeler = createTestModeler();
+    function boot(options: Parameters<typeof createTestModeler>[0] = {}) {
+        const modeler = createTestModeler(options);
         modelers.push(modeler);
         return modeler;
     }
@@ -448,16 +449,25 @@ describe("activity numbering (browser)", () => {
 
     describe("multi-instance isolation", () => {
         it("numbers and mints ids per instance, with no pool shared", () => {
-            // Pinned randomness makes both instances want the same ids; a shared
-            // pool would make the second skip past them, so identical ids prove
-            // independence.
-            vi.spyOn(Math, "random").mockReturnValue(0.0001);
+            // Each instance replays the same random draws, so both want the
+            // same ids; a shared pool would make the second skip past them, so
+            // identical ids prove independence.
+            const pinnedIds = {
+                [ELEMENT_ID_RANDOM_INDEX]: [
+                    "factory",
+                    () => {
+                        let draws = 0;
+                        return (bound: number) =>
+                            Math.floor(draws++ / 12) % bound;
+                    },
+                ],
+            };
+            const first = boot({ additionalModules: [pinnedIds] });
+            const second = boot({ additionalModules: [pinnedIds] });
 
-            const first = boot();
-            const second = boot();
-
+            // Equal casts, so both instances draw their activity's id fourth.
             const firstCast = addStoryCast(first, 2);
-            const secondCast = addStoryCast(second, 1);
+            const secondCast = addStoryCast(second, 2);
 
             const firstActivity = connect(
                 first,

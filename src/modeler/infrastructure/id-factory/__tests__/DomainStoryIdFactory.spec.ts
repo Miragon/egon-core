@@ -1,216 +1,98 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { Script } from "node:vm";
-import ts from "typescript";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { Injector } from "didi";
+
+import IdFactoryModule from "..";
 import { DomainStoryIdFactory } from "../DomainStoryIdFactory";
 
-const factorySource = readFileSync(
-    resolve(__dirname, "../DomainStoryIdFactory.ts"),
-    "utf8",
-);
-const compiledFactorySource = ts.transpileModule(factorySource, {
-    compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2022,
-    },
-}).outputText;
+/**
+ * Unit tier: the factory never touches the canvas. Each spec passes a fixed
+ * random source, so collisions happen on demand.
+ */
 
-// A VM timeout can interrupt a synchronous allocation loop; a Vitest timeout cannot.
-function runFactoryScenario<T>(scenario: string, timeout = 1000): T {
-    const context: { exports: object; result: T | undefined } = {
-        exports: {},
-        result: undefined,
-    };
-    const script = new Script(`
-        ${compiledFactorySource}
-        result = (() => {
-            const { DomainStoryIdFactory } = exports;
-            ${scenario}
-        })();
-    `);
-
-    script.runInNewContext(context, { timeout });
-
-    return context.result as T;
+/** Draws index 0 for the first id, 1 for the second, and so on. */
+function onePerId(): (bound: number) => number {
+    let draws = 0;
+    return (bound) => Math.floor(draws++ / 12) % bound;
 }
 
-/** Math.random is mocked so seeds are deterministic and collisions on demand. */
 describe("DomainStoryIdFactory", () => {
-    it("avoids collisions within one instance by walking to the next id", () => {
-        vi.spyOn(Math, "random").mockReturnValue(0.0001);
-        const factory = new DomainStoryIdFactory();
+    it("prefixes a new id with the diagram-js element kind", () => {
+        const factory = new DomainStoryIdFactory(() => 0);
 
-        const first = factory.getId("actor");
-        const second = factory.getId("actor");
-
-        expect(first).toBe("actor_0001");
-        expect(second).toBe("actor_0002");
+        expect(factory.getId("shape")).toBe("shape_a00000000000");
+        expect(factory.getId("connection")).toBe("connection_a00000000000");
     });
 
-    it("keeps generated ids isolated between instances", () => {
-        // Shared ids would make B skip 0001, which A already took.
-        vi.spyOn(Math, "random").mockReturnValue(0.0001);
-        const factoryA = new DomainStoryIdFactory();
-        const factoryB = new DomainStoryIdFactory();
+    it("draws again when the drawn id is already taken", () => {
+        const factory = new DomainStoryIdFactory(onePerId());
 
-        const fromA = factoryA.getId("actor");
-        const fromB = factoryB.getId("actor");
+        factory.registerId("shape_a00000000000");
 
-        expect(fromA).toBe("actor_0001");
-        expect(fromB).toBe("actor_0001");
+        expect(factory.getId("shape")).toBe("shape_b11111111111");
+    });
+
+    it("never hands out an id twice", () => {
+        const factory = new DomainStoryIdFactory(onePerId());
+
+        const first = factory.getId("shape");
+        const second = factory.getId("shape");
+
+        expect(first).toBe("shape_a00000000000");
+        expect(second).toBe("shape_b11111111111");
+    });
+
+    it("keeps old registered ids as they are and draws around them", () => {
+        const factory = new DomainStoryIdFactory(() => 0);
+
+        factory.registerId("shape_1234");
+
+        expect(factory.getId("shape")).toBe("shape_a00000000000");
     });
 
     it("keeps registered ids isolated between instances", () => {
-        vi.spyOn(Math, "random").mockReturnValue(0.0001);
-        const factoryA = new DomainStoryIdFactory();
-        const factoryB = new DomainStoryIdFactory();
+        const factoryA = new DomainStoryIdFactory(onePerId());
+        const factoryB = new DomainStoryIdFactory(onePerId());
 
-        factoryA.registerId("actor_0001");
+        factoryA.registerId("shape_a00000000000");
 
-        expect(factoryA.getId("actor")).toBe("actor_0002");
-        expect(factoryB.getId("actor")).toBe("actor_0001");
+        expect(factoryA.getId("shape")).toBe("shape_b11111111111");
+        expect(factoryB.getId("shape")).toBe("shape_a00000000000");
     });
 
-    it("keeps four digits as the minimum suffix width", () => {
-        const ids = runFactoryScenario<string[]>(`
-            return [0, 9, 10, 99, 100, 999, 1000].map((seed) => {
-                Math.random = () => seed / 10000;
-                return new DomainStoryIdFactory().getId("shape");
-            });
-        `);
+    describe("with a source that keeps repeating a taken id", () => {
+        /** Repeats the taken id `repeats` times, then draws index 1 forever. */
+        function repeatingFor(repeats: number): (bound: number) => number {
+            let draws = 0;
+            return () => (draws++ < repeats * 12 ? 0 : 1);
+        }
 
-        expect(ids).toEqual([
-            "shape_0000",
-            "shape_0009",
-            "shape_0010",
-            "shape_0099",
-            "shape_0100",
-            "shape_0999",
-            "shape_1000",
-        ]);
-    });
+        it("still finds a free id on the 100th draw", () => {
+            const factory = new DomainStoryIdFactory(repeatingFor(99));
+            factory.registerId("shape_a00000000000");
 
-    it("continues past 9999 without rewriting legacy registered ids", () => {
-        const id = runFactoryScenario<string>(`
-            Math.random = () => 0.9999;
-            const factory = new DomainStoryIdFactory();
-            factory.registerId("shape_9999");
-            factory.registerId("shape_0");
-            return factory.getId("shape");
-        `);
-
-        expect(id).toBe("shape_10000");
-    });
-
-    it("skips duplicate registrations beyond the four-digit boundary", () => {
-        const id = runFactoryScenario<string>(`
-            Math.random = () => 0.9999;
-            const factory = new DomainStoryIdFactory();
-            for (const id of [
-                "shape_9999",
-                "shape_10000",
-                "shape_10000",
-                "shape_10001",
-                "shape_10001",
-            ]) {
-                factory.registerId(id);
-            }
-            return factory.getId("shape");
-        `);
-
-        expect(id).toBe("shape_10002");
-    });
-
-    it("walks consecutive collisions for seeds at the boundary", () => {
-        const ids = runFactoryScenario<string[]>(`
-            const allocate = (seed, count) => {
-                Math.random = () => seed;
-                const factory = new DomainStoryIdFactory();
-                return Array.from({ length: count }, () => factory.getId("shape"));
-            };
-
-            return [...allocate(0.9998, 4), ...allocate(0.9999, 3)];
-        `);
-
-        expect(ids).toEqual([
-            "shape_9998",
-            "shape_9999",
-            "shape_10000",
-            "shape_10001",
-            "shape_9999",
-            "shape_10000",
-            "shape_10001",
-        ]);
-    });
-
-    it("generates 10,001 unique ids and progresses beyond 9999", () => {
-        const result = runFactoryScenario<{
-            first: string;
-            last: string;
-            size: number;
-        }>(
-            `
-                    // Fill the four-digit range deterministically, then collide
-                    // at its upper boundary without a quadratic full-range walk.
-                    let seed = 0;
-                    Math.random = () => (Math.min(seed++, 9999) + 0.5) / 10000;
-                    const factory = new DomainStoryIdFactory();
-                    const ids = Array.from(
-                        { length: 10001 },
-                        () => factory.getId("shape"),
-                    );
-                    return {
-                        first: ids[0],
-                        last: ids.at(-1),
-                        size: new Set(ids).size,
-                    };
-                `,
-            5000,
-        );
-
-        expect(result).toEqual({
-            first: "shape_0000",
-            last: "shape_10000",
-            size: 10001,
+            expect(factory.getId("shape")).toBe("shape_b11111111111");
         });
-    }, 10000);
 
-    it("resolves many collisions with a fixed seed", () => {
-        const result = runFactoryScenario<{
-            last: string;
-            size: number;
-        }>(`
-            Math.random = () => 0.9999;
-            const factory = new DomainStoryIdFactory();
-            const ids = Array.from({ length: 256 }, () => factory.getId("shape"));
-            return { last: ids.at(-1), size: new Set(ids).size };
-        `);
+        it("gives up after 100 taken draws instead of looping forever", () => {
+            const factory = new DomainStoryIdFactory(repeatingFor(100));
+            factory.registerId("shape_a00000000000");
 
-        expect(result).toEqual({ last: "shape_10254", size: 256 });
+            expect(() => factory.getId("shape")).toThrow(
+                "no free element id after 100 draws; the random source is broken",
+            );
+        });
     });
 
-    it("isolates overflow ids across instances and type prefixes", () => {
-        const ids = runFactoryScenario<string[]>(`
-            Math.random = () => 0.9999;
-            const factoryA = new DomainStoryIdFactory();
-            const factoryB = new DomainStoryIdFactory();
-            factoryA.registerId("shape_9999");
-            factoryA.registerId("shape_10000");
+    it("draws from the platform's cryptographic source in the id-factory module", () => {
+        const factory = new Injector([
+            IdFactoryModule,
+        ]).get<DomainStoryIdFactory>("domainStoryIdFactory");
 
-            return [
-                factoryA.getId("shape"),
-                factoryA.getId("actor"),
-                factoryB.getId("shape"),
-                factoryB.getId("actor"),
-            ];
-        `);
+        const ids = Array.from({ length: 50 }, () => factory.getId("shape"));
 
-        expect(ids).toEqual([
-            "shape_10001",
-            "actor_9999",
-            "shape_9999",
-            "actor_9999",
-        ]);
+        for (const id of ids) {
+            expect(id).toMatch(/^shape_[a-z][a-z0-9]{11}$/);
+        }
+        expect(new Set(ids).size).toBe(50);
     });
 });

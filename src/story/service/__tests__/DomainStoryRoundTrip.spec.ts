@@ -70,7 +70,9 @@ describe("v4.0.0 open→save round-trip", () => {
 
         expect(result.domainStory.businessObjects).toHaveLength(13);
         const ids = result.domainStory.businessObjects.map((bo: any) => bo.id);
-        expect(ids).toEqual([...ids].sort((a, b) => a.localeCompare(b)));
+        // The default sort compares code units, which for ASCII ids is the
+        // code-point order export uses (ADR DOC-1).
+        expect(ids).toEqual([...ids].sort());
         expect(
             result.domainStory.businessObjects.every((bo: any) => "type" in bo),
         ).toBe(true);

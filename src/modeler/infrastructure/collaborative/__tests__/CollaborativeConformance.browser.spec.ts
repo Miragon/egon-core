@@ -208,7 +208,7 @@ const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
                     detail: /^the modeler exposes no elements surface \(optional\) — nothing to verify$/,
                 },
             ],
-            reason: "no elements surface yet; DOC-6's wide ids are not built",
+            reason: "no elements surface yet; new ids already follow DOC-6",
         },
     "elements.bounds (when present): a finite box in diagram coordinates for every listed id, undefined for an unknown one, live after a new element and a move":
         {

@@ -9,9 +9,13 @@ visual exports.
 - History: 2026-07-22 decided (ADR 0007); 2026-12-01 compatibility with
   egon.io stated as a promise and the element-level rules of a written file
   added, because the document that carried them was deleted
-  ([FND-3](foundations.md#fnd-3))
+  ([FND-3](foundations.md#fnd-3)); 2026-12-04 export sorts `businessObjects`
+  by the code-point order of their ids instead of `localeCompare()`, because
+  new ids contain random letters ([DOC-6](#doc-6)) and the locale-aware order
+  differed between runtimes
 - Enforced by: `FormatCompatibilityMatrix.browser.spec.ts`,
-  `ExportFileParser.spec.ts`, `RenderFreeRoundTrip.browser.spec.ts`
+  `ExportFileParser.spec.ts`, `RenderFreeRoundTrip.browser.spec.ts`,
+  `DomainStoryExportService.spec.ts`
 
 **Context.** Upstream Egon.io changed its export format several times:
 
@@ -34,8 +38,9 @@ That needs a deliberate compatibility policy, not piecemeal fixes.
 - Import normalizes every known shape through one `ExportFileParser`, ported
   from upstream. A payload it does not recognize throws instead of producing
   an empty story.
-- Export always writes the v4.0.0 envelope: `businessObjects` sorted by id for
-  stable diffs, metadata on `domainStory`, and no legacy trailer.
+- Export always writes the v4.0.0 envelope: `businessObjects` sorted by the
+  code-point order of their ids for stable diffs, metadata on `domainStory`,
+  and no legacy trailer. The order does not depend on the runtime's locale.
 - The public `DomainStoryDocument` type matches the v4 file shape exactly, so
   hosts round-trip files with plain `JSON.parse` and `JSON.stringify`.
 - Story-level metadata lives in a session-scoped
@@ -62,11 +67,17 @@ A written file follows these element-level rules:
 - **A public document model decoupled from the file format:** this adds a
   mapping layer with no benefit to consumers. Revisit it before 1.0 if the API
   must outlive the file format.
+- **Sort with `localeCompare()`:** the order then follows the runtime's
+  locale. Two hosts in different locales would reorder the same story on
+  every save, for example Lithuanian sorts `y` between `i` and `j`.
 
 **Consequences.**
 
 - Opening and saving an old file migrates it to v4.0.0. Old files are
   upgraded, not preserved. This is accepted.
+- Hosts of `EgonClient` saw a different element order once, wherever
+  `localeCompare()` and code-point order disagree, for example around an
+  upper-case letter in an id.
 - The public API is coupled to the file shape, so a v5 format would be a
   breaking API change. This is accepted before 1.0.
 - The fixtures in `src/__tests__/fixtures/` (v1.0.0–1.5.0, 2.2.0 and 4.0.0)
@@ -261,17 +272,18 @@ ignores the rest.
 ## <a id="doc-5"></a>DOC-5 — The contract's document text has canonical bytes
 
 - Status: proposed
-- History: 2026-12-02 decided
-- Changes when accepted: [DOC-1](#doc-1) (export sorts `businessObjects` by
-  the code-point order of their ids, not with `localeCompare()`)
+- History: 2026-12-02 decided; 2026-12-04 the code-point sort of export moved
+  into [DOC-1](#doc-1) ahead of this decision, because new ids contain
+  random letters ([DOC-6](#doc-6)) and the locale-aware order differed
+  between runtimes; this decision no longer changes DOC-1
 
 **Context.** The collaborative-modeler contract's law L2 requires that an
 exported text imports and exports again to the same bytes. For peers and
 fixtures that run in different runtimes, that holds only if the bytes do not
 depend on the runtime.
 `EgonClient.export()` returns an object, and the host chooses the bytes.
-Elements are sorted with `localeCompare()` without a locale; with ids that
-contain letters, the order then depends on the runtime's locale. egon.io
+Its elements are sorted by the code-point order of their ids
+([DOC-1](#doc-1)). egon.io
 writes `JSON.stringify(document, null, 2)` without a trailing newline and
 reads surrounding whitespace without complaint.
 
@@ -290,8 +302,9 @@ reads surrounding whitespace without complaint.
   keep their palette order ([ICO-3](icons.md#ico-3)).
 
 `EgonClient.export()` keeps returning an object, and the host keeps choosing
-its bytes. Its elements are sorted by the same code-point order, so both
-facades put the elements of a story in the same order.
+its bytes. Its elements are already sorted by the same code-point order
+([DOC-1](#doc-1)), so both facades put the elements of a story in the same
+order.
 
 **Rejected alternatives.**
 
@@ -309,17 +322,23 @@ facades put the elements of a story in the same order.
   changes.
 - A story document from egon.io, imported and exported here, gets a
   different element order once. Later exports are stable.
-- Hosts of `EgonClient` see a different element order once, wherever
-  `localeCompare()` and code-point order disagree.
 
 ## <a id="doc-6"></a>DOC-6 — New element ids are random and wide; existing ids stay
 
-- Status: proposed
-- History: 2026-12-02 decided
+- Status: accepted
+- History: 2026-12-02 decided; 2026-12-04 accepted: every path that creates
+  an element (palette, context pad, connect, paste, replace) now draws its id
+  from one domain rule, with the random source passed in; export now sorts by
+  code point ([DOC-1](#doc-1)), because random letters made the
+  locale-aware order differ between runtimes
+- Enforced by: `story/domain/elementId.ts` and its spec;
+  `NewElementIds.browser.spec.ts` covers each creation path, an imported
+  egon.io story and a draw that hits an imported id
 
-**Context.** New element ids are the element type's prefix (`shape_`,
-`connection_`) plus four random digits, as in egon.io. Two peers that create
-an element at the same time collide about once in 10,000 pairs. The
+**Context.** egon.io's new element ids are a prefix (`shape_` for shapes,
+`connection_` for connections) plus four random digits, and egon-core used
+the same rule. Two peers that create an element at the same time collide
+about once in 10,000 pairs. The
 collaborative-modeler contract recommends ids that do not collide across
 peers and names random ids as one way. egon.io does not check the id format
 on import. Its replay builds unquoted CSS selectors from ids, so an id must be
@@ -332,6 +351,11 @@ new id must not start with an existing short id.
   lowercase base36 characters, for example `shape_k3x9q0a7m2bz`.
 - Ids already in a story document are kept as they are. There is no
   migration.
+- The format is a domain rule that takes its random source as an argument.
+  Infrastructure supplies `crypto.getRandomValues`, without modulo bias, and
+  draws again if the id is already taken in the editor session: registered
+  on import or creation, or handed out before, even for an element deleted
+  since.
 
 **Rejected alternatives.**
 
@@ -347,3 +371,6 @@ new id must not start with an existing short id.
   with a letter, no new id starts with an id egon.io generated (a prefix plus
   digits). Ids that other tools wrote are not protected this way.
 - Ids are longer in the file and harder to read aloud.
+- Ids now contain letters where locales collate differently, so any order of
+  elements by id compares code points, never `localeCompare()`
+  ([DOC-1](#doc-1)).
