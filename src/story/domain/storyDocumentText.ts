@@ -1,4 +1,5 @@
 import type { DomainStoryDocument } from "./DomainStoryDocument";
+import { compareByCodePoint } from "./codePointOrder";
 import { compareElementIds } from "./elementId";
 import { KNOWN_FIELD_ORDER, type FieldOrderLevel } from "./unknownFields";
 
@@ -22,7 +23,7 @@ export function parseStoryDocumentText(text: string): unknown {
  * because objects list integer-like keys first.
  */
 export function formatStoryDocumentText(document: DomainStoryDocument): string {
-    return `${writeLevel(document, "envelope", "")}\n`;
+    return `${writeKnownThenUnknownFields(document, "envelope", "")}\n`;
 }
 
 type FieldRecord = Readonly<Record<string, unknown>>;
@@ -30,48 +31,44 @@ type ValueWriter = (value: unknown, indent: string) => string;
 
 const INDENT = "  ";
 
-/** Field names follow the code-point order of element ids (ADR DOC-1). */
-const compareFieldNames = compareElementIds;
+type StructuredFieldWriters = Readonly<Record<string, ValueWriter>>;
 
-type NestedWriters = Readonly<Record<string, ValueWriter>>;
-
-/** The known fields whose values are a level of their own, or keep an order. */
-const NESTED_WRITERS: Readonly<Record<FieldOrderLevel, NestedWriters>> =
-    Object.freeze({
-        envelope: Object.freeze({
-            iconSet: levelWriter("iconSet"),
-            domainStory: levelWriter("domainStory"),
-        }),
-        domainStory: Object.freeze({
-            businessObjects: writeElements,
-            scope: levelWriter("scope"),
-        }),
-        scope: Object.freeze({}),
-        // The dictionaries are the palette, so their order is the user's
-        // (ADR ICO-3).
-        iconSet: Object.freeze({
-            actors: writeInOwnOrder,
-            workObjects: writeInOwnOrder,
-        }),
-        element: Object.freeze({
-            waypoints: listWriter(levelWriter("waypoint")),
-        }),
-        waypoint: Object.freeze({
-            original: levelWriter("waypointOriginal"),
-        }),
-        waypointOriginal: Object.freeze({}),
-    });
+const WRITERS_OF_STRUCTURED_FIELDS: Readonly<
+    Record<FieldOrderLevel, StructuredFieldWriters>
+> = Object.freeze({
+    envelope: Object.freeze({
+        iconSet: levelWriter("iconSet"),
+        domainStory: levelWriter("domainStory"),
+    }),
+    domainStory: Object.freeze({
+        businessObjects: writeElements,
+        scope: levelWriter("scope"),
+    }),
+    scope: Object.freeze({}),
+    // The dictionaries are the palette, so their order is the user's
+    // (ADR ICO-3).
+    iconSet: Object.freeze({
+        actors: writeInOwnOrder,
+        workObjects: writeInOwnOrder,
+    }),
+    element: Object.freeze({
+        waypoints: listWriter(levelWriter("waypoint")),
+    }),
+    waypoint: Object.freeze({
+        original: levelWriter("waypointOriginal"),
+    }),
+    waypointOriginal: Object.freeze({}),
+});
 
 function levelWriter(level: FieldOrderLevel): ValueWriter {
-    return (value, indent) => writeLevel(value, level, indent);
+    return (value, indent) => writeKnownThenUnknownFields(value, level, indent);
 }
 
 function listWriter(writeItem: ValueWriter): ValueWriter {
     return (value, indent) => writeList(value, indent, writeItem);
 }
 
-/** The known fields in their fixed order, then the unknown ones in code-point order. */
-function writeLevel(
+function writeKnownThenUnknownFields(
     value: unknown,
     level: FieldOrderLevel,
     indent: string,
@@ -79,12 +76,12 @@ function writeLevel(
     if (!isFieldRecord(value)) return writeValue(value, indent);
     const knownNames = KNOWN_FIELD_ORDER[level];
     const names = [
-        ...knownNames.filter((name) => hasOwnField(value, name)),
+        ...knownNames,
         ...Object.keys(value)
             .filter((name) => !knownNames.includes(name))
-            .sort(compareFieldNames),
+            .sort(compareByCodePoint),
     ];
-    const writers = NESTED_WRITERS[level];
+    const writers = WRITERS_OF_STRUCTURED_FIELDS[level];
     return writeFields(value, names, indent, (name) =>
         hasOwnField(writers, name) ? writers[name] : writeValue,
     );
@@ -119,7 +116,7 @@ function writeValue(value: unknown, indent: string): string {
     if (isFieldRecord(value)) {
         return writeFields(
             value,
-            Object.keys(value).sort(compareFieldNames),
+            Object.keys(value).sort(compareByCodePoint),
             indent,
             () => writeValue,
         );

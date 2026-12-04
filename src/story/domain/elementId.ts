@@ -1,3 +1,5 @@
+import { compareByCodePoint } from "./codePointOrder";
+
 /**
  * Returns an index drawn uniformly at random from `[0, bound)`. Passed in, so
  * the domain stays free of a random-number API and a spec can fix the draws.
@@ -41,23 +43,11 @@ export function isNewElementId(id: string): boolean {
 
 /**
  * Orders ids by code point, so a sorted story has the same order in every
- * runtime. `localeCompare()` follows the runtime's locale, and new ids put
- * random letters where locales disagree (ADR DOC-1, ADR DOC-6). Plain `<`
- * compares UTF-16 code units, which puts astral characters too early.
+ * runtime. New ids put random letters where locales disagree (ADR DOC-1,
+ * ADR DOC-6).
  */
 export function compareElementIds(left: string, right: string): number {
-    const leftPoints = left[Symbol.iterator]();
-    const rightPoints = right[Symbol.iterator]();
-    for (;;) {
-        const leftNext = leftPoints.next();
-        const rightNext = rightPoints.next();
-        if (leftNext.done || rightNext.done) {
-            return Number(!leftNext.done) - Number(!rightNext.done);
-        }
-        const difference =
-            leftNext.value.codePointAt(0)! - rightNext.value.codePointAt(0)!;
-        if (difference !== 0) return difference;
-    }
+    return compareByCodePoint(left, right);
 }
 
 function pick(characters: string, randomIndex: RandomIndexSource): string {

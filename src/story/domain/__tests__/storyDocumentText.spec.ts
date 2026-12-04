@@ -7,8 +7,7 @@ import {
 import type { DomainStoryDocument } from "../DomainStoryDocument";
 import { aStory } from "../../../__tests__/builders/aStory";
 
-/** The expected text, line by line, with the one newline it ends in. */
-function text(...lines: string[]): string {
+function linesEndingInNewline(...lines: string[]): string {
     return `${lines.join("\n")}\n`;
 }
 
@@ -31,8 +30,7 @@ function storyOf(businessObjects: unknown[]): DomainStoryDocument {
     });
 }
 
-/** The lines of the text that name an element id, in text order. */
-function writtenIds(written: string): string[] {
+function elementIdsInTextOrder(written: string): string[] {
     return [...written.matchAll(/^ {8}"id": "(.*)",?$/gmu)].map(
         ([, id]) => JSON.parse(`"${id}"`) as string,
     );
@@ -67,7 +65,7 @@ describe("story document text", () => {
     describe("writing the canonical text (ADR DOC-5)", () => {
         it("writes an empty story as JSON with a two-space indent and one trailing newline", () => {
             expect(formatStoryDocumentText(storyOf([]))).toBe(
-                text(
+                linesEndingInNewline(
                     "{",
                     '  "iconSet": {',
                     '    "name": "",',
@@ -103,7 +101,7 @@ describe("story document text", () => {
             });
 
             expect(formatStoryDocumentText(reordered)).toBe(
-                text(
+                linesEndingInNewline(
                     "{",
                     '  "iconSet": {',
                     '    "name": "office",',
@@ -206,7 +204,7 @@ describe("story document text", () => {
             ];
 
             expect(
-                writtenIds(
+                elementIdsInTextOrder(
                     formatStoryDocumentText(storyOf(ids.map((id) => ({ id })))),
                 ),
             ).toEqual([
@@ -273,7 +271,7 @@ describe("story document text", () => {
             );
 
             expect(written).toBe(
-                text(
+                linesEndingInNewline(
                     "{",
                     '  "iconSet": {',
                     '    "name": "",',
@@ -453,7 +451,7 @@ describe("story document text", () => {
             );
 
             expect(written).toBe(
-                text(
+                linesEndingInNewline(
                     "{",
                     '  "iconSet": {',
                     '    "name": "",',

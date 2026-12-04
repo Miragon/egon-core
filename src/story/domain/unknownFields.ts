@@ -88,7 +88,6 @@ const KNOWN_ELEMENT_FIELDS: readonly string[] = Object.freeze([
 
 export type FieldOrderLevel = StoryDocumentLevel | "element";
 
-/** The known fields of each level in the order the canonical text writes them. */
 export const KNOWN_FIELD_ORDER: Readonly<
     Record<FieldOrderLevel, readonly string[]>
 > = Object.freeze({ ...KNOWN_FIELDS, element: KNOWN_ELEMENT_FIELDS });

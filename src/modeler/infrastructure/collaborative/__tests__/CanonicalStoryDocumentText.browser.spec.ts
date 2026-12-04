@@ -51,6 +51,33 @@ function elementIdsOf(text: string): string[] {
     ).domainStory.businessObjects.map(({ id }) => id);
 }
 
+// Their key order is the palette's, which the text keeps (ADR ICO-3).
+const PALETTE_DICTIONARIES = ["actors", "workObjects"];
+// Legacy formats carry these levels as JSON text inside the envelope.
+const LEVELS_WRITTEN_AS_TEXT = ["domain", "dst"];
+
+function withKeysReversed(value: unknown, fieldName = ""): unknown {
+    if (
+        typeof value === "string" &&
+        LEVELS_WRITTEN_AS_TEXT.includes(fieldName)
+    ) {
+        return JSON.stringify(withKeysReversed(JSON.parse(value)));
+    }
+    if (Array.isArray(value))
+        return value.map((item) => withKeysReversed(item));
+    if (typeof value !== "object" || value === null) return value;
+    const names = Object.keys(value);
+    const orderedNames = PALETTE_DICTIONARIES.includes(fieldName)
+        ? names
+        : names.reverse();
+    return Object.fromEntries(
+        orderedNames.map((name) => [
+            name,
+            withKeysReversed((value as Record<string, unknown>)[name], name),
+        ]),
+    );
+}
+
 const FIXTURES: readonly FixtureName[] = [
     "dst_export_version_1_0_0.json",
     "dst_export_version_1_1_0.json",
@@ -75,6 +102,24 @@ describe("the canonical text of the collaborative client", () => {
 
             expect(canonical.endsWith("}\n")).toBe(true);
             expect(await exportAfterImport(modeler, canonical)).toBe(canonical);
+        },
+    );
+
+    it.each(FIXTURES)(
+        "exports %s with its keys reversed at every level as the same bytes",
+        async (fixture) => {
+            const modeler = mountClient();
+            const canonical = await exportAfterImport(
+                modeler,
+                JSON.stringify(importFixture(fixture)),
+            );
+
+            const fromReversedKeys = await exportAfterImport(
+                modeler,
+                JSON.stringify(withKeysReversed(importFixture(fixture))),
+            );
+
+            expect(fromReversedKeys).toBe(canonical);
         },
     );
 

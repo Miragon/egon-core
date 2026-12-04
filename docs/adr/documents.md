@@ -363,8 +363,8 @@ ignores the rest.
   accepted: one domain function writes the text, the fixed orders of the
   element and waypoint fields are named, and the keys inside an unknown
   field's value are sorted too; [DOC-4](#doc-4) edited in place
-- Enforced by: `storyDocumentText.spec.ts` (domain),
-  `CanonicalStoryDocumentText.browser.spec.ts`, and law L2 of the
+- Enforced by: `storyDocumentText.spec.ts` and `codePointOrder.spec.ts`
+  (domain), `CanonicalStoryDocumentText.browser.spec.ts`, and law L2 of the
   conformance kit in `CollaborativeConformance.browser.spec.ts`
 
 **Context.** The collaborative-modeler contract's law L2 requires that an
@@ -405,7 +405,9 @@ not on the key order of the text it was imported from. One pure domain
 function, `formatStoryDocumentText`, writes it from the story document. The
 fixed orders are the order in which `unknownFields.ts` lists the known
 fields of each level, so a field cannot be known to the import and missing
-from the text's order.
+from the text's order. Field names are sorted by this decision's own
+code-point order, not by the element-id order of [DOC-1](#doc-1), so a change
+of the id order does not change the field order of the text.
 
 `EgonClient.export()` keeps returning an object, and the host keeps choosing
 its bytes. Its elements are already sorted by the same code-point order
@@ -441,10 +443,13 @@ order. Its fields keep the order [DOC-4](#doc-4) describes.
   once: a 2-space indent, the fixed field order, a trailing newline, and a
   different element order wherever egon.io's locale-aware order differs
   from code-point order. Later exports are stable.
-- A host that writes `EgonClient.export()` with `JSON.stringify` gets other
-  bytes than `exportText()` for the same story, wherever an imported record
-  had another field order, and without the trailing newline. Both are valid
-  EGN v4.0.0.
+- A host that writes `EgonClient.export()` with `JSON.stringify` gets the
+  same JSON value as `exportText()` for the same story, but other bytes in
+  most stories: wherever an element record's field order differs from the
+  fixed order, which holds for every element created in the editor and for
+  imported records in another order; wherever an unknown field's value holds
+  an object whose keys are not in code-point order; and in the trailing
+  newline. Both are valid EGN v4.0.0.
 - An unknown field whose value holds an object comes back with its keys
   sorted. Its JSON value is unchanged.
 - The canonical fixtures of the conformance kit are written by the same
