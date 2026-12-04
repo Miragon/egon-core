@@ -58,7 +58,8 @@ The core never aligns implicitly ([API-3](public-api.md#api-3)).
   controller became its own internal port, absent for injected ports
   ([API-1](public-api.md#api-1)); 2026-12-04 confirming runs one parent
   color command for all targets instead of one command per target, and none
-  when nothing changes ([EDT-5](#edt-5))
+  when nothing changes ([EDT-5](#edt-5)); colors compare by value, and the
+  request color converts back to the stored color
 
 **Context.** Color picking first used document-level `openColorPicker`,
 `defaultColor`, and `pickedColor` events with no client identity. Two modelers
@@ -107,10 +108,13 @@ story dirty, add undo entries, and break [ARC-4](architecture.md#arc-4).
   undoable `elements.colorChange` parent command. Its `preExecute` runs
   `element.colorChange` for each target whose color changes, so a recolor is
   one undo step ([EDT-5](#edt-5)). The domain decides which targets change
-  (`story/domain/color.ts`): a target that already shows the picked color,
-  every way of writing the default included, is left out, and a recolor that
-  changes no target runs no command. The built-in popover keeps its drafts
-  local.
+  (`story/domain/color.ts`): a target that already shows the picked color is
+  left out, and a recolor that changes no target runs no command. Colors
+  compare by value, not by spelling: case, short and long hex, `rgb()` and
+  `rgba()` and every way of writing the default are the same color. The
+  request offers the stored color with three alpha decimals, the fewest that
+  convert back to the same byte, so a picker confirmed untouched hands back
+  the color the target shows. The built-in popover keeps its drafts local.
 - The built-in picker bundles `react-colorful`. It renders through
   diagram-js's Preact runtime, using a React-compatible adapter on
   `diagram-js/lib/ui`, so both widgets share one Preact instance. Preact is a
@@ -234,11 +238,12 @@ on one page must not affect each other.
 
 - Status: accepted
 - History: 2026-12-02 decided; 2026-12-04 accepted: removing a selection and
-  recoloring a selection run one parent command, and the
-  activity popup runs no command when it is confirmed unchanged;
+  recoloring a selection run one parent command, and the activity popup and
+  direct label editing run no command when they are confirmed unchanged;
   [EDT-2](#edt-2) edited in place
 - Enforced by: `GroupRemoval.browser.spec.ts`,
-  `MultiRecolor.browser.spec.ts`, `ActivityPopupUndoSteps.browser.spec.ts`
+  `MultiRecolor.browser.spec.ts`, `ActivityPopupUndoSteps.browser.spec.ts`,
+  `LabelEditing.browser.spec.ts`
 
 **Context.** Removing a multi-selection that contains groups through the
 context pad ran one remove command per group plus one for the other
@@ -257,9 +262,14 @@ The gestures of the core's own UI and how they meet this:
 
 - Removing (context pad, Delete key, cut): one `elements.delete`, whose
   `preExecute` lifts the members of removed groups out ([EDT-6](#edt-6)).
-- Recoloring: one `elements.colorChange` parent command ([EDT-2](#edt-2)).
+- Recoloring: one `elements.colorChange` parent command, or none when every
+  target already shows the picked color ([EDT-2](#edt-2)).
 - Confirming the activity popup: one `activity.changed`, or none when the
   label, the sequence number and the allowance for parallel activities stay.
+- Direct label editing of an actor, a work object, a group or an annotation:
+  one `element.updateLabel`, or none when the label stays and an
+  annotation's edit box changes by less than one unit
+  (`story/domain/labelEdit.ts`).
 - Label renames through the label dictionary: one `labels.renameBatch`
   ([EDT-3](#edt-3)).
 - Moving, pasting, duplicating, appending, creating, resizing, the space
@@ -268,8 +278,8 @@ The gestures of the core's own UI and how they meet this:
 
 **Rejected alternatives.**
 
-- **One command per element, as today:** undo would reverse part of what the
-  user did, and a host action could leave the story between two states.
+- **One command per element:** undo would reverse part of what the user did,
+  and a host action could leave the story between two states.
 
 **Consequences.**
 
@@ -283,7 +293,7 @@ The gestures of the core's own UI and how they meet this:
 
 - Status: accepted
 - History: 2026-12-02 decided; 2026-12-04 accepted: every removal keeps the
-  members of removed groups, and cut copies only what it removes
+  members of removed groups, and cut leaves those members off the clipboard
 - Enforced by: `GroupRemoval.browser.spec.ts`,
   `GroupMemberKeeping.browser.spec.ts`
 
@@ -300,8 +310,10 @@ pad, the Delete key or cut. To remove the members, the user selects them.
   (`story/domain/groupRemoval.ts`); a command interceptor applies them in
   the `preExecute` of every `elements.delete`, so the removal stays one undo
   step ([EDT-5](#edt-5)).
-- Cut puts exactly the elements it removes on the clipboard: the members a
-  cut group leaves behind are not copied with it.
+- Cut copies what it removes, minus activities and annotation links that
+  lose an end, as diagram-js does for any cut. The members a cut group leaves
+  behind are not copied with it; the same domain decision names them, so
+  removal and clipboard cannot drift apart.
 
 **Rejected alternatives.**
 
@@ -314,6 +326,6 @@ pad, the Delete key or cut. To remove the members, the user selects them.
 - The diagram-js default for Delete and cut, which removes contained
   elements, is overridden for groups. Any code that removes a group through
   `modeling.removeElements` keeps its members too.
-- A paste after cutting a group draws the group without its members, so the
-  members are not drawn twice. Copy and duplicate still take a group with
-  its members, because they remove nothing.
+- A paste after cutting a group draws the group without the members it left
+  behind, so they are not drawn twice. Copy and duplicate still take a group
+  with its members, because they remove nothing.
