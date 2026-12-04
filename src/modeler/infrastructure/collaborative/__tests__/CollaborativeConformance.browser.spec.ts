@@ -60,16 +60,6 @@ interface NotYetMet {
 
 const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
     // Laws
-    "L3: config/axis edits fire onContentChanged too, with the export already updated":
-        {
-            shortfalls: [
-                {
-                    kind: "fails",
-                    detail: /config mutation "add an actor icon to the icon set" fired no onContentChanged$/,
-                },
-            ],
-            reason: "ICO-6 is not built: icon-set edits fire no content change",
-        },
     // Recommendations (API-4 holds the client to them)
     "L1 (recommended, 1.5): an accepted import cancels a running gesture, its release included, and a rejected one leaves it running":
         {

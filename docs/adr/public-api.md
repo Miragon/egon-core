@@ -12,7 +12,8 @@ and how its operations treat the model.
   `egon-core/icons` entry (ADR 0039); 2026-12-02 `ModelerPort` split into
   role ports, the color-picker bridge made internal and kept off the public
   types, and exported type names frozen, because a host test double had to
-  implement the internal bridge
+  implement the internal bridge; 2026-12-04 `IconPort`'s icon-set edits
+  join the edits that `story.changed` reports ([ICO-6](icons.md#ico-6))
 - Enforced by: architecture rule G (specifiers, runtime values, type names,
   no star re-exports); the demo's ESLint import restrictions and the package
   journey's host-double type check ([TST-3](testing.md#tst-3))
@@ -54,8 +55,9 @@ bridge.
   asks for; `EgonClient.create` still takes the whole `ModelerPort`.
 - Each role carries the events it raises for its own requests, except
   `story.changed`: it reports every edit to the story, whichever role makes
-  it. `alignToOrigin` and `fitToScreen` (`ViewportPort`) and `renameLabels`
-  (`LabelDictionaryPort`) edit the story, so a double of those roles also
+  it. `alignToOrigin` and `fitToScreen` (`ViewportPort`), `renameLabels`
+  (`LabelDictionaryPort`) and the icon-set edits of `IconPort`
+  ([ICO-6](icons.md#ico-6)) edit the story, so a double of those roles also
   needs `StoryDocumentPort`'s `story.changed`. Alignment stays in
   `ViewportPort` because hosts call it to place the story on the canvas, and
   `fitToScreen` aligns before it zooms
@@ -130,7 +132,10 @@ bridge.
 - History: 2026-07-28 `import.repaired` added (ADR 0017); 2026-09-05
   subscriptions made idempotent (ADR 0018) and unknown names rejected (ADR
   0019); 2026-09-11 `labels.changed` and `replay.changed` added (ADRs 0032, 0034);
-  2026-12-02 routing moved into a route table typed over `EgonEventMap`
+  2026-12-02 routing moved into a route table typed over `EgonEventMap`;
+  2026-12-04 `story.changed` also reports icon-set edits that change the
+  story document, debounced together with commands
+  ([ICO-6](icons.md#ico-6))
 
 **Context.** `EgonClient.on()` and `off()` delegate to adapters, which wrap
 host callbacks before subscribing them on the diagram-js event bus. Two
@@ -149,6 +154,12 @@ problems followed:
   `EgonEventMap`. `on()` and `off()` throw
   `TypeError("Unknown Egon event: …")` for any other name, so JavaScript hosts
   get the same protection as TypeScript hosts.
+- `story.changed` reports every change of the story document: a command, an
+  undo or a redo, and an icon-set edit (`loadIcons`, `addIcon`,
+  `removeIcon`, `setIconOrder`) that changes the icon set the export writes
+  ([ICO-6](icons.md#ico-6)). Such an edit fires `icons.changed` as well. A
+  burst of commands and icon-set edits is delivered as one debounced
+  `story.changed`.
 - A subscription is keyed by callback identity plus event name. Duplicate
   `on()` calls are ignored before anything is allocated. A single `off()`
   removes the subscription and cancels any pending debounced delivery. The
@@ -191,7 +202,9 @@ problems followed:
 - History: 2026-07-23 no hidden alignment on export (ADR 0011); 2026-09-08
   export is read-only (ADR 0025); 2026-09-11 host-neutral export, label and
   replay primitives (ADRs 0030–0034); 2026-12-04 a host's view change never
-  commits what the user has open ([EDT-7](editor-features.md#edt-7))
+  commits what the user has open ([EDT-7](editor-features.md#edt-7)); 2026-12-04 icon-set edits change the
+  story document and fire `story.changed` without an undo step
+  ([ICO-6](icons.md#ico-6))
 
 **Context.** The documented save pattern is
 `on("story.changed", () => export())`, so a hidden model write on a read path
@@ -211,6 +224,11 @@ inside the core would collide with the host's.
   `fitToScreen()`) is no story change. It never commits the label editor or
   the activity popup the user has open, and leaves it open with its input
   ([EDT-7](editor-features.md#edt-7)).
+- Icon-set edits (`loadIcons`, `addIcon`, `removeIcon`, `setIconOrder`) are
+  explicit calls too. One that changes the story document fires
+  `story.changed` and marks the story dirty, but it adds no undo step: undo
+  and redo pass it by, and undoing every command afterwards leaves the story
+  dirty ([ICO-6](icons.md#ico-6)).
 - The core provides host-neutral building blocks and leaves presentation,
   scheduling, and persistence to hosts:
     - exports return bytes, not `Blob`s or downloads
@@ -231,6 +249,8 @@ inside the core would collide with the host's.
 
 - Hosts can save on `story.changed` without loops. If they need alignment,
   they call it before saving or exporting instead of reacting to the event.
+- Hosts that save on `story.changed` save icon-set edits too. A host that
+  wants to take one back re-applies the earlier icon set; undo does not.
 - Hosts write more glue code: timers for replay, dialogs for renames, and file
   handling for exports.
 

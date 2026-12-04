@@ -29,7 +29,8 @@ export interface CollaborativeEnginePort {
 
     /**
      * Calls `listener` synchronously after every change of the undo history
-     * that a command, an undo or a redo makes, once the export already
+     * that a command, an undo or a redo makes, and after every icon-set edit
+     * that changes the story document (ADR ICO-6), once the export already
      * returns the changed story. Returns the unsubscribe.
      */
     onStoryChanged(listener: () => void): () => void;

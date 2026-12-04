@@ -201,7 +201,9 @@ configuration without separate draft APIs.
   `addIcon` replaces by name and repaints (ADR 0027); 2026-12-04 the icon
   catalog holds only artwork the host registered and artwork the current
   story document brought, so export fills missing artwork only from those
-  ([ICO-7](#ico-7))
+  ([ICO-7](#ico-7)); 2026-12-04 a replaced icon keeps its place in the
+  order, so new artwork no longer reorders the icon set, and the story
+  change of [ICO-6](#ico-6) follows `icons.changed`
 
 **Context.** Elements look up artwork by icon name in one icon catalog shared
 by actors and work objects. Neither the API nor EGN v4 has an asset identity
@@ -228,13 +230,15 @@ refer to it. This caused two problems:
   stays unfilled.
 - `addIcon()` replaces by name. It validates and sanitizes the input first.
   Then it replaces the catalog entry and the requested category's selected
-  entry.
+  entry in place: a replaced icon keeps its place in the order, and a new
+  name is appended.
   If the other category also has that name selected, its artwork is refreshed
-  too, but the name is not added to that category.
+  too, in place, but the name is not added to that category.
 - After storing the artwork, the session republishes the CSS and fires
   `elements.changed` for every live shape that uses the icon. This is a
   repaint, not a command ([ARC-4](architecture.md#arc-4)). `icons.changed`
-  fires last.
+  fires after the repaint, and the story change that
+  [ICO-6](#ico-6) requires follows it.
 
 **Rejected alternatives.**
 
@@ -309,11 +313,18 @@ make every consumer ship that artwork, including hosts with their own catalog.
 
 ## <a id="ico-6"></a>ICO-6 — The icon set is part of the story document; changing it is a story change
 
-- Status: proposed
-- History: 2026-12-02 decided
-- Changes when accepted: [API-2](public-api.md#api-2) and
-  [API-3](public-api.md#api-3) (`story.changed` also fires for icon-set
-  edits, which add no undo step)
+- Status: accepted
+- History: 2026-12-02 decided; 2026-12-04 accepted: an edit counts as a
+  change when the icon set the export writes differs, the dirty flag stays
+  set after an icon-set edit until the next import, and a replaced icon
+  keeps its place in the order; [API-1](public-api.md#api-1),
+  [API-2](public-api.md#api-2), [API-3](public-api.md#api-3),
+  [ICO-4](#ico-4) and [ARC-4](architecture.md#arc-4) were edited to match
+- Enforced by: `IconSetEdits.browser.spec.ts` (through `EgonClient`),
+  `createCollaborativeModeler.browser.spec.ts` and the conformance kit's L3
+  case (through the collaborative facade), the domain spec of
+  `sameStoryIconSet`, and the service specs of
+  `IconSetImportExportService.editIconSet` and `DirtyFlagService`
 
 **Context.** The exported story document carries the icon set together with
 the used icons ([ICO-4](#ico-4)), as egon.io's files do. But `loadIcons`,
@@ -332,17 +343,50 @@ requires a change event for every edit that changes the exported text
   contract facade's content change when they actually change the icon set.
   `icons.changed` still fires as before. A call that leaves the icon set
   unchanged fires neither.
+- A call actually changes the icon set when the icon set that the export
+  writes differs afterwards: its name, or in either category the icons,
+  their artwork or their order, with the used icons filled in as
+  [ICO-4](#ico-4) and [ICO-7](#ico-7) decide. The domain function
+  `sameStoryIconSet` compares the two. So `loadIcons` with an equal icon
+  set, `addIcon` with the artwork the icon already has, `setIconOrder` with
+  the current order, `removeIcon` of an icon outside the icon set, and
+  removing a used icon that the export's fill writes back in the same place
+  change nothing. A name on an icon set without icons changes nothing
+  either, because the export writes no name then.
+- The facade's content change is synchronous and comes after
+  `icons.changed`'s internal signal, once `exportText()` returns the changed
+  story document.
+- An icon-set edit adds no undo step. Undo and redo pass it by, because the
+  icon set is state that diagram-js does not own
+  ([ARC-7](architecture.md#arc-7)).
+- An icon-set edit sets the editor session's dirty flag. The flag stays set
+  when undo later takes back every command, because the edit is not on the
+  undo history; only the next import, which starts a new editor session,
+  clears it.
 
 **Rejected alternatives.**
 
 - **Write only the used icons and keep the icon set per user:** a story
   document would lose the icon set its authors chose, and egon.io's files
   carry it.
+- **Decide by the call, not by the export:** a host that re-applies the
+  same icon set after every dialog, or `addIcon` with unchanged artwork,
+  would report a change that no saved file shows, and the facade would fire
+  a content change for an edit that leaves the document as it was, which
+  law L3 ("and nothing else") rules out.
+- **Run icon-set edits as undoable commands:** undo would reach into the
+  host's icon management, and a replayed artwork change would need the
+  sanitized artwork and the CSS republished from the command stack.
 
 **Consequences.**
 
 - Hosts that save on `story.changed` also save icon-set edits.
 - In a shared story, one author's icon-set edit changes every peer's palette.
+- A host that wants to take back an icon-set edit re-applies the earlier
+  icon set from a `getIconConfiguration()` snapshot; undo does not do it.
+- `addIcon` with new artwork for an icon in the icon set keeps its place in
+  the order, so the palette does not move it to the end
+  ([ICO-4](#ico-4)).
 
 ## <a id="ico-7"></a>ICO-7 — Icon references resolve from registered icons and the document only
 

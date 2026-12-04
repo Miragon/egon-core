@@ -2,14 +2,17 @@ import CommandStack from "diagram-js/lib/command/CommandStack";
 import EventBus from "diagram-js/lib/core/EventBus";
 
 import { DirtyFlagService } from "../../service/DirtyFlagService";
+import { onEditorEvent } from "../events/editorEvents";
 
 /**
- * Derives the host's "unsaved changes" flag from the command stack: dirtiness is
- * a property of the model's history, not of the paint. Lives outside
- * `DirtyFlagService` so that service stays free of diagram-js.
+ * Derives the host's "unsaved changes" flag from the command stack and from
+ * icon-set edits, which change the story document without a command
+ * (ADR ICO-6). Lives outside `DirtyFlagService` so that service stays free
+ * of diagram-js.
  *
- * Known limitation: "clean" means "the undo stack is empty", not "matches the
- * last save"; the public API has no way for a host to set a save marker.
+ * Known limitation: "clean" means "nothing changed since the story was
+ * opened", not "matches the last save"; the public API has no way for a
+ * host to set a save marker.
  */
 export class DomainStoryDirtyFlagUpdater {
     static $inject: string[] = [
@@ -23,14 +26,12 @@ export class DomainStoryDirtyFlagUpdater {
         commandStack: CommandStack,
         dirtyFlagService: DirtyFlagService,
     ) {
-        eventBus.on("commandStack.changed", () => {
-            // Undoing back to the start of history is a return to clean.
-            if (commandStack.canUndo()) {
-                dirtyFlagService.makeDirty();
-            } else {
-                dirtyFlagService.makeClean();
-            }
-        });
+        onEditorEvent(eventBus, "commandStack.changed", () =>
+            dirtyFlagService.historyChanged(commandStack.canUndo()),
+        );
+        onEditorEvent(eventBus, "dst.iconSet.edited", () =>
+            dirtyFlagService.iconSetEdited(),
+        );
 
         // CommandStack clears itself silently on `diagram.clear`, so no
         // `commandStack.changed` follows.

@@ -34,7 +34,8 @@ export interface CollaborativeEngineOptions {
 /**
  * `EgonClient`'s engine for the collaborative client: the same adapter and
  * the same default color picker, plus a story change delivered synchronously
- * from the command stack instead of through `story.changed`'s debounce.
+ * from the command stack and from icon-set edits (ADR ICO-6) instead of
+ * through `story.changed`'s debounce.
  */
 export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     private readonly modelerAdapter: DiagramJsModelerAdapter;
@@ -64,11 +65,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         // An import replaces the session, and with it the command stack.
         this.stopFollowingPromotions = sessionOwner.onPromotion(
             (previous, current) => {
-                offEditorEvent(
-                    previous.eventBus,
-                    "commandStack.changed",
-                    this.onCommandStackChanged,
-                );
+                this.stopFollowingStoryChanges(previous.eventBus);
                 this.followStoryChanges(current.eventBus);
             },
         );
@@ -123,10 +120,8 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
 
     destroy(): void {
         this.stopFollowingPromotions();
-        offEditorEvent(
+        this.stopFollowingStoryChanges(
             this.modelerAdapter.getSessionOwner().getActiveSession().eventBus,
-            "commandStack.changed",
-            this.onCommandStackChanged,
         );
         this.storyListeners.clear();
         this.colorPickerController.destroy();
@@ -150,7 +145,25 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
             "commandStack.changed",
             this.onCommandStackChanged,
         );
+        onEditorEvent(eventBus, "dst.iconSet.edited", this.deliverStoryChanged);
     }
+
+    private stopFollowingStoryChanges(eventBus: EventBus): void {
+        offEditorEvent(
+            eventBus,
+            "commandStack.changed",
+            this.onCommandStackChanged,
+        );
+        offEditorEvent(
+            eventBus,
+            "dst.iconSet.edited",
+            this.deliverStoryChanged,
+        );
+    }
+
+    private readonly deliverStoryChanged = (): void => {
+        [...this.storyListeners].forEach((listener) => listener());
+    };
 
     private readonly onCommandStackChanged: EditorEventListener<"commandStack.changed"> =
         (event) => {
@@ -158,6 +171,6 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
             if (event.trigger === "clear") {
                 return;
             }
-            [...this.storyListeners].forEach((listener) => listener());
+            this.deliverStoryChanged();
         };
 }

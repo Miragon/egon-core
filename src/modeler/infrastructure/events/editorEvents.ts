@@ -18,6 +18,11 @@ export interface EditorEventMap {
     "canvas.viewbox.changed": { readonly viewbox: ViewportData };
     "elements.changed": { readonly elements: readonly ElementLike[] };
     "dst.config.changed": { readonly iconSet?: IconSet };
+    /**
+     * An icon-set edit changed the story document; it adds no command
+     * (ADR ICO-6). Fires once the export already carries the change.
+     */
+    "dst.iconSet.edited": Record<string, never>;
     "dst.import.committed": Record<string, never>;
     "dst.import.repaired": {
         readonly removedConnections: readonly { readonly id: string }[];

@@ -56,14 +56,18 @@ export class DiagramJsIconAdapter implements IconPort {
                 workObjects: icons.workObjects ?? {},
             });
 
-        // The name as the host gave it, or none: the icon-set service decides
-        // which name a set without one keeps (ADR ICO-7).
-        this.iconSetImportExportService().loadConfiguration({
-            name: icons.name,
-            actors,
-            workObjects,
-        });
-        this.fireIconsChangedEvent();
+        const diagram = this.diagram();
+        const storyChanged = this.editIconSet(diagram, () =>
+            // The name as the host gave it, or none: the icon-set service
+            // decides which name a set without one keeps (ADR ICO-7).
+            this.iconSetImportExportService(diagram).loadConfiguration({
+                name: icons.name,
+                actors,
+                workObjects,
+            }),
+        );
+        this.fireIconsChangedEvent(diagram);
+        this.fireIconSetEditedIf(storyChanged, diagram);
     }
 
     addIcon(category: IconCategory, name: string, svg: string): void {
@@ -71,20 +75,31 @@ export class DiagramJsIconAdapter implements IconPort {
         const elementType = this.toElementType(category);
         const iconDictionaryService = this.iconDictionaryService(diagram);
 
-        const sanitized = iconDictionaryService.upsertIconForType(
-            elementType,
-            name,
-            svg,
-        );
+        let sanitized = "";
+        const storyChanged = this.editIconSet(diagram, () => {
+            sanitized = iconDictionaryService.upsertIconForType(
+                elementType,
+                name,
+                svg,
+            );
+        });
         this.addIconToCss(iconDictionaryService, name, sanitized);
         this.repaintMatchingIcons(diagram, name);
         this.fireIconsChangedEvent(diagram);
+        this.fireIconSetEditedIf(storyChanged, diagram);
     }
 
     removeIcon(category: IconCategory, name: string): void {
+        const diagram = this.diagram();
         const elementType = this.toElementType(category);
-        this.iconDictionaryService().unregisterIconForType(elementType, name);
-        this.fireIconsChangedEvent();
+        const storyChanged = this.editIconSet(diagram, () =>
+            this.iconDictionaryService(diagram).unregisterIconForType(
+                elementType,
+                name,
+            ),
+        );
+        this.fireIconsChangedEvent(diagram);
+        this.fireIconSetEditedIf(storyChanged, diagram);
     }
 
     getIcons(): IconSet {
@@ -124,9 +139,18 @@ export class DiagramJsIconAdapter implements IconPort {
     }
 
     setIconOrder(category: IconCategory, names: readonly string[]): void {
-        if (this.iconDictionaryService().setIconOrder(category, names)) {
-            this.fireIconsChangedEvent();
+        const diagram = this.diagram();
+        let reordered = false;
+        const storyChanged = this.editIconSet(diagram, () => {
+            reordered = this.iconDictionaryService(diagram).setIconOrder(
+                category,
+                names,
+            );
+        });
+        if (reordered) {
+            this.fireIconsChangedEvent(diagram);
         }
+        this.fireIconSetEditedIf(storyChanged, diagram);
     }
 
     onIconsChanged(callback: (icons: IconSet) => void): void {
@@ -181,7 +205,30 @@ export class DiagramJsIconAdapter implements IconPort {
         }
     }
 
-    private fireIconsChangedEvent(diagram: Diagram = this.diagram()): void {
+    /** Whether the edit changed the story document an export writes (ADR ICO-6). */
+    private editIconSet(diagram: Diagram, edit: () => void): boolean {
+        return this.iconSetImportExportService(diagram).editIconSet(
+            diagram
+                .get<ElementRegistryService>(
+                    "domainStoryElementRegistryService",
+                )
+                .getUsedIcons(),
+            edit,
+        );
+    }
+
+    /**
+     * Fired last, so a listener that reads the export or imports a story
+     * meets an icon set the edit has finished with. It adds no command: an
+     * icon-set edit is no undo step (ADR ICO-6).
+     */
+    private fireIconSetEditedIf(storyChanged: boolean, diagram: Diagram): void {
+        if (storyChanged) {
+            fireEditorEvent(this.eventBus(diagram), "dst.iconSet.edited", {});
+        }
+    }
+
+    private fireIconsChangedEvent(diagram: Diagram): void {
         fireEditorEvent(this.eventBus(diagram), "dst.config.changed", {
             iconSet: this.getIconsFrom(diagram),
         });
