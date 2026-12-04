@@ -10,8 +10,8 @@ import { onEditorEvent } from "../events/editorEvents";
  * (ADR ICO-6). Lives outside `DirtyFlagService` so that service stays free
  * of diagram-js.
  *
- * Known limitation: "clean" means "nothing changed since the story was
- * opened", not "matches the last save"; the public API has no way for a
+ * Known limitation: "clean" means "nothing changed since the editor session
+ * began", not "matches the last save"; the public API has no way for a
  * host to set a save marker.
  */
 export class DomainStoryDirtyFlagUpdater {

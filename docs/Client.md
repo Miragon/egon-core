@@ -278,6 +278,13 @@ exports (see [Icon management](#icon-management)). It is
 debounced, so a burst of changes of both kinds arrives as one call, and
 `export()` already returns the changed story inside it.
 
+An icon-set edit before the first import is a story change too. A host that
+subscribes, calls `loadIcons` and only then imports its file asynchronously
+gets a `story.changed` whose `export()` is an empty story with those icons;
+saving it would overwrite the file. Pass the icons as `defaultIcons`, which
+are no story change, or call `loadIcons` before you subscribe, or import before you
+subscribe.
+
 ### Color-picker providers
 
 With no `colorPicker` setting, the client opens its built-in anchored popover
@@ -430,9 +437,15 @@ exported icon set as it was fires no `story.changed`, for example:
 - `removeIcon` of an icon that is not selected, or of the last icon of its
   category while an element uses it: the export still writes an icon that
   elements use (see `used` below), after the selected ones;
-- `setIconOrder` with the current order;
+- `setIconOrder` with the current order, or one that moves only
+  integer-like names, which the export writes first whatever their order
+  (see below);
 - a name on an icon set without icons, because the export writes no name
   then.
+
+The `defaultIcons` a client is created with are part of setting it up, not an
+icon-set edit: the new client starts without changes. Every later call is an
+icon-set edit, before the first import as after it (see [Events](#events)).
 
 An icon-set edit adds no undo step: undo and redo pass it by. A host that
 wants to take one back applies the earlier icon set again, for example from a
@@ -486,7 +499,9 @@ Existing methods compose the rest of a configuration workflow:
 
 Selection order is reliable within an editor session. EGN v4 stores icon maps
 as object keys, so integer-like icon names may be reordered by JavaScript during
-a save/open round trip; the file format is intentionally unchanged.
+an export/import round trip; the file format is intentionally unchanged. For
+the same reason a reorder that moves only integer-like names changes no story
+document and fires no `story.changed`.
 
 ## Label dictionary
 

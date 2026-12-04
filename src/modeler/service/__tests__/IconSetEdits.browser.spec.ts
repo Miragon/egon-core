@@ -11,6 +11,7 @@ import {
 import type { EgonClient } from "../EgonClient";
 import type { DirtyFlagService } from "../DirtyFlagService";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
+import type { IconSetData } from "../../../iconSet/domain/IconTypes";
 
 function artwork(marker: string): string {
     return (
@@ -137,14 +138,23 @@ describe("icon-set edits are story changes (ADR ICO-6)", () => {
     const diagrams: TestDiagram[] = [];
 
     /**
-     * A client showing an opened story drawn with the host's icons, with the
-     * events of opening it delivered, so the story starts clean.
+     * A client showing an imported story drawn with the host's icons, with
+     * the events of the import delivered, so the story starts clean.
      */
     async function aClient(): Promise<TestDiagram> {
-        const diagram = await createTestDiagram({ defaultIcons: HOST_ICONS });
-        diagrams.push(diagram);
-        diagram.client.import(aStory().titled("opened").toDocument(HOST_ICONS));
+        const diagram = await aClientCreatedWith(HOST_ICONS);
+        diagram.client.import(
+            aStory().titled("imported").toDocument(HOST_ICONS),
+        );
         await diagram.events.flush();
+        return diagram;
+    }
+
+    async function aClientCreatedWith(
+        defaultIcons: IconSetData | false,
+    ): Promise<TestDiagram> {
+        const diagram = await createTestDiagram({ defaultIcons });
+        diagrams.push(diagram);
         return diagram;
     }
 
@@ -263,5 +273,87 @@ describe("icon-set edits are story changes (ADR ICO-6)", () => {
         );
 
         expect(dirtyFlag(diagram).dirty).toBe(false);
+    });
+
+    it("starts clean on a client created with icons, because they are part of setting up the editor session", async () => {
+        const diagram = await aClientCreatedWith(HOST_ICONS);
+
+        expect(dirtyFlag(diagram).dirty).toBe(false);
+        expect(writtenIconSet(diagram.client.export())).toEqual({
+            name: "host icons",
+            actors: [
+                ["Person", "person"],
+                ["Robot", "robot"],
+            ],
+            workObjects: [["Document", "document"]],
+        });
+    });
+
+    it("fires no story.changed for removing the last actor icon while an actor uses it, but still fires icons.changed", async () => {
+        const icons = {
+            name: "one actor",
+            actors: { Person: PERSON },
+            workObjects: { Document: DOCUMENT },
+        };
+        const diagram = await aClientCreatedWith(icons);
+        diagram.client.import(
+            aStory()
+                .actor("actor_clerk", { icon: "Person", label: "Clerk" })
+                .toDocument(icons),
+        );
+        await diagram.events.flush();
+        const iconsChanged = diagram.events.next("icons.changed");
+
+        await diagram.events.none("story.changed", () =>
+            diagram.client.removeIcon("actor", "Person"),
+        );
+
+        await expect(iconsChanged).resolves.toEqual({
+            actors: {},
+            workObjects: { Document: DOCUMENT },
+        });
+        expect(writtenIconSet(diagram.client.export())).toEqual({
+            name: "one actor",
+            actors: [["Person", "person"]],
+            workObjects: [["Document", "document"]],
+        });
+        expect(dirtyFlag(diagram).dirty).toBe(false);
+    });
+
+    it("fires no story.changed for naming the icon set of a client without icons, because the export writes no name then", async () => {
+        const diagram = await aClientCreatedWith(false);
+
+        await diagram.events.none("story.changed", () =>
+            diagram.client.loadIcons({ name: "named" }),
+        );
+
+        expect(diagram.client.export().iconSet).toEqual({
+            name: "",
+            actors: {},
+            workObjects: {},
+        });
+        expect(dirtyFlag(diagram).dirty).toBe(false);
+    });
+
+    it("delivers a command and an icon-set edit in one debounce window as one story.changed", async () => {
+        const diagram = await aClient();
+        diagram.client.import(
+            aStory()
+                .actor("actor_clerk", {
+                    icon: "Person",
+                    label: "Clerk",
+                    at: { x: 300, y: 300 },
+                })
+                .toDocument(HOST_ICONS),
+        );
+        await diagram.events.flush();
+        let deliveries = 0;
+        diagram.client.on("story.changed", () => deliveries++);
+
+        diagram.client.alignToOrigin();
+        diagram.client.addIcon("workObject", "Ticket", artwork("ticket"));
+        await diagram.events.flush();
+
+        expect(deliveries).toBe(1);
     });
 });

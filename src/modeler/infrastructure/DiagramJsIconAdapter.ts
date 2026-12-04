@@ -50,24 +50,42 @@ export class DiagramJsIconAdapter implements IconPort {
     }
 
     loadIcons(icons: Partial<IconSetData>): void {
-        const { actors, workObjects } =
-            this.iconSetImportExportService().createIconSetConfiguration({
-                actors: icons.actors ?? {},
-                workObjects: icons.workObjects ?? {},
-            });
-
         const diagram = this.diagram();
-        const storyChanged = this.editIconSet(diagram, () =>
-            // The name as the host gave it, or none: the icon-set service
-            // decides which name a set without one keeps (ADR ICO-7).
-            this.iconSetImportExportService(diagram).loadConfiguration({
-                name: icons.name,
-                actors,
-                workObjects,
-            }),
+        const storyChanged = this.storyChangedBy(diagram, () =>
+            this.replaceIconSet(diagram, icons),
         );
         this.fireIconsChangedEvent(diagram);
         this.fireIconSetEditedIf(storyChanged, diagram);
+    }
+
+    /**
+     * Loads the icon set a client is created with (`defaultIcons`). That is
+     * part of setting up the editor session, not an icon-set edit, so the
+     * story stays clean and no story change follows (ADR ICO-6).
+     */
+    setUpIcons(icons: Partial<IconSetData>): void {
+        const diagram = this.diagram();
+        this.replaceIconSet(diagram, icons);
+        this.fireIconsChangedEvent(diagram);
+    }
+
+    private replaceIconSet(
+        diagram: Diagram,
+        icons: Partial<IconSetData>,
+    ): void {
+        const iconSetService = this.iconSetImportExportService(diagram);
+        const { actors, workObjects } =
+            iconSetService.createIconSetConfiguration({
+                actors: icons.actors ?? {},
+                workObjects: icons.workObjects ?? {},
+            });
+        // The name as the host gave it, or none: the icon-set service decides
+        // which name a set without one keeps (ADR ICO-7).
+        iconSetService.loadConfiguration({
+            name: icons.name,
+            actors,
+            workObjects,
+        });
     }
 
     addIcon(category: IconCategory, name: string, svg: string): void {
@@ -76,7 +94,7 @@ export class DiagramJsIconAdapter implements IconPort {
         const iconDictionaryService = this.iconDictionaryService(diagram);
 
         let sanitized = "";
-        const storyChanged = this.editIconSet(diagram, () => {
+        const storyChanged = this.storyChangedBy(diagram, () => {
             sanitized = iconDictionaryService.upsertIconForType(
                 elementType,
                 name,
@@ -92,7 +110,7 @@ export class DiagramJsIconAdapter implements IconPort {
     removeIcon(category: IconCategory, name: string): void {
         const diagram = this.diagram();
         const elementType = this.toElementType(category);
-        const storyChanged = this.editIconSet(diagram, () =>
+        const storyChanged = this.storyChangedBy(diagram, () =>
             this.iconDictionaryService(diagram).unregisterIconForType(
                 elementType,
                 name,
@@ -141,7 +159,7 @@ export class DiagramJsIconAdapter implements IconPort {
     setIconOrder(category: IconCategory, names: readonly string[]): void {
         const diagram = this.diagram();
         let reordered = false;
-        const storyChanged = this.editIconSet(diagram, () => {
+        const storyChanged = this.storyChangedBy(diagram, () => {
             reordered = this.iconDictionaryService(diagram).setIconOrder(
                 category,
                 names,
@@ -206,8 +224,8 @@ export class DiagramJsIconAdapter implements IconPort {
     }
 
     /** Whether the edit changed the story document an export writes (ADR ICO-6). */
-    private editIconSet(diagram: Diagram, edit: () => void): boolean {
-        return this.iconSetImportExportService(diagram).editIconSet(
+    private storyChangedBy(diagram: Diagram, edit: () => void): boolean {
+        return this.iconSetImportExportService(diagram).storyChangedBy(
             diagram
                 .get<ElementRegistryService>(
                     "domainStoryElementRegistryService",

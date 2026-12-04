@@ -242,9 +242,10 @@ previews ([EDT-2](editor-features.md#edt-2)), but never writes it.
     - Any new path that changes an activity's source must also be added to
       numbering. `popup/__tests__/ActivityNumbering.browser.spec.ts` covers this.
 - The dirty flag means "the undo stack is not empty, or the icon set was
-  edited since the story was opened" ([ICO-6](icons.md#ico-6)), not
-  "differs from the last save". That is coarser but honest. A host that
-  needs a save marker needs a new API.
+  edited since the editor session began" ([ICO-6](icons.md#ico-6)), not
+  "differs from the last save". The icons a client is created with set up
+  its first editor session and do not count. That is coarser but honest. A
+  host that needs a save marker needs a new API.
 - A repaint that needs new artwork
   ([ICO-4](icons.md#ico-4)) fires `elements.changed` without a command. It is a
   read of unchanged business objects.

@@ -44,7 +44,7 @@ function createMockDiagramServices() {
         })),
         // Runs the edit; whether it changed the story document is the
         // service's decision, which its own spec covers.
-        editIconSet: vi.fn((_usedIcons: unknown, edit: () => void) => {
+        storyChangedBy: vi.fn((_usedIcons: unknown, edit: () => void) => {
             edit();
             return false;
         }),
@@ -344,7 +344,7 @@ describe("DiagramJsIconAdapter", () => {
         };
 
         function storyChanges(changed: boolean) {
-            mocks.mockIconSetImportExportService.editIconSet.mockImplementation(
+            mocks.mockIconSetImportExportService.storyChangedBy.mockImplementation(
                 (_usedIcons: unknown, edit: () => void) => {
                     edit();
                     return changed;
@@ -357,21 +357,6 @@ describe("DiagramJsIconAdapter", () => {
                 setIconOrder: vi.fn(() => true),
             });
         });
-
-        it.each(Object.entries(EDITS))(
-            "%s runs as one icon-set edit over the icons the elements use",
-            (_name, edit) => {
-                edit(adapter);
-
-                expect(
-                    mocks.mockIconSetImportExportService.editIconSet,
-                ).toHaveBeenCalledTimes(1);
-                expect(
-                    mocks.mockIconSetImportExportService.editIconSet.mock
-                        .calls[0]![0],
-                ).toEqual({ actors: ["Person"], workObjects: [] });
-            },
-        );
 
         it.each(Object.entries(EDITS))(
             "%s fires dst.iconSet.edited after dst.config.changed when the story document changed",

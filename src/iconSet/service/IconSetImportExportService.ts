@@ -89,7 +89,7 @@ export class IconSetImportExportService {
      * export writes (ADR ICO-6). An edit leaves the elements alone, so the
      * icons they use hold for both sides of the comparison.
      */
-    editIconSet(usedIcons: UsedIconList, edit: () => void): boolean {
+    storyChangedBy(usedIcons: UsedIconList, edit: () => void): boolean {
         const before = this.getConfigurationForStoryExport(usedIcons);
         edit();
         return !sameStoryIconSet(

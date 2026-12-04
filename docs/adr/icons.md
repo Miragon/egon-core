@@ -316,15 +316,16 @@ make every consumer ship that artwork, including hosts with their own catalog.
 - Status: accepted
 - History: 2026-12-02 decided; 2026-12-04 accepted: an edit counts as a
   change when the icon set the export writes differs, the dirty flag stays
-  set after an icon-set edit until the next import, and a replaced icon
-  keeps its place in the order; [API-1](public-api.md#api-1),
+  set after an icon-set edit until the next import, the icons a client is
+  created with are no icon-set edit, and a replaced icon keeps its place in
+  the order; [API-1](public-api.md#api-1),
   [API-2](public-api.md#api-2), [API-3](public-api.md#api-3),
   [ICO-4](#ico-4) and [ARC-4](architecture.md#arc-4) were edited to match
 - Enforced by: `IconSetEdits.browser.spec.ts` (through `EgonClient`),
   `createCollaborativeModeler.browser.spec.ts` and the conformance kit's L3
-  case (through the collaborative facade), the domain spec of
-  `sameStoryIconSet`, and the service specs of
-  `IconSetImportExportService.editIconSet` and `DirtyFlagService`
+  case (through the collaborative facade), the domain specs of
+  `sameStoryIconSet` and `DirtyFlag`, and the service spec of
+  `IconSetImportExportService.storyChangedBy`
 
 **Context.** The exported story document carries the icon set together with
 the used icons ([ICO-4](#ico-4)), as egon.io's files do. But `loadIcons`,
@@ -362,7 +363,12 @@ requires a change event for every edit that changes the exported text
 - An icon-set edit sets the editor session's dirty flag. The flag stays set
   when undo later takes back every command, because the edit is not on the
   undo history; only the next import, which starts a new editor session,
-  clears it.
+  clears it. The domain object `DirtyFlag` owns this rule.
+- The icons a client is created with (`defaultIcons`) are part of setting up
+  its first editor session, not an icon-set edit: the new client starts
+  clean, and no story change follows. Every later `loadIcons`, `addIcon`,
+  `removeIcon` or `setIconOrder` is an icon-set edit, before the first
+  import as after it.
 
 **Rejected alternatives.**
 
@@ -380,7 +386,12 @@ requires a change event for every edit that changes the exported text
 
 **Consequences.**
 
-- Hosts that save on `story.changed` also save icon-set edits.
+- Hosts that save on `story.changed` also save icon-set edits. That
+  includes an edit before the first import: a host that subscribes, calls
+  `loadIcons` and only then imports its file gets a `story.changed` whose
+  export is an empty story with those icons, and saving it would overwrite
+  the file. Such a host passes its icons as `defaultIcons`, or calls
+  `loadIcons` before it subscribes, or imports before it subscribes.
 - In a shared story, one author's icon-set edit changes every peer's palette.
 - A host that wants to take back an icon-set edit re-applies the earlier
   icon set from a `getIconConfiguration()` snapshot; undo does not do it.

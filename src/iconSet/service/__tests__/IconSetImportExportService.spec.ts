@@ -298,7 +298,7 @@ describe("IconSetImportExportService icon-set edits", () => {
     }
 
     function edit(action: () => void, usedIcons = NO_ICON_USED): boolean {
-        return service.editIconSet(usedIcons, action);
+        return service.storyChangedBy(usedIcons, action);
     }
 
     it("loading an equal icon set leaves the story document unchanged", () => {

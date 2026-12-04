@@ -17,12 +17,12 @@ export function sameStoryIconSet(
     before: IconSetExportConfiguration | undefined,
     after: IconSetExportConfiguration | undefined,
 ): boolean {
-    const written = before ?? EMPTY_STORY_ICON_SET;
-    const compared = after ?? EMPTY_STORY_ICON_SET;
+    const writtenBefore = before ?? EMPTY_STORY_ICON_SET;
+    const writtenAfter = after ?? EMPTY_STORY_ICON_SET;
     return (
-        written.name === compared.name &&
-        sameIcons(written.actors, compared.actors) &&
-        sameIcons(written.workObjects, compared.workObjects)
+        writtenBefore.name === writtenAfter.name &&
+        sameIcons(writtenBefore.actors, writtenAfter.actors) &&
+        sameIcons(writtenBefore.workObjects, writtenAfter.workObjects)
     );
 }
 

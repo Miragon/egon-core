@@ -245,11 +245,8 @@ describe("renderer model purity (browser)", () => {
                 "domainStoryDirtyFlagService",
             );
             // `clear()`, not `undo()`: undo would remove the actor and leave
-            // nothing to repaint. The harness's own `loadIcons` is an icon-set
-            // edit that keeps the flag set (ADR ICO-6), so the story is also
-            // marked clean, as an import would leave it.
+            // nothing to repaint.
             modeler.commandStack.clear();
-            dirtyFlagService.makeClean();
             expect(dirtyFlagService.dirty).toBe(false);
 
             forceRender(modeler.eventBus, actor);
