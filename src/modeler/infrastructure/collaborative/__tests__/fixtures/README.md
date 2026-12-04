@@ -17,8 +17,11 @@ element rules of ADR DOC-1 before it was checked in: elements sorted by id,
 group membership as `parent`, `"number"` only on activities, no
 `pickedColor`, no `children`, `$type`, `$descriptor` or `di`.
 
-The bytes are those of `JSON.stringify(document, null, 2)`, without a trailing
-newline. They change when the canonical bytes of ADR DOC-5 are built. The
-files end in `.egn`, so Prettier leaves their bytes alone, `.gitattributes`
-keeps checkouts from converting their line endings and `.editorconfig` keeps
-editors from adding a final newline.
+The bytes are the canonical text of ADR DOC-5, written by
+`formatStoryDocumentText` in `src/story/domain/storyDocumentText.ts`: a
+two-space indent, the known fields of each level in a fixed order and one
+trailing newline. Regenerate a file only through that function, and review
+every changed byte before checking it in. The files end in `.egn`, so
+Prettier leaves their bytes alone, `.gitattributes` keeps checkouts from
+converting their line endings and `.editorconfig` keeps the one final
+newline.
