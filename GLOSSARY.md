@@ -121,6 +121,18 @@ _Avoid_: dictionary, label set
 **Rename**:
 To change one **label** on every **activity** that carries it, or on every **work object** that carries it, through the **label dictionary**.
 
+**Label editor**:
+The box on the canvas in which the user types the **label** of an **actor**, a **work object** or a **group**, or the text of an **annotation**.
+_Avoid_: direct editing
+
+**Activity popup**:
+The form in which the user edits an **activity**: its **label** and, for a **numbered activity**, its **sequence number** and whether **parallel activities** may share it.
+_Avoid_: numbering popup
+
+**Interaction**:
+A **label editor** or **activity popup** that the user has open, with input not yet committed.
+_Avoid_: gesture
+
 ### Icons
 
 **Icon**:

@@ -246,7 +246,6 @@ const ROBOT_ICON =
  */
 class EditorSessionProbe {
     private readonly liveInjectors: Injector[] = [];
-    /** The element each session's label editor edits, while it is open. */
     private readonly editedElementIds = new Map<Injector, string>();
 
     readonly module: ModuleDeclaration = {
@@ -287,7 +286,6 @@ class EditorSessionProbe {
         return this.activeInjector().get<T>(service);
     }
 
-    /** The element the active session's label editor edits, if one is open. */
     editedElementId(): string | undefined {
         return this.editedElementIds.get(this.activeInjector());
     }

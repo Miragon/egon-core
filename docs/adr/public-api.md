@@ -208,7 +208,7 @@ inside the core would collide with the host's.
   undoable command and fires `story.changed`, for example `alignToOrigin()` and
   `renameLabels()`. The core never makes these changes implicitly.
 - A view change the host asks for (`setViewport()`, the fit of
-  `fitToScreen()`) is no model change. It never commits the label editor or
+  `fitToScreen()`) is no story change. It never commits the label editor or
   the activity popup the user has open, and leaves it open with its input
   ([EDT-7](editor-features.md#edt-7)).
 - The core provides host-neutral building blocks and leaves presentation,
