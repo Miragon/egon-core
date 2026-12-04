@@ -342,6 +342,34 @@ describe("IconDictionaryService CSS class generation", () => {
             expect(service.getActorsDictionary().has("ObjectOnly")).toBe(false);
         });
 
+        it("keeps a replaced icon where the order put it, in both categories", () => {
+            const service = new IconDictionaryService(
+                new RecordingStyleSheetPort(),
+                passThroughIconSanitizer,
+            );
+            service.updateIconRegistries(
+                iconSet(
+                    { Shared: "<svg>old</svg>", Person: "<svg/>" },
+                    { Shared: "<svg>old</svg>", Document: "<svg/>" },
+                ),
+            );
+
+            service.upsertIconForType(
+                ElementTypes.ACTOR,
+                "Shared",
+                "<svg>new</svg>",
+            );
+
+            expect(service.getActorsDictionary().keysArray()).toEqual([
+                "Shared",
+                "Person",
+            ]);
+            expect(service.getWorkObjectsDictionary().keysArray()).toEqual([
+                "Shared",
+                "Document",
+            ]);
+        });
+
         it.each([
             [
                 ElementTypes.ACTIVITY,

@@ -3,19 +3,13 @@ import {
     DomainStoryPropertiesService,
 } from "../../modeler/service";
 import { BusinessObject } from "../domain/businessObject";
-import { IconSetExportConfiguration } from "../domain/iconSet";
 import { IconSetImportExportService } from "../../iconSet/service";
+import { EMPTY_STORY_ICON_SET } from "../../iconSet/domain/storyIconSet";
 import { createStoryDocument } from "../domain/storyDocument";
 import type { CanvasObject } from "../domain/canvasObject";
 import type { DomainStoryDocument } from "../domain/DomainStoryDocument";
 import { isAnnotation } from "../domain/elementPredicates";
 import { compareElementIds } from "../domain/elementId";
-
-const EMPTY_ICON_SET: IconSetExportConfiguration = {
-    name: "",
-    actors: {},
-    workObjects: {},
-};
 
 /**
  * Story metadata and the icon-set name are not in the element registry, so they
@@ -65,7 +59,7 @@ export class DomainStoryExportService {
         const iconSet =
             this.iconSetImportExportService.getConfigurationForStoryExport(
                 this.elementRegistryService.getUsedIcons(),
-            ) ?? EMPTY_ICON_SET;
+            ) ?? EMPTY_STORY_ICON_SET;
 
         return createStoryDocument(
             {

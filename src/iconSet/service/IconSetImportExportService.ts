@@ -4,6 +4,7 @@ import {
     IconSetExportConfiguration,
 } from "../../story/domain/iconSet";
 import type { ChosenIconSet } from "../domain/HostIconRegistrations";
+import { sameStoryIconSet } from "../domain/storyIconSet";
 import { Dictionary } from "../../story/domain/dictionary";
 import { ElementTypes } from "../../story/domain/elementTypes";
 import { UsedIconList } from "../../story/domain/UsedIconList";
@@ -80,6 +81,21 @@ export class IconSetImportExportService {
         return iconSetOfDocument === undefined
             ? undefined
             : this.createIconSetConfiguration(iconSetOfDocument);
+    }
+
+    /**
+     * Runs one icon-set edit (`loadIcons`, `addIcon`, `removeIcon`,
+     * `setIconOrder`) and tells whether it changed the story document an
+     * export writes (ADR ICO-6). An edit leaves the elements alone, so the
+     * icons they use hold for both sides of the comparison.
+     */
+    storyChangedBy(usedIcons: UsedIconList, edit: () => void): boolean {
+        const before = this.getConfigurationForStoryExport(usedIcons);
+        edit();
+        return !sameStoryIconSet(
+            before,
+            this.getConfigurationForStoryExport(usedIcons),
+        );
     }
 
     getCurrentConfigurationForExport(): IconSetExportConfiguration | undefined {

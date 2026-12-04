@@ -7,6 +7,8 @@ import {
 import { IconStyleSheetPort } from "../../domain/ports/IconStyleSheetPort";
 import { passThroughIconSanitizer } from "../../../__tests__/helpers/passThroughIconSanitizer";
 import { ElementTypes } from "../../../story/domain/elementTypes";
+import { Dictionary } from "../../../story/domain/dictionary";
+import type { UsedIconList } from "../../../story/domain/UsedIconList";
 
 // This suite exercises import/export, not CSS injection.
 const noopStyleSheet: IconStyleSheetPort = { addIconStyle() {} };
@@ -140,7 +142,7 @@ describe("IconSetImportExportService half-empty icon sets", () => {
     it("still reports nothing for a genuinely empty set", () => {
         load(iconSet({}, {}, "empty"));
 
-        // `undefined` is what makes the export fall back to EMPTY_ICON_SET.
+        // `undefined` is what makes the export fall back to EMPTY_STORY_ICON_SET.
         expect(service.getCurrentConfigurationForExport()).toBeUndefined();
     });
 });
@@ -263,5 +265,192 @@ describe("IconSetImportExportService story export", () => {
                 workObjects: [],
             }),
         ).toBeUndefined();
+    });
+});
+
+/**
+ * Whether an icon-set edit changed the story document is decided by what an
+ * export would write (ADR ICO-6), not by whether the call did anything.
+ */
+describe("IconSetImportExportService icon-set edits", () => {
+    const NO_ICON_USED: UsedIconList = { actors: [], workObjects: [] };
+
+    let dictionaryService: IconDictionaryService;
+    let service: IconSetImportExportService;
+
+    beforeEach(() => {
+        dictionaryService = new IconDictionaryService(
+            noopStyleSheet,
+            passThroughIconSanitizer,
+        );
+        service = new IconSetImportExportService(dictionaryService);
+        load(
+            iconSet(
+                { Person: "<person/>", Robot: "<robot/>" },
+                { Document: "<document/>" },
+                "host icons",
+            ),
+        );
+    });
+
+    function load(config: FileConfiguration) {
+        service.loadConfiguration(service.createIconSetConfiguration(config));
+    }
+
+    function edit(action: () => void, usedIcons = NO_ICON_USED): boolean {
+        return service.storyChangedBy(usedIcons, action);
+    }
+
+    it("loading an equal icon set leaves the story document unchanged", () => {
+        expect(
+            edit(() =>
+                load(
+                    iconSet(
+                        { Person: "<person/>", Robot: "<robot/>" },
+                        { Document: "<document/>" },
+                        "host icons",
+                    ),
+                ),
+            ),
+        ).toBe(false);
+    });
+
+    it("loading the same icons without a name keeps the name, so the story document stays unchanged", () => {
+        expect(
+            edit(() =>
+                service.loadConfiguration({
+                    actors: Dictionary.fromRecord({
+                        Person: "<person/>",
+                        Robot: "<robot/>",
+                    }),
+                    workObjects: Dictionary.fromRecord({
+                        Document: "<document/>",
+                    }),
+                }),
+            ),
+        ).toBe(false);
+    });
+
+    it("loading the same icons under another name changes the story document", () => {
+        expect(
+            edit(() =>
+                load(
+                    iconSet(
+                        { Person: "<person/>", Robot: "<robot/>" },
+                        { Document: "<document/>" },
+                        "renamed",
+                    ),
+                ),
+            ),
+        ).toBe(true);
+    });
+
+    it("loading other icons changes the story document", () => {
+        expect(
+            edit(() => load(iconSet({ Boss: "<boss/>" }, {}, "host icons"))),
+        ).toBe(true);
+    });
+
+    it("loading a named empty icon set over an empty one leaves the story document unchanged, because it writes no name without icons", () => {
+        load(iconSet({}, {}, ""));
+
+        expect(edit(() => load(iconSet({}, {}, "still empty")))).toBe(false);
+    });
+
+    it("adding an icon with the artwork it already has leaves the story document unchanged", () => {
+        expect(
+            edit(() =>
+                dictionaryService.upsertIconForType(
+                    ElementTypes.ACTOR,
+                    "Person",
+                    "<person/>",
+                ),
+            ),
+        ).toBe(false);
+    });
+
+    it("adding an icon with new artwork changes the story document", () => {
+        expect(
+            edit(() =>
+                dictionaryService.upsertIconForType(
+                    ElementTypes.ACTOR,
+                    "Person",
+                    "<new person/>",
+                ),
+            ),
+        ).toBe(true);
+    });
+
+    it("adding a new icon changes the story document", () => {
+        expect(
+            edit(() =>
+                dictionaryService.upsertIconForType(
+                    ElementTypes.WORKOBJECT,
+                    "Ticket",
+                    "<ticket/>",
+                ),
+            ),
+        ).toBe(true);
+    });
+
+    it("removing an icon that is not in the icon set leaves the story document unchanged", () => {
+        expect(
+            edit(() =>
+                dictionaryService.unregisterIconForType(
+                    ElementTypes.WORKOBJECT,
+                    "Person",
+                ),
+            ),
+        ).toBe(false);
+    });
+
+    it("removing an icon no element uses changes the story document", () => {
+        expect(
+            edit(() =>
+                dictionaryService.unregisterIconForType(
+                    ElementTypes.ACTOR,
+                    "Robot",
+                ),
+            ),
+        ).toBe(true);
+    });
+
+    it("removing the last actor icon that an element uses leaves the story document unchanged, because the export still carries it", () => {
+        expect(
+            edit(
+                () =>
+                    dictionaryService.unregisterIconForType(
+                        ElementTypes.ACTOR,
+                        "Robot",
+                    ),
+                { actors: ["Robot"], workObjects: [] },
+            ),
+        ).toBe(false);
+    });
+
+    it("reordering to the current order leaves the story document unchanged", () => {
+        expect(
+            edit(() =>
+                dictionaryService.setIconOrder("actor", ["Person", "Robot"]),
+            ),
+        ).toBe(false);
+    });
+
+    it("reordering an icon set's actors changes the story document", () => {
+        expect(
+            edit(() =>
+                dictionaryService.setIconOrder("actor", ["Robot", "Person"]),
+            ),
+        ).toBe(true);
+    });
+
+    it("passes a rejected edit's error on and keeps the icon set", () => {
+        expect(() =>
+            edit(() => dictionaryService.setIconOrder("actor", ["Person"])),
+        ).toThrow(/exact permutation/);
+        expect(dictionaryService.getActorsDictionary().keysArray()).toEqual([
+            "Person",
+            "Robot",
+        ]);
     });
 });

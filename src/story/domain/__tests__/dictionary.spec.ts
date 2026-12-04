@@ -55,6 +55,41 @@ describe("Dictionary", () => {
         expect(target.get("workObject")).toBe("<new/>");
     });
 
+    it("replaces the value of a present key in its place via replace()", () => {
+        const dictionary = new Dictionary<string>();
+        dictionary.set("a", "1");
+        dictionary.set("b", "2");
+        dictionary.set("c", "3");
+
+        dictionary.replace("b", "two");
+
+        expect(dictionary.keysArray()).toEqual(["a", "b", "c"]);
+        expect(dictionary.get("b")).toBe("two");
+        expect(dictionary.length).toBe(3);
+    });
+
+    it("appends an absent key via replace()", () => {
+        const dictionary = new Dictionary<string>();
+        dictionary.set("a", "1");
+
+        dictionary.replace("b", "2");
+
+        expect(dictionary.keysArray()).toEqual(["a", "b"]);
+        expect(dictionary.get("b")).toBe("2");
+    });
+
+    it("leaves a dictionary that shares the entry alone on replace()", () => {
+        const source = new Dictionary<string>();
+        source.set("a", "1");
+        const sharing = new Dictionary<string>();
+        sharing.appendDict(source);
+
+        sharing.replace("a", "one");
+
+        expect(source.get("a")).toBe("1");
+        expect(sharing.get("a")).toBe("one");
+    });
+
     it("returns keys in insertion order via keysArray()", () => {
         const dictionary = new Dictionary<string>();
 

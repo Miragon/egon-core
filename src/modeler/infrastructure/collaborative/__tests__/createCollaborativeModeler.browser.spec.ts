@@ -2,12 +2,15 @@ import type { CollaborativeModeler } from "@miragon/modeler-api";
 import { attachedHost } from "@miragon/modeler-api/conformance";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type Diagram from "diagram-js";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
+import type { Injector } from "didi";
 
 import {
     createCollaborativeModeler,
     type CollaborativeClientOptions,
 } from "../createCollaborativeModeler";
+import { DiagramJsIconAdapter } from "../../DiagramJsIconAdapter";
 import { importFixture } from "../../../../__tests__/helpers/importFixture";
 import buyingACinemaTicket from "./fixtures/buying-a-cinema-ticket.egn?raw";
 
@@ -146,6 +149,82 @@ describe("createCollaborativeModeler", () => {
 
         expect(commandStacks).toHaveLength(1);
         expect(contentChanges).toBe(0);
+    });
+
+    describe("an icon-set edit (ADR ICO-6)", () => {
+        const ROBOT =
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-artwork="robot"><rect x="4" y="4" width="16" height="16"/></svg>';
+
+        /** A client showing the cinema story, and the icon port of its editor session. */
+        async function clientWithIconPort(): Promise<{
+            modeler: CollaborativeModeler;
+            iconPort: DiagramJsIconAdapter;
+        }> {
+            const injectors: Injector[] = [];
+            const modeler = mountClient({
+                additionalModules: [
+                    {
+                        __init__: ["sessionProbe"],
+                        sessionProbe: [
+                            "factory",
+                            [
+                                "injector",
+                                (injector: Injector) => {
+                                    injectors.push(injector);
+                                    return {};
+                                },
+                            ],
+                        ],
+                    },
+                ],
+            });
+            await modeler.importText(buyingACinemaTicket);
+            // The import's session is the newest one.
+            const session = injectors[injectors.length - 1]!;
+            const iconPort = new DiagramJsIconAdapter({
+                get: <T>(service: string) => session.get<T>(service),
+            } as unknown as Diagram);
+            iconPorts.push(iconPort);
+            return { modeler, iconPort };
+        }
+
+        const iconPorts: DiagramJsIconAdapter[] = [];
+
+        afterEach(() => {
+            iconPorts.splice(0).forEach((iconPort) => iconPort.destroy());
+        });
+
+        it("that changes the story document is a content change, delivered at once with the export already updated", async () => {
+            const { modeler, iconPort } = await clientWithIconPort();
+            const exportsAtDelivery: string[] = [];
+            modeler.onContentChanged(() => {
+                exportsAtDelivery.push(modeler.exportText());
+            });
+
+            iconPort.addIcon("actor", "Robot", ROBOT);
+
+            expect(exportsAtDelivery).toHaveLength(1);
+            expect(
+                Object.keys(JSON.parse(exportsAtDelivery[0]!).iconSet.actors),
+            ).toContain("Robot");
+        });
+
+        it("that leaves the story document unchanged is no content change", async () => {
+            const { modeler, iconPort } = await clientWithIconPort();
+            const before = modeler.exportText();
+            let contentChanges = 0;
+            modeler.onContentChanged(() => {
+                contentChanges += 1;
+            });
+
+            iconPort.setIconOrder(
+                "actor",
+                iconPort.getIconConfiguration().selected.actor,
+            );
+
+            expect(contentChanges).toBe(0);
+            expect(modeler.exportText()).toBe(before);
+        });
     });
 
     it("mounts into an HTML element of another window", async () => {

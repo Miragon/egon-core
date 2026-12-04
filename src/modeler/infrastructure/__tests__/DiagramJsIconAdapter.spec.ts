@@ -42,6 +42,16 @@ function createMockDiagramServices() {
             actors: {},
             workObjects: {},
         })),
+        // Runs the edit; whether it changed the story document is the
+        // service's decision, which its own spec covers.
+        storyChangedBy: vi.fn((_usedIcons: unknown, edit: () => void) => {
+            edit();
+            return false;
+        }),
+    };
+
+    const mockElementRegistryService = {
+        getUsedIcons: vi.fn(() => ({ actors: ["Person"], workObjects: [] })),
     };
 
     const mockDiagram = {
@@ -55,6 +65,8 @@ function createMockDiagramServices() {
                     return mockIconSetImportExportService;
                 case "elementRegistry":
                     return mockElementRegistry;
+                case "domainStoryElementRegistryService":
+                    return mockElementRegistryService;
                 default:
                     return {};
             }
@@ -67,6 +79,7 @@ function createMockDiagramServices() {
         mockIconDictionaryService,
         mockIconSetImportExportService,
         mockElementRegistry,
+        mockElementRegistryService,
     };
 }
 
@@ -315,6 +328,72 @@ describe("DiagramJsIconAdapter", () => {
                 "dst.config.changed",
                 expect.objectContaining({ iconSet: expect.any(Object) }),
             );
+        });
+    });
+
+    describe("icon-set edits that change the story document (ADR ICO-6)", () => {
+        const EDITS: Record<string, (adapter: DiagramJsIconAdapter) => void> = {
+            loadIcons: (iconAdapter) =>
+                iconAdapter.loadIcons({ actors: { Boss: "<svg/>" } }),
+            addIcon: (iconAdapter) =>
+                iconAdapter.addIcon("actor", "Boss", "<svg/>"),
+            removeIcon: (iconAdapter) =>
+                iconAdapter.removeIcon("actor", "Boss"),
+            setIconOrder: (iconAdapter) =>
+                iconAdapter.setIconOrder("actor", ["Boss", "Person"]),
+        };
+
+        function storyChanges(changed: boolean) {
+            mocks.mockIconSetImportExportService.storyChangedBy.mockImplementation(
+                (_usedIcons: unknown, edit: () => void) => {
+                    edit();
+                    return changed;
+                },
+            );
+        }
+
+        beforeEach(() => {
+            Object.assign(mocks.mockIconDictionaryService, {
+                setIconOrder: vi.fn(() => true),
+            });
+        });
+
+        it.each(Object.entries(EDITS))(
+            "%s fires dst.iconSet.edited after dst.config.changed when the story document changed",
+            (_name, edit) => {
+                storyChanges(true);
+
+                edit(adapter);
+
+                expect(
+                    mocks.mockEventBus.fire.mock.calls
+                        .map(([event]) => event)
+                        .filter((event) => event !== "elements.changed"),
+                ).toEqual(["dst.config.changed", "dst.iconSet.edited"]);
+            },
+        );
+
+        it.each(Object.entries(EDITS))(
+            "%s fires no dst.iconSet.edited when the story document stayed the same",
+            (_name, edit) => {
+                storyChanges(false);
+
+                edit(adapter);
+
+                expect(
+                    mocks.mockEventBus.fire.mock.calls.map(([event]) => event),
+                ).not.toContain("dst.iconSet.edited");
+            },
+        );
+
+        it("setIconOrder to the current order fires no dst.config.changed", () => {
+            Object.assign(mocks.mockIconDictionaryService, {
+                setIconOrder: vi.fn(() => false),
+            });
+
+            adapter.setIconOrder("actor", ["Person"]);
+
+            expect(mocks.mockEventBus.fire).not.toHaveBeenCalled();
         });
     });
 

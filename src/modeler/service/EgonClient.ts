@@ -150,6 +150,9 @@ export class EgonClient {
         let iconPort: IconPort | undefined;
         let colorPickerBridge: ColorPickerBridgePort | undefined;
         let colorPickerController: ColorPickerControllerPort | undefined;
+        // A host's own icon port gets the icons as an ordinary `loadIcons`.
+        let setUpIcons = (icons: IconSetData): void =>
+            iconPort?.loadIcons(icons);
 
         try {
             if (ports) {
@@ -172,11 +175,15 @@ export class EgonClient {
                     config.colorPicker !== false,
                 );
 
-                modelerPort = modelerAdapter;
-                colorPickerBridge = modelerAdapter;
-                iconPort = new DiagramJsIconAdapter(
+                const iconAdapter = new DiagramJsIconAdapter(
                     modelerAdapter.getSessionOwner(),
                 );
+                modelerPort = modelerAdapter;
+                colorPickerBridge = modelerAdapter;
+                iconPort = iconAdapter;
+                // Part of setting up the editor session, so the new story
+                // starts clean (ADR ICO-6).
+                setUpIcons = (icons) => iconAdapter.setUpIcons(icons);
             }
 
             if (config.colorPicker !== false && colorPickerBridge) {
@@ -209,7 +216,7 @@ export class EgonClient {
             );
 
             if (config.defaultIcons) {
-                client.loadIcons(config.defaultIcons);
+                setUpIcons(config.defaultIcons);
             }
             return client;
         } catch (error) {
@@ -309,8 +316,10 @@ export class EgonClient {
     // --- Icon Management ---
 
     /**
-     * **Replaces** the selected icon set, like opening a story does: an omitted
+     * **Replaces** the selected icon set, like an import does: an omitted
      * category becomes empty. To merge, spread `getIcons()` into the new set.
+     * Fires `story.changed` when it changes the icon set the export writes,
+     * without an undo step (ADR ICO-6).
      */
     loadIcons(icons: Partial<IconSetData>): void {
         this.iconPort.loadIcons(icons);
@@ -319,12 +328,18 @@ export class EgonClient {
     /**
      * Add one icon. An existing name is replaced and matching shapes repaint.
      * Artwork is shared by name, so a selected same-name entry in the other
-     * category refreshes too, without gaining membership there.
+     * category refreshes too, without gaining membership there. Fires
+     * `story.changed` when it changes the icon set the export writes, without
+     * an undo step (ADR ICO-6).
      */
     addIcon(category: IconCategory, name: string, svg: string): void {
         this.iconPort.addIcon(category, name, svg);
     }
 
+    /**
+     * Fires `story.changed` when it changes the icon set the export writes,
+     * without an undo step (ADR ICO-6).
+     */
     removeIcon(category: IconCategory, name: string): void {
         this.iconPort.removeIcon(category, name);
     }
@@ -341,6 +356,11 @@ export class EgonClient {
         return this.iconPort.getIconConfiguration();
     }
 
+    /**
+     * Reorders one selected category using an exact permutation. Fires
+     * `story.changed` when it changes the icon set the export writes, without
+     * an undo step (ADR ICO-6).
+     */
     setIconOrder(category: IconCategory, names: readonly string[]): void {
         this.iconPort.setIconOrder(category, names);
     }

@@ -65,6 +65,27 @@ describe("DomainStoryDirtyFlagUpdater", () => {
         expect(dirtyFlagService.dirty).toBe(false);
     });
 
+    it("marks the story dirty on an icon-set edit, and keeps it dirty when undo empties the stack", () => {
+        eventBus.fire("dst.iconSet.edited", {});
+        expect(dirtyFlagService.dirty).toBe(true);
+
+        canUndo = true;
+        eventBus.fire("commandStack.changed", {});
+        canUndo = false;
+        eventBus.fire("commandStack.changed", {});
+
+        expect(dirtyFlagService.dirty).toBe(true);
+    });
+
+    it("forgets an icon-set edit when an import clears the diagram", () => {
+        eventBus.fire("dst.iconSet.edited", {});
+
+        eventBus.fire("diagram.clear", {});
+        eventBus.fire("commandStack.changed", {});
+
+        expect(dirtyFlagService.dirty).toBe(false);
+    });
+
     it("notifies a subscriber only when the value actually changes", () => {
         const seen: boolean[] = [];
         dirtyFlagService.onDirtyChange((dirty) => seen.push(dirty));

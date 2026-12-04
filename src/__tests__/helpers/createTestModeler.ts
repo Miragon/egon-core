@@ -73,7 +73,7 @@ export function createTestModeler(
     // Before any shape exists: tiny-svg throws on the "" a missed icon returns.
     // Kept so cleanup() can disarm the adapter's subscriptions and timers.
     const iconAdapter = new DiagramJsIconAdapter(diagram);
-    iconAdapter.loadIcons(options.icons ?? TEST_ICON_SET);
+    iconAdapter.setUpIcons(options.icons ?? TEST_ICON_SET);
 
     const get = <T>(token: string): T => diagram.get<T>(token);
     const canvas = get<Canvas>("canvas");

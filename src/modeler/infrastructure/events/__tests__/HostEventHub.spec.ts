@@ -88,6 +88,21 @@ describe("HostEventHub", () => {
             expect(storyChanged).toHaveBeenCalledTimes(1);
         });
 
+        it("collapses icon-set edits and commands into one story.changed after the window", () => {
+            const hub = createModelerHub();
+            const storyChanged = vi.fn();
+            hub.subscribe("story.changed", storyChanged);
+
+            bus.fire("dst.iconSet.edited", {});
+            bus.fire("commandStack.changed", {});
+            bus.fire("dst.iconSet.edited", {});
+            vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS - 1);
+            expect(storyChanged).not.toHaveBeenCalled();
+            vi.advanceTimersByTime(1);
+
+            expect(storyChanged).toHaveBeenCalledTimes(1);
+        });
+
         it("waits out the window it was given", () => {
             const hub = createModelerHub(25);
             const storyChanged = vi.fn();
@@ -282,37 +297,44 @@ describe("HostEventHub", () => {
             bus.fire("commandStack.changed", {});
 
             hub.subscribe("story.changed", storyChanged);
-            expect(bus.listenerCount()).toBe(1);
+            // One listener each for commands and icon-set edits (ADR ICO-6).
+            expect(bus.listenerCount()).toBe(2);
             vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
 
             expect(storyChanged).toHaveBeenCalledTimes(1);
         });
 
         it.each([
-            ["story.changed", "commandStack.changed", {}],
+            // story.changed also listens to icon-set edits (ADR ICO-6).
+            ["story.changed", "commandStack.changed", {}, 2],
+            ["story.changed", "dst.iconSet.edited", {}, 2],
             [
                 "viewport.changed",
                 "canvas.viewbox.changed",
                 { viewbox: { x: 1, y: 2, width: 3, height: 4 } },
+                1,
             ],
             [
                 "import.repaired",
                 "dst.import.repaired",
                 { removedConnections: [{ id: "connection_1" }] },
+                1,
             ],
             [
                 "colorPicker.requested",
                 "dst.colorPicker.requested",
                 { requestId: "request-1", elementIds: [], color: "#000000" },
+                1,
             ],
             [
                 "colorPicker.closed",
                 "dst.colorPicker.closed",
                 { requestId: "request-1" },
+                1,
             ],
         ] as const)(
-            "keeps %s idempotent through unsubscribe, resubscribe and destroy",
-            (hostEvent, editorEvent, payload) => {
+            "keeps %s idempotent through unsubscribe, resubscribe and destroy, triggered by %s",
+            (hostEvent, editorEvent, payload, listeners) => {
                 const hub = createModelerHub();
                 const callback = vi.fn();
                 const deliver = () => {
@@ -324,7 +346,7 @@ describe("HostEventHub", () => {
                 hub.subscribe(hostEvent, callback);
                 deliver();
                 expect(callback).toHaveBeenCalledTimes(1);
-                expect(bus.listenerCount()).toBe(1);
+                expect(bus.listenerCount()).toBe(listeners);
 
                 hub.unsubscribe(hostEvent, callback);
                 deliver();
@@ -364,7 +386,7 @@ describe("HostEventHub", () => {
             hub.unsubscribe("story.changed", vi.fn());
 
             expect(bus.off).not.toHaveBeenCalled();
-            expect(bus.listenerCount()).toBe(1);
+            expect(bus.listenerCount()).toBe(2);
         });
     });
 
@@ -441,7 +463,7 @@ describe("HostEventHub", () => {
             vi.advanceTimersByTime(DEFAULT_DEBOUNCE_MS);
 
             expect(bus.listenerCount()).toBe(0);
-            expect(next.listenerCount()).toBe(2);
+            expect(next.listenerCount()).toBe(3);
             expect(importRepaired).toHaveBeenCalledTimes(1);
             expect(storyChanged).toHaveBeenCalledTimes(1);
         });

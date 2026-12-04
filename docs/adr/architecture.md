@@ -204,7 +204,9 @@ For all other adapters:
 ## <a id="arc-4"></a>ARC-4 — Rendering is read-only; model writes are commands
 
 - Status: accepted
-- History: 2026-07-27 decided (ADR 0016)
+- History: 2026-07-27 decided (ADR 0016); 2026-12-04 the dirty flag also
+  counts an icon-set edit, which changes the story document without a
+  command ([ICO-6](icons.md#ico-6))
 - Enforced by: architecture rule I; `RendererModelPurity.browser.spec.ts`
 
 **Context.** `DomainStoryRenderer` wrote to the model it painted. Some writes
@@ -239,9 +241,11 @@ previews ([EDT-2](editor-features.md#edt-2)), but never writes it.
     - Missing numbers in hand-made files are filled once, on import.
     - Any new path that changes an activity's source must also be added to
       numbering. `popup/__tests__/ActivityNumbering.browser.spec.ts` covers this.
-- The dirty flag means "the undo stack is not empty", not "differs from the
-  last save". That is coarser but honest. A host that needs a save marker
-  needs a new API.
+- The dirty flag means "the undo stack is not empty, or the icon set was
+  edited since the editor session began" ([ICO-6](icons.md#ico-6)), not
+  "differs from the last save". The icons a client is created with set up
+  its first editor session and do not count. That is coarser but honest. A
+  host that needs a save marker needs a new API.
 - A repaint that needs new artwork
   ([ICO-4](icons.md#ico-4)) fires `elements.changed` without a command. It is a
   read of unchanged business objects.

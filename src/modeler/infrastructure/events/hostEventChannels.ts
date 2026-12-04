@@ -19,8 +19,9 @@ function channel<Callback, Event = unknown>(
 /** The host events of the modeler port, derived from one editor session. */
 export function modelerHostEventChannels(readLabels: () => LabelDictionary) {
     return {
+        // An icon-set edit changes the story document too (ADR ICO-6).
         "story.changed": channel<() => void>({
-            triggers: ["commandStack.changed"],
+            triggers: ["commandStack.changed", "dst.iconSet.edited"],
             debounced: true,
             connect: (callback) => ({ deliver: () => callback() }),
         }),

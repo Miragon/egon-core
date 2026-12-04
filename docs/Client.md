@@ -103,7 +103,9 @@ plus `destroy()`:
 callback, and one `off*` removes the subscription. `story.changed` reports
 every edit to the story, whichever role makes it: a double whose
 `alignToOrigin`, `fitToScreen` or `renameLabels` changes the story fires its
-`story.changed` too. `EgonClient.create` takes the whole `ModelerPort`; the
+`story.changed` too, and so does a double whose `loadIcons`, `addIcon`,
+`removeIcon` or `setIconOrder` changes the icon set the story exports (see
+[Icon management](#icon-management)). `EgonClient.create` takes the whole `ModelerPort`; the
 roles name which methods belong together, they do not let you pass fewer.
 
 `exportPNG` takes a request type that the main entry does not export. Name it
@@ -251,7 +253,7 @@ off<E extends EgonEventName>(event: E, callback: EgonEventMap[E]): void
 
 | Event              | Callback signature                   | Fired when …                     |
 | ------------------ | ------------------------------------ | -------------------------------- |
-| `story.changed`    | `() => void`                         | The diagram content changes.     |
+| `story.changed`    | `() => void`                         | The story document changes.      |
 | `viewport.changed` | `(viewport: ViewportData) => void`   | The view changes (see below).    |
 | `icons.changed`    | `(icons: IconSet) => void`           | The registered icon set changes. |
 | `labels.changed`   | `(labels: LabelDictionary) => void`  | The editable label set changes.  |
@@ -269,6 +271,19 @@ client.on("story.changed", () => {
     // persist doc ...
 });
 ```
+
+`story.changed` fires for every edit of the story: a command, an undo or a
+redo on the canvas, and an icon-set edit that changes the icon set the story
+exports (see [Icon management](#icon-management)). It is
+debounced, so a burst of changes of both kinds arrives as one call, and
+`export()` already returns the changed story inside it.
+
+An icon-set edit before the first import is a story change too. A host that
+subscribes, calls `loadIcons` and only then imports its file asynchronously
+gets a `story.changed` whose `export()` is an empty story with those icons;
+saving it would overwrite the file. Pass the icons as `defaultIcons`, which
+are no story change, or call `loadIcons` before you subscribe, or import before you
+subscribe.
 
 ### Color-picker providers
 
@@ -405,7 +420,36 @@ setIconOrder(category: IconCategory, names: readonly string[]): void
 ```
 
 `loadIcons` replaces the selected icon set; omitted categories become empty.
-`addIcon` adds one actor or work-object icon to that selection.
+`addIcon` adds one actor or work-object icon to that selection. Replacing the
+artwork of an icon that is already selected keeps it in its place in the
+order.
+
+The icon set is part of the story document, so editing it is a story change.
+`loadIcons`, `addIcon`, `removeIcon` and `setIconOrder` fire `story.changed`
+(debounced like every other `story.changed`) when they change the icon set
+that `export()` writes: its name, or the icons, their artwork or their order
+in either category. `icons.changed` fires as before. A call that leaves the
+exported icon set as it was fires no `story.changed`, for example:
+
+- `loadIcons` with an icon set equal to the current one, or with the same
+  icons and no name;
+- `addIcon` with the artwork the icon already has;
+- `removeIcon` of an icon that is not selected, or of the last icon of its
+  category while an element uses it: the export still writes an icon that
+  elements use (see `used` below), after the selected ones;
+- `setIconOrder` with the current order, or one that moves only
+  integer-like names, which the export writes first whatever their order
+  (see below);
+- a name on an icon set without icons, because the export writes no name
+  then.
+
+The `defaultIcons` a client is created with are part of setting it up, not an
+icon-set edit: the new client starts without changes. Every later call is an
+icon-set edit, before the first import as after it (see [Events](#events)).
+
+An icon-set edit adds no undo step: undo and redo pass it by. A host that
+wants to take one back applies the earlier icon set again, for example from a
+`getIconConfiguration()` snapshot taken before.
 
 Icon names are preserved verbatim. Icon markup is treated as untrusted input and
 may be normalized when stored or exported. Static SVG artwork is supported,
@@ -455,7 +499,9 @@ Existing methods compose the rest of a configuration workflow:
 
 Selection order is reliable within an editor session. EGN v4 stores icon maps
 as object keys, so integer-like icon names may be reordered by JavaScript during
-a save/open round trip; the file format is intentionally unchanged.
+an export/import round trip; the file format is intentionally unchanged. For
+the same reason a reorder that moves only integer-like names changes no story
+document and fires no `story.changed`.
 
 ## Label dictionary
 

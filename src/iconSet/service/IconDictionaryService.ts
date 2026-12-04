@@ -65,9 +65,10 @@ export class IconDictionaryService {
                 : this.selectedActorsDictionary;
 
         this.catalog.registerByHost(name, sanitized);
-        this.replaceEntry(selected, name, sanitized);
+        // In place: new artwork keeps the icon where the order put it.
+        selected.replace(name, sanitized);
         if (otherSelected.has(name)) {
-            this.replaceEntry(otherSelected, name, sanitized);
+            otherSelected.replace(name, sanitized);
         }
 
         return sanitized;
@@ -257,15 +258,6 @@ export class IconDictionaryService {
             sanitized.set(name, this.iconSanitizer.sanitize(source.get(name)));
         });
         return sanitized;
-    }
-
-    private replaceEntry(
-        dictionary: Dictionary<string>,
-        name: string,
-        source: string,
-    ): void {
-        dictionary.delete(name);
-        dictionary.set(name, source);
     }
 
     private getSelectedDictionary(type: ElementTypes): Dictionary<string> {
