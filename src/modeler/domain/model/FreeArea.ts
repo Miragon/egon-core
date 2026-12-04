@@ -60,6 +60,14 @@ function insetOrZero(value: unknown): number {
 }
 
 /**
+ * A container without width or height, such as a hidden one, has nothing to
+ * fit into: any fit would divide by its zero size.
+ */
+export function canFitInto(container: AreaSize): boolean {
+    return container.width > 0 && container.height > 0;
+}
+
+/**
  * The viewbox that shows the content centred in the free rectangle the
  * insets leave in the container, scaled down to fit but never zoomed in, as
  * diagram-js's own `fit-viewport` does for the whole container. Insets that
@@ -71,7 +79,7 @@ export function fitIntoFreeArea(
     insets: FreeAreaInsets,
     content: ContentBoundsData,
 ): ViewportData | undefined {
-    if (container.width <= 0 || container.height <= 0) {
+    if (!canFitInto(container)) {
         return undefined;
     }
     const free = freeRectangle(container, insets);

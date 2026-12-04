@@ -8,6 +8,7 @@ import type {
 import type { ImportRepairData } from "../../domain/ports";
 import type { DomainStoryDocument, ViewportData } from "../../domain";
 import {
+    canFitInto,
     fitIntoFreeArea,
     type FreeAreaInsets,
 } from "../../domain/model/FreeArea";
@@ -119,11 +120,16 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         const { canvas } = this.modelerAdapter
             .getSessionOwner()
             .getActiveSession();
-        // The container's size is read now, not from the cached viewbox,
-        // which a resize without `canvas.resized()` leaves stale.
+        const container = canvas.getSize();
+        // diagram-js's own fit throws for a container without a size, and
+        // the import has committed by now, so it must not reject (contract
+        // law L7): the view stays as it is.
+        if (!canFitInto(container)) {
+            return;
+        }
         const fitted =
             insets &&
-            fitIntoFreeArea(canvas.getSize(), insets, canvas.viewbox().inner);
+            fitIntoFreeArea(container, insets, canvas.viewbox().inner);
         if (fitted) {
             canvas.viewbox(fitted);
             return;

@@ -477,3 +477,50 @@ describe("freeArea", () => {
         expect(client.modeler.getViewState()).toEqual(before);
     });
 });
+
+describe("the post-import fit in a container that lost its size", () => {
+    const FREE_AREA = insetsArea(() => ({
+        top: 10,
+        right: 10,
+        bottom: 10,
+        left: 10,
+    }));
+
+    it.each([
+        ["hidden, without a free area", "none", 600, {}],
+        ["hidden, with a free area", "none", 600, { freeArea: FREE_AREA }],
+        ["with width but no height", "block", 0, {}],
+        [
+            "with width but no height, with a free area",
+            "block",
+            0,
+            { freeArea: FREE_AREA },
+        ],
+    ] as [string, string, number, CollaborativeClientOptions][])(
+        "%s: the import resolves and the story is imported",
+        async (_case, display, height, options) => {
+            const client = mountClient(options);
+            await client.modeler.importText(filingAnInvoice);
+            // The host reads the view while the container still has a size.
+            client.modeler.getViewState();
+            const wrapper = client.host.parentElement!;
+            wrapper.style.display = display;
+            wrapper.style.height = `${height}px`;
+
+            await expect(
+                client.modeler.importText(buyingACinemaTicket),
+            ).resolves.toEqual({ warnings: [] });
+
+            expect(elementIds(client)).toEqual([
+                "connection_2001",
+                "connection_2002",
+                "connection_2003",
+                "shape_1001",
+                "shape_1002",
+                "shape_1003",
+                "shape_1004",
+                "shape_1005",
+            ]);
+        },
+    );
+});

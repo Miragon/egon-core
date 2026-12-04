@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { FreeAreaInsets, fitIntoFreeArea } from "../FreeArea";
+import { FreeAreaInsets, canFitInto, fitIntoFreeArea } from "../FreeArea";
 
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -196,5 +196,19 @@ describe("fitting the content into the free area", () => {
                 height: 300,
             }),
         ).toBeUndefined();
+    });
+});
+
+describe("whether a container has room for a fit", () => {
+    it.each([
+        ["no width", { width: 0, height: 600 }],
+        ["no height", { width: 800, height: 0 }],
+        ["no size at all", { width: 0, height: 0 }],
+    ])("a container with %s has none", (_case, container) => {
+        expect(canFitInto(container)).toBe(false);
+    });
+
+    it("a container one px square has room", () => {
+        expect(canFitInto({ width: 1, height: 1 })).toBe(true);
     });
 });
