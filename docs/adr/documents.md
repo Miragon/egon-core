@@ -267,7 +267,10 @@ must work with negative coordinates.
 - History: 2026-12-02 decided; 2026-12-04 accepted: the parser and the export
   keep unknown fields at every level, and the rules for icon-set edits, paste,
   icon changes, field order and re-laid-out waypoints were added;
-  [DOC-1](#doc-1) and [DOC-2](#doc-2) edited in place
+  [DOC-1](#doc-1) and [DOC-2](#doc-2) edited in place; 2026-12-04 the
+  field order applies to `EgonClient.export()`, and the collaborative
+  client's text writes the canonical order of [DOC-5](#doc-5), because
+  DOC-5 was accepted
 - Enforced by: `unknownFields.spec.ts`, `storyDocument.spec.ts` and
   `waypoint.spec.ts` (domain), `ExportFileParser.spec.ts`,
   `UnknownFieldsRoundTrip.browser.spec.ts`, and law L6 of the conformance kit
@@ -286,7 +289,8 @@ ignores the rest.
 
 - An import keeps unknown fields on the envelope, on `domainStory`, on
   `scope`, on `iconSet`, on elements and on waypoints. An export writes them
-  back unchanged.
+  back unchanged. The collaborative client's text keeps their JSON values
+  but sorts the keys of the objects inside them ([DOC-5](#doc-5)).
 - Known fields are still validated as [DOC-2](#doc-2) describes. An unknown
   field never makes an import fail, and a known field with an invalid value
   still does.
@@ -298,12 +302,15 @@ ignores the rest.
   EGN version. The legacy envelope keys `domain`, `dst` and `config` are
   known, so a v4 export never writes them back. An unknown field never
   replaces a field the export writes.
-- On the envelope, on `domainStory`, on `scope` and on `iconSet`, an export
-  writes the known fields first and the unknown ones after them. An element
-  record keeps the field order it was imported with, and a field the editor
-  adds later comes last. A waypoint keeps its imported field order until an
-  edit writes its record anew; then its known fields come first. A canonical
-  order is left to [DOC-5](#doc-5).
+- On the envelope, on `domainStory`, on `scope` and on `iconSet`,
+  `EgonClient.export()` writes the known fields first and the unknown ones
+  after them. An element record keeps the field order it was imported with,
+  and a field the editor adds later comes last. A waypoint keeps its
+  imported field order until an edit writes its record anew; then its known
+  fields come first. The text of the collaborative client does not keep any
+  imported order: it writes every level in the canonical order of
+  [DOC-5](#doc-5), the known fields in a fixed order and the unknown ones
+  sorted after them.
 - A level that an older format lacks has nothing to keep: a bare element
   array has no envelope and no icon set, and a legacy `dst` array has no
   `domainStory` object and no `scope`. Where an older format has the level,
@@ -348,11 +355,17 @@ ignores the rest.
 
 ## <a id="doc-5"></a>DOC-5 — The contract's document text has canonical bytes
 
-- Status: proposed
+- Status: accepted
 - History: 2026-12-02 decided; 2026-12-04 the code-point sort of export moved
   into [DOC-1](#doc-1) ahead of this decision, because new ids contain
   random letters ([DOC-6](#doc-6)) and the locale-aware order differed
-  between runtimes; this decision no longer changes DOC-1
+  between runtimes; this decision no longer changes DOC-1; 2026-12-04
+  accepted: one domain function writes the text, the fixed orders of the
+  element and waypoint fields are named, and the keys inside an unknown
+  field's value are sorted too; [DOC-4](#doc-4) edited in place
+- Enforced by: `storyDocumentText.spec.ts` and `codePointOrder.spec.ts`
+  (domain), `CanonicalStoryDocumentText.browser.spec.ts`, and law L2 of the
+  conformance kit in `CollaborativeConformance.browser.spec.ts`
 
 **Context.** The collaborative-modeler contract's law L2 requires that an
 exported text imports and exports again to the same bytes. For peers and
@@ -372,16 +385,34 @@ reads surrounding whitespace without complaint.
   `domainStory` keys in a fixed order (`businessObjects`, `title`,
   `description`, `version`, `scope`);
 - on each element, the known keys in a fixed order, then unknown keys
-  ([DOC-4](#doc-4)) sorted by code-point order;
+  ([DOC-4](#doc-4)) sorted by code-point order. The fixed order is `id`,
+  `type`, `name`, `text`, `number`, `multipleNumberAllowed`, `source`,
+  `target`, `waypoints`, `x`, `y`, `width`, `height`, `pickedColor`,
+  `parent`: what the element is, its words, its place in the sequence, its
+  route, its placement, its color and its group;
 - at every other level (envelope, `domainStory`, `scope`, `iconSet`,
   waypoints), the known keys in a fixed order, then unknown keys in
-  code-point order. The actor and work-object dictionaries of the icon set
-  keep their palette order ([ICO-3](icons.md#ico-3)).
+  code-point order. `scope` writes `granularity`, `pointInTime`,
+  `domainPurity`; `iconSet` writes `name`, `actors`, `workObjects`; a
+  waypoint writes `x`, `y`, `original`, and `original` writes `x`, `y`. The
+  actor and work-object dictionaries of the icon set keep their palette
+  order ([ICO-3](icons.md#ico-3));
+- inside the value of an unknown field, the keys of every object sorted by
+  code-point order at every depth. Lists keep their order.
+
+The text therefore depends only on the JSON value of the story document,
+not on the key order of the text it was imported from. One pure domain
+function, `formatStoryDocumentText`, writes it from the story document. The
+fixed orders are the order in which `unknownFields.ts` lists the known
+fields of each level, so a field cannot be known to the import and missing
+from the text's order. Field names are sorted by this decision's own
+code-point order, not by the element-id order of [DOC-1](#doc-1), so a change
+of the id order does not change the field order of the text.
 
 `EgonClient.export()` keeps returning an object, and the host keeps choosing
 its bytes. Its elements are already sorted by the same code-point order
 ([DOC-1](#doc-1)), so both facades put the elements of a story in the same
-order.
+order. Its fields keep the order [DOC-4](#doc-4) describes.
 
 **Rejected alternatives.**
 
@@ -391,14 +422,39 @@ order.
   depend on the locale once ids contain letters ([DOC-6](#doc-6)).
 - **No trailing newline, like egon.io:** text tools and line merges expect
   one, and egon.io reads it.
+- **Keep the key order inside an unknown field's value:** L2 needs only that
+  import → export is a fixpoint, and the imported order is one. But two
+  texts of the same story document would then stay different, and
+  JavaScript lists integer-like keys first on every parse, so the imported
+  order is not kept anyway.
+- **Write the text with `JSON.stringify` over objects built in the fixed
+  order:** objects list integer-like keys first, so an unknown field named
+  `"10"` would come before `iconSet`.
+- **egon.io's field order for elements (`type`, `name`, `id`, …):** egon.io
+  wrote different orders across its versions, and the text sorts elements by
+  id, so the id comes first.
 
 **Consequences.**
 
 - Two peers, or a peer and the next session, produce the same bytes for the
   same story, so a text merge and a version-control diff see only real
   changes.
-- A story document from egon.io, imported and exported here, gets a
-  different element order once. Later exports are stable.
+- A story document from egon.io, imported and exported here, gets new bytes
+  once: a 2-space indent, the fixed field order, a trailing newline, and a
+  different element order wherever egon.io's locale-aware order differs
+  from code-point order. Later exports are stable.
+- A host that writes `EgonClient.export()` with `JSON.stringify` gets the
+  same JSON value as `exportText()` for the same story, but other bytes in
+  most stories: wherever an element record's field order differs from the
+  fixed order, which holds for every element created in the editor and for
+  imported records in another order; wherever an unknown field's value holds
+  an object whose keys are not in code-point order; and in the trailing
+  newline. Both are valid EGN v4.0.0.
+- An unknown field whose value holds an object comes back with its keys
+  sorted. Its JSON value is unchanged.
+- The canonical fixtures of the conformance kit are written by the same
+  function, so a change of the text's rules shows up as a reviewed diff of
+  those files.
 
 ## <a id="doc-6"></a>DOC-6 — New element ids are random and wide; existing ids stay
 

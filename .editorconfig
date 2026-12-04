@@ -1,6 +1,6 @@
 root = true
 
-# Canonical story documents are compared byte for byte and end without a
-# newline.
+# Canonical story documents are compared byte for byte and end in exactly
+# one newline (ADR DOC-5).
 [*.egn]
-insert_final_newline = false
+insert_final_newline = true

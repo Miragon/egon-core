@@ -22,9 +22,10 @@ export type StoryDocumentLevel =
 type FieldRecord = Readonly<Record<string, unknown>>;
 
 /**
- * Every field the parser reads at a level, in any EGN version. The legacy
- * envelope keys are known, because an import converts them and a v4 export
- * must not write them back.
+ * Every field the parser reads at a level, in any EGN version, in the order
+ * the canonical text writes them (ADR DOC-5). The legacy envelope keys are
+ * known, because an import converts them and a v4 export must not write them
+ * back.
  */
 const KNOWN_FIELDS: Readonly<Record<StoryDocumentLevel, readonly string[]>> =
     Object.freeze({
@@ -61,24 +62,35 @@ const STRIPPED_ELEMENT_FIELDS: readonly string[] = Object.freeze([
     "children",
 ]);
 
-/** Every field the editor reads or writes on an element record. */
+/**
+ * Every field the editor reads or writes on an element record, in the order
+ * the canonical text writes them (ADR DOC-5): what it is, its words, its
+ * place in the story's sequence, its route, its placement, its color and its
+ * group.
+ */
 const KNOWN_ELEMENT_FIELDS: readonly string[] = Object.freeze([
     "id",
     "type",
     "name",
     "text",
-    "pickedColor",
-    "parent",
     "number",
     "multipleNumberAllowed",
+    "source",
+    "target",
+    "waypoints",
     "x",
     "y",
     "width",
     "height",
-    "source",
-    "target",
-    "waypoints",
+    "pickedColor",
+    "parent",
 ]);
+
+export type FieldOrderLevel = StoryDocumentLevel | "element";
+
+export const KNOWN_FIELD_ORDER: Readonly<
+    Record<FieldOrderLevel, readonly string[]>
+> = Object.freeze({ ...KNOWN_FIELDS, element: KNOWN_ELEMENT_FIELDS });
 
 /** What diagram-js keeps on a live element, never part of its record. */
 const BOOKKEEPING_FIELDS: readonly string[] = Object.freeze([

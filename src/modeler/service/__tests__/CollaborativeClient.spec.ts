@@ -215,13 +215,29 @@ describe("CollaborativeClient", () => {
             );
         });
 
-        it("imports the story document of the text and exports it with a two-space indent", async () => {
+        it("imports the story document of the text and exports its canonical text", async () => {
             const { client } = attachedSetup();
 
             await client.importText(storyText("Imported"));
 
+            // The builder lists the domain story's fields in another order.
             expect(client.exportText()).toBe(
-                JSON.stringify(storyDocument("Imported"), null, 2),
+                [
+                    "{",
+                    '  "iconSet": {',
+                    '    "name": "",',
+                    '    "actors": {},',
+                    '    "workObjects": {}',
+                    "  },",
+                    '  "domainStory": {',
+                    '    "businessObjects": [],',
+                    '    "title": "Imported",',
+                    '    "description": "",',
+                    '    "version": "4.0.0"',
+                    "  }",
+                    "}",
+                    "",
+                ].join("\n"),
             );
         });
 
