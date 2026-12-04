@@ -13,16 +13,6 @@ interface CanvasSize {
 }
 
 /**
- * The size a canvas is laid out at while its container has none: the
- * staging host of a candidate, and the view a host reads from a canvas that
- * never had a size.
- */
-export const FALLBACK_CANVAS_SIZE: CanvasSize = Object.freeze({
-    width: 1024,
-    height: 768,
-});
-
-/**
  * One editor session's view, through its `ViewportKeeper`. diagram-js reads
  * the container's size for every viewbox, so a hidden or detached container
  * would give a zero or non-finite zoom. This service tells the keeper when
@@ -67,12 +57,10 @@ export class CanvasViewport {
         return this.keeper.current(this.measure());
     }
 
-    /**
-     * What a host reads: the view at scale 1 from the origin, which a canvas
-     * that never had a size draws, when nothing is kept.
-     */
+    /** What a host reads: never without an area (`ViewportKeeper`). */
     readForHost(): ViewportData {
-        return this.read() ?? { x: 0, y: 0, ...FALLBACK_CANVAS_SIZE };
+        this.followSize();
+        return this.keeper.currentForHost(this.measure());
     }
 
     show(viewport: ViewportData): void {

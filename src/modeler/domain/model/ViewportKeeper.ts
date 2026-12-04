@@ -10,6 +10,16 @@ const NOTHING: ViewportDecision = Object.freeze({ kind: "none" });
 const FIT: ViewportDecision = Object.freeze({ kind: "fit" });
 
 /**
+ * The size a canvas is laid out at while its container has none. A host that
+ * reads the view of a canvas that never had a size gets the view from the
+ * origin at scale 1 in a canvas this large.
+ */
+export const FALLBACK_CANVAS_SIZE: {
+    readonly width: number;
+    readonly height: number;
+} = Object.freeze({ width: 1024, height: 768 });
+
+/**
  * The view of one editor session's canvas, also while the canvas has no size
  * because its container is hidden or not in the document. A canvas without a
  * size cannot show a view: its zoom would come out as zero or not finite. So
@@ -17,8 +27,8 @@ const FIT: ViewportDecision = Object.freeze({ kind: "fit" });
  * decides what to show once the canvas has a size again.
  *
  * A canvas counts as without a size until it reports one. Nothing is kept
- * until a viewport is requested or the user navigates, so a session that
- * never showed anything hands no view on.
+ * until the canvas reports a size, a viewport is requested or the user
+ * navigates, so a session that never showed anything hands no view on.
  */
 export class ViewportKeeper {
     private kept: Viewport | undefined;
@@ -39,8 +49,7 @@ export class ViewportKeeper {
         const waiting = this.waiting;
         this.waiting = "nothing";
         if (waiting === "fit") return FIT;
-        if (!this.kept) return NOTHING;
-        if (waiting === "view") return show(this.kept);
+        if (waiting === "view" && this.kept) return show(this.kept);
         // The canvas keeps its zoom and position on a resize, so the box it
         // shows now is the view.
         this.kept = Viewport.fromPlainObject(measured);
@@ -89,6 +98,18 @@ export class ViewportKeeper {
             return Viewport.fromPlainObject(measured).toPlainObject();
         }
         return this.kept?.toPlainObject();
+    }
+
+    /**
+     * What a host reads: `current`, or while nothing is kept the view a
+     * canvas that never had a size starts with in a canvas of
+     * `FALLBACK_CANVAS_SIZE`. That is a placeholder: shown in a canvas of
+     * another size, it is not at scale 1.
+     */
+    currentForHost(measured: ViewportData | undefined): ViewportData {
+        return (
+            this.current(measured) ?? { x: 0, y: 0, ...FALLBACK_CANVAS_SIZE }
+        );
     }
 }
 

@@ -245,7 +245,7 @@ off<E extends EgonEventName>(event: E, callback: EgonEventMap[E]): void
 | Event              | Callback signature                   | Fired when …                     |
 | ------------------ | ------------------------------------ | -------------------------------- |
 | `story.changed`    | `() => void`                         | The diagram content changes.     |
-| `viewport.changed` | `(viewport: ViewportData) => void`   | The user scrolls or zooms.       |
+| `viewport.changed` | `(viewport: ViewportData) => void`   | The view changes (see below).    |
 | `icons.changed`    | `(icons: IconSet) => void`           | The registered icon set changes. |
 | `labels.changed`   | `(labels: LabelDictionary) => void`  | The editable label set changes.  |
 | `replay.changed`   | `(state: ReplayState) => void`       | Headless replay state changes.   |
@@ -348,17 +348,28 @@ viewbox fields such as scale and inner/outer bounds are never exposed.
 positive width and height. While the container has no size (`display: none`,
 or not in the document), a canvas cannot show a view: `setViewport` keeps the
 viewport and the canvas shows it once the container has a size again, and
-`getViewport()` returns the viewport kept for it, never zeros or `NaN`. A
-client that has shown nothing yet and was given no viewport reports
-`{ x: 0, y: 0, width: 1024, height: 768 }`, the view from the origin at
-scale 1. The client notices on its own when a hidden container is shown again.
+`getViewport()` returns the view kept for it, never zeros or `NaN`. The kept
+view is the last one the canvas showed or was given, also when the user never
+scrolled or zoomed. Only a client whose container has had no size since it was
+created, and that was given no viewport, has nothing kept. It reports the
+placeholder `{ x: 0, y: 0, width: 1024, height: 768 }`, the view from the
+origin at scale 1 in a 1024 × 768 canvas. Handed back to `setViewport`, the
+placeholder is shown at another zoom in a container of another size.
+
+The client notices on its own when a hidden container is shown again, and it
+then shows the kept view, or a fit that waited. `viewport.changed` fires when
+the user scrolls or zooms, when the host sets the viewport or fits, and when
+such a kept view or waiting fit is shown. The last can happen without any
+call, or during a `getViewport()` call that first notices the new size, so a
+host should not read the event as navigation by the user.
 
 `alignToOrigin` shifts all diagram contents to positive coordinates (origin plus
 a small offset). It remains useful before passing a document to external tools
 that reject negative geometry; EgonClient's own SVG/PNG exports do not require
 it. `fitToScreen`
 aligns to origin and then scales the whole story to fit the visible canvas — the
-action to wire to a "fit to screen" UI button.
+action to wire to a "fit to screen" UI button. While the container has no size,
+the fit waits and is shown once the container has a size again.
 
 > **Both may fire `story.changed`.** Aligning runs through the command stack (it
 > is undoable), which fires `story.changed`. Hosts that treat that event as a

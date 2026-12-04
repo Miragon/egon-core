@@ -193,11 +193,10 @@ export class DiagramJsModelerAdapter
         canvasViewportOf(this.sessions.active()).fit();
     }
 
+    /** Aligns now, and fits now or once the canvas has a size. */
     fitToScreen(): void {
         this.alignToOrigin();
-        // Any center object makes diagram-js centre the story; without one, a
-        // story that already fits stays pinned to the canvas origin.
-        this.sessions.active().canvas.zoom("fit-viewport", { x: 0, y: 0 });
+        canvasViewportOf(this.sessions.active()).fit();
     }
 
     onStoryChanged(callback: () => void): void {

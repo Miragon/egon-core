@@ -5,8 +5,8 @@ import type { ModuleDeclaration } from "didi";
 import { Ids } from "ids";
 
 import EgonPlugin from "./plugin";
-import { FALLBACK_CANVAS_SIZE } from "./viewport/CanvasViewport";
 import type { DomainStoryTextRendererConfig } from "../domain";
+import { FALLBACK_CANVAS_SIZE } from "../domain/model/ViewportKeeper";
 import { reportPostCommitError } from "../../shared/infrastructure/reportError";
 
 export interface EditorSession {
@@ -78,11 +78,11 @@ export class EditorSessionOwner {
     }
 
     /**
-     * A candidate is laid out in a staging host of its own in the document,
-     * because the host's container may be hidden or not in the document, and
-     * then nothing in it can be measured. The host is as large as the live
-     * canvas, its content box, so the candidate shows a viewport at the same
-     * zoom.
+     * A candidate is laid out in an off-screen staging element of its own in
+     * the document, because the host's container may be hidden or not in the
+     * document, and then nothing in it can be measured. The staging element
+     * is as large as the live canvas, its content box, so the candidate shows
+     * a viewport at the same zoom.
      */
     createCandidate(): EditorSession {
         const ownerDocument = this.container.ownerDocument;
@@ -154,7 +154,7 @@ export class EditorSessionOwner {
             );
             throw error;
         }
-        // The canvas left the staging host for the host's container, which
+        // The canvas left the staging element for the host's container, which
         // may differ in size or have none; the swap has happened.
         try {
             candidate.canvas.resized();

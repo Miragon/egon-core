@@ -1,4 +1,7 @@
-import type { ViewportData } from "../../modeler/domain/model/Viewport";
+import {
+    Viewport,
+    type ViewportData,
+} from "../../modeler/domain/model/Viewport";
 import type {
     EditorSessionPort,
     PreparedStory,
@@ -238,6 +241,11 @@ export class FakeEditorSessionPort implements EditorSessionPort<
             set: (viewport) => {
                 this.failures.throwIfArmed("setViewport");
                 this.requireUsable(session);
+                if (!Viewport.isShowable(viewport)) {
+                    throw new TypeError(
+                        "A viewport is { x, y, width, height } with finite numbers and a positive width and height",
+                    );
+                }
                 session.viewport = { ...viewport };
             },
         };

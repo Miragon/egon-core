@@ -62,18 +62,27 @@ describe("ViewportKeeper on a canvas with a size", () => {
         expect(keeper.canvasResized(SHOWN)).toEqual(show(RESIZED));
     });
 
-    it("keeps nothing on a resize while nothing was kept", () => {
+    it("keeps the view the canvas showed although nothing was requested or navigated to", () => {
+        const keeper = sizedKeeper();
+
+        expect(keeper.canvasResized(undefined)).toEqual(NOTHING);
+
+        expect(keeper.current(undefined)).toEqual(SHOWN);
+        expect(keeper.canvasResized(RESIZED)).toEqual(show(SHOWN));
+    });
+
+    it("keeps the view the canvas shows after a resize although nothing was requested", () => {
         const keeper = sizedKeeper();
         keeper.canvasResized(RESIZED);
         keeper.canvasResized(undefined);
 
-        expect(keeper.current(undefined)).toBeUndefined();
-        expect(keeper.canvasResized(SHOWN)).toEqual(NOTHING);
+        expect(keeper.current(undefined)).toEqual(RESIZED);
+        expect(keeper.canvasResized(SHOWN)).toEqual(show(RESIZED));
     });
 });
 
 describe("ViewportKeeper on a canvas without a size", () => {
-    it("has no view to keep before one was requested or navigated to", () => {
+    it("has no view to keep before it had a size, one was requested or navigated to", () => {
         const keeper = unsizedKeeper();
 
         expect(keeper.current(undefined)).toBeUndefined();
@@ -186,6 +195,28 @@ describe("ViewportKeeper when the canvas loses its size", () => {
         keeper.canvasResized(undefined);
 
         expect(keeper.current(undefined)).toEqual(NAVIGATED);
+    });
+});
+
+describe("ViewportKeeper hands a host a view it can show", () => {
+    it("hands a host the view at scale 1 from the origin of a 1024 × 768 canvas while the canvas never had a size", () => {
+        expect(unsizedKeeper().currentForHost(undefined)).toEqual({
+            x: 0,
+            y: 0,
+            width: 1024,
+            height: 768,
+        });
+    });
+
+    it("hands a host the view kept while the canvas has no size", () => {
+        const keeper = unsizedKeeper();
+        keeper.request(HOST_VIEW);
+
+        expect(keeper.currentForHost(undefined)).toEqual(HOST_VIEW);
+    });
+
+    it("hands a host the canvas's view while it has a size", () => {
+        expect(sizedKeeper().currentForHost(NAVIGATED)).toEqual(NAVIGATED);
     });
 });
 

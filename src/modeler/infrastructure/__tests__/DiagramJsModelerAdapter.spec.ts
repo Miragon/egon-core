@@ -1,12 +1,4 @@
-import {
-    describe,
-    it,
-    expect,
-    beforeEach,
-    afterEach,
-    vi,
-    type Mock,
-} from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import { createRecordingEventBus } from "./helpers/createRecordingEventBus";
 
@@ -21,7 +13,6 @@ function createMockDiagramServices() {
         getRootElement: vi
             .fn()
             .mockReturnValue({ id: "__implicitroot_0", children: [] }),
-        zoom: vi.fn(),
     };
 
     const mockAlignToOrigin = {
@@ -111,28 +102,6 @@ describe("DiagramJsModelerAdapter", () => {
             adapter.alignToOrigin();
 
             expect(services.mockAlignToOrigin.align).toHaveBeenCalledTimes(1);
-        });
-    });
-
-    describe("fitToScreen", () => {
-        it("should align first, then fit the viewport to the origin", () => {
-            adapter.fitToScreen();
-
-            expect(services.mockAlignToOrigin.align).toHaveBeenCalledTimes(1);
-            expect(services.mockCanvas.zoom).toHaveBeenCalledWith(
-                "fit-viewport",
-                { x: 0, y: 0 },
-            );
-        });
-
-        it("should align before fitting so contents are positive when fit", () => {
-            adapter.fitToScreen();
-
-            const alignOrder = (services.mockAlignToOrigin.align as Mock).mock
-                .invocationCallOrder[0];
-            const zoomOrder = (services.mockCanvas.zoom as Mock).mock
-                .invocationCallOrder[0];
-            expect(alignOrder).toBeLessThan(zoomOrder);
         });
     });
 

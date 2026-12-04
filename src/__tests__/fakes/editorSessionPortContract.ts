@@ -151,6 +151,33 @@ export function describeEditorSessionPortContract<
             expect(port.viewport(port.active()).get()).toEqual(view);
         });
 
+        it.each([
+            ["a zero width", { x: 0, y: 0, width: 0, height: 300 }],
+            ["a negative height", { x: 0, y: 0, width: 400, height: -300 }],
+            ["a non-finite x", { x: NaN, y: 0, width: 400, height: 300 }],
+            [
+                "a non-finite width",
+                { x: 0, y: 0, width: Infinity, height: 300 },
+            ],
+        ])(
+            "rejects a viewport with %s with a TypeError and keeps the view it showed",
+            (_case, degenerate) => {
+                const port = begin();
+                const candidate = port.createCandidate();
+                const importer = port.importer(candidate);
+                importer.materialize(importer.prepare(story()));
+                const view = { x: 50, y: 40, width: 400, height: 300 };
+                port.viewport(candidate).set(view);
+
+                expect(() => port.viewport(candidate).set(degenerate)).toThrow(
+                    TypeError,
+                );
+
+                expect(port.viewport(candidate).get()).toEqual(view);
+                port.dispose(candidate);
+            },
+        );
+
         it("draws the document's artwork over the host's artwork of the same name, but hands on only the host's (ADR ICO-7)", () => {
             const port = begin();
             const candidate = port.createCandidate();

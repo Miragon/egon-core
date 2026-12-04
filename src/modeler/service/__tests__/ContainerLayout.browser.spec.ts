@@ -45,6 +45,30 @@ function story(title: string): DomainStoryDocument {
         });
 }
 
+/** Two elements far apart, so a fit zooms out. */
+function spreadStory(): DomainStoryDocument {
+    return aStory()
+        .titled("Spread")
+        .actor("actor_alice", {
+            icon: "Person",
+            label: "Alice",
+            at: { x: 100, y: 100 },
+        })
+        .workObject("work_invoice", {
+            icon: "Document",
+            label: "Invoice",
+            at: { x: 1400, y: 900 },
+        })
+        .toDocument({
+            name: "Spread",
+            actors: { Person: ICON },
+            workObjects: { Document: ICON },
+        });
+}
+
+/** What a client created without a size reports before it has one. */
+const PLACEHOLDER_VIEW: ViewportData = { x: 0, y: 0, width: 1024, height: 768 };
+
 const VISIBLE_AT_SCALE_TWO: ViewportData = {
     x: 50,
     y: 40,
@@ -58,6 +82,22 @@ function detachedContainer(): HTMLElement {
     container.style.width = "800px";
     container.style.height = "600px";
     return container;
+}
+
+/** Where the user sees an element, in CSS pixels from the container. */
+function onScreenBox(container: HTMLElement, elementId: string) {
+    const graphics = container.querySelector(
+        `.djs-element[data-element-id="${elementId}"] .djs-visual`,
+    );
+    if (!graphics) throw new Error(`${elementId} is not drawn`);
+    const box = graphics.getBoundingClientRect();
+    const origin = container.getBoundingClientRect();
+    return {
+        x: box.x - origin.x,
+        y: box.y - origin.y,
+        width: box.width,
+        height: box.height,
+    };
 }
 
 /** How wide the user sees an element on screen, in CSS pixels. */
@@ -113,8 +153,9 @@ describe("import and export while the container has no layout", () => {
             document.body.appendChild(container);
             const { client } = await boot(container);
 
+            expect(client.getViewport()).toEqual(PLACEHOLDER_VIEW);
             client.import(story("Hidden from the start"));
-            expectShowable(client.getViewport());
+            expect(client.getViewport()).toEqual(PLACEHOLDER_VIEW);
             container.style.display = "";
 
             expect(client.getViewport()).toEqual({
@@ -164,6 +205,85 @@ describe("import and export while the container has no layout", () => {
             );
         });
 
+        it("keeps the view the user saw when the container is hidden again, although the user never navigated", async () => {
+            const container = detachedContainer();
+            container.style.display = "none";
+            document.body.appendChild(container);
+            const { client } = await boot(container);
+            client.import(story("Shown, then hidden"));
+            container.style.display = "";
+            expect(client.getViewport()).toEqual({
+                x: 0,
+                y: 0,
+                width: 800,
+                height: 600,
+            });
+            const widthShown = onScreenWidth(container, "actor_alice");
+
+            container.style.display = "none";
+            const saved = client.getViewport();
+            client.setViewport(saved);
+            container.style.display = "";
+
+            expect(saved).toEqual({ x: 0, y: 0, width: 800, height: 600 });
+            expect(onScreenWidth(container, "actor_alice")).toBe(widthShown);
+        });
+
+        it("shows the kept view after an import while hidden, also when nothing reads the view before the container is shown", async () => {
+            const { client, container } = await boot();
+            client.import(story("A"));
+            client.setViewport(VISIBLE_AT_SCALE_TWO);
+            const widthAtScaleTwo = onScreenWidth(container, "actor_alice");
+
+            container.style.display = "none";
+            client.import(story("B"));
+            container.style.display = "";
+
+            await vi.waitFor(() =>
+                expect(onScreenWidth(container, "actor_alice")).toBe(
+                    widthAtScaleTwo,
+                ),
+            );
+        });
+
+        it("tells the host once the kept view is shown again", async () => {
+            const { client, container, events } = await boot();
+            client.import(story("A"));
+            const setByHost = events.next("viewport.changed");
+            client.setViewport(VISIBLE_AT_SCALE_TWO);
+            await expect(setByHost).resolves.toEqual(VISIBLE_AT_SCALE_TWO);
+
+            container.style.display = "none";
+            client.import(story("B"));
+            const shownAgain = events.next("viewport.changed");
+            container.style.display = "";
+
+            await expect(shownAgain).resolves.toEqual(VISIBLE_AT_SCALE_TWO);
+        });
+
+        it("fits to screen while hidden once the container is shown, as it fits while shown", async () => {
+            const reference = await boot();
+            reference.client.import(spreadStory());
+            reference.client.fitToScreen();
+            const { client, container } = await boot();
+            client.import(spreadStory());
+
+            container.style.display = "none";
+            expect(() => client.fitToScreen()).not.toThrow();
+            expectShowable(client.getViewport());
+            container.style.display = "";
+
+            const fitted = onScreenBox(reference.container, "work_invoice");
+            await vi.waitFor(() =>
+                expect(onScreenBox(container, "work_invoice")).toEqual({
+                    x: expect.closeTo(fitted.x, 1),
+                    y: expect.closeTo(fitted.y, 1),
+                    width: expect.closeTo(fitted.width, 1),
+                    height: expect.closeTo(fitted.height, 1),
+                }),
+            );
+        });
+
         it("starts a client created hidden at the viewport the host configured", async () => {
             const container = detachedContainer();
             container.style.display = "none";
@@ -203,7 +323,7 @@ describe("import and export while the container has no layout", () => {
 
             client.import(story("Created detached"));
             client.import(story("Imported again"));
-            expectShowable(client.getViewport());
+            expect(client.getViewport()).toEqual(PLACEHOLDER_VIEW);
             document.body.appendChild(container);
 
             expect(client.getViewport()).toEqual({
