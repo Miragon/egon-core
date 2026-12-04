@@ -28,8 +28,9 @@ export interface CollaborativeEngineOptions {
     /** Extra diagram-js modules for every editor session. */
     readonly additionalModules?: ModuleDeclaration[];
     /**
-     * `false` leaves Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z and Cmd/Ctrl+Y to the host
-     * in every editor session.
+     * `false` leaves the keys the canvas binds to undo and redo
+     * (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Cmd/Ctrl+Y and Cmd/Ctrl+Shift+Y) to the
+     * host in every editor session.
      */
     readonly undoRedoKeys: boolean;
 }

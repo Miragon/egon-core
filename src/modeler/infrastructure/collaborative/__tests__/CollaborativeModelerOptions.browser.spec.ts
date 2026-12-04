@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Injector } from "didi";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
+import type Modeling from "diagram-js/lib/features/modeling/Modeling";
 import type { Element as CanvasElement } from "diagram-js/lib/model/Types";
 import type { DirectEditing } from "diagram-js-direct-editing";
 
@@ -140,6 +141,8 @@ const REDO_KEYS: [string, KeyboardEventInit][] = [
     ["Cmd+Shift+Z", { key: "Z", code: "KeyZ", metaKey: true, shiftKey: true }],
     ["Ctrl+Y", { key: "y", code: "KeyY", ctrlKey: true }],
     ["Cmd+Y", { key: "y", code: "KeyY", metaKey: true }],
+    ["Ctrl+Shift+Y", { key: "Y", code: "KeyY", ctrlKey: true, shiftKey: true }],
+    ["Cmd+Shift+Y", { key: "Y", code: "KeyY", metaKey: true, shiftKey: true }],
 ];
 
 describe("undoRedoKeys", () => {
@@ -173,29 +176,59 @@ describe("undoRedoKeys", () => {
         },
     );
 
-    it.each([...UNDO_KEYS, ...REDO_KEYS])(
+    /** Presses the key on the canvas while recording what reaches the page. */
+    function pressReachingThePage(
+        client: Mounted,
+        key: KeyboardEventInit,
+    ): { event: KeyboardEvent; pageKeys: KeyboardEvent[] } {
+        const page = keysReachingThePage();
+        try {
+            return {
+                event: press(canvasElement(client), key),
+                pageKeys: page.keys,
+            };
+        } finally {
+            page.stop();
+        }
+    }
+
+    it.each(UNDO_KEYS)(
+        "when false, %s on the canvas leaves the history alone and reaches the page unprevented",
+        async (_name, key) => {
+            const client = mountClient({ undoRedoKeys: false });
+            await client.modeler.importText(buyingACinemaTicket);
+            // The removal stays on the canvas's undo stack, so an undo that
+            // reached the canvas would bring the story back.
+            removeEverythingByKeys(client);
+            const contentChanges = countContentChanges(client);
+
+            const { event, pageKeys } = pressReachingThePage(client, key);
+
+            expect(elementIds(client)).toEqual([]);
+            expect(contentChanges.count).toBe(0);
+            expect(event.defaultPrevented).toBe(false);
+            expect(pageKeys).toEqual([event]);
+        },
+    );
+
+    it.each(REDO_KEYS)(
         "when false, %s on the canvas leaves the history alone and reaches the page unprevented",
         async (_name, key) => {
             const client = mountClient({ undoRedoKeys: false });
             await client.modeler.importText(buyingACinemaTicket);
             const imported = elementIds(client);
             removeEverythingByKeys(client);
-            // The host's own history undoes, so the canvas has a redo too.
+            // The host's own history undoes, so the canvas has a redo that a
+            // redo reaching the canvas would apply.
             activeSession(client).get<CommandStack>("commandStack").undo();
             const contentChanges = countContentChanges(client);
-            const page = keysReachingThePage();
 
-            let event: KeyboardEvent;
-            try {
-                event = press(canvasElement(client), key);
-            } finally {
-                page.stop();
-            }
+            const { event, pageKeys } = pressReachingThePage(client, key);
 
             expect(elementIds(client)).toEqual(imported);
             expect(contentChanges.count).toBe(0);
             expect(event.defaultPrevented).toBe(false);
-            expect(page.keys).toEqual([event]);
+            expect(pageKeys).toEqual([event]);
         },
     );
 
@@ -236,16 +269,24 @@ describe("undoRedoKeys", () => {
         expect(elementIds(canvasOwned)).toEqual(imported);
     });
 
+    // Pins that nothing on the canvas intercepts the key in the text field,
+    // not the browser's own text undo, which an untrusted event never runs.
     it.each([true, false])(
-        "with undoRedoKeys %s, Ctrl+Z in an open label editor is the text field's",
+        "with undoRedoKeys %s, Ctrl+Z in an open label editor is not intercepted by the canvas",
         async (undoRedoKeys) => {
             const client = mountClient({ undoRedoKeys });
             await client.modeler.importText(buyingACinemaTicket);
-            const before = client.modeler.exportText();
             const session = activeSession(client);
-            const actor = session
-                .get<ElementRegistry>("elementRegistry")
-                .get("shape_1001") as CanvasElement;
+            const elementRegistry =
+                session.get<ElementRegistry>("elementRegistry");
+            // A removal on the undo stack, which a canvas undo would revert.
+            session
+                .get<Modeling>("modeling")
+                .removeElements([
+                    elementRegistry.get("shape_1003") as CanvasElement,
+                ]);
+            const before = client.modeler.exportText();
+            const actor = elementRegistry.get("shape_1001") as CanvasElement;
             session.get<DirectEditing>("directEditing").activate(actor);
             const contentChanges = countContentChanges(client);
             const textField = client.host.querySelector(
