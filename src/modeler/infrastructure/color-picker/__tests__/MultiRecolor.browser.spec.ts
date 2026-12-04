@@ -52,10 +52,11 @@ function recolorStory(colors: {
 }
 
 /**
- * A provider that answers every request at once with one color. The client
- * disposes a handle once it has applied the answer.
+ * A provider that answers every request at once with one color, or with the
+ * color the request offers. The client disposes a handle once it has applied
+ * the answer.
  */
-function answeringProvider(): {
+function answeringProvider({ echoOffered = false } = {}): {
     provider: ColorPickerProvider;
     answerWith(color: string): void;
     disposed(): number;
@@ -63,8 +64,8 @@ function answeringProvider(): {
     let answer = PICKED;
     let disposed = 0;
     return {
-        provider: () => ({
-            result: Promise.resolve(answer),
+        provider: (request) => ({
+            result: Promise.resolve(echoOffered ? request.color : answer),
             dispose: () => {
                 disposed++;
             },
@@ -179,6 +180,26 @@ describe("recoloring a selection", () => {
         expect(current.commandStack.canUndo()).toBe(false);
         expect(current.colorOf("alice")).toBeUndefined();
     });
+
+    // A host that applies the color it was offered, untouched.
+    it.each(["#ff000081", "#E92323FF"])(
+        "adds no undo step when the picker hands back the color %s it was offered",
+        async (stored) => {
+            const picker = answeringProvider({ echoOffered: true });
+            session = await sessionShowing(
+                recolorStory({ alice: stored }),
+                picker,
+            );
+            const current = session;
+
+            await current.diagram.events.none("story.changed", () =>
+                current.recolor(["alice"]),
+            );
+
+            expect(current.commandStack.canUndo()).toBe(false);
+            expect(current.colorOf("alice")).toBe(stored);
+        },
+    );
 
     it("recolors only the elements whose color changes, in one undo step", async () => {
         const picker = answeringProvider();

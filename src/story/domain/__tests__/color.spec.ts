@@ -59,6 +59,26 @@ describe("isSameColor", () => {
         expect(isSameColor("black", "#000")).toBe(true);
         expect(isSameColor(null, undefined)).toBe(true);
     });
+
+    it.each([
+        ["#E92323FF", "#e92323ff"],
+        ["#e92323", "#e92323ff"],
+        ["#f00", "#ff0000"],
+        ["#ff000081", "rgba(255, 0, 0, 0.506)"],
+        ["rgb(1, 2, 3)", "#010203"],
+    ])("matches %s with %s, which write the same color", (current, next) => {
+        expect(isSameColor(current, next)).toBe(true);
+    });
+
+    it("tells colors apart that differ in one alpha step", () => {
+        expect(isSameColor("#ff000081", "#ff000082")).toBe(false);
+        expect(isSameColor("#ff000081", "#ff0000")).toBe(false);
+    });
+
+    it("tells an unsupported color apart from any other", () => {
+        expect(isSameColor("white", "#ffffff")).toBe(false);
+        expect(isSameColor("white", "red")).toBe(false);
+    });
 });
 
 describe("colorToStore", () => {
@@ -134,6 +154,18 @@ describe("decideRecoloring", () => {
                 "rgba(1, 2, 3, .5)",
             ),
         ).toEqual([{ id: "alice", color: "#01020380" }]);
+    });
+
+    it("leaves out a target confirmed with another spelling of its color", () => {
+        expect(
+            decideRecoloring(
+                [
+                    { id: "alice", type: ACTOR, color: "#FF000081" },
+                    { id: "bob", type: ACTOR, color: "#e92323ff" },
+                ],
+                "rgba(255,0,0,0.506)",
+            ),
+        ).toEqual([{ id: "bob", color: "#ff000081" }]);
     });
 
     it("recolors an annotation whose link still shows another color", () => {

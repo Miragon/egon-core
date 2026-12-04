@@ -73,7 +73,7 @@ describe("ColorPickerCoordinator", () => {
 
         expect(subject.requested[0]).toMatchObject({
             elementIds: ["Actor_1"],
-            color: "rgba(18,52,86,0.5)",
+            color: "rgba(18,52,86,0.502)",
             anchor: { x: 120, y: 80 },
         });
     });

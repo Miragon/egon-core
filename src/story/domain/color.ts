@@ -3,7 +3,11 @@
  * decides. Whether a stored value expresses that default is notation knowledge.
  */
 
-import { isHexWithAlpha, rgbaToHex } from "../../shared/domain/colorConverter";
+import {
+    isHexWithAlpha,
+    rgbaToHex,
+    toRgbaHex,
+} from "../../shared/domain/colorConverter";
 import { ElementTypes } from "./elementTypes";
 
 export const DEFAULT_COLOR = "#000000";
@@ -46,14 +50,21 @@ export interface Recoloring {
     readonly color: string;
 }
 
-/** Every way of writing the default shows the same color. */
+/**
+ * Colors compare by value, not by spelling: a picker confirmed untouched may
+ * hand back the stored color in another case or notation. Every way of
+ * writing the default shows the same color.
+ */
 export function isSameColor(
     current: string | null | undefined,
     next: string | null | undefined,
 ): boolean {
-    return (
-        current === next || (isDefaultColor(current) && isDefaultColor(next))
-    );
+    const bothDefault = isDefaultColor(current) && isDefaultColor(next);
+    if (!current || !next || isDefaultColor(current) || isDefaultColor(next)) {
+        return bothDefault;
+    }
+    const currentHex = toRgbaHex(current);
+    return currentHex !== undefined && currentHex === toRgbaHex(next);
 }
 
 /** An element stored in alpha hex stays in alpha hex. */
