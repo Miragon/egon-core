@@ -59,7 +59,6 @@ interface NotYetMet {
 }
 
 const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
-    // Laws
     // Recommendations (API-4 holds the client to them)
     "L1 (recommended, 1.5): an accepted import cancels a running gesture, its release included, and a rejected one leaves it running":
         {
