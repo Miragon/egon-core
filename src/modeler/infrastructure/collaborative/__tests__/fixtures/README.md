@@ -48,10 +48,24 @@ work-object icon `Document`.
 | `removed-group-and-new-member.*`               | the box office removed, the cashier moved | a new member of the box office                | conflict: the member and the group    |
 | `two-titles.*`                                 | a new title                               | another new title                             | conflict: `domainStory.title`         |
 | `removed-icon-and-new-actor-with-it.*`         | the `System` icon removed                 | an actor drawn with `System`                  | conflict: the icon and the actor      |
+| `new-artwork-and-removed-icon.*`               | new artwork for the `System` icon         | the `System` icon removed                     | conflict: `iconSet.actors.System`     |
+| `removed-scope-and-new-domain-purity.*`        | the scope removed                         | the domain purity set to digitalized          | conflict: `domainStory.scope`         |
+| `two-origins.*`                                | the unknown envelope field `origin`       | another value of `origin`                     | conflict: `origin`                    |
+| `two-palette-orders.*`                         | the actor icons System, Person, Usher     | the actor icons Person, Usher, System         | conflict: `iconSet.actors`            |
+| `groups-in-each-other.*`                       | the box office put into the cafe          | the cafe put into the box office              | conflict: both groups                 |
+
+Two different reorderings need three icons that both sides share with the
+base, and a cycle needs two groups in the base, so `two-palette-orders` and
+`groups-in-each-other` bring their own `.base.egn`: `merge/base.egn` with the
+actor icon `Usher` after `System`, and with a second, empty group, the cafe.
+The contract's merge cases take one base and leave these two out;
+`mergeDomainStoryText.spec.ts` checks what they name, and
+`TextMerge.browser.spec.ts` checks their texts.
 
 The documents were built with the `aStory` builder, with each side's edit
 and each merge applied by hand, and written by `formatStoryDocumentText`;
-no merge was computed by the merge under test. Every byte was reviewed
+the later conflicting texts were written the same way from the parsed
+`merge/base.egn`. No merge was computed by the merge under test. Every byte was reviewed
 against the base. `TextMerge.browser.spec.ts` checks that each file imports
 into the collaborative client without a warning and exports to the same
 bytes.

@@ -30,6 +30,18 @@ import twoTitlesExternal from "./merge/two-titles.external.egn?raw";
 import twoTitlesDraft from "./merge/two-titles.draft.egn?raw";
 import removedIconExternal from "./merge/removed-icon-and-new-actor-with-it.external.egn?raw";
 import removedIconDraft from "./merge/removed-icon-and-new-actor-with-it.draft.egn?raw";
+import newArtworkExternal from "./merge/new-artwork-and-removed-icon.external.egn?raw";
+import newArtworkDraft from "./merge/new-artwork-and-removed-icon.draft.egn?raw";
+import removedScopeExternal from "./merge/removed-scope-and-new-domain-purity.external.egn?raw";
+import removedScopeDraft from "./merge/removed-scope-and-new-domain-purity.draft.egn?raw";
+import twoOriginsExternal from "./merge/two-origins.external.egn?raw";
+import twoOriginsDraft from "./merge/two-origins.draft.egn?raw";
+import twoPaletteOrdersBase from "./merge/two-palette-orders.base.egn?raw";
+import twoPaletteOrdersExternal from "./merge/two-palette-orders.external.egn?raw";
+import twoPaletteOrdersDraft from "./merge/two-palette-orders.draft.egn?raw";
+import groupsInEachOtherBase from "./merge/groups-in-each-other.base.egn?raw";
+import groupsInEachOtherExternal from "./merge/groups-in-each-other.external.egn?raw";
+import groupsInEachOtherDraft from "./merge/groups-in-each-other.draft.egn?raw";
 
 /**
  * The reviewed canonical texts of the text merge (ADR DOC-7), described in
@@ -69,6 +81,12 @@ export const DISJOINT_MERGES: readonly DisjointMergeFixture[] = [
 export interface ExpectedConflict extends ConflictingMergeFixture {
     /** What the merge names, in code-point order. */
     readonly conflictingIds: readonly string[];
+    /**
+     * The text both sides started from, when {@link MERGE_BASE} cannot hold
+     * the conflict. The contract's merge cases take one base, so they leave
+     * such a fixture out.
+     */
+    readonly base?: string;
 }
 
 export const CONFLICTING_MERGES: readonly ExpectedConflict[] = [
@@ -107,6 +125,38 @@ export const CONFLICTING_MERGES: readonly ExpectedConflict[] = [
         external: removedIconExternal,
         draft: removedIconDraft,
         conflictingIds: ["iconSet.actors.System", "shape_till"],
+    },
+    {
+        name: "new artwork for an icon outside, the icon removed in the draft",
+        external: newArtworkExternal,
+        draft: newArtworkDraft,
+        conflictingIds: ["iconSet.actors.System"],
+    },
+    {
+        name: "the scope removed outside, a new domain purity in the draft",
+        external: removedScopeExternal,
+        draft: removedScopeDraft,
+        conflictingIds: ["domainStory.scope"],
+    },
+    {
+        name: "two different values of one unknown envelope field",
+        external: twoOriginsExternal,
+        draft: twoOriginsDraft,
+        conflictingIds: ["origin"],
+    },
+    {
+        name: "two different orders of three actor icons",
+        base: twoPaletteOrdersBase,
+        external: twoPaletteOrdersExternal,
+        draft: twoPaletteOrdersDraft,
+        conflictingIds: ["iconSet.actors"],
+    },
+    {
+        name: "two groups that each side put into the other",
+        base: groupsInEachOtherBase,
+        external: groupsInEachOtherExternal,
+        draft: groupsInEachOtherDraft,
+        conflictingIds: ["shape_box_office", "shape_cafe"],
     },
 ];
 
@@ -148,11 +198,9 @@ export const INVALID_TEXTS: readonly string[] = [
 export const MERGE_FIXTURES: MergeFixtures = {
     base: MERGE_BASE,
     disjoint: [...DISJOINT_MERGES],
-    conflicting: CONFLICTING_MERGES.map(({ name, external, draft }) => ({
-        name,
-        external,
-        draft,
-    })),
+    conflicting: CONFLICTING_MERGES.filter(
+        (fixture) => fixture.base === undefined,
+    ).map(({ name, external, draft }) => ({ name, external, draft })),
     invalidTexts: [...INVALID_TEXTS],
     parse: readStoryDocumentText,
 };

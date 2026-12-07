@@ -36,15 +36,17 @@ describe("mergeDomainStoryText", () => {
     registerMergeConformance(mergeDomainStoryText, MERGE_FIXTURES, it);
 
     it.each(CONFLICTING_MERGES.map((fixture) => [fixture.name, fixture]))(
-        "names what conflicts: %s",
+        "names what conflicts, whichever side is the draft: %s",
         (_name, fixture) => {
+            const base = fixture.base ?? MERGE_BASE;
             expect(
                 conflictOf(() =>
-                    mergeDomainStoryText(
-                        MERGE_BASE,
-                        fixture.external,
-                        fixture.draft,
-                    ),
+                    mergeDomainStoryText(base, fixture.external, fixture.draft),
+                ).conflictingIds,
+            ).toEqual(fixture.conflictingIds);
+            expect(
+                conflictOf(() =>
+                    mergeDomainStoryText(base, fixture.draft, fixture.external),
                 ).conflictingIds,
             ).toEqual(fixture.conflictingIds);
         },
