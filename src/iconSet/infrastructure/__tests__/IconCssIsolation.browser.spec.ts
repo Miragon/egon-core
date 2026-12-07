@@ -275,7 +275,7 @@ describe.each<HostLayout>(["separate hosts", "shared host"])(
             diagram.cleanup();
         }
 
-        it("keeps palette and context-pad masks isolated through replacement and import", async () => {
+        it("keeps palette and context-pad masks isolated through icon-set replacement and an import applied in place", async () => {
             const { first, firstProbe, second, secondProbe } = await pair();
 
             const secondBeforeReplacement = snapshot(secondProbe, "B");
@@ -290,22 +290,22 @@ describe.each<HostLayout>(["separate hosts", "shared host"])(
             const secondAfterLoad = snapshot(secondProbe, "D");
             const firstBeforeImport = firstProbe.active();
             first.client.import(story("A"));
-            expect(firstProbe.active().scopeId).not.toBe(
-                firstBeforeImport.scopeId,
-            );
-            expect(firstBeforeImport.canvasContainer.isConnected).toBe(false);
-            expect(firstBeforeImport.styleElement.isConnected).toBe(false);
+            // Applied in place: the session, its scope and its stylesheet
+            // stay (ADR ARC-8).
+            expect(firstProbe.active()).toBe(firstBeforeImport);
+            expect(firstBeforeImport.canvasContainer.isConnected).toBe(true);
+            expect(firstBeforeImport.styleElement.isConnected).toBe(true);
             snapshot(firstProbe, "A");
             expect(snapshot(secondProbe, "D")).toEqual(secondAfterLoad);
 
             const firstAfterImport = snapshot(firstProbe, "A");
             const secondBeforeImport = secondProbe.active();
             second.client.import(story("B"));
-            expect(secondProbe.active().scopeId).not.toBe(
-                secondBeforeImport.scopeId,
-            );
-            expect(secondBeforeImport.canvasContainer.isConnected).toBe(false);
-            expect(secondBeforeImport.styleElement.isConnected).toBe(false);
+            // Applied in place: the session, its scope and its stylesheet
+            // stay (ADR ARC-8).
+            expect(secondProbe.active()).toBe(secondBeforeImport);
+            expect(secondBeforeImport.canvasContainer.isConnected).toBe(true);
+            expect(secondBeforeImport.styleElement.isConnected).toBe(true);
             expect(snapshot(firstProbe, "A")).toEqual(firstAfterImport);
             snapshot(secondProbe, "B");
         });

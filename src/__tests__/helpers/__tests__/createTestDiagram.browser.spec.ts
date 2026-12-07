@@ -75,7 +75,7 @@ describe("createTestDiagram (browser)", () => {
             expect(registry.get("group_first")).toBeDefined();
         });
 
-        it("follows the editor session an import promotes", async () => {
+        it("resolves in the live editor session, which an import applies the story to in place", async () => {
             diagram = await createTestDiagram();
             diagram.client.import(storyWithGroup("group_first"));
             const before = diagram.services.get<CommandStack>("commandStack");
@@ -84,7 +84,7 @@ describe("createTestDiagram (browser)", () => {
             const registry =
                 diagram.services.get<ElementRegistry>("elementRegistry");
 
-            expect(diagram.services.get("commandStack")).not.toBe(before);
+            expect(diagram.services.get("commandStack")).toBe(before);
             expect(registry.get("group_second")).toBeDefined();
             expect(registry.get("group_first")).toBeUndefined();
         });

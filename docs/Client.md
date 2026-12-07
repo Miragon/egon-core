@@ -183,10 +183,45 @@ leftovers (`$type`, `$descriptor`, `di`) and `children` are dropped on import
 and never written.
 
 The replacement is atomic: parsing, icon preparation, module construction, and
-rendering happen in an isolated editor session. If any of them throws, the
-current story, icons, metadata, viewport, undo/redo history, subscriptions, and
-live element identities remain unchanged. A successful replacement preserves
-the viewport and starts with an empty undo/redo history.
+rendering are first rehearsed in an isolated editor session. If any of them
+throws, the current story, icons, metadata, viewport, undo/redo history,
+subscriptions, and live element identities remain unchanged. A successful
+replacement preserves the viewport, starts with an empty undo/redo history and
+fires no `story.changed`.
+
+### The canvas across an import
+
+Once the rehearsal succeeded, the story is drawn into the canvas the user
+already sees. The canvas element (the focusable `<svg>` inside `container`),
+its focus and its keys stay:
+
+- A host may keep a reference to the canvas element across imports. A canvas
+  that had the focus keeps it, so the next key the user presses still acts on
+  the canvas.
+- The import clears the selection and selects nothing again.
+- A drag the user holds on an element, or a placement from the palette, is
+  cancelled; a pan of the view goes on from the view the import left or the
+  host sets after it.
+- `additionalModules` are not constructed again for each import. An extension
+  module of the shown story sees `diagram.clear` on each import instead of
+  `diagram.destroy`, so per-document state it resets on `diagram.destroy` must
+  also be reset on `diagram.clear`. The module is still constructed for each
+  rehearsal and static image export, and destroyed with it.
+
+In two rare cases the canvas element is still replaced, its focus is lost and
+the extension modules of the shown story see `diagram.destroy`:
+
+- an import requested while the editor runs a command, for example from a
+  color-picker provider's `dispose()` that the deletion of the element it
+  colors calls;
+- an import whose drawing fails in the shown canvas after the rehearsal
+  succeeded, when drawing the previous story again fails too. The previous
+  story is then shown in a new canvas and the import throws.
+
+When only the drawing in the shown canvas fails, the previous story is drawn
+again in the same canvas, with its version and unsaved state but without its
+undo/redo history, and the import throws. An open color-picker request is
+closed then, and a running replay stops.
 
 The isolated session is laid out off screen, attached to the document and as
 large as the canvas's content box, so an import works the same while the
@@ -583,3 +618,9 @@ The raw plugin is intentionally not public. Pass diagram-js modules through
 `EgonClient.create(config, additionalModules)` when a host needs an extension;
 all persistence, dialogs, notifications, downloads, configuration drafts, and
 playback controls remain host-owned.
+
+Each module is constructed once for the editor session the user sees, and once
+for every import rehearsal and static image export, which destroy their
+instance afterwards. An import keeps the shown session: its instance sees
+`diagram.clear` before the imported story is drawn, not `diagram.destroy` (see
+[The canvas across an import](#the-canvas-across-an-import)).

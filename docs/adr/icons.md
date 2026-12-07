@@ -320,7 +320,10 @@ make every consumer ship that artwork, including hosts with their own catalog.
   created with are no icon-set edit, and a replaced icon keeps its place in
   the order; [API-1](public-api.md#api-1),
   [API-2](public-api.md#api-2), [API-3](public-api.md#api-3),
-  [ICO-4](#ico-4) and [ARC-4](architecture.md#arc-4) were edited to match
+  [ICO-4](#ico-4) and [ARC-4](architecture.md#arc-4) were edited to match;
+  2026-12-07 an import applied in place begins the editor session anew
+  without a new session, and a story drawn again after an import failed in
+  place keeps the flag ([ARC-8](architecture.md#arc-8))
 - Enforced by: `IconSetEdits.browser.spec.ts` (through `EgonClient`),
   `createCollaborativeModeler.browser.spec.ts` and the conformance kit's L3
   case (through the collaborative facade), the domain specs of
@@ -362,8 +365,11 @@ requires a change event for every edit that changes the exported text
   ([ARC-7](architecture.md#arc-7)).
 - An icon-set edit sets the editor session's dirty flag. The flag stays set
   when undo later takes back every command, because the edit is not on the
-  undo history; only the next import, which starts a new editor session,
-  clears it. The domain object `DirtyFlag` owns this rule.
+  undo history; only the next import, which begins the editor session anew,
+  clears it, also when it is applied in place to the same canvas
+  ([ARC-8](architecture.md#arc-8)). An import that fails in place and draws
+  the previous story again restores the flag it had. The domain object
+  `DirtyFlag` owns this rule.
 - The icons a client is created with (`defaultIcons`) are part of setting up
   its first editor session, not an icon-set edit: the new client starts
   clean, and no story change follows. Every later `loadIcons`, `addIcon`,

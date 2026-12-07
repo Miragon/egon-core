@@ -30,9 +30,23 @@ function replayableStory(): DomainStoryDocument {
         .toDocument(TEST_ICON_SET);
 }
 
+function twoStepStory(): DomainStoryDocument {
+    return aStory()
+        .actor("actor_alice", { icon: TEST_ICON_NAMES.person, label: "Alice" })
+        .workObject("work_invoice", {
+            icon: TEST_ICON_NAMES.document,
+            label: "Invoice",
+        })
+        .actor("actor_bob", { icon: TEST_ICON_NAMES.person, label: "Bob" })
+        .activity("actor_alice", "work_invoice", { label: "writes", number: 1 })
+        .activity("actor_bob", "work_invoice", { label: "reads", number: 2 })
+        .toDocument(TEST_ICON_SET);
+}
+
 /**
- * The replay follows each new live session that an import promotes
- * (ADR EDT-4). Browser tier: every case imports a story (ADR TST-2).
+ * An import stops a running replay and keeps its group setting, in the live
+ * session it draws the story into again (ADR ARC-8, ADR EDT-4). Browser
+ * tier: every case imports a story (ADR TST-2).
  */
 describe("SessionReplay across an import", () => {
     let diagram: TestDiagram | undefined;
@@ -72,6 +86,24 @@ describe("SessionReplay across an import", () => {
         expect(replayChanged).toHaveBeenCalledWith(
             expect.objectContaining({ active: false }),
         );
+    });
+
+    it("leaves no element of the imported story hidden or marked as the current step", async () => {
+        diagram = await createTestDiagram();
+        const { client, container } = diagram;
+        client.import(twoStepStory());
+        client.startReplay();
+        expect(
+            container.querySelectorAll(".egon-replay-hidden").length,
+        ).toBeGreaterThan(0);
+
+        client.import(twoStepStory());
+
+        expect(
+            container.querySelectorAll(
+                ".egon-replay-hidden, .egon-replay-current",
+            ),
+        ).toHaveLength(0);
     });
 
     it("tells the host nothing when no replay was running", async () => {

@@ -4,6 +4,7 @@ import "diagram-js/assets/diagram-js.css";
 import "../../../../styles.scss";
 
 import type Canvas from "diagram-js/lib/core/Canvas";
+import type EventBus from "diagram-js/lib/core/EventBus";
 import type { ModuleDeclaration } from "didi";
 import type { CollaborativeModeler } from "@miragon/modeler-api";
 import { attachedHost } from "@miragon/modeler-api/conformance";
@@ -24,7 +25,11 @@ import filingAnInvoice from "./fixtures/filing-an-invoice.egn?raw";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
-/** Follows the canvas of every editor session; the newest is the live one. */
+/**
+ * Follows the canvas of every editor session that is not destroyed. Between
+ * imports that is only the live one, since an import lets its rehearsal go
+ * (ADR ARC-8).
+ */
 function canvasProbe(): { module: ModuleDeclaration; canvas(): Canvas } {
     const canvases: Canvas[] = [];
     return {
@@ -34,8 +39,12 @@ function canvasProbe(): { module: ModuleDeclaration; canvas(): Canvas } {
                 "factory",
                 [
                     "canvas",
-                    (canvas: Canvas) => {
+                    "eventBus",
+                    (canvas: Canvas, eventBus: EventBus) => {
                         canvases.push(canvas);
+                        eventBus.on("diagram.destroy", () => {
+                            canvases.splice(canvases.indexOf(canvas), 1);
+                        });
                         return {};
                     },
                 ],

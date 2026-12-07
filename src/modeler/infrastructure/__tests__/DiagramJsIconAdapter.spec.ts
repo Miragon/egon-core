@@ -279,7 +279,7 @@ describe("DiagramJsIconAdapter", () => {
             ).toEqual(["dst.config.changed"]);
         });
 
-        it("uses the active diagram after a session promotion", () => {
+        it("uses the active diagram after a promotion, which an import makes only when it takes the swap or its last fallback (ADR ARC-8)", () => {
             const first = createMockDiagramServices();
             const promoted = createMockDiagramServices();
             let active = first.mockDiagram;
