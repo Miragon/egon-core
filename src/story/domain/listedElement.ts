@@ -23,12 +23,14 @@ interface SnapshotBox {
 }
 
 /**
- * What the domain needs to know of one thing on the canvas, whether or not it
- * is an element. `name` and `text` are the element record's own fields, read
- * as they stand, so the rules here decide what counts as a label. A shape has
- * a box; an activity or an annotation link has waypoints.
+ * What the domain needs to know of one item the canvas holds: an element, or
+ * something that is not one, such as the canvas root or a shape that only
+ * labels another; `isListedElement` tells them apart. `name` and `text` are
+ * the item's own fields, read as they stand, so the rules here decide what
+ * counts as a label or an annotation's text. A shape has a box; an activity
+ * or an annotation link has waypoints.
  */
-export interface ElementSnapshot {
+export interface CanvasItemSnapshot {
     readonly id: string;
     readonly type?: string;
     readonly name?: unknown;
@@ -38,19 +40,20 @@ export interface ElementSnapshot {
 }
 
 /**
- * An element as a host addresses it. `label` is the element's label, or an
- * annotation's text, which a host shows the same way.
+ * An element as a host addresses it, with the words it shows: the label of an
+ * actor, a work object, an activity or a group, or the text of an annotation.
  */
 export interface ListedElement {
     readonly id: string;
     readonly label?: string;
+    readonly text?: string;
 }
 
 /**
  * Whether a host can address the element: one of the six element types. The
  * canvas root and anything without a story type are not elements.
  */
-export function isListedElement(snapshot: ElementSnapshot): boolean {
+export function isListedElement(snapshot: CanvasItemSnapshot): boolean {
     return (
         isActor(snapshot) ||
         isWorkObject(snapshot) ||
@@ -61,40 +64,41 @@ export function isListedElement(snapshot: ElementSnapshot): boolean {
     );
 }
 
-/** The elements among the snapshots, in the order given. */
+/**
+ * The elements among the snapshots, each once, where it was first given: a
+ * host addresses an element by its id, so one id never names two entries.
+ */
 export function listedElements(
-    snapshots: readonly ElementSnapshot[],
+    snapshots: readonly CanvasItemSnapshot[],
 ): ListedElement[] {
-    return snapshots.filter(isListedElement).map(toListedElement);
+    const firstById = new Map<string, CanvasItemSnapshot>();
+    for (const snapshot of snapshots.filter(isListedElement)) {
+        if (!firstById.has(snapshot.id)) {
+            firstById.set(snapshot.id, snapshot);
+        }
+    }
+    return [...firstById.values()].map(toListedElement);
 }
 
 /**
  * The ids of the selected elements, each once, where it was first selected.
  */
 export function selectedElementIds(
-    selected: readonly ElementSnapshot[],
+    selected: readonly CanvasItemSnapshot[],
 ): string[] {
     return [...new Set(selected.filter(isListedElement).map(({ id }) => id))];
 }
 
-function toListedElement(snapshot: ElementSnapshot): ListedElement {
-    const label = labelOf(snapshot);
-    return label === undefined
-        ? { id: snapshot.id }
-        : { id: snapshot.id, label };
-}
-
 /**
- * An empty label or one that is not text gives the host nothing to show, so
- * it counts as none.
+ * An empty label or text, or one that is not a string, gives the host nothing
+ * to show, so it counts as none.
  */
-function labelOf(snapshot: ElementSnapshot): string | undefined {
+function toListedElement(snapshot: CanvasItemSnapshot): ListedElement {
+    const { id } = snapshot;
     const field = semanticLabelField({ type: snapshot.type });
-    const value =
-        field === "name"
-            ? snapshot.name
-            : field === "text"
-              ? snapshot.text
-              : undefined;
-    return typeof value === "string" && value !== "" ? value : undefined;
+    const value = field && snapshot[field];
+    if (typeof value !== "string" || value === "") {
+        return { id };
+    }
+    return field === "name" ? { id, label: value } : { id, text: value };
 }

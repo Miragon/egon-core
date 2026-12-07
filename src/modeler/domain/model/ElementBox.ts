@@ -2,7 +2,7 @@ import {
     isActivity,
     isConnection,
 } from "../../../story/domain/elementPredicates";
-import type { ElementSnapshot } from "../../../story/domain/listedElement";
+import type { CanvasItemSnapshot } from "../../../story/domain/listedElement";
 import type { ContentBoundsData } from "./FreeArea";
 import { Viewport } from "./Viewport";
 
@@ -15,11 +15,12 @@ interface Point {
  * The element's box in diagram coordinates: a shape's own box, or the box
  * around the waypoints of a connection, an activity or an annotation link
  * (`isConnection` matches only the annotation link's type). A box without
- * width or height is a box; one that is not finite or has a negative size is
- * unknown, so a broken element shows instead of being measured as some box.
+ * width or height is a box. One that is not finite or has a negative size is
+ * unknown rather than a guessed box, so a caller never fits, reveals or
+ * outlines a broken element at a made-up place.
  */
 export function elementBox(
-    element: ElementSnapshot,
+    element: CanvasItemSnapshot,
 ): ContentBoundsData | undefined {
     const box =
         isActivity(element) || isConnection(element)
@@ -50,18 +51,23 @@ export function unionOfBoxes(
 
 /**
  * The box of everything the canvas draws of the story. The drawn layer's
- * measured box includes the labels, so it wins whenever the canvas could
- * measure it. A hidden canvas measures nothing or an empty box; then the
- * element boxes, which come from the model, are all there is. An empty story
- * has no content bounds.
+ * measured box includes the labels, so it is the content bounds whenever the
+ * canvas could measure it. It still has to cover every element box: an
+ * element the drawn layer does not show, such as one a replay hides, keeps
+ * its box, and a host fits to the content bounds expecting every element
+ * inside. A hidden canvas measures nothing or an empty box; then the element
+ * boxes, which come from the model, are all there is. An empty story has no
+ * content bounds.
  */
 export function contentBounds(
     drawnLayer: ContentBoundsData | undefined,
     elementBoxes: readonly ContentBoundsData[],
 ): ContentBoundsData | undefined {
-    return drawnLayer !== undefined && Viewport.isShowable(drawnLayer)
-        ? fourFieldsOf(drawnLayer)
-        : unionOfBoxes(elementBoxes);
+    const measured =
+        drawnLayer !== undefined && Viewport.isShowable(drawnLayer)
+            ? [drawnLayer]
+            : [];
+    return unionOfBoxes([...measured, ...elementBoxes]);
 }
 
 /** No waypoints span an infinite box, which is not measurable. */

@@ -6,7 +6,9 @@ import type { ViewportData } from "./Viewport";
  * that already shows it stays where it is, so revealing an element the user
  * can see does not move the canvas under them. Otherwise the box is centred
  * at the same zoom, which also keeps it in view when it is larger than the
- * view.
+ * view. The result has only the four fields of a view, also when it is
+ * unmoved, so a caller compares it by value (`Viewport.equals`), never by
+ * identity.
  */
 export function viewRevealing(
     view: ViewportData,
@@ -19,7 +21,7 @@ export function viewRevealing(
         box.x + box.width + padding <= view.x + view.width &&
         box.y + box.height + padding <= view.y + view.height;
     if (shows) {
-        return view;
+        return { x: view.x, y: view.y, width: view.width, height: view.height };
     }
     return {
         x: box.x + box.width / 2 - view.width / 2,

@@ -12,6 +12,18 @@ describe("the view that reveals an element", () => {
         ).toStrictEqual(view);
     });
 
+    it("keeps only the four fields of an unmoved view", () => {
+        const viewbox = { ...view, scale: 1, inner: {}, outer: {} };
+
+        expect(
+            viewRevealing(
+                viewbox,
+                { x: 100, y: 100, width: 50, height: 60 },
+                20,
+            ),
+        ).toStrictEqual({ x: 0, y: 0, width: 800, height: 600 });
+    });
+
     it("centres an element outside the view, at the same zoom", () => {
         // The element's centre is (1050, 540).
         expect(

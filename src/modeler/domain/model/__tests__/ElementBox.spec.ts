@@ -210,7 +210,7 @@ describe("the content bounds of a story", () => {
     const actorBox = { x: 100, y: 100, width: 50, height: 60 };
     const workObjectBox = { x: 300, y: 120, width: 40, height: 40 };
 
-    it("is the drawn layer's measured box, which includes the labels", () => {
+    it("is the drawn layer's measured box, which includes the labels, when it covers every element box", () => {
         expect(
             contentBounds({ x: 80, y: 95, width: 290, height: 90 }, [
                 actorBox,
@@ -220,15 +220,40 @@ describe("the content bounds of a story", () => {
     });
 
     it("keeps only the four fields of the measured box", () => {
-        const measured = { x: 1, y: 2, width: 3, height: 4, bottom: 6 };
+        const measured = { x: 1, y: 2, width: 300, height: 400, bottom: 402 };
 
         expect(contentBounds(measured, [actorBox])).toStrictEqual({
             x: 1,
             y: 2,
-            width: 3,
-            height: 4,
+            width: 300,
+            height: 400,
         });
     });
+
+    it.each([
+        [
+            "right and below",
+            { x: 500, y: 300, width: 50, height: 60 },
+            // x runs from 80 to 550 and y from 95 to 360.
+            { x: 80, y: 95, width: 470, height: 265 },
+        ],
+        [
+            "left and above",
+            { x: -20, y: 40, width: 50, height: 60 },
+            // x runs from -20 to 370 and y from 40 to 185.
+            { x: -20, y: 40, width: 390, height: 145 },
+        ],
+    ])(
+        "covers an element box that lies %s of the measured box, as an element the drawn layer hides",
+        (_case, hiddenActorBox, expected) => {
+            expect(
+                contentBounds({ x: 80, y: 95, width: 290, height: 90 }, [
+                    actorBox,
+                    hiddenActorBox,
+                ]),
+            ).toStrictEqual(expected);
+        },
+    );
 
     it("is the union of the element boxes when the canvas has no size to measure in", () => {
         // x runs from 100 to 340 and y from 100 to 160.

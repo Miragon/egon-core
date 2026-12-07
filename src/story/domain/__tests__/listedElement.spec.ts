@@ -46,12 +46,30 @@ describe("which elements a story lists", () => {
         ]);
     });
 
+    it("lists an element given twice once, where it was first given", () => {
+        expect(
+            listedElements([
+                {
+                    id: "actor_1",
+                    type: "domainStory:actorPerson",
+                    name: "Clerk",
+                },
+                { id: "group_1", type: "domainStory:group" },
+                {
+                    id: "actor_1",
+                    type: "domainStory:actorPerson",
+                    name: "Other",
+                },
+            ]),
+        ).toStrictEqual([{ id: "actor_1", label: "Clerk" }, { id: "group_1" }]);
+    });
+
     it("lists nothing for an empty story", () => {
         expect(listedElements([])).toStrictEqual([]);
     });
 });
 
-describe("the label a listed element reports", () => {
+describe("the label or text a listed element reports", () => {
     it.each([
         ["an actor", "domainStory:actorPerson", "Clerk"],
         ["a work object", "domainStory:workObjectDocument", "Invoice"],
@@ -75,10 +93,10 @@ describe("the label a listed element reports", () => {
                     text: "Only on weekdays",
                 },
             ]),
-        ).toStrictEqual([{ id: "annotation_1", label: "Only on weekdays" }]);
+        ).toStrictEqual([{ id: "annotation_1", text: "Only on weekdays" }]);
     });
 
-    it("reports no label for an annotation link, which has none", () => {
+    it("reports neither label nor text for an annotation link, which has none", () => {
         expect(
             listedElements([
                 {
@@ -104,13 +122,16 @@ describe("the label a listed element reports", () => {
         ).toStrictEqual([{ id: "actor_1" }]);
     });
 
-    it("reports no label when an annotation's text is empty", () => {
+    it.each([
+        ["empty", ""],
+        ["not text", 42],
+    ])("reports no text when an annotation's text is %s", (_case, text) => {
         expect(
             listedElements([
                 {
                     id: "annotation_1",
                     type: "domainStory:textAnnotation",
-                    text: "",
+                    text,
                 },
             ]),
         ).toStrictEqual([{ id: "annotation_1" }]);
