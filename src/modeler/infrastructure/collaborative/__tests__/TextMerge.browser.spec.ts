@@ -36,6 +36,9 @@ afterEach(() => {
 
 const EVERY_FIXTURE_TEXT: readonly (readonly [string, string])[] = [
     ["the base", MERGE_BASE],
+    ...CONFLICTING_MERGES.flatMap(({ name, base }) =>
+        base === undefined ? [] : [[`${name} (base)`, base] as const],
+    ),
     ...[...DISJOINT_MERGES, ...CONFLICTING_MERGES].flatMap(
         ({ name, external, draft }) =>
             [
@@ -62,6 +65,23 @@ describe("a merged story document text in the collaborative client", () => {
             expect(modeler.exportText()).toBe(merged);
         },
     );
+
+    it("writes an icon set without icons without its name, so the merge never keeps one", async () => {
+        const named = JSON.parse(MERGE_BASE) as {
+            iconSet: Record<string, unknown>;
+            domainStory: { businessObjects: unknown[] };
+        };
+        named.iconSet = { name: "Multiplex", actors: {}, workObjects: {} };
+        named.domainStory.businessObjects = [];
+        const modeler = mountClient();
+
+        const { warnings } = await modeler.importText(JSON.stringify(named));
+
+        expect(warnings).toEqual([]);
+        expect(
+            (JSON.parse(modeler.exportText()) as typeof named).iconSet,
+        ).toEqual({ name: "", actors: {}, workObjects: {} });
+    });
 
     it.each(EVERY_FIXTURE_TEXT)(
         "holds %s as a canonical text: it imports without a warning and exports to the same bytes",

@@ -557,8 +557,8 @@ the member to the background ([DOC-2](#doc-2)).
   a cycle the import would break; the merge names both.
 - **Sequence numbers are never renumbered.** When both sides add numbered
   activities that end up with the same sequence number, the merge keeps both
-  exactly as each side wrote them. Numbers the editor changed on existing
-  activities are changes to those activities.
+  exactly as each side wrote them. Sequence numbers the editor changed on
+  existing activities are changes to those activities.
 - **Metadata value by value:** `title`, `description` and `version` each as
   one value, the `scope` value by value (`granularity`, `pointInTime`,
   `domainPurity`). A scope that one side removed and the other gave a new
@@ -567,8 +567,17 @@ the member to the background ([DOC-2](#doc-2)).
   artwork one value, per icon category, so an icon offered for actors and
   for work objects merges twice. An icon that one side removed while the
   other side draws a merged element with it is a conflict naming the icon
-  and the element, because the element would lose its artwork. An element
-  whose icon no side's icon set held is left as it is.
+  and every such element, because the element would lose its artwork. A
+  side that lacks the icon and holds the element exactly as merged already
+  drew it without the artwork ([ICO-7](icons.md#ico-7)), so that element is
+  no conflict; an unchanged side therefore keeps such a text byte for byte
+  (M1), and a change to the element on the other side is a conflict. An
+  element whose icon no side's icon set held is left as it is.
+- **An icon set without icons has no name:** the export writes none
+  ([ICO-6](icons.md#ico-6)), so a merged icon set whose palettes are both
+  empty but whose `name` is not empty conflicts under `iconSet.name`, for
+  example a new name on one side against the removal of every icon on the
+  other.
 - **The palette order** ([ICO-3](icons.md#ico-3)) of each dictionary is the
   order of the side that reordered the icons it shares with the base, or the
   draft's when neither or both did alike. The other side's new icons go
@@ -606,8 +615,8 @@ the member to the background ([DOC-2](#doc-2)).
   removed:** that is the import's repair, and it loses what the user drew
   without asking.
 - **Renumber activities that share a sequence number:** the merge would
-  change activities that neither side touched, and numbers can be shared on
-  purpose ([parallel activities](../../GLOSSARY.md)).
+  change activities that neither side touched, and sequence numbers can be
+  shared on purpose ([parallel activities](../../GLOSSARY.md)).
 - **Order a palette by the contract's `mergeItemsById` helper:** the
   helper lives in a package the domain may not import
   ([ARC-1](architecture.md#arc-1)). It also lets the outside's order lead

@@ -83,7 +83,9 @@ export function mergeStoryDocuments(
 
     checkReferences(elements, context);
     checkGroupCycles(elements, context.conflicts);
-    checkUsedIcons(elements, sides, asFieldRecord(merged["iconSet"]), context);
+    const mergedIconSet = asFieldRecord(merged["iconSet"]);
+    checkUsedIcons(elements, sides, mergedIconSet, context);
+    checkNameOfIconSetWithoutIcons(mergedIconSet, context.conflicts);
 
     if (context.conflicts.size > 0) {
         return {
@@ -357,9 +359,12 @@ function checkGroupCycles(
 }
 
 /**
- * An element may not lose the artwork of its icon: an icon that a side's
- * icon set offered and the merged one lacks conflicts under its path when a
- * merged element is drawn with it, and that element is named too.
+ * An element may not lose the artwork of its icon: when the merged icon set
+ * lacks the icon of a merged element and a side's icon set lacks it too, the
+ * icon and the element conflict, unless such a side holds the element as
+ * merged, because that side drew it without the artwork already. Every such
+ * element is named. When every side offers the icon, its artwork conflict
+ * already names it.
  */
 function checkUsedIcons(
     elements: readonly ElementRecord[],
@@ -367,29 +372,61 @@ function checkUsedIcons(
     mergedIconSet: FieldRecord,
     context: MergeContext,
 ): void {
-    const iconSets = mapSides(sides, (side) => asFieldRecord(side["iconSet"]));
+    const documents = [sides.base, sides.external, sides.draft];
     for (const element of elements) {
         const category = iconCategoryOf(element);
         const palette = category && mergedIconSet[category];
         if (!category || palette === undefined) continue;
         const iconName = getIconId(element.type);
-        const path = `iconSet.${category}.${iconName}`;
-        const offeredBefore = [
-            iconSets.base,
-            iconSets.external,
-            iconSets.draft,
-        ].some((iconSet) =>
-            hasOwnField(asFieldRecord(iconSet[category]), iconName),
+        if (hasOwnField(asFieldRecord(palette), iconName)) continue;
+        const documentsWithoutIcon = documents.filter(
+            (document) => !offersIcon(document, category, iconName),
         );
-        if (
-            offeredBefore &&
-            !hasOwnField(asFieldRecord(palette), iconName) &&
-            !context.conflicts.has(path)
-        ) {
-            context.conflicts.add(path);
+        const drawnWithoutArtwork = documentsWithoutIcon.some((document) =>
+            sameJsonValue(elementOf(document, element.id), element),
+        );
+        if (documentsWithoutIcon.length > 0 && !drawnWithoutArtwork) {
+            context.conflicts.add(`iconSet.${category}.${iconName}`);
             context.conflicts.add(element.id);
         }
     }
+}
+
+/**
+ * The export writes an icon set without icons without its name (ADR ICO-6),
+ * so a merged name for one would not survive the import: a conflict.
+ */
+function checkNameOfIconSetWithoutIcons(
+    mergedIconSet: FieldRecord,
+    conflicts: Set<string>,
+): void {
+    const palettes = ICON_CATEGORIES.map((category) => mergedIconSet[category]);
+    if (palettes.some((palette) => palette === undefined)) return;
+    const withoutIcons = palettes.every(
+        (palette) => Object.keys(asFieldRecord(palette)).length === 0,
+    );
+    if (withoutIcons && mergedIconSet["name"] !== "") {
+        conflicts.add("iconSet.name");
+    }
+}
+
+function offersIcon(
+    document: FieldRecord,
+    category: IconCategory,
+    iconName: string,
+): boolean {
+    const iconSet = asFieldRecord(document["iconSet"]);
+    return hasOwnField(asFieldRecord(iconSet[category]), iconName);
+}
+
+function elementOf(
+    document: FieldRecord,
+    id: string,
+): ElementRecord | undefined {
+    const story = asFieldRecord(document["domainStory"]);
+    return (story["businessObjects"] as readonly ElementRecord[]).find(
+        (element) => element.id === id,
+    );
 }
 
 function iconCategoryOf(element: ElementRecord): IconCategory | undefined {

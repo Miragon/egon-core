@@ -529,12 +529,12 @@ describe("merging story documents (ADR DOC-7)", () => {
             expect(merged).toEqual(
                 inIdOrder(edited(BASE, addElement(pays), addElement(checks))),
             );
-            const numbers = (
+            const sequenceNumbers = (
                 merged?.domainStory.businessObjects as ElementRecord[]
             )
                 .filter((element) => element.type === "domainStory:activity")
                 .map(({ id, number }) => [id, number]);
-            expect(numbers).toEqual([
+            expect(sequenceNumbers).toEqual([
                 ["buys", 1],
                 ["checks", 3],
                 ["hands_over", 2],
@@ -843,23 +843,121 @@ describe("merging story documents (ADR DOC-7)", () => {
             ).toEqual(["iconSet.actors"]);
         });
 
+        const systemActor: ElementRecord = {
+            id: "till",
+            type: "domainStory:actorSystem",
+            name: "Till",
+            x: 700,
+            y: 100,
+            width: 75,
+            height: 75,
+        };
+        const removeSystemIcon = (story: EditableStory) => {
+            delete story.iconSet.actors["System"];
+        };
+
         it("conflicts on an icon one side removed while the other side drew an element with it", () => {
-            const systemActor: ElementRecord = {
-                id: "till",
-                type: "domainStory:actorSystem",
-                name: "Till",
-                x: 700,
-                y: 100,
-                width: 75,
-                height: 75,
-            };
             expectConflict(
-                edited(BASE, (story) => {
-                    delete story.iconSet.actors["System"];
-                }),
+                edited(BASE, removeSystemIcon),
                 edited(BASE, addElement(systemActor)),
                 ["iconSet.actors.System", "till"],
             );
+        });
+
+        it("names every element drawn with an icon one side removed", () => {
+            const zebra: ElementRecord = {
+                ...systemActor,
+                id: "zebra",
+                name: "Zebra",
+                y: 300,
+            };
+            expectConflict(
+                edited(BASE, removeSystemIcon),
+                edited(BASE, addElement(systemActor), addElement(zebra)),
+                ["iconSet.actors.System", "till", "zebra"],
+            );
+        });
+
+        it("names a new element drawn with an icon whose artwork one side changed and the other removed", () => {
+            expectConflict(
+                edited(
+                    BASE,
+                    (story) => {
+                        story.iconSet.actors["System"] = "<svg>system 2</svg>";
+                    },
+                    addElement(systemActor),
+                ),
+                edited(BASE, removeSystemIcon),
+                ["iconSet.actors.System", "till"],
+            );
+        });
+
+        describe("an element the removing side kept as it was", () => {
+            const withTill = edited(BASE, addElement(systemActor));
+            const withoutSystemIcon = edited(withTill, removeSystemIcon);
+
+            it("M1: takes an outside text whose icon set lacks the icon of an element it kept", () => {
+                expect(mergedOf(withTill, withoutSystemIcon, withTill)).toEqual(
+                    inIdOrder(withoutSystemIcon),
+                );
+            });
+
+            it("M1: keeps a draft whose icon set lacks the icon of an element it kept", () => {
+                expect(mergedOf(withTill, withTill, withoutSystemIcon)).toEqual(
+                    inIdOrder(withoutSystemIcon),
+                );
+            });
+
+            it("keeps it without the icon beside the other side's change elsewhere", () => {
+                expect(
+                    mergedOf(
+                        withTill,
+                        withoutSystemIcon,
+                        edited(withTill, relabelCashier),
+                    ),
+                ).toEqual(inIdOrder(edited(withoutSystemIcon, relabelCashier)));
+            });
+
+            it("conflicts on a move of it on the other side, naming the icon and the element", () => {
+                const moveTill = (story: EditableStory) => {
+                    elementOf(story, "till").x = 820;
+                };
+                expect(
+                    conflictsOf(
+                        withTill,
+                        withoutSystemIcon,
+                        edited(withTill, moveTill),
+                    ),
+                ).toEqual(["iconSet.actors.System", "till"]);
+            });
+        });
+
+        describe("an icon set without icons, which the export writes without a name", () => {
+            const unnamed = edited(BASE, (story) => {
+                story.iconSet.name = "";
+            });
+            const withoutIcons = edited(unnamed, (story) => {
+                story.iconSet.actors = {};
+                story.iconSet.workObjects = {};
+            });
+
+            it("M1: takes an outside text that removed every icon", () => {
+                expect(mergedOf(unnamed, withoutIcons, unnamed)).toEqual(
+                    inIdOrder(withoutIcons),
+                );
+            });
+
+            it("conflicts on a new icon-set name against the removal of every icon", () => {
+                const renamed = edited(unnamed, (story) => {
+                    story.iconSet.name = "Multiplex";
+                });
+                expect(conflictsOf(unnamed, withoutIcons, renamed)).toEqual([
+                    "iconSet.name",
+                ]);
+                expect(conflictsOf(unnamed, renamed, withoutIcons)).toEqual([
+                    "iconSet.name",
+                ]);
+            });
         });
 
         it("leaves an element alone whose icon no side's icon set had", () => {
