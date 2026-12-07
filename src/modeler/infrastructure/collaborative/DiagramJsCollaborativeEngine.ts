@@ -29,6 +29,9 @@ import type { EditorSession } from "../EditorSessionOwner";
 import type { DiagramJsElementSnapshots } from "../elements/DiagramJsElementSnapshots";
 import type { GestureTracker } from "../gesture/GestureTracker";
 
+/** Below diagram-js's default listener priority of 1000. */
+const AFTER_THE_EDITOR = 500;
+
 export interface CollaborativeEngineOptions {
     /** Extra diagram-js modules for every editor session. */
     readonly additionalModules?: ModuleDeclaration[];
@@ -284,11 +287,17 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
             .getVersion();
     }
 
+    /**
+     * After every listener of the default priority, so the editor has
+     * reacted to the command before the host hears of it: a replay the
+     * command ends has stopped (ADR EDT-4).
+     */
     private followStoryChanges(eventBus: EventBus): void {
         onEditorEvent(
             eventBus,
             "commandStack.changed",
             this.onCommandStackChanged,
+            AFTER_THE_EDITOR,
         );
         onEditorEvent(eventBus, "dst.iconSet.edited", this.deliverStoryChanged);
     }

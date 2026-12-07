@@ -79,6 +79,29 @@ describe("the import queue of a collaborative client", () => {
         expect(queue.request(second, false)).toBe("now");
     });
 
+    it("tells whether an import runs, from its turn until it has finished", () => {
+        const queue = new ImportQueue<Request>();
+        expect(queue.running).toBe(false);
+
+        queue.request(first, false);
+        expect(queue.running).toBe(true);
+
+        queue.request(second, false);
+        queue.finished();
+        expect(queue.running).toBe(false);
+
+        queue.takeNext();
+        expect(queue.running).toBe(true);
+    });
+
+    it("runs no import while every requested one waits", () => {
+        const queue = new ImportQueue<Request>();
+
+        queue.request(first, true);
+
+        expect(queue.running).toBe(false);
+    });
+
     it("cannot finish an import when none runs", () => {
         const queue = new ImportQueue<Request>();
 

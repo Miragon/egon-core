@@ -80,11 +80,14 @@ export class CollaborativeClient {
     /**
      * Reach the engine at each call: they throw before the client is
      * attached and once it is destroyed, and act at once on the story the
-     * client shows, also while an import waits (ADR API-4).
+     * client shows, also while an import waits. While an import runs, one
+     * that changes the story document throws (ADR API-4).
      */
-    readonly extensions: CollaborativeExtensions = collaborativeExtensions(
-        () => this.requireEngine("using its extensions").extensionPorts,
-    );
+    readonly extensions: CollaborativeExtensions = collaborativeExtensions({
+        ports: () => this.requireEngine("using its extensions").extensionPorts,
+        portsToChangeTheStory: () =>
+            this.requireEngineToChangeTheStory().extensionPorts,
+    });
     private readonly fitOnImport: boolean;
     private readonly freeAreaInsets?: () => unknown;
     private readonly mountEngine: CollaborativeClientSetup["mountEngine"];
@@ -303,6 +306,21 @@ export class CollaborativeClient {
             throw new Error(`Attach the client to a host before ${action}`);
         }
         return this.engine;
+    }
+
+    /**
+     * The import's own changes are no content change (contract law L1), so
+     * one made beside it, from host code the import calls, would never reach
+     * the host.
+     */
+    private requireEngineToChangeTheStory(): CollaborativeEnginePort {
+        const engine = this.requireEngine("using its extensions");
+        if (this.imports.running) {
+            throw new Error(
+                "The story cannot change through the extensions while an import runs",
+            );
+        }
+        return engine;
     }
 
     private assertNotDestroyed(): void {

@@ -269,8 +269,9 @@ inside the core would collide with the host's.
   recorded, because the contract recommends since 1.6 that a host may
   destroy the client from any listener while the user's input or a method
   of the contract runs; 2026-12-07 the exact pick of the `extensions`
-  object, the engine it is served from and its behaviour before the
-  client is attached and after `destroy()` recorded, because the
+  object, the engine it is served from, its behaviour before the client is
+  attached, while an import runs and after `destroy()`, and what a host
+  reads again after a content change or an import recorded, because the
   extensions were built
 - Changes when accepted: [API-1](#api-1) (a third entry and its frozen
   list), [ARC-2](architecture.md#arc-2) (rule G covers three entries),
@@ -307,7 +308,7 @@ label dictionary, replay or visual export.
       `nextReplayStep`, `previousReplayStep`, `seekReplayStep`,
       `setReplayShowGroups`, `exportSVG` and `exportPNG`. The factory's
       return type adds it to the contract's `CollaborativeModeler` as
-      `CollaborativeModelerWithExtensions`. At runtime it is a frozen object
+      `CollaborativeClientWithExtensions`. At runtime it is a frozen object
       of those methods and nothing else, so no internal object is reachable
       through it either.
     - The facade serves the pick from the engine it already owns: the same
@@ -318,15 +319,34 @@ label dictionary, replay or visual export.
       ([ICO-6](icons.md#ico-6)) and a rename through the label dictionary
       are content changes: `onContentChanged` runs before the call returns,
       and `exportText` already returns the change. A rename is one undo
-      step. Replay and visual export never change the story document. The
-      host events `icons.changed`, `labels.changed` and `replay.changed` are
-      not offered, because the pick has no `on`; a host reads the icon set
-      and the label dictionary again after a content change, and a replay
-      method returns the replay state.
+      step. Replay and visual export never change the story document.
+    - The host events `icons.changed`, `labels.changed` and
+      `replay.changed` are not offered, because the pick has no `on`. A
+      host reads the icon set, the label dictionary and the replay state
+      again after `onContentChanged` and after each `importText` settles:
+      a command or history change stops a running replay, and so does a
+      successful import, which also brings the icon set of its story
+      document ([EDT-4](editor-features.md#edt-4)). The facade delivers a
+      command's content change once the editor has reacted to it, so a
+      replay the command stops already reads as stopped in
+      `onContentChanged`.
+    - A successful import cancels a pending `exportPNG`, which rejects with
+      `AbortError` ([DOC-3](documents.md#doc-3)). A host that imports every
+      remote change retries the export, or holds remote imports back until
+      the export has settled.
     - The methods are not queued: each acts at once on the story the client
       shows, also while an import waits, which then replaces that story as
       it replaces an edit of the user's. Most of them return a value, which
       a queued call could not.
+    - While an import runs, from its start until `importText` settles, a
+      method that changes the story document (`loadIcons`, `addIcon`,
+      `removeIcon`, `setIconOrder` and `renameLabels`) throws and changes
+      nothing. Host code the import calls, such as a listener it delivers
+      to, could otherwise change the story beside the import, and the
+      client delivers no content change during an import (L1), so the
+      host would never hear of that change. Reading the icon set and the
+      label dictionary, replay and visual export stay allowed, as they
+      never change the story document.
     - Before the client is attached and once it is destroyed, also by a
       listener while the canvas waits for its teardown, every method throws
       and changes nothing; the two visual exports reject instead, as they

@@ -47,11 +47,12 @@ export interface CollaborativeClientOptions extends Pick<
 }
 
 /** The contract's client, plus what the contract does not cover (ADR API-4). */
-export interface CollaborativeModelerWithExtensions extends CollaborativeModeler {
+export interface CollaborativeClientWithExtensions extends CollaborativeModeler {
     /**
      * `EgonClient`'s methods for icons, the label dictionary, replay and
      * visual export, on the same editor. They throw before the client is
-     * attached and once it is destroyed; the visual exports reject instead.
+     * attached and once it is destroyed, the visual exports reject instead;
+     * while an import runs, those that change the story document throw.
      */
     readonly extensions: CollaborativeExtensions;
 }
@@ -63,7 +64,7 @@ export interface CollaborativeModelerWithExtensions extends CollaborativeModeler
  */
 export function createCollaborativeModeler(
     options: CollaborativeClientOptions = {},
-): CollaborativeModelerWithExtensions {
+): CollaborativeClientWithExtensions {
     return new CollaborativeClient({
         meta: {
             notation: DOMAIN_STORY_NOTATION,

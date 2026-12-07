@@ -30,28 +30,41 @@ export type CollaborativeExtensions = Pick<
     | "exportPNG"
 >;
 
+/** How the extensions reach the engine's ports at each call. */
+export interface CollaborativeExtensionAccess {
+    /** Throws while the client has no engine. */
+    readonly ports: () => CollaborativeExtensionPorts;
+    /**
+     * For a method that changes the story document: throws also while an
+     * import runs, because the client delivers no content change then.
+     */
+    readonly portsToChangeTheStory: () => CollaborativeExtensionPorts;
+}
+
 /**
- * The extensions over the ports that `ports` hands out at each call, which
- * throws while the client has no engine. A frozen object of closures, so a
- * host reaches nothing beyond the picked methods, also not at runtime. A
- * visual export rejects instead of throwing, as it returns a Promise.
+ * The extensions over the ports that `access` hands out at each call. A
+ * frozen object of closures, so a host reaches nothing beyond the picked
+ * methods, also not at runtime. A visual export rejects instead of throwing,
+ * as it returns a Promise.
  */
 export function collaborativeExtensions(
-    ports: () => CollaborativeExtensionPorts,
+    access: CollaborativeExtensionAccess,
 ): CollaborativeExtensions {
+    const { ports, portsToChangeTheStory } = access;
     const extensions: CollaborativeExtensions = {
-        loadIcons: (icons) => ports().icons.loadIcons(icons),
+        loadIcons: (icons) => portsToChangeTheStory().icons.loadIcons(icons),
         addIcon: (category, name, svg) =>
-            ports().icons.addIcon(category, name, svg),
+            portsToChangeTheStory().icons.addIcon(category, name, svg),
         removeIcon: (category, name) =>
-            ports().icons.removeIcon(category, name),
+            portsToChangeTheStory().icons.removeIcon(category, name),
         getIcons: () => ports().icons.getIcons(),
         hasIcon: (category, name) => ports().icons.hasIcon(category, name),
         getIconConfiguration: () => ports().icons.getIconConfiguration(),
         setIconOrder: (category, names) =>
-            ports().icons.setIconOrder(category, names),
+            portsToChangeTheStory().icons.setIconOrder(category, names),
         getLabelDictionary: () => ports().labels.getLabelDictionary(),
-        renameLabels: (changes) => ports().labels.renameLabels(changes),
+        renameLabels: (changes) =>
+            portsToChangeTheStory().labels.renameLabels(changes),
         getReplayState: () => ports().replay.getReplayState(),
         startReplay: (options) => ports().replay.startReplay(options),
         stopReplay: () => ports().replay.stopReplay(),
@@ -61,16 +74,18 @@ export function collaborativeExtensions(
         setReplayShowGroups: (value) =>
             ports().replay.setReplayShowGroups(value),
         exportSVG: (options) =>
-            settled(() => ports().visualExport.exportSVG(options)),
+            rejectInsteadOfThrowing(() =>
+                ports().visualExport.exportSVG(options),
+            ),
         exportPNG: (options = {}) =>
-            settled(() =>
+            rejectInsteadOfThrowing(() =>
                 ports().visualExport.exportPNG(pngExportRequest(options)),
             ),
     };
     return Object.freeze(extensions);
 }
 
-function settled<T>(start: () => Promise<T>): Promise<T> {
+function rejectInsteadOfThrowing<T>(start: () => Promise<T>): Promise<T> {
     try {
         return start();
     } catch (error) {

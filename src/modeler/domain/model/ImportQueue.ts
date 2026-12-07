@@ -11,38 +11,43 @@ export type ImportTurn = "now" | "later";
  */
 export class ImportQueue<Request extends object> {
     private readonly waiting: Request[] = [];
-    private running = false;
+    private importRunning = false;
     private closed = false;
+
+    /** From an import's turn until `finished()` reports its end. */
+    get running(): boolean {
+        return this.importRunning;
+    }
 
     /** On "now" the import runs within the call; report its end through `finished()`. */
     request(request: Request, duringDelivery: boolean): ImportTurn {
         if (this.closed) {
             throw new Error("The import queue is closed");
         }
-        if (duringDelivery || this.running || this.waiting.length > 0) {
+        if (duringDelivery || this.importRunning || this.waiting.length > 0) {
             this.waiting.push(request);
             return "later";
         }
-        this.running = true;
+        this.importRunning = true;
         return "now";
     }
 
     /** The next waiting import, once none runs; report its end through `finished()`. */
     takeNext(): Request | undefined {
-        if (this.running) {
+        if (this.importRunning) {
             return undefined;
         }
         const next = this.waiting.shift();
-        this.running = next !== undefined;
+        this.importRunning = next !== undefined;
         return next;
     }
 
     /** The imports refused by a close during the one that ran, in call order. */
     finished(): Request[] {
-        if (!this.running) {
+        if (!this.importRunning) {
             throw new Error("No import runs");
         }
-        this.running = false;
+        this.importRunning = false;
         return this.refused();
     }
 
@@ -53,7 +58,7 @@ export class ImportQueue<Request extends object> {
      */
     close(): Request[] {
         this.closed = true;
-        return this.running ? [] : this.refused();
+        return this.importRunning ? [] : this.refused();
     }
 
     private refused(): Request[] {

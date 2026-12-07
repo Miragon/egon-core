@@ -8,6 +8,7 @@ import type { FreeAreaInsets } from "../../domain/model/FreeArea";
 import { aStory } from "../../../__tests__/builders/aStory";
 import { FakeIconPort } from "../../../__tests__/fakes/FakeIconPort";
 import { FakeModelerPort } from "../../../__tests__/fakes/FakeModelerPort";
+import type { CollaborativeExtensions } from "../CollaborativeExtensions";
 
 /**
  * Unit tier: the client is service code behind `CollaborativeEnginePort`, so
@@ -1186,6 +1187,102 @@ describe("CollaborativeClient", () => {
             await tasks.endUserAction();
             await waitingImport;
             expect(engine().story.domainStory.title).toBe("B");
+        });
+
+        it.each([
+            [
+                "loadIcons",
+                (extensions: CollaborativeExtensions) =>
+                    extensions.loadIcons({}),
+            ],
+            [
+                "addIcon",
+                (extensions: CollaborativeExtensions) =>
+                    extensions.addIcon("actor", "Robot", ROBOT),
+            ],
+            [
+                "removeIcon",
+                (extensions: CollaborativeExtensions) =>
+                    extensions.removeIcon("actor", "Robot"),
+            ],
+            [
+                "setIconOrder",
+                (extensions: CollaborativeExtensions) =>
+                    extensions.setIconOrder("actor", ["Robot"]),
+            ],
+            [
+                "renameLabels",
+                (extensions: CollaborativeExtensions) =>
+                    extensions.renameLabels([
+                        {
+                            category: "workObject",
+                            originalName: "Ticket",
+                            name: "Voucher",
+                        },
+                    ]),
+            ],
+        ])(
+            "refuse %s while an import runs, as the import's content change would swallow its own",
+            async (_name, changeTheStory) => {
+                const { client, engine } = attachedSetup();
+                const outcomes: unknown[] = [];
+                const contentChanges: string[] = [];
+                client.onContentChanged(() => contentChanges.push("changed"));
+                engine().duringImport = () => {
+                    try {
+                        changeTheStory(client.extensions);
+                        outcomes.push("changed");
+                    } catch (error) {
+                        outcomes.push(error);
+                    }
+                };
+
+                await client.importText(storyText("B"));
+
+                expect(outcomes).toEqual([
+                    new Error(
+                        "The story cannot change through the extensions while an import runs",
+                    ),
+                ]);
+                expect(contentChanges).toEqual([]);
+                expect(engine().story.domainStory.title).toBe("B");
+            },
+        );
+
+        it("let a host read the icon set and the label dictionary, and run a replay or a visual export, while an import runs", async () => {
+            const { client, engine } = attachedSetup();
+            const outcomes: unknown[] = [];
+            engine().duringImport = () => {
+                outcomes.push(
+                    client.extensions.hasIcon("actor", "Robot"),
+                    client.extensions.getLabelDictionary(),
+                    client.extensions.startReplay().active,
+                );
+                void client.extensions.exportSVG().then(
+                    () => outcomes.push("exported"),
+                    (error: unknown) => outcomes.push(error),
+                );
+            };
+
+            await client.importText(storyText("B"));
+            await Promise.resolve();
+
+            expect(outcomes).toEqual([
+                false,
+                { activities: [], workObjects: [] },
+                false,
+                "exported",
+            ]);
+        });
+
+        it("change the story again once the import has settled", async () => {
+            const { client, engine } = attachedSetup();
+            engine().duringImport = () => undefined;
+            await client.importText(storyText("B"));
+
+            client.extensions.addIcon("actor", "Robot", ROBOT);
+
+            expect(engine().iconPort.hasIcon("actor", "Robot")).toBe(true);
         });
 
         it("refuse every call before the client is attached, a visual export by rejecting", async () => {
