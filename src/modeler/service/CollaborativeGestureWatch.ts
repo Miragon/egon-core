@@ -6,10 +6,10 @@ type GestureListener = (running: boolean) => void;
 
 /**
  * Shaped like the collaborative-modeler contract's `InteractionSurface`,
- * which names gesture state `interaction`: what the glossary calls an
- * interaction, an open label editor or activity popup, is no gesture.
+ * which the service layer cannot import; only the client's property keeps
+ * the contract's word.
  */
-export interface CollaborativeInteractionSurface {
+export interface CollaborativeGestureSurface {
     active(): boolean;
     onChange(listener: GestureListener): () => void;
 }
@@ -30,7 +30,7 @@ export class CollaborativeGestureWatch {
      * methods and nothing else, so `connect` and `disconnect` stay the
      * client's, and a method detached from it still works.
      */
-    readonly surface: CollaborativeInteractionSurface = Object.freeze({
+    readonly surface: CollaborativeGestureSurface = Object.freeze({
         active: () => this.active(),
         onChange: (listener: GestureListener) =>
             this.onGestureChanged(listener),

@@ -16,7 +16,7 @@ import {
 } from "./CollaborativeElements";
 import {
     CollaborativeGestureWatch,
-    type CollaborativeInteractionSurface,
+    type CollaborativeGestureSurface,
 } from "./CollaborativeGestureWatch";
 import {
     collaborativeExtensions,
@@ -114,7 +114,7 @@ export class CollaborativeClient {
      * which is no gesture. An accepted import's cancel of a held gesture
      * reaches the listeners before `importText` settles (ADR API-4).
      */
-    readonly interaction: CollaborativeInteractionSurface;
+    readonly interaction: CollaborativeGestureSurface;
     private readonly canvasElements: CollaborativeElements;
     private readonly gestures: CollaborativeGestureWatch;
     private readonly fitOnImport: boolean;

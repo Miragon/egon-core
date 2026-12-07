@@ -352,10 +352,19 @@ function requiredElement(within: Element, selector: string): Element {
 
 /**
  * A gesture the way a user holds one, driven through diagram-js's own
- * pointer handling. The events go to the client's own graphics, never to a
- * page point: the kit stacks its hosts at the same place. Everything is read
- * before the first event, since a host may destroy the client from a
- * listener of any of them, and the probe has no session then.
+ * pointer handling. The events go to the client's own graphics, since the
+ * kit stacks its hosts at the same place. That alone does not fix where a
+ * drop lands: diagram-js's HoverFix resolves a drag's hover by page point,
+ * and Chrome sends its own `mouseover` and `mouseout` when the story under
+ * the real pointer, which an earlier case left on the stacked hosts, is
+ * redrawn. So each drop names its target right before the release, in the
+ * same task, where no event of the browser can come between them.
+ *
+ * Everything the start needs is read before its first event, since a host
+ * may destroy the client from a listener of any of them, and the probe has
+ * no session then. The kit calls `drop()` and `cancel()` only on a client it
+ * has not destroyed, so a drop reads the root again before its first event:
+ * an import in place draws a new one.
  */
 function startGesture(
     modeler: CollaborativeModeler,
@@ -364,7 +373,6 @@ function startGesture(
     letGoOfHeldInput();
     const probe = probeOf(modeler);
     const canvasContainer = probe.get<Canvas>("canvas").getContainer();
-    const emptyCanvas = rootGraphicsOf(probe);
     const freeCanvas = freeCanvasPoint(canvasContainer);
     if (kind === "move") {
         const hit = requiredElement(
@@ -375,8 +383,11 @@ function startGesture(
         const pointer = pressOn(hit, at);
         pressedPointers.add(pointer);
         pointerInputHeld = true;
-        pointer.moveTo(shiftedBy(at, GESTURE_STEP_PX));
-        return heldPress(pointer);
+        const movedTo = shiftedBy(at, GESTURE_STEP_PX);
+        pointer.moveTo(movedTo);
+        return heldPress(pointer, () =>
+            pointer.moveTo(movedTo, rootGraphicsOf(probe)),
+        );
     }
     const entry = requiredElement(canvasContainer, CREATE_ENTRY);
     const overThePalette = centreOf(
@@ -385,16 +396,14 @@ function startGesture(
     const pointer = clickOn(entry);
     pointerInputHeld = true;
     if (kind === "create") {
-        pointer.moveTo(freeCanvas, emptyCanvas);
+        pointer.moveTo(freeCanvas, rootGraphicsOf(probe));
     } else {
         pointer.moveTo(overThePalette);
     }
     return {
         drop() {
             pointerInputHeld = false;
-            if (kind === "createOffCanvas") {
-                pointer.moveTo(freeCanvas, emptyCanvas);
-            }
+            pointer.moveTo(freeCanvas, rootGraphicsOf(probe));
             pointer.release();
         },
         cancel() {
@@ -404,7 +413,10 @@ function startGesture(
     };
 }
 
-function heldPress(pointer: HeldPointer): HeldGesture {
+function heldPress(
+    pointer: HeldPointer,
+    hoverTheDropTarget: () => void,
+): HeldGesture {
     const letGo = (): void => {
         pointerInputHeld = false;
         pressedPointers.delete(pointer);
@@ -412,6 +424,7 @@ function heldPress(pointer: HeldPointer): HeldGesture {
     return {
         drop() {
             letGo();
+            hoverTheDropTarget();
             pointer.release();
         },
         cancel() {
@@ -422,14 +435,22 @@ function heldPress(pointer: HeldPointer): HeldGesture {
     };
 }
 
-/** A click on the palette's lasso, which then waits for its press. */
+/**
+ * A click on the palette's lasso, then the pointer moves onto free canvas
+ * without a press, the way a user heads for where the lasso starts. The armed
+ * lasso follows that move as a drag of its own, which must not count as a
+ * gesture either.
+ */
 function armTool(modeler: CollaborativeModeler): void {
     letGoOfHeldInput();
-    const canvasContainer = probeOf(modeler)
-        .get<Canvas>("canvas")
-        .getContainer();
-    clickOn(requiredElement(canvasContainer, LASSO_ENTRY));
+    const probe = probeOf(modeler);
+    const canvasContainer = probe.get<Canvas>("canvas").getContainer();
+    const emptyCanvas = rootGraphicsOf(probe);
+    const freeCanvas = freeCanvasPoint(canvasContainer);
+    const pointer = clickOn(requiredElement(canvasContainer, LASSO_ENTRY));
     pointerInputHeld = true;
+    pointer.moveTo(shiftedBy(freeCanvas, -GESTURE_STEP_PX), emptyCanvas);
+    pointer.moveTo(freeCanvas, emptyCanvas);
 }
 
 function withForeignFields(text: string): string {
