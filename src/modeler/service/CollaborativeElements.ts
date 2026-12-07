@@ -1,0 +1,165 @@
+import type { ClientLifecycle } from "../domain/model/ClientLifecycle";
+import { contentBounds, elementBox } from "../domain/model/ElementBox";
+import type { ContentBoundsData } from "../domain/model/FreeArea";
+import type { CanvasElementsPort } from "../domain/ports/CanvasElementsPort";
+import {
+    isListedElement,
+    listedElements,
+    selectedElementIds,
+    type ListedElement,
+} from "../../story/domain/listedElement";
+import { HostListeners } from "./HostListeners";
+
+/** Shaped like the collaborative-modeler contract's `ElementInfo`. */
+export interface CollaborativeElementInfo {
+    readonly id: string;
+    readonly name?: string;
+}
+
+type SelectionListener = (ids: string[]) => void;
+
+/**
+ * The elements of a collaborative client, shaped like the contract's
+ * elements surface plus its content bounds: read live from the canvas the
+ * client is attached to, and nothing before the attach or once the client is
+ * closed. No method throws. Selections reach the host through the client's
+ * one lifecycle, so an import or a destroy from a selection listener is seen
+ * as one from a listener (ADR API-4).
+ */
+export class CollaborativeElements {
+    private canvas?: CanvasElementsPort;
+    private stopFollowingSelection?: () => void;
+    private readonly selectionListeners: HostListeners<[string[]]>;
+    private readonly deliveringListeners = new Map<
+        SelectionListener,
+        SelectionListener
+    >();
+    private lastSelection: string[] = [];
+
+    constructor(
+        private readonly lifecycle: ClientLifecycle,
+        reportError: (error: unknown) => void,
+    ) {
+        this.selectionListeners = new HostListeners(lifecycle, reportError);
+    }
+
+    /** Called once the client is attached to the canvas. */
+    connect(canvas: CanvasElementsPort): void {
+        this.canvas = canvas;
+        this.lastSelection = this.selection();
+        this.stopFollowingSelection = canvas.onSelectionChanged(() =>
+            this.selectionChanged(),
+        );
+    }
+
+    /** Called when the client is destroyed, before its canvas goes. */
+    disconnect(): void {
+        this.selectionListeners.clear();
+        this.deliveringListeners.clear();
+        this.stopFollowingSelection?.();
+        this.stopFollowingSelection = undefined;
+        this.canvas = undefined;
+    }
+
+    list(): CollaborativeElementInfo[] {
+        return listedElements(
+            this.openCanvas()?.canvasItemSnapshots() ?? [],
+        ).map(asElementInfo);
+    }
+
+    /** `false` for an id that is no listed element. */
+    reveal(id: string): boolean {
+        const canvas = this.openCanvas();
+        const snapshot = canvas?.canvasItemSnapshot(id);
+        if (!canvas || !snapshot || !isListedElement(snapshot)) {
+            return false;
+        }
+        canvas.reveal(id);
+        return true;
+    }
+
+    selection(): string[] {
+        return selectedElementIds(
+            this.openCanvas()?.selectedCanvasItemSnapshots() ?? [],
+        );
+    }
+
+    onSelection(listener: SelectionListener): () => void {
+        const delivering =
+            this.deliveringListeners.get(listener) ??
+            this.onlyNewestSelection(listener);
+        this.deliveringListeners.set(listener, delivering);
+        const unsubscribe = this.selectionListeners.add(delivering);
+        return () => {
+            this.deliveringListeners.delete(listener);
+            unsubscribe();
+        };
+    }
+
+    /** `undefined` for an id that is no listed element. */
+    bounds(id: string): ContentBoundsData | undefined {
+        const snapshot = this.openCanvas()?.canvasItemSnapshot(id);
+        return snapshot && isListedElement(snapshot)
+            ? elementBox(snapshot)
+            : undefined;
+    }
+
+    contentBounds(): ContentBoundsData | undefined {
+        const canvas = this.openCanvas();
+        if (!canvas) {
+            return undefined;
+        }
+        const elementBoxes = canvas
+            .canvasItemSnapshots()
+            .filter(isListedElement)
+            .flatMap((snapshot) => elementBox(snapshot) ?? []);
+        return contentBounds(canvas.drawnContentBox(), elementBoxes);
+    }
+
+    private openCanvas(): CanvasElementsPort | undefined {
+        return this.lifecycle.closed ? undefined : this.canvas;
+    }
+
+    /**
+     * diagram-js reports every `select()`, also one that leaves an empty
+     * selection empty, which tells the host nothing (ADR ARC-8). Any other
+     * change is delivered, also the reveal of the element that is selected
+     * already.
+     */
+    private selectionChanged(): void {
+        const ids = this.selection();
+        if (ids.length === 0 && this.lastSelection.length === 0) {
+            return;
+        }
+        this.lastSelection = ids;
+        this.selectionListeners.deliver(ids);
+    }
+
+    /**
+     * An earlier listener may have changed the selection during the
+     * delivery, which reached every listener with the newer ids already.
+     */
+    private onlyNewestSelection(
+        listener: SelectionListener,
+    ): SelectionListener {
+        return (ids) => {
+            if (ids === this.lastSelection) {
+                listener(ids);
+            }
+        };
+    }
+}
+
+/**
+ * The contract calls the words an element shows its `name`. In the glossary
+ * they are the element's label, and an annotation, which has no label, shows
+ * its text, which a host shows for it just the same.
+ */
+function asElementInfo({
+    id,
+    label,
+    text,
+}: ListedElement): CollaborativeElementInfo {
+    const name = label ?? text;
+    return name === undefined ? { id } : { id, name };
+}

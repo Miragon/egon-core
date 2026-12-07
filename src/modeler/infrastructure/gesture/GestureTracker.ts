@@ -2,6 +2,7 @@ import type EventBus from "diagram-js/lib/core/EventBus";
 import type Dragging from "diagram-js/lib/features/dragging/Dragging";
 import { toPoint } from "diagram-js/lib/util/Event";
 
+import type { GesturePort } from "../../domain/ports/GesturePort";
 import {
     countsAsGesture,
     endsWithImport,
@@ -52,7 +53,7 @@ const BEFORE_DRAGGING_CANCELS = 1500;
  * after the generic event, so its own listeners there, such as a tool that
  * re-arms itself, run after the listeners heard the end.
  */
-export class GestureTracker {
+export class GestureTracker implements GesturePort {
     static $inject = ["eventBus", "dragging"];
 
     private running = false;

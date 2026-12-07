@@ -129,6 +129,37 @@ class InMemoryEngine implements CollaborativeEnginePort {
         if (this.destroyFailure) throw this.destroyFailure;
     }
 
+    // The client does not use the elements and gestures yet.
+    canvasItemSnapshots(): [] {
+        return [];
+    }
+
+    canvasItemSnapshot(): undefined {
+        return undefined;
+    }
+
+    selectedCanvasItemSnapshots(): [] {
+        return [];
+    }
+
+    onSelectionChanged(): () => void {
+        return () => undefined;
+    }
+
+    reveal(): void {}
+
+    drawnContentBox(): undefined {
+        return undefined;
+    }
+
+    isGestureRunning(): boolean {
+        return false;
+    }
+
+    onGestureChanged(): () => void {
+        return () => undefined;
+    }
+
     /** A user command: the story changes, then the listeners run. */
     runCommand(title: string): void {
         this.story = storyDocument(title);
