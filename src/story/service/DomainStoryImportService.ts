@@ -13,6 +13,7 @@ import { ImportRepairService } from "./ImportRepairService";
 import { parseExportFile, validateRetainedGeometry } from "./ExportFileParser";
 import { BusinessObject } from "../domain/businessObject";
 import { isActivity, isConnection, isGroup } from "../domain/elementPredicates";
+import { NO_IMPORTED_VERSION } from "../domain/domainStory";
 import { needsPreV050Repair } from "../domain/importRepair";
 import { VersionBannerPort } from "../domain/ports/VersionBannerPort";
 import { IconSetImportExportService } from "../../iconSet/service";
@@ -164,6 +165,19 @@ export class DomainStoryImportService {
             prepared.metadata.version,
             prepared.metadata.unknownFields,
         );
+    }
+
+    /**
+     * States again the version a story drawn again from its export was first
+     * imported with, because the export writes the current one (ADR ARC-8).
+     * A session that imported no story document showed no version, so the
+     * banner the redraw showed goes again. A story document that states an
+     * empty version cannot be told from that, so its banner goes too.
+     */
+    restoreImportedVersion(version: string): void {
+        if (version === NO_IMPORTED_VERSION) this.versionBanner.hide();
+        else this.versionBanner.show(version);
+        this.propertiesService.restoreVersion(version);
     }
 
     private createShape(

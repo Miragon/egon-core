@@ -62,6 +62,14 @@ function story(personArtwork = artwork(NEW_FILL)): DomainStoryDocument {
         });
 }
 
+function storyOfVersion(version: string): DomainStoryDocument {
+    const document = story();
+    return {
+        ...document,
+        domainStory: { ...document.domainStory, version },
+    };
+}
+
 function withDanglingActivity(document: DomainStoryDocument) {
     return {
         ...document,
@@ -346,6 +354,82 @@ export function describeEditorSessionPortContract<
 
                 expect(underTest.renewalsHeard()).toEqual([live]);
                 expect(port.active()).toBe(live);
+            });
+
+            it("prepares one document twice without changing it, and both prepared stories draw the same story", () => {
+                const port = begin();
+                const document = withDanglingActivity(story());
+                const untouched = structuredClone(document);
+                const candidate = port.createCandidate();
+                const first = port.importer(candidate).prepare(document);
+                port.importer(candidate).materialize(first);
+
+                const second = port.importer(port.active()).prepare(document);
+                port.importer(port.active()).materialize(second);
+
+                expect(document).toEqual(untouched);
+                expect(idsShownBy(port, port.active())).toEqual(
+                    idsShownBy(port, candidate),
+                );
+                expect(
+                    second.removedConnections.map((removed) => removed.id),
+                ).toEqual(["activity_dangling"]);
+                port.dispose(candidate);
+            });
+
+            it("reads the version a story was imported with, while its export writes the current one", () => {
+                const port = begin();
+                const live = port.active();
+                const importer = port.importer(live);
+
+                importer.materialize(importer.prepare(storyOfVersion("3.0.0")));
+
+                expect(port.storyState(live).read()).toEqual({
+                    importedVersion: "3.0.0",
+                    dirty: false,
+                });
+                expect(
+                    port.exporter(live).createDocument().domainStory.version,
+                ).toBe("4.0.0");
+            });
+
+            it("restores the imported version and the unsaved changes of a story drawn again from its export", () => {
+                const port = begin();
+                const live = showStory(port);
+                const snapshot = port.exporter(live).createDocument();
+                port.clear(live);
+                const importer = port.importer(live);
+                importer.materialize(importer.prepare(snapshot));
+
+                port.storyState(live).restore({
+                    importedVersion: "3.0.0",
+                    dirty: true,
+                });
+
+                expect(port.storyState(live).read()).toEqual({
+                    importedVersion: "3.0.0",
+                    dirty: true,
+                });
+            });
+
+            it("leaves no unsaved changes in the session it clears", () => {
+                const port = begin();
+                const live = showStory(port);
+                port.storyState(live).restore({
+                    importedVersion: "4.0.0",
+                    dirty: true,
+                });
+
+                port.clear(live);
+
+                expect(port.storyState(live).read().dirty).toBe(false);
+            });
+
+            it("runs no command in a session at rest", () => {
+                const port = begin();
+                const live = showStory(port);
+
+                expect(port.commandStack(live).isRunning()).toBe(false);
             });
 
             it("renews only the active session", () => {

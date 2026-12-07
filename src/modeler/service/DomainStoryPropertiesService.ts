@@ -1,3 +1,4 @@
+import { NO_IMPORTED_VERSION } from "../../story/domain/domainStory";
 import { Scope } from "../../story/domain/scope";
 import {
     NO_UNKNOWN_FIELDS,
@@ -14,7 +15,7 @@ export class DomainStoryPropertiesService {
 
     private title = "";
     private description = "";
-    private version = "";
+    private version = NO_IMPORTED_VERSION;
     private scope: Scope | undefined = undefined;
     private unknownFields: StoryDocumentUnknownFields = NO_UNKNOWN_FIELDS;
 
@@ -35,6 +36,15 @@ export class DomainStoryPropertiesService {
         this.scope = scope;
         this.version = version;
         this.unknownFields = unknownFields;
+    }
+
+    /**
+     * The version a story drawn again from its export was first imported
+     * with; drawing its export recorded the version the export writes
+     * (ADR ARC-8).
+     */
+    restoreVersion(version: string): void {
+        this.version = version;
     }
 
     getTitle(): string {

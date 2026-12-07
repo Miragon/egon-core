@@ -40,6 +40,7 @@ function makeHarness() {
     const created: { kind: string; attrs: any }[] = [];
     const byId = new Map<string, any>();
     const bannerCalls: string[] = [];
+    let bannerShown = false;
 
     const elementFactory = {
         create(kind: string, attrs: any) {
@@ -98,7 +99,15 @@ function makeHarness() {
         elementFactory,
         iconSetService,
         propertiesService,
-        { show: (version: string) => bannerCalls.push(version) },
+        {
+            show: (version: string) => {
+                bannerShown = true;
+                bannerCalls.push(version);
+            },
+            hide: () => {
+                bannerShown = false;
+            },
+        },
     );
 
     return {
@@ -108,6 +117,7 @@ function makeHarness() {
         created,
         byId,
         bannerCalls,
+        bannerShown: () => bannerShown,
         propertiesService,
         iconDictionaryService,
         /** `"shape:id"` / `"connection:id"` in the order the canvas saw them. */
@@ -548,6 +558,29 @@ describe("DomainStoryImportService canvas lifecycle", () => {
         expect(harness.propertiesService.getDescription()).toBe("D");
         expect(harness.propertiesService.getScope()).toEqual(scope);
         expect(harness.propertiesService.getVersion()).toBe("4.0.0");
+    });
+});
+
+describe("DomainStoryImportService restoring the imported version (ADR ARC-8)", () => {
+    it("shows the restored version on the banner and stores it with the story's metadata", () => {
+        const harness = makeHarness();
+        harness.service.import(storyFile([actor("shape_actor")]));
+
+        harness.service.restoreImportedVersion("3.0.0");
+
+        expect(harness.bannerCalls).toEqual(["4.0.0", "3.0.0"]);
+        expect(harness.bannerShown()).toBe(true);
+        expect(harness.propertiesService.getVersion()).toBe("3.0.0");
+    });
+
+    it("hides the banner again when the session had imported no story document", () => {
+        const harness = makeHarness();
+        harness.service.import(storyFile([actor("shape_actor")]));
+
+        harness.service.restoreImportedVersion("");
+
+        expect(harness.bannerShown()).toBe(false);
+        expect(harness.propertiesService.getVersion()).toBe("");
     });
 });
 

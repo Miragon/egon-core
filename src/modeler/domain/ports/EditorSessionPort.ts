@@ -168,6 +168,39 @@ export interface SessionGesture {
     cancelHeld(): void;
 }
 
+/**
+ * What drawing a story again from its export would change but must not
+ * (ADR ARC-8).
+ */
+export interface StoryState {
+    /** The version the story document was imported with. */
+    readonly importedVersion: string;
+    /** Whether the story has unsaved changes. */
+    readonly dirty: boolean;
+}
+
+/** The imported version and the unsaved changes of one session's story. */
+export interface SessionStoryState {
+    read(): StoryState;
+
+    /**
+     * States again what the story had before it was drawn again from its
+     * export: an export writes the current version, and the redraw emptied
+     * the undo history. A dirty story therefore stays dirty until the
+     * session shows another story.
+     */
+    restore(state: StoryState): void;
+}
+
+/** The diagram-js command stack of one editor session. */
+export interface SessionCommandStack {
+    /**
+     * Whether a command, an undo or a redo runs in the session right now. An
+     * import requested then is not applied in place (ADR ARC-8).
+     */
+    isRunning(): boolean;
+}
+
 /** The color-picker request open in one editor session (ADR EDT-2). */
 export interface SessionColorPicker {
     /** Retires the open request, if any; its provider is dismissed. */
@@ -203,9 +236,10 @@ export interface EditorSessionPort<
     /**
      * Empties a session so that it shows nothing and can draw a story again
      * (ADR ARC-8). Its canvas element, its services and its view stay, and
-     * its undo history is emptied without announcing a change of it. It
-     * also retires the open color-picker request, and the host hears that
-     * request close before `clear` returns.
+     * its undo history is emptied without announcing a change of it, so its
+     * story has no unsaved changes. It also retires the open color-picker
+     * request, and the host hears that request close before `clear`
+     * returns.
      */
     clear(session: Session): void;
 
@@ -226,6 +260,8 @@ export interface EditorSessionPort<
     colorPicker(session: Session): SessionColorPicker;
     interaction(session: Session): SessionInteraction;
     gesture(session: Session): SessionGesture;
+    storyState(session: Session): SessionStoryState;
+    commandStack(session: Session): SessionCommandStack;
 }
 
 /**

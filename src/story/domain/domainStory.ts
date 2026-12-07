@@ -5,6 +5,12 @@ import { Scope } from "./scope";
 export const UNKNOWN_EGN_VERSION = "?";
 
 /**
+ * The imported version of an editor session that imported no story
+ * document.
+ */
+export const NO_IMPORTED_VERSION = "";
+
+/**
  * Mirrors upstream's on-disk `domainStory`, carrying the metadata the
  * diagram-js registry does not hold. `version` is the format the story was read
  * from (`UNKNOWN_EGN_VERSION` when unknown); exports write "4.0.0".

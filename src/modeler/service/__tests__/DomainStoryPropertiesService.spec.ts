@@ -62,6 +62,26 @@ describe("DomainStoryPropertiesService", () => {
         });
     });
 
+    it("restores the imported version and leaves the title, description, scope and unknown fields as they are (ADR ARC-8)", () => {
+        const service = new DomainStoryPropertiesService();
+        const scope = { pointInTime: PointInTime.AS_IS };
+        const unknownFields = {
+            envelope: { "x-vendor-envelope": "kept" },
+            domainStory: {},
+            scope: {},
+            iconSet: {},
+        };
+        service.setProperties("A", "B", scope, "4.0.0", unknownFields);
+
+        service.restoreVersion("3.0.0");
+
+        expect(service.getVersion()).toBe("3.0.0");
+        expect(service.getTitle()).toBe("A");
+        expect(service.getDescription()).toBe("B");
+        expect(service.getScope()).toEqual(scope);
+        expect(service.getUnknownFields()).toEqual(unknownFields);
+    });
+
     it("overwrites previous properties and can clear the scope", () => {
         const service = new DomainStoryPropertiesService();
 

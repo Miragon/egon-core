@@ -39,6 +39,11 @@ export class DirtyFlagService {
         this.notifyAfter(() => this.flag.markClean());
     }
 
+    /** The story was drawn again from its export (ADR ARC-8). */
+    restore(dirty: boolean): void {
+        this.notifyAfter(() => this.flag.restore(dirty));
+    }
+
     private notifyAfter(change: () => void): void {
         const wasDirty = this.flag.dirty;
         change();

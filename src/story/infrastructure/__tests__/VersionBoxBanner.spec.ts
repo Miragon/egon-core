@@ -80,6 +80,28 @@ describe("VersionBoxBanner", () => {
         expect(firstMount.textContent).not.toContain("Version 1.0.0");
     });
 
+    it("hides the banner, and the next version shown comes back in one mount", () => {
+        const { banner, container } = makeSut();
+        banner.show("3.0.0");
+
+        banner.hide();
+
+        expect(container.textContent).not.toContain("Version");
+        banner.show("4.0.0");
+        expect(
+            container.querySelectorAll('[data-version-banner-mount="true"]'),
+        ).toHaveLength(1);
+        expect(mount(container).textContent).toContain("Version 4.0.0");
+    });
+
+    it("hides nothing in a canvas that showed no version", () => {
+        const { banner, container } = makeSut();
+
+        banner.hide();
+
+        expect(container.childNodes).toHaveLength(0);
+    });
+
     it("tears down only the destroyed instance", () => {
         const first = makeSut();
         const second = makeSut();

@@ -29,6 +29,10 @@ export class VersionBoxBanner implements VersionBannerPort {
         render(html`<${VersionBox} version=${version} />`, this.mount);
     }
 
+    hide(): void {
+        this.destroy();
+    }
+
     private destroy = () => {
         if (!this.mount) return;
 
