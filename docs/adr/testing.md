@@ -236,7 +236,10 @@ also pass while the package itself is broken, for example through:
   journey on the demo page `collaborative.html` covers the
   `egon-core/collaborative` entry: drawing with a content change, exporting
   the text and importing it back byte for byte, a text merge with and
-  without a conflict, a rejected text, and `destroy()`.
+  without a conflict, a rejected text, and `destroy()`. A merge needs a
+  second side, so the journey derives the outside text from a text the page
+  exported and types it into the page; it never hands a story to the client
+  past the page.
 - Journeys use only the mouse and keyboard. They may inspect the DOM, rendered
   bounds, and exported JSON. They never reach into modeler internals or seed a
   story programmatically.

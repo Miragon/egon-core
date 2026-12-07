@@ -8,5 +8,7 @@ export { mergeDomainStoryText } from "./modeler/infrastructure/collaborative/mer
 export type { CollaborativeExtensions } from "./modeler/service/CollaborativeExtensions";
 
 // The collaborative-modeler facade's entry, frozen to these names (rule G,
-// ADRs API-1 and API-4). The contract's own types come from
-// `@miragon/modeler-api`, which hosts of this entry install with it.
+// ADRs API-1 and API-4). The contract's own types stay in
+// `@miragon/modeler-api`: a host that names them declares that package
+// itself, at the version egon-core pins, because strict linkers hide a
+// transitive dependency.

@@ -269,7 +269,7 @@ inside the core would collide with the host's.
 
 ## <a id="api-4"></a>API-4 — The collaborative-modeler contract is a second facade on its own entry
 
-- Status: proposed
+- Status: accepted
 - History: 2026-12-02 decided; 2026-12-04 the facade's reading of the
   contract options `fitOnImport`, `freeArea` and `undoRedoKeys` recorded,
   because the contract leaves the post-import fit with a free area to the
@@ -292,12 +292,12 @@ inside the core would collide with the host's.
   the client exposes them; 2026-12-07 what the interaction surface reports
   recorded (which drags count, that a pan and an armed tool never do, and
   what a drop, a cancel, an import and a destroy report), because the
-  client exposes it; 2026-12-07 the `egon-core/collaborative` entry
-  published, because the laws pass; [API-1](#api-1),
-  [ARC-2](architecture.md#arc-2) and
+  client exposes it; 2026-12-07 the entry's module and its exported names
+  recorded, and the condition for publishing it stated as the conformance
+  level, because the entry was built; 2026-12-07 accepted, because the
+  conformance kit's allowlist holds only the read-only viewer and the
+  appearance surface; [API-1](#api-1), [ARC-2](architecture.md#arc-2) and
   [REL-1](release-and-distribution.md#rel-1) name three entries
-- Changes when accepted: no other decision; the conformance kit's allowlist
-  then holds only the read-only viewer and the appearance surface
 - Enforced by: the conformance kit in
   `CollaborativeConformance.browser.spec.ts`; architecture rule G (the
   entry's frozen lists, and only this entry reaches `@miragon/modeler-api`);
@@ -576,9 +576,10 @@ label dictionary, replay or visual export.
   merge cases (M1–M5) in the unit tier. Skip and advisory results fail the
   run, except for one allowlist of cases not yet met. Like the architecture
   rules ([ARC-2](architecture.md#arc-2)), the allowlist only shrinks.
-- The facade landed as inert code and is exported since the laws pass. The
-  read-only viewer and the appearance surface are not part of this level,
-  and the client does not offer them.
+- The facade landed as inert code. Its entry is published only once the
+  conformance kit's allowlist holds nothing but the read-only viewer and the
+  appearance surface. Those two are not part of this level, and the client
+  does not offer them.
 
 **Rejected alternatives.**
 

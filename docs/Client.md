@@ -676,8 +676,9 @@ contract's own types come from `@miragon/modeler-api`.
 
 ### Creating and attaching
 
-`client.meta` is
-`{ notation: "domain-story", apiVersion: "2.0.0", editable: true }`.
+`client.meta` is `{ notation: "domain-story", apiVersion, editable: true }`,
+where `apiVersion` is the `MODELER_API_VERSION` of the `@miragon/modeler-api`
+version egon-core pins.
 `attachTo(host)` mounts the canvas once, into an HTML element that is
 attached to the document and has a size. A second call, an element that is
 not HTML (such as an SVG element) and a call after `destroy()` throw.
@@ -712,8 +713,14 @@ contract's names and defaults, plus `additionalModules`:
   of the story document becomes the client's. It resolves with `warnings`:
   a migration from an older EGN version, and each connection it dropped
   because an end is missing. It rejects for a text that does not parse or
-  that the import refuses; the story, its undo history and the selection
-  then stay as they were. The canvas element, its focus and the
+  that the import refuses. When the parser or the rehearsal rejects the
+  text, the story, its undo history and the selection stay as they were.
+  An import rejected after the canvas was cleared, in the redraw or last
+  fallback of [ADR ARC-8](adr/architecture.md#arc-8), shows the previous
+  story again, but with an empty undo history, a stopped replay, and the
+  emptied selection reported once. An import whose listener destroyed the
+  client rejects too (see [`destroy()`](#the-import-queue-and-destroy)).
+  The canvas element, its focus and the
   subscriptions survive an import
   ([The canvas across an import](#the-canvas-across-an-import)).
 - `exportText()` returns the canonical text of the story document:

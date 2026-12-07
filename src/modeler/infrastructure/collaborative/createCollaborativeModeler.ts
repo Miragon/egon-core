@@ -76,8 +76,8 @@ export interface CollaborativeClientWithExtensions extends CollaborativeModeler 
 
 /**
  * Creates a client that implements the collaborative-modeler contract of
- * `@miragon/modeler-api` on `EgonClient`'s engine (ADR API-4). Inert until
- * the laws pass: no package entry exports it yet.
+ * `@miragon/modeler-api` on `EgonClient`'s engine. The
+ * `egon-core/collaborative` entry exports it (ADR API-4).
  */
 export function createCollaborativeModeler(
     options: CollaborativeClientOptions = {},
