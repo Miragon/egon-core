@@ -8,6 +8,7 @@ import type {
     ModelerPort,
 } from "../domain/ports";
 import type { ColorPickerProvider } from "./ColorPickerProvider";
+import { pngExportRequest } from "./pngExportRequest";
 
 import type {
     DomainStoryDocument,
@@ -247,11 +248,7 @@ export class EgonClient {
     }
 
     exportPNG(options: PngExportOptions = {}): Promise<PngExportResult> {
-        const { signal, ...request } = options;
-        return this.modelerPort.exportPNG({
-            ...request,
-            ...(signal ? { cancellation: adaptAbortSignal(signal) } : {}),
-        });
+        return this.modelerPort.exportPNG(pngExportRequest(options));
     }
 
     // --- Event Subscription ---
@@ -425,16 +422,4 @@ function safelyDestroy(resource: { destroy(): void } | undefined): void {
         // Creation preserves its original failure; destruction continues so a
         // faulty disposer cannot strand resources owned by later ports.
     }
-}
-
-function adaptAbortSignal(signal: AbortSignal) {
-    return {
-        get aborted() {
-            return signal.aborted;
-        },
-        onCancel(callback: () => void): () => void {
-            signal.addEventListener("abort", callback, { once: true });
-            return () => signal.removeEventListener("abort", callback);
-        },
-    };
 }
