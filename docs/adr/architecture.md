@@ -313,7 +313,9 @@ instance anyway, so clients contaminated each other.
   cancelled and the open interaction suspended once the rehearsal succeeded,
   before the promotion, and a promotion strategy reports a commit or a
   rejection after a change, because [ARC-8](#arc-8)'s apply in place clears
-  the live session inside the strategy
+  the live session inside the strategy; 2026-12-07 the rehearsal also tells
+  the strategy whether the live session was held still, because
+  [ARC-8](#arc-8)'s apply in place may clear it only then
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -415,7 +417,9 @@ change the public surface.
   diagram-js adapter.
 - The promotion strategy is where [ARC-8](#arc-8)'s apply in place plugs in.
   The rehearsal hands it the document, because a prepared story is drawn
-  only once. It reports a commit, or a rejection after it changed or
+  only once, and whether the gesture was cancelled and the interaction
+  suspended, because a session that was not held still must not be
+  cleared. It reports a commit, or a rejection after it changed or
   replaced the live session. For a rejection the transaction publishes
   neither the commit nor the repair, still drops the host deliveries the
   attempt scheduled, and invalidates session-scoped work only when the
@@ -552,7 +556,14 @@ functions to objects that protect an invariant.
   into ARC-6 and EDT-7 that a held gesture is cancelled and the interaction
   suspended before the promotion, that a promotion strategy reports a
   commit or a rejection after a change, and that the interaction is
-  reopened in the session live afterwards, also after such a rejection
+  reopened in the session live afterwards, also after such a rejection;
+  2026-12-07 settled, while the strategy was built, how a running command
+  is told (diagram-js's execution state, since the public command events
+  do not bracket a command), that an import whose live session could not
+  be held still, or whose snapshot of the previous document fails, takes
+  the swap instead of a rejection, how long a restored dirty state lasts, that the
+  last fallback restores the version and the dirty state too, and which
+  failure an import rejects with when the fallbacks fail
 - Changes when accepted: [ARC-6](#arc-6) for imports (the apply in place
   becomes the promotion strategy in force, and an import keeps the canvas
   element, the injector and the live view),
@@ -627,11 +638,15 @@ listener with the elements it started on.
   the clear empties the undo history without a `commandStack.changed`
   event. Pending PNG exports are kept. The imported version and the dirty
   state of the previous document are restored, so the redraw neither
-  reports the version the export writes nor marks a changed story clean.
+  reports the version the export writes nor marks a changed story clean. A
+  restored change is no longer on the undo history, so the story stays
+  dirty until the session shows another story, as after an icon-set edit
+  ([ICO-6](icons.md#ico-6)).
 - If drawing the previous document again also throws, a candidate session is
-  built from the previous document and promoted as [ARC-6](#arc-6)
-  describes. The import is still rejected, and session-scoped work is
-  invalidated.
+  built from the previous document, with its view, its imported version and
+  its dirty state, and promoted as [ARC-6](#arc-6) describes. The import is
+  still rejected with the failure of applying, the failure of the redraw is
+  reported, and session-scoped work is invalidated.
 - An import requested while a diagram-js command is running is not applied
   in place. The rest of the command would go on against the imported
   document, act on elements the clear removed, and leave its step on the
@@ -643,8 +658,21 @@ listener with the elements it started on.
   does not reach it from its own listeners, because its import queue
   defers an import called during a delivery of those listeners to a later
   task. An extension module of the facade that imports from inside a
-  command reaches it too.
-- Only in this case and in the last fallback is the canvas element
+  command reaches it too. A running command is read from diagram-js's
+  execution state, because the public `commandStack` events do not bracket
+  one: a command's own start event reaches its listeners before the
+  generic one, and a listener that returns a value stops the generic end
+  event. `runningCommand.browser.spec.ts` pins both. diagram-js never ends
+  a command that threw, so the next import takes the swap too, which
+  discards that broken command stack.
+- An import also takes the swap when the live session could not be held
+  still, because cancelling the gesture or suspending the interaction
+  threw, and when the snapshot of the previous document or the second
+  preparation of the rehearsed one fails. Nothing has changed yet at that
+  point, a clear would leave diagram-js dragging or editing in an emptied
+  canvas, and the swap is what such an import did before. The failure is
+  reported.
+- Only in these cases and in the last fallback is the canvas element
   replaced.
 - An import from a listener that fires while diagram-js starts a drag is
   safe on neither path, and this decision leaves it open. Dragging empties
@@ -669,6 +697,13 @@ listener with the elements it started on.
   lose the document they were editing.
 - **Cancel every drag before the clear:** it would end a pan and an armed
   tool, which the contract leaves running because neither is a gesture.
+- **Reject an import whose live session could not be held still:** it keeps
+  the canvas element, but an import that succeeds on the swap would fail,
+  for a failure the host did not cause and cannot avoid
+  ([DOC-2](documents.md#doc-2)).
+- **Tell a running command from the public `commandStack` events:** a
+  counter on them misses a listener of a command's own start event and
+  stays up for good after a listener that returns a value.
 - **Reject or defer an import requested inside a running command:**
   `EgonClient.import` is synchronous and has never failed for that reason
   ([DOC-2](documents.md#doc-2)), so a rejection would break hosts and a
@@ -697,12 +732,19 @@ listener with the elements it started on.
 - An import requested inside a running command also replaces the canvas
   element and disconnects a `@miragon/modeler-shell` host. This is
   accepted, because only an `EgonClient` host or an extension module can
-  request one, and the collaborative facade's own listeners cannot.
+  request one, and the collaborative facade's own listeners cannot. So
+  does an import whose live session could not be held still, which only a
+  failure inside the core or an extension module causes.
+- The command check reads a private field of diagram-js. An update of
+  diagram-js that renames it makes every import take the swap, which is
+  safe, and fails `runningCommand.browser.spec.ts`.
 - On that swap the running command finishes in the discarded session: its
   effect does not reach the imported story. Whether it finishes there
   without an error is not verified yet.
-- If building that last candidate throws too, the import rejects with the
-  error, and the host has to destroy the client and create a new one.
+- If building or promoting that last candidate throws too, the import
+  rejects with that last failure, the failures of applying and of the
+  redraw are reported, and the host has to destroy the client and create a
+  new one.
 - The import without a command-stack event, the kept focus, the single
   empty selection, the cancelled gestures, the kept pan from the current
   view, the stopped replay, the restored version and dirty state after a
