@@ -246,10 +246,16 @@ describe("undoRedoKeys", () => {
         await client.modeler.importText(filingAnInvoice);
         const canvasFoundBefore = canvasElement(client);
         await client.modeler.importText(buyingACinemaTicket);
-        removeEverythingByKeys(client);
+        // The bound keys act on that canvas, so a dead canvas would leave
+        // the imported story in place.
+        canvasFoundBefore.focus();
+        press(canvasFoundBefore, { key: "a", code: "KeyA", ctrlKey: true });
+        press(canvasFoundBefore, { key: "Delete", code: "Delete" });
+        expect(elementIds(client)).toEqual([]);
 
         const event = press(canvasFoundBefore, UNDO_KEYS[0]![1]);
 
+        expect(canvasElement(client)).toBe(canvasFoundBefore);
         expect(elementIds(client)).toEqual([]);
         expect(event.defaultPrevented).toBe(false);
     });
