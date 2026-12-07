@@ -326,8 +326,9 @@ instance anyway, so clients contaminated each other.
   [ARC-8](#arc-8) accepted: its apply in place is the promotion strategy in
   force for imports, so an import keeps the canvas element, the injector and
   the live view, and the swap serves only the imports ARC-8 sends to it;
-  the resize observer starts over from each size change a read of the view
-  finds, because a canvas no longer gets a fresh observer with each import
+  a size change a read of the view finds is checked again in the next
+  frame, because a canvas no longer gets a fresh resize observer with each
+  import
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -400,9 +401,12 @@ when nobody navigated. A session that keeps no view, because its canvas never
 had a size and none was set, hands none on; a host that reads its view gets a
 placeholder the keeper decides. The swap calls `canvas.resized()` once the
 candidate's canvas is in the host's container, and a `ResizeObserver` reports
-when a hidden container is shown again. The observer starts over from each
-size change a read of the view finds, so a container that a read found
-hidden and that is shown again before the next frame is reported as well.
+when a hidden container is shown again. The observer compares with the size
+it reported last, so a container that a read found hidden and that is shown
+again before the next frame would go unreported: a size change a read of
+the view finds is therefore checked again in the next frame. Restarting the
+observer instead would make it report inside its own callback, which the
+browser announces as an error on the window.
 
 `DiagramJsModelerAdapter` composes both services and calls them from
 `ModelerPort.import` and the visual exports, because their role ports
@@ -603,8 +607,9 @@ functions to objects that protect an invariant.
   would put the view from before back; the collaborative engine reports
   the selection the clear empties once the import has drawn, as it did
   after a promotion; a command whose `colorPicker.closed` listener imports
-  was verified to finish in the discarded session without an error;
-  [ARC-4](#arc-4), [ARC-6](#arc-6), [ICO-6](icons.md#ico-6),
+  was verified to finish in the discarded session without an error; the
+  clear closes an open popup menu, because diagram-js closes one only on
+  `diagram.destroy`; [ARC-4](#arc-4), [ARC-6](#arc-6), [ICO-6](icons.md#ico-6),
   [DOC-2](documents.md#doc-2), [DOC-3](documents.md#doc-3),
   [EDT-2](editor-features.md#edt-2), [EDT-4](editor-features.md#edt-4),
   [EDT-7](editor-features.md#edt-7), the glossary's Editor session entry
@@ -664,6 +669,10 @@ listener with the elements it started on.
   canvas already moves by the pointer's way since its last move; a hand-tool
   pan whose view something else moved starts again from the diagram point
   that view shows under where the pointer last was.
+- The clear closes an open popup menu, such as the replace menu of the
+  context pad. It is no interaction ([EDT-7](editor-features.md#edt-7))
+  and is not carried across: its entries name an element the clear
+  removed, and diagram-js closes a popup menu only on `diagram.destroy`.
 - After the import, also one rejected after the clear, the suspended
   interaction is reopened with the input the user changed on the element
   with the same id, when that element still takes it
@@ -798,8 +807,8 @@ listener with the elements it started on.
   redraw are reported, and the host has to destroy the client and create a
   new one.
 - The import without a command-stack event, the kept focus, the single
-  empty selection, the cancelled gestures, the kept pan from the current
-  view, the stopped replay, the restored version and dirty state after a
+  empty selection, the cancelled gestures, the closed popup menu, the kept
+  pan from the current view, the stopped replay, the restored version and dirty state after a
   redraw, and the swap inside a running command, with no error escaping the
   command, are behaviour the swap gave for free or did not need; this
   repository pins each in the browser tier.
@@ -807,6 +816,6 @@ listener with the elements it started on.
   diagram-js's dragging service holds. An update of diagram-js that
   renames it brings back the jump to the view from before, which
   `InPlaceImport.browser.spec.ts` catches.
-- The canvas no longer gets a fresh resize observer with each import, so
-  the observer starts over from each size change a read of the view finds
+- The canvas no longer gets a fresh resize observer with each import, so a
+  size change a read of the view finds is checked again in the next frame
   ([ARC-6](#arc-6)).

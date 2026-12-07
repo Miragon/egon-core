@@ -8,6 +8,7 @@ import type Canvas from "diagram-js/lib/core/Canvas";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type ContextPad from "diagram-js/lib/features/context-pad/ContextPad";
+import type PopupMenu from "diagram-js/lib/features/popup-menu/PopupMenu";
 import type Selection from "diagram-js/lib/features/selection/Selection";
 import type {
     Element as CanvasElement,
@@ -293,6 +294,51 @@ describe("an import applied in place", () => {
                 destroys: 0,
             });
             expect(rehearsals.map(({ destroys }) => destroys)).toEqual([1, 1]);
+        });
+    });
+
+    describe("an open popup menu", () => {
+        it("opened from the context pad is closed by the import, and nothing reaches the window", async () => {
+            const diagram = await mount();
+            diagram.client.import(story("before"));
+            select(diagram, "first_actor");
+            const actor = diagram.services
+                .get<ElementRegistry>("elementRegistry")
+                .get("first_actor") as CanvasElement;
+            const replace = diagram.services
+                .get<ContextPad>("contextPad")
+                .getEntries(actor)["replace"];
+            (replace.action as any).click({ x: 300, y: 200 }, actor);
+            const popupMenu = diagram.services.get<PopupMenu>("popupMenu");
+            expect(popupMenu.isOpen()).toBe(true);
+            errors = windowErrors();
+
+            diagram.client.import(story("after", "second"));
+            await diagram.events.flush();
+
+            expect(popupMenu.isOpen()).toBe(false);
+            expect(
+                diagram.container.querySelector(".djs-popup-parent"),
+            ).toBeNull();
+            expect(errors.errors).toEqual([]);
+        });
+
+        it("closes a popup menu an extension module opened without the context pad", async () => {
+            const diagram = await mount();
+            diagram.client.import(story("before"));
+            const actor = diagram.services
+                .get<ElementRegistry>("elementRegistry")
+                .get("first_actor") as CanvasElement;
+            const popupMenu = diagram.services.get<PopupMenu>("popupMenu");
+            popupMenu.open(actor, "ds-replace", { x: 300, y: 200 });
+            expect(popupMenu.isOpen()).toBe(true);
+
+            diagram.client.import(story("after", "second"));
+
+            expect(popupMenu.isOpen()).toBe(false);
+            expect(
+                diagram.container.querySelector(".djs-popup-parent"),
+            ).toBeNull();
         });
     });
 
@@ -630,6 +676,43 @@ describe("an import applied in place", () => {
             expect(picker.pending[0]!.request.signal.aborted).toBe(true);
             expect(picker.pending[0]!.dispose).toHaveBeenCalledTimes(1);
             expect(diagram.client.export().domainStory.title).toBe("before");
+        });
+
+        it("stops a running replay when it draws the previous document again, tells the host once and leaves no element hidden or marked", async () => {
+            const probe = sessionProbe();
+            const diagram = await mount({}, [probe.module]);
+            diagram.client.import(story("before"));
+            expect(diagram.client.startReplay().active).toBe(true);
+            expect(
+                diagram.container.querySelectorAll(
+                    ".egon-replay-hidden, .egon-replay-current",
+                ).length,
+            ).toBeGreaterThan(0);
+            await diagram.events.flush();
+            const replayChanges: { active: boolean }[] = [];
+            diagram.client.on("replay.changed", (state) =>
+                replayChanges.push({ active: state.active }),
+            );
+            probe.failInLiveSession.ids.add("second_actor");
+
+            const restoreConsole = silenceConsoleErrors();
+            try {
+                expect(() =>
+                    diagram.client.import(story("after", "second")),
+                ).toThrow("injected live failure at second_actor");
+            } finally {
+                restoreConsole();
+            }
+            await diagram.events.flush();
+
+            expect(diagram.client.export().domainStory.title).toBe("before");
+            expect(diagram.client.getReplayState().active).toBe(false);
+            expect(replayChanges).toEqual([{ active: false }]);
+            expect(
+                diagram.container.querySelectorAll(
+                    ".egon-replay-hidden, .egon-replay-current",
+                ),
+            ).toHaveLength(0);
         });
 
         it("promotes a session built from the previous document when drawing it again throws too, and rejects", async () => {
