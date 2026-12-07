@@ -87,7 +87,10 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
     let container: HTMLElement | undefined;
     let owner: EditorSessionOwner | undefined;
 
-    function begin(): { port: DiagramJsEditorSessions; live: EditorSession } {
+    function begin({ showStory = true } = {}): {
+        port: DiagramJsEditorSessions;
+        live: EditorSession;
+    } {
         container = document.createElement("div");
         container.style.width = "800px";
         container.style.height = "600px";
@@ -95,8 +98,10 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
         owner = new EditorSessionOwner(container, "800px", "600px");
         const port = new DiagramJsEditorSessions(owner);
         const live = port.active();
-        const importer = port.importer(live);
-        importer.materialize(importer.prepare(STORY));
+        if (showStory) {
+            const importer = port.importer(live);
+            importer.materialize(importer.prepare(STORY));
+        }
         return { port, live };
     }
 
@@ -238,6 +243,20 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
 
         expect(container!.textContent).toContain("Version 3.0.0");
         expect(container!.textContent).not.toContain("Version 4.0.0");
+    });
+
+    it("shows no version banner again in a session that had imported no story document and is drawn again from its export", () => {
+        const { port, live } = begin({ showStory: false });
+        const before = port.storyState(live).read();
+        const snapshot = port.exporter(live).createDocument();
+        port.clear(live);
+        const importer = port.importer(live);
+        importer.materialize(importer.prepare(snapshot));
+
+        port.storyState(live).restore(before);
+
+        expect(before).toEqual({ importedVersion: "", dirty: false });
+        expect(container!.textContent).not.toContain("Version");
     });
 
     it("keeps a restored unsaved change through a command and its undo, which the undo history never held", () => {
