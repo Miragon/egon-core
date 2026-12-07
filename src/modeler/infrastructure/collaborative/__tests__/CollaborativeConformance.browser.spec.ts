@@ -26,6 +26,12 @@ import { DiagramJsIconAdapter } from "../../DiagramJsIconAdapter";
 import type { DomainStoryElementFactory } from "../../element-factory/DomainStoryElementFactory";
 import type { DomainStoryModeling } from "../../modeling/DomainStoryModeling";
 import { importFixture } from "../../../../__tests__/helpers/importFixture";
+import {
+    centreOf,
+    pressOn,
+    type ClientPoint,
+    type HeldPointer,
+} from "../../../../__tests__/helpers/pointer";
 import buyingACinemaTicket from "./fixtures/buying-a-cinema-ticket.egn?raw";
 import filingAnInvoice from "./fixtures/filing-an-invoice.egn?raw";
 
@@ -99,16 +105,6 @@ const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
                 },
             ],
             reason: "no elements surface yet",
-        },
-    "pan (recommended, 1.6): a pan is no gesture, and it runs on through an import from the current view, the one the import left or the one the host restores":
-        {
-            shortfalls: [
-                {
-                    kind: "skips",
-                    detail: /^startPan is undefined — that a pan is no gesture/,
-                },
-            ],
-            reason: "the harness has no startPan yet",
         },
     "destroy from a listener (recommended, 1.6): a host may destroy the modeler from its listener at a drag's start, a drop, an Escape, a reveal() or an import, nothing throws, no listener is called afterwards and that import rejects, and a listener unsubscribed during a delivery is not called":
         {
@@ -361,6 +357,52 @@ async function confirmLabelEditor(
     await userEvent.keyboard("{Enter}");
 }
 
+/** Further than MoveCanvas's threshold of 15 px, so the first move pans. */
+const PAN_STEP_PX = 40;
+
+/** Pans the kit has not released; its runs share one modeler. */
+const heldPans = new Set<HeldPointer>();
+
+function releaseHeldPans(): void {
+    heldPans.forEach((pointer) => pointer.release());
+    heldPans.clear();
+}
+
+/**
+ * A press on the empty canvas, the way a user pans. The events go to the
+ * root's graphics rather than to a page point: the kit stacks its hosts at
+ * the same place, so a point could land on another modeler.
+ */
+function startPan(modeler: CollaborativeModeler): {
+    move(): void;
+    drop(): void;
+} {
+    releaseHeldPans();
+    const probe = probeOf(modeler);
+    const canvas = probe.get<Canvas>("canvas");
+    const rootGraphics = probe
+        .get<ElementRegistry>("elementRegistry")
+        .getGraphics(canvas.getRootElement()) as unknown as Element;
+    let at: ClientPoint = centreOf(canvas.getContainer());
+    const pointer = pressOn(rootGraphics, at);
+    heldPans.add(pointer);
+    const moveOneStep = (): void => {
+        at = {
+            clientX: at.clientX + PAN_STEP_PX,
+            clientY: at.clientY + PAN_STEP_PX,
+        };
+        pointer.moveTo(at);
+    };
+    moveOneStep();
+    return {
+        move: moveOneStep,
+        drop() {
+            heldPans.delete(pointer);
+            pointer.release();
+        },
+    };
+}
+
 function withForeignFields(text: string): string {
     const document = JSON.parse(text);
     document["x-vendor-envelope"] = "kept";
@@ -482,6 +524,7 @@ const harness: ConformanceHarness = {
             .moveElements([moviegoer], { x: 120, y: 80 });
         return "shape_1001";
     },
+    startPan,
 };
 
 interface ObservedShortfall {
@@ -534,6 +577,7 @@ function isExpected(
 
 describe("collaborative-modeler conformance", () => {
     afterEach(() => {
+        releaseHeldPans();
         mountedModelers.splice(0).forEach((modeler) => modeler.destroy());
         mountedHosts.splice(0).forEach((host) => host.parentElement?.remove());
     });
