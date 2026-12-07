@@ -84,9 +84,10 @@ export class EditorSessionOwner {
     }
 
     /**
-     * Hears that the active session shows another document, drawn into it
-     * in place (ADR ARC-8). Nothing moves, unlike after a promotion, but
-     * deliveries scheduled for the document before no longer apply.
+     * Hears that the active session was cleared and drawn again in place,
+     * whether an import was applied or the previous document redrawn
+     * (ADR ARC-8). Nothing moves, unlike after a promotion, but deliveries
+     * scheduled before no longer apply.
      */
     onRenewal(listener: RenewalListener): () => void {
         this.renewalListeners.add(listener);

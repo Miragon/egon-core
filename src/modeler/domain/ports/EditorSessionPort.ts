@@ -203,15 +203,18 @@ export interface EditorSessionPort<
     /**
      * Empties a session so that it shows nothing and can draw a story again
      * (ADR ARC-8). Its canvas element, its services and its view stay, and
-     * its undo history is emptied without announcing a change of it.
+     * its undo history is emptied without announcing a change of it. It
+     * also retires the open color-picker request, and the host hears that
+     * request close before `clear` returns.
      */
     clear(session: Session): void;
 
     /**
-     * Announces that the active session shows another document, drawn in
-     * place after `clear`, to what follows it: deliveries it scheduled for
-     * the document before no longer apply. The session stays the same, so
-     * nothing moves, unlike after `promote`. Throws for any other session.
+     * Announces to what follows the active session that it was cleared and
+     * drawn again in place, whether an import was applied or the previous
+     * document redrawn: deliveries scheduled before no longer apply. The
+     * session stays the same, so nothing moves, unlike after `promote`.
+     * Throws for any other session.
      */
     renew(session: Session): void;
 

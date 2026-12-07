@@ -456,6 +456,11 @@ describeEditorSessionPortContract("FakeEditorSessionPort", () => {
     return {
         port,
         renewalsHeard: () => port.renewals,
+        openColorPickerRequest: (session) => {
+            session.openColorRequest = "request_actor_alice";
+        },
+        hasOpenColorPickerRequest: (session) =>
+            session.openColorRequest !== undefined,
         cleanup: () => undefined,
     };
 });

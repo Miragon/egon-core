@@ -84,7 +84,10 @@ export class FakeSession {
     viewport: ViewportData | undefined = { ...INITIAL_SESSION_VIEWPORT };
     openColorRequest: string | undefined;
     openInteraction: SuspendedInteraction | undefined;
-    /** Whether the user holds a gesture, a press below the threshold included. */
+    /**
+     * Whether the user holds a gesture, or a press that has not reached the
+     * drag threshold yet.
+     */
     heldGesture = false;
     disposed = false;
     private readonly published: FakeSessionNotification[] = [];
@@ -118,9 +121,9 @@ export class FakeSession {
  * - a session hands on only what the host registered, never the artwork its
  *   story document brought (ADR ICO-7);
  * - promoting returns the session that was active;
- * - clearing a session empties its story and keeps its view, so it draws a
- *   story again; only the active session can be renewed, and it stays
- *   active (ADR ARC-8);
+ * - clearing a session empties its story, retires its open color-picker
+ *   request and keeps its view, so it draws a story again; only the active
+ *   session can be renewed, and it stays active (ADR ARC-8);
  * - a suspended interaction reopens only on the element with the same id:
  *   a label editor on an element that is no connection, an activity popup
  *   on an activity (ADR EDT-7).
@@ -221,6 +224,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
             );
         }
         session.story = undefined;
+        session.openColorRequest = undefined;
     }
 
     renew(session: FakeSession): void {

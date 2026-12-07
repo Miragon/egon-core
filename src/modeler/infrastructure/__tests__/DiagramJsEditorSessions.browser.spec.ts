@@ -6,12 +6,14 @@ import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type Dragging from "diagram-js/lib/features/dragging/Dragging";
 import type Modeling from "diagram-js/lib/features/modeling/Modeling";
+import type Selection from "diagram-js/lib/features/selection/Selection";
 import type { Shape } from "diagram-js/lib/model/Types";
 
 import { describeEditorSessionPortContract } from "../../../__tests__/fakes/editorSessionPortContract";
 import { aStory } from "../../../__tests__/builders/aStory";
 import { clientPointOf, pressOn } from "../../../__tests__/helpers/pointer";
 import { isBackground } from "../../../story/domain/elementPredicates";
+import type { ColorPickerCoordinator } from "../color-picker/ColorPickerCoordinator";
 import { DiagramJsEditorSessions } from "../DiagramJsEditorSessions";
 import { EditorSessionOwner, type EditorSession } from "../EditorSessionOwner";
 
@@ -24,9 +26,37 @@ describeEditorSessionPortContract("DiagramJsEditorSessions", () => {
     const owner = new EditorSessionOwner(container, "800px", "600px");
     const renewals: EditorSession[] = [];
     owner.onRenewal((session) => renewals.push(session));
+    const openRequests = new Map<EditorSession, Set<string>>();
+    const followColorPickerOf = (session: EditorSession) => {
+        if (openRequests.has(session)) return;
+        const open = new Set<string>();
+        openRequests.set(session, open);
+        session.eventBus.on(
+            "dst.colorPicker.requested",
+            (event: { requestId: string }) => open.add(event.requestId),
+        );
+        session.eventBus.on(
+            "dst.colorPicker.closed",
+            (event: { requestId: string }) => open.delete(event.requestId),
+        );
+    };
     return {
         port: new DiagramJsEditorSessions(owner),
         renewalsHeard: () => [...renewals],
+        openColorPickerRequest: (session) => {
+            followColorPickerOf(session);
+            const actor = session.diagram
+                .get<ElementRegistry>("elementRegistry")
+                .get("actor_alice") as Shape;
+            session.diagram.get<Selection>("selection").select(actor);
+            session.diagram
+                .get<ColorPickerCoordinator>(
+                    "domainStoryColorPickerCoordinator",
+                )
+                .request(actor);
+        },
+        hasOpenColorPickerRequest: (session) =>
+            (openRequests.get(session)?.size ?? 0) > 0,
         cleanup: () => {
             owner.destroy();
             container.remove();
@@ -110,6 +140,27 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
         expect(changes).toEqual([]);
         expect(commandStack.canUndo()).toBe(false);
         expect(commandStack.canRedo()).toBe(false);
+    });
+
+    it("closes an open color-picker request exactly once, before the clear returns", () => {
+        const { port, live } = begin();
+        const actor = actorOf(live);
+        live.diagram.get<Selection>("selection").select(actor);
+        const coordinator = live.diagram.get<ColorPickerCoordinator>(
+            "domainStoryColorPickerCoordinator",
+        );
+        expect(coordinator.request(actor)).toBe(true);
+        const closed: string[] = [];
+        live.eventBus.on(
+            "dst.colorPicker.closed",
+            (event: { requestId: string }) => closed.push(event.requestId),
+        );
+
+        port.clear(live);
+        expect(closed).toHaveLength(1);
+        port.colorPicker(live).cancelActive();
+
+        expect(closed).toHaveLength(1);
     });
 
     it("keeps the canvas element, its container and the injector of the session it clears", () => {

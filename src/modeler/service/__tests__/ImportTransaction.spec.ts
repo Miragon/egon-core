@@ -274,7 +274,7 @@ const applyInPlace: StrategyFor = (sessions) => ({
  */
 function redrawAfterFailure(
     error: unknown,
-    effects: { followersMove: boolean; invalidatesWork: boolean },
+    effects: { stopsReplay: boolean; invalidatesWork: boolean },
 ): StrategyFor {
     return (sessions) => ({
         promote: ({ previous, candidate }) => {
@@ -299,7 +299,13 @@ function redrawAfterFailure(
  * session built from the previous document is promoted, and the import is
  * still rejected.
  */
-function promotePreviousDocument(error: unknown): StrategyFor {
+function promotePreviousDocument(
+    error: unknown,
+    reported: { retiresBoth: boolean; stopsReplay: boolean } = {
+        retiresBoth: true,
+        stopsReplay: true,
+    },
+): StrategyFor {
     return (sessions) => ({
         promote: ({ previous, candidate }) => {
             const snapshot = sessions.exporter(previous).createDocument();
@@ -311,9 +317,9 @@ function promotePreviousDocument(error: unknown): StrategyFor {
                 outcome: "rejected",
                 error,
                 live: fallback,
-                retired: [previous, candidate],
+                retired: reported.retiresBoth ? [previous, candidate] : [],
                 invalidatesWork: true,
-                followersMove: true,
+                stopsReplay: reported.stopsReplay,
             };
         },
     });
@@ -376,6 +382,25 @@ describe("ImportTransaction", () => {
             expect(sessions.active()).toBe(original);
             expect(titleOf(original)).toBe("imported");
             expect(original.openInteraction).toEqual(OPEN_LABEL_EDITOR);
+        });
+
+        it("lets the candidate go when a strategy applied in place leaves it out of the sessions it retires", () => {
+            const { sessions, original, errors, transaction } = setup(
+                (port) => ({
+                    promote: (rehearsal) => {
+                        const outcome = applyInPlace(port).promote(rehearsal);
+                        return { ...outcome, retired: [] };
+                    },
+                }),
+            );
+
+            transaction.run(story("imported"));
+
+            const [, candidate] = sessions.sessions;
+            expect(candidate!.disposed).toBe(true);
+            expect(original.disposed).toBe(false);
+            expect(sessions.active()).toBe(original);
+            expect(errors.reported).toEqual([]);
         });
 
         it("ends the gesture the user held in the previous session", () => {
@@ -696,7 +721,7 @@ describe("ImportTransaction", () => {
     });
 
     describe("a promotion that changed the live session and still rejects (ADR ARC-8)", () => {
-        it("after a redraw in place rejects with its error, publishes nothing, drops pending deliveries, restarts the replay and reopens the interaction, but keeps the pending work", () => {
+        it("after a redraw in place rejects with its error, publishes nothing, drops pending deliveries, stops the replay and reopens the interaction, but keeps the pending visual exports", () => {
             const failure = new Error("injected failure while applying");
             const {
                 sessions,
@@ -710,7 +735,7 @@ describe("ImportTransaction", () => {
                 titleOf,
             } = setup(
                 redrawAfterFailure(failure, {
-                    followersMove: true,
+                    stopsReplay: true,
                     invalidatesWork: false,
                 }),
             );
@@ -737,16 +762,17 @@ describe("ImportTransaction", () => {
             expect(hostSubscriptions.moves).toEqual([original]);
             expect(replay.moves).toEqual([original]);
             expect(pendingExports.aborted).toBe(0);
-            expect(original.openColorRequest).toBe("request_1");
+            // The clear closed it (ADR ARC-8), not an invalidation.
+            expect(original.openColorRequest).toBeUndefined();
             expect(original.openInteraction).toEqual(OPEN_LABEL_EDITOR);
             expect(errors.reported).toEqual([]);
         });
 
-        it("drops pending deliveries but leaves the replay where it is when the followers need not move", () => {
+        it("drops pending deliveries but leaves the replay running on the session that stays live when the outcome does not stop it", () => {
             const failure = new Error("injected failure while applying");
             const { original, hostSubscriptions, replay, transaction } = setup(
                 redrawAfterFailure(failure, {
-                    followersMove: false,
+                    stopsReplay: false,
                     invalidatesWork: false,
                 }),
             );
@@ -805,6 +831,27 @@ describe("ImportTransaction", () => {
             expect(errors.reported).toEqual([]);
         });
 
+        it("moves the replay to a session that replaced the live one and lets the sessions the outcome left out go", () => {
+            const failure = new Error("injected failure while drawing again");
+            const { sessions, original, replay, errors, transaction } = setup(
+                promotePreviousDocument(failure, {
+                    retiresBoth: false,
+                    stopsReplay: false,
+                }),
+            );
+
+            expect(() => transaction.run(story("rejected"))).toThrow(failure);
+
+            const [, candidate, fallback] = sessions.sessions;
+            expect(sessions.active()).toBe(fallback);
+            expect(replay.following).toBe(fallback);
+            expect([original.disposed, candidate!.disposed]).toEqual([
+                true,
+                true,
+            ]);
+            expect(errors.reported).toEqual([]);
+        });
+
         it("reports a step that fails while it completes the rejection, runs every other step and still rejects with the outcome's error", () => {
             const failure = new Error("injected failure while applying");
             const subscriptionFailure = new Error(
@@ -826,7 +873,7 @@ describe("ImportTransaction", () => {
                     live: previous,
                     retired: [candidate],
                     invalidatesWork: true,
-                    followersMove: true,
+                    stopsReplay: true,
                 })),
             );
             hostSubscriptions.failNext(subscriptionFailure);

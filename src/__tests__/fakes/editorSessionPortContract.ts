@@ -20,6 +20,13 @@ export interface EditorSessionPortUnderTest<
      * in order: the way a case observes `renew` from outside the port.
      */
     readonly renewalsHeard: () => readonly Session[];
+    /**
+     * Opens a color-picker request for the actor `actor_alice` of a session
+     * that shows the contract's story, as the user does from the context pad.
+     */
+    readonly openColorPickerRequest: (session: Session) => void;
+    /** Whether a color-picker request is open in the session. */
+    readonly hasOpenColorPickerRequest: (session: Session) => boolean;
     readonly cleanup: () => void;
 }
 
@@ -304,6 +311,19 @@ export function describeEditorSessionPortContract<
                 port.clear(live);
 
                 expect(port.viewport(live).get()).toEqual(view);
+            });
+
+            it("retires the open color-picker request of the session it clears, which drawing again does not bring back", () => {
+                const port = begin();
+                const live = showStory(port);
+                underTest.openColorPickerRequest(live);
+                expect(underTest.hasOpenColorPickerRequest(live)).toBe(true);
+
+                port.clear(live);
+                const importer = port.importer(live);
+                importer.materialize(importer.prepare(story()));
+
+                expect(underTest.hasOpenColorPickerRequest(live)).toBe(false);
             });
 
             it("cancels nothing in a session where no gesture is held", () => {

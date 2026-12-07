@@ -25,7 +25,11 @@ export interface Rehearsal<Session, Prepared> {
 export interface CommittedPromotion<Session> {
     readonly outcome: "committed";
     readonly live: Session;
-    /** The sessions to let go, never the live one. */
+    /**
+     * The sessions to let go, never the live one. The previous session and
+     * the rehearsal's candidate are let go whenever they are not live, also
+     * when the list leaves them out.
+     */
     readonly retired: readonly Session[];
 }
 
@@ -39,12 +43,16 @@ export interface RejectedPromotion<Session> {
     /** What the import rejects with. */
     readonly error: unknown;
     readonly live: Session;
-    /** The sessions to let go, never the live one. */
+    /** As for a commit: the previous session and the candidate go too. */
     readonly retired: readonly Session[];
     /** Whether color-picker requests and pending visual exports expire. */
     readonly invalidatesWork: boolean;
-    /** Whether the replay, which names the elements, moves to `live`. */
-    readonly followersMove: boolean;
+    /**
+     * Whether a replay on the session that stays live stops, because the
+     * clear removed the elements its steps name (ADR EDT-4). A replay always
+     * follows a session that replaced the live one.
+     */
+    readonly stopsReplay: boolean;
 }
 
 export type PromotionOutcome<Session> =
@@ -54,8 +62,12 @@ export type PromotionOutcome<Session> =
 export interface PromotionStrategy<Session, Prepared> {
     /**
      * Commits the rehearsal, or rejects it after a change it reports in the
-     * outcome. Throws, with the live session unchanged and the candidate
-     * still undisposed, when it rejects before it changed anything.
+     * outcome. Throws in two cases, and the transaction then only reopens
+     * the interaction on the active session and lets the candidate go:
+     * - it rejects before it changed anything, with the live session
+     *   unchanged and the candidate still undisposed;
+     * - it can restore no session after the clear, and the host has to
+     *   destroy the client (ADR ARC-8).
      */
     promote(rehearsal: Rehearsal<Session, Prepared>): PromotionOutcome<Session>;
 }
@@ -179,10 +191,12 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
     }
 
     private completeCommit(
-        { previous, prepared }: Rehearsal<Session, Prepared>,
-        { live, retired }: CommittedPromotion<Session>,
+        rehearsal: Rehearsal<Session, Prepared>,
+        outcome: CommittedPromotion<Session>,
         suspended: SuspendedInteraction | undefined,
     ): void {
+        const { previous, prepared } = rehearsal;
+        const { live } = outcome;
         const { hostSubscriptions, replay } = this.ports;
         // The live session has changed, so every step is guarded on its own:
         // one failure must not skip publishing or disposal (ADR ARC-6).
@@ -193,7 +207,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         // hears them before `import()` returns (ADR API-2, ADR DOC-2).
         this.publishCommit(live, prepared.removedConnections);
         this.resumeOn(live, suspended);
-        this.disposeAll(retired);
+        this.disposeAll(sessionsToLetGo(rehearsal, outcome));
     }
 
     /**
@@ -202,19 +216,21 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
      * (ADR ARC-8).
      */
     private completeRejection(
-        { previous }: Rehearsal<Session, Prepared>,
+        rehearsal: Rehearsal<Session, Prepared>,
         rejection: RejectedPromotion<Session>,
         suspended: SuspendedInteraction | undefined,
     ): never {
         const { hostSubscriptions, replay } = this.ports;
+        const { previous } = rehearsal;
         const { live } = rejection;
         if (rejection.invalidatesWork) this.invalidateWorkOf(previous);
         this.reportFailureOf(() => hostSubscriptions.sessionChanged(live));
-        if (rejection.followersMove) {
+        // A replay left on a replaced session would run on a disposed one.
+        if (live !== previous || rejection.stopsReplay) {
             this.reportFailureOf(() => replay.sessionChanged(live));
         }
         this.resumeOn(live, suspended);
-        this.disposeAll(rejection.retired);
+        this.disposeAll(sessionsToLetGo(rehearsal, rejection));
         throw rejection.error;
     }
 
@@ -273,4 +289,18 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
             this.ports.errors.report(error);
         }
     }
+}
+
+/**
+ * The sessions an outcome retires, and the previous session and the
+ * candidate when neither is live, so that a strategy that leaves one out
+ * leaks no canvas.
+ */
+function sessionsToLetGo<Session>(
+    { previous, candidate }: Rehearsal<Session, unknown>,
+    { live, retired }: PromotionOutcome<Session>,
+): Session[] {
+    return [...new Set([...retired, previous, candidate])].filter(
+        (session) => session !== live,
+    );
 }

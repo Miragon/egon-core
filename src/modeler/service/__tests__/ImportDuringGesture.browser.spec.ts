@@ -1,7 +1,7 @@
 import "diagram-js/assets/diagram-js.css";
 import "../../../styles.scss";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ModuleDeclaration } from "didi";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type Canvas from "diagram-js/lib/core/Canvas";
@@ -25,9 +25,9 @@ import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocum
 /**
  * What an `EgonClient` host sees when a story is imported while the user
  * holds a gesture: the import ends the gesture, so its release changes
- * nothing, and a rejected import leaves it running. Browser tier
- * (ADR TST-2): the gesture runs on diagram-js's own pointer handling over a
- * canvas the import draws.
+ * nothing, and an import whose rehearsal is rejected leaves it running.
+ * Browser tier (ADR TST-2): the gesture runs on diagram-js's own pointer
+ * handling over a canvas the import draws.
  */
 
 /** Further than Dragging's threshold of 5 px. */
@@ -69,6 +69,24 @@ function gestureEndProbe(): { module: ModuleDeclaration; ends: GestureEnd[] } {
     }
     recordGestureEnds.$inject = ["eventBus"];
     return { module: { __init__: [recordGestureEnds] }, ends };
+}
+
+const REJECTED_ELEMENT_ID = "actor_rejected";
+
+/**
+ * Makes drawing the element with this id throw in every editor session, so
+ * an import that brings it is rejected while its candidate is drawn.
+ */
+function failingDrawOf(elementId: string): ModuleDeclaration {
+    function failDrawing(eventBus: EventBus): void {
+        eventBus.on("shape.added", (event: { element: Shape }) => {
+            if (event.element.id === elementId) {
+                throw new Error(`injected draw failure at ${elementId}`);
+            }
+        });
+    }
+    failDrawing.$inject = ["eventBus"];
+    return { __init__: [failDrawing] };
 }
 
 /** Errors that escape diagram-js's DOM handlers reach the window, not the spec. */
@@ -144,13 +162,26 @@ describe("an import while the user holds a gesture", () => {
         expect(probe.ends).toEqual([{ candidateStaged: true }]);
     });
 
-    it("leaves the gesture running when the import is rejected, and its drop moves the element", async () => {
-        const { pointer, actor } = await holdAMoveOfAlice();
+    it("leaves the gesture running when the rehearsal of the import is rejected, and its drop moves the element", async () => {
+        const { pointer, actor } = await holdAMoveOfAlice([
+            failingDrawOf(REJECTED_ELEMENT_ID),
+        ]);
         const before = { x: actor().x, y: actor().y };
+        const rejected = aStory()
+            .titled("rejected")
+            .actor(REJECTED_ELEMENT_ID, { label: "Bob" })
+            .toDocument({});
 
-        expect(() =>
-            diagram!.client.import({} as unknown as DomainStoryDocument),
-        ).toThrow();
+        const errorLog = vi
+            .spyOn(console, "error")
+            .mockImplementation(() => {});
+        try {
+            expect(() => diagram!.client.import(rejected)).toThrow(
+                `injected draw failure at ${REJECTED_ELEMENT_ID}`,
+            );
+        } finally {
+            errorLog.mockRestore();
+        }
         const changed = diagram!.events.next("story.changed");
         pointer.release();
         await changed;
