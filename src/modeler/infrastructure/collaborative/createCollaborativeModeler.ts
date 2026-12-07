@@ -3,6 +3,8 @@ import {
     MODELER_API_VERSION,
     type CollaborativeModeler,
     type CollaborativeModelerOptions,
+    type ElementBounds,
+    type ElementsSurface,
     type FreeArea,
     type FreeAreaInsets,
 } from "@miragon/modeler-api";
@@ -48,6 +50,13 @@ export interface CollaborativeClientOptions extends Pick<
 
 /** The contract's client, plus what the contract does not cover (ADR API-4). */
 export interface CollaborativeClientWithExtensions extends CollaborativeModeler {
+    /**
+     * The contract's optional elements surface, always present here, with
+     * `bounds`: one object for the client's life (ADR API-4).
+     */
+    readonly elements: Required<ElementsSurface>;
+    /** The contract's optional content bounds, always present here (ADR API-4). */
+    contentBounds(): ElementBounds | undefined;
     /**
      * `EgonClient`'s methods for icons, the label dictionary, replay and
      * visual export, on the same editor. They throw before the client is

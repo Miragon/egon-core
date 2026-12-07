@@ -46,7 +46,9 @@ import filingAnInvoice from "./fixtures/filing-an-invoice.egn?raw";
  * is on `NOT_YET_MET`. An entry lists every shortfall its case shows, each
  * with a pattern for the kit's message, so the case fails the run when it
  * falls short in any other way. The list only shrinks: a listed shortfall
- * that no longer shows fails the run until it is removed.
+ * that no longer shows fails the run until it is removed. A pattern may only
+ * be replaced by one that matches the same kit message, of the same kind,
+ * with strictly fewer unverified parts, never by one for a new reason.
  */
 
 type ShortfallKind = "fails" | "skips" | "advises";
@@ -96,35 +98,15 @@ const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
             ],
             reason: "the harness has no startGesture yet",
         },
-    "user action (recommended, 1.6): an import from the selection listener of a delete, an undo or a redo waits until the command has finished, and imports keep their call order":
-        {
-            shortfalls: [
-                {
-                    kind: "skips",
-                    detail: /^the modeler exposes no elements surface \(optional\) — imports from the selection listener during a delete, an undo and a redo were not checked$/,
-                },
-            ],
-            reason: "no elements surface yet",
-        },
     "destroy from a listener (recommended, 1.6): a host may destroy the modeler from its listener at a drag's start, a drop, an Escape, a reveal() or an import, nothing throws, no listener is called afterwards and that import rejects, and a listener unsubscribed during a delivery is not called":
         {
             shortfalls: [
                 {
                     kind: "skips",
-                    detail: /^startGesture is undefined — .*; the modeler exposes no elements surface \(optional\) — a destroy\(\) from elements\.onSelection inside reveal\(\) was not checked$/,
+                    detail: /^startGesture is undefined — that a host may destroy [^;]* was not checked$/,
                 },
             ],
-            reason: "the harness has no startGesture yet; a destroy is not held until the user's input ends",
-        },
-    "keys (recommended): a key aimed at the host's controls and editors or at <body> is left alone, a keydown or keyup without a key throws nothing, a key on the focused canvas acts":
-        {
-            shortfalls: [
-                {
-                    kind: "skips",
-                    detail: /^the modeler exposes no elements surface \(optional\) — that Delete on the focused canvas removes a revealed element was not verified/,
-                },
-            ],
-            reason: "no elements surface yet",
+            reason: "the harness has no startGesture yet",
         },
     // Optional surfaces that this conformance level needs
     "interaction (when present, 1.5): active() follows every gesture to its drop and its cancel, never an armed tool, and onChange reports each change once":
@@ -136,56 +118,6 @@ const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
                 },
             ],
             reason: "no interaction surface yet",
-        },
-    "elements (when present): stable ids across re-imports and unrelated edits, reveal and selection semantics":
-        {
-            shortfalls: [
-                {
-                    kind: "skips",
-                    detail: /^the modeler exposes no elements surface \(optional\) — nothing to verify$/,
-                },
-            ],
-            reason: "no elements surface yet",
-        },
-    "elements (when present): ids and names survive export → import, in this and in a fresh instance":
-        {
-            shortfalls: [
-                {
-                    kind: "skips",
-                    detail: /^the modeler exposes no elements surface \(optional\) — nothing to verify$/,
-                },
-            ],
-            reason: "no elements surface yet",
-        },
-    "elements (when present, recommended): ids created on two peers at the same time do not collide":
-        {
-            shortfalls: [
-                {
-                    kind: "skips",
-                    detail: /^the modeler exposes no elements surface \(optional\) — nothing to verify$/,
-                },
-            ],
-            reason: "no elements surface yet; new ids already follow DOC-6",
-        },
-    "elements.bounds (when present): a finite box in diagram coordinates for every listed id, undefined for an unknown one, live after a new element and a move":
-        {
-            shortfalls: [
-                {
-                    kind: "skips",
-                    detail: /^the modeler exposes no elements surface \(optional\) — nothing to verify$/,
-                },
-            ],
-            reason: "no elements surface yet",
-        },
-    "contentBounds (when present): a finite box in diagram coordinates around every listed element, live after a new element, unchanged by zoom and scroll":
-        {
-            shortfalls: [
-                {
-                    kind: "skips",
-                    detail: /^the modeler exposes no contentBounds \(optional, 1\.3\) — nothing to verify$/,
-                },
-            ],
-            reason: "no contentBounds yet",
         },
     // Outside this conformance level for good (API-4)
     "viewer (when shipped): read-only, silent, canonical, fits, reveals, keeps foreign content, unshaken by a rejected import":

@@ -272,7 +272,11 @@ inside the core would collide with the host's.
   object, the engine it is served from, its behaviour before the client is
   attached, while an import runs and after `destroy()`, and what a host
   reads again after a content change or an import recorded, because the
-  extensions were built
+  extensions were built; 2026-12-07 how the elements surface and the
+  content bounds map the notation for hosts recorded (which elements are
+  listed, their names and order, the box rules, the content bounds, the
+  reveal in a hidden host and the selection an import reports), because
+  the client exposes them
 - Changes when accepted: [API-1](#api-1) (a third entry and its frozen
   list), [ARC-2](architecture.md#arc-2) (rule G covers three entries),
   [REL-1](release-and-distribution.md#rel-1) (three entries)
@@ -355,6 +359,62 @@ label dictionary, replay or visual export.
       on the disposed editor session. The facade's own `exportText` and
       `setViewState` throw after `destroy()`, and the extensions follow
       them.
+- The client offers the contract's optional `elements` surface, with
+  `bounds`, and `contentBounds()`. They map the notation for hosts as
+  follows:
+    - `elements` is one frozen object for the client's life, holding the
+      contract's five methods and nothing else. Before the client is
+      attached and once it is destroyed it knows no element, and none of
+      its methods throws.
+    - `list()` gives every element of the six element types once, under
+      the id of its element record, so the id survives export and import.
+      The canvas root is never listed, and neither is a label: the core
+      draws every label inside its element.
+    - An element's `name` is its label. An annotation has no label, so its
+      text is its name. An element whose label or text is empty has no
+      name. The contract's word `name` stays in this one mapping; the code
+      says label.
+    - The list follows the order the canvas holds the elements. An import
+      draws the groups first, each after the group it lies in, then the
+      other shapes and then the activities and annotation links, each in
+      the order of the story document. An element created afterwards comes
+      after them.
+    - `bounds(id)` is in diagram coordinates and reads the live canvas: an
+      actor's, a work object's, an annotation's or a group's own box, and
+      the box around the waypoints of an activity or an annotation link.
+      The label is no part of it. An id that is not listed, and a box that
+      is not finite or has a negative size, give `undefined`.
+    - `contentBounds()` is the box of what the canvas draws of the story,
+      labels included, measured from the drawn layer and united with every
+      element box, so an element that the drawn layer does not show, such
+      as one a replay hides, still counts. A browser lays out text
+      differently at each zoom, so the box is measured at the first read
+      after the drawing changes and kept until it changes again: zoom and
+      scroll do not move it. In a hidden host, whose canvas has no size, it
+      is the union of the element boxes. It is `undefined` for a story
+      without elements, before the client is attached and once it is
+      destroyed, and it never throws.
+    - `reveal(id)` selects the element and, when the view does not show it
+      with some room around it, centres it at the same zoom. It is a host's
+      view change, so an open label editor or activity popup stays open
+      ([EDT-7](editor-features.md#edt-7)). In a hidden host it only
+      selects; the view the host set, or the fit that waits for a size,
+      stays. It returns `false` for an id that is not listed. It counts as
+      a method of the client: a destroy from a selection listener, or from
+      a host's diagram-js module that follows the scroll, removes the
+      canvas only once `reveal` has returned.
+    - `selection()` gives the selected elements' ids in the order they were
+      selected. `onSelection` reports every change, also the reveal of an
+      element that is selected already, but not an empty selection that
+      stays empty. Its deliveries are deliveries of the client's listeners,
+      so an import from one waits and a destroy from one is held, as
+      described below.
+    - An import empties the selection
+      ([ARC-8](architecture.md#arc-8)): a selection that was not empty is
+      reported as `[]` once, after the import has drawn the story and
+      before its Promise settles, so a listener that calls `list()` reads
+      the imported elements. A rejected import reports nothing and keeps
+      the elements and the selection (L7).
 - `createCollaborativeModeler` takes the contract's options under the
   contract's names and defaults, plus `additionalModules`:
     - `fitOnImport` (default true) fits the story into the view after every
