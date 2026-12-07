@@ -198,7 +198,8 @@ its focus and its keys stay:
 - A host may keep a reference to the canvas element across imports. A canvas
   that had the focus keeps it, so the next key the user presses still acts on
   the canvas.
-- The import clears the selection and selects nothing again.
+- The import clears the selection and selects nothing again, and closes an
+  open popup menu, such as the context pad's replace menu.
 - A drag the user holds on an element, or a placement from the palette, is
   cancelled; a pan of the view goes on from the view the import left or the
   host sets after it.
@@ -206,14 +207,19 @@ its focus and its keys stay:
   module of the shown story sees `diagram.clear` on each import instead of
   `diagram.destroy`, so per-document state it resets on `diagram.destroy` must
   also be reset on `diagram.clear`. The module is still constructed for each
-  rehearsal and static image export, and destroyed with it.
+  rehearsal and [visual export](#static-image-export), and destroyed with it.
 
-In two rare cases the canvas element is still replaced, its focus is lost and
-the extension modules of the shown story see `diagram.destroy`:
+In these rare cases the canvas element is still replaced, its focus is lost
+and the extension modules of the shown story see `diagram.destroy`:
 
 - an import requested while the editor runs a command, for example from a
   color-picker provider's `dispose()` that the deletion of the element it
   colors calls;
+- an import for which the editor cannot first stop a held drag or an open
+  label editor or activity popup, or cannot prepare the stories it would
+  draw, because something inside the core or an extension module threw, for
+  example a listener of `additionalModules`. The import goes on as before and
+  the failure is reported through `reportError`;
 - an import whose drawing fails in the shown canvas after the rehearsal
   succeeded, when drawing the previous story again fails too. The previous
   story is then shown in a new canvas and the import throws.
@@ -620,7 +626,8 @@ all persistence, dialogs, notifications, downloads, configuration drafts, and
 playback controls remain host-owned.
 
 Each module is constructed once for the editor session the user sees, and once
-for every import rehearsal and static image export, which destroy their
+for every import rehearsal and [visual export](#static-image-export), which
+destroy their
 instance afterwards. An import keeps the shown session: its instance sees
 `diagram.clear` before the imported story is drawn, not `diagram.destroy` (see
 [The canvas across an import](#the-canvas-across-an-import)).

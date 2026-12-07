@@ -413,7 +413,10 @@ requires a change event for every edit that changes the exported text
   story document without an icon set gets the icon set the host chose last;
   [ICO-3](#ico-3), [ICO-4](#ico-4), [ICO-5](#ico-5),
   [ARC-6](architecture.md#arc-6), [ARC-7](architecture.md#arc-7) and the
-  glossary's Import and Icon catalog entries were edited to match
+  glossary's Import and Icon catalog entries were edited to match;
+  2026-12-07 an import hands the host's registrations to the editor session
+  it begins anew, also when it is applied in place
+  ([ARC-8](architecture.md#arc-8))
 - Enforced by: `IconReferenceResolution.browser.spec.ts` (story export,
   visual export and import), the `EditorSessionPort` contract, and the domain
   specs of `IconCatalog` and `HostIconRegistrations`
@@ -463,8 +466,9 @@ back to its default icon set in that case.
 - The catalog has to know which artwork the host registered and which a
   document brought, and the client has to remember the icon set the host
   chose last. The domain object `IconCatalog` keeps both apart, and an import
-  hands only the host's registrations to the new editor session
-  ([ARC-6](architecture.md#arc-6)).
+  hands only the host's registrations to the editor session it begins anew,
+  a promoted candidate ([ARC-6](architecture.md#arc-6)) or the live session
+  it is applied to in place ([ARC-8](architecture.md#arc-8)).
 - `getIconConfiguration().catalog` no longer lists the artwork of story
   documents imported earlier.
 - Icon-set edits made in story A (`addIcon`, `removeIcon`, `setIconOrder`)
