@@ -866,6 +866,35 @@ describe("CollaborativeClient", () => {
             expect(engine().story.domainStory.title).toBe("Changed");
         });
 
+        it("rejects the imports that wait only after the running one has settled, when its fit destroys the client", async () => {
+            const settledInOrder: string[] = [];
+            const { client, engine, tasks } = attachedSetup({
+                freeAreaInsets: () => {
+                    client.destroy();
+                    return { top: 0, right: 0, bottom: 0, left: 0 };
+                },
+            });
+            client.onContentChanged(() => {
+                void client
+                    .importText(storyText("First"))
+                    .then(() => settledInOrder.push("first: imported"));
+                client
+                    .importText(storyText("Second"))
+                    .catch((error: Error) =>
+                        settledInOrder.push(`second: ${error.message}`),
+                    );
+            });
+            engine().runCommand("Changed");
+
+            await tasks.endUserAction();
+
+            expect(settledInOrder).toEqual([
+                "first: imported",
+                "second: The client was destroyed before the import ran",
+            ]);
+            expect(engine().destroyCount).toBe(1);
+        });
+
         it("has no view state after it was destroyed", () => {
             const { client } = attachedSetup();
             client.destroy();

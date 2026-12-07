@@ -44,8 +44,8 @@ export interface CollaborativeClientSetup {
     /** Where a failing host listener goes, so the next listener still runs. */
     readonly reportError: (error: unknown) => void;
     /**
-     * Runs `run` once the running user action has finished, the steps it
-     * schedules for later included: in a later task, in call order.
+     * Runs `run` once the running user action has finished, every listener
+     * of the same input dispatch included: in a later task, in call order.
      */
     readonly afterUserAction: (run: () => void) => void;
 }
@@ -156,11 +156,7 @@ export class CollaborativeClient {
             return;
         }
         this.contentListeners.clear();
-        for (const waiting of this.imports.close()) {
-            waiting.reject(
-                new Error("The client was destroyed before the import ran"),
-            );
-        }
+        this.rejectRefusedImports(this.imports.close());
         this.stopFollowingStoryChanges?.();
         this.engine?.destroy();
     }
@@ -179,7 +175,15 @@ export class CollaborativeClient {
         } catch (error) {
             request.reject(error);
         } finally {
-            this.imports.finished();
+            this.rejectRefusedImports(this.imports.finished());
+        }
+    }
+
+    private rejectRefusedImports(refused: readonly ImportRequest[]): void {
+        for (const request of refused) {
+            request.reject(
+                new Error("The client was destroyed before the import ran"),
+            );
         }
     }
 

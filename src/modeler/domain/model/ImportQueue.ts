@@ -2,11 +2,12 @@
 export type ImportTurn = "now" | "later";
 
 /**
- * The imports of a collaborative client (ADR API-4). Owns three rules: one
- * import runs at a time, waiting imports run in call order, and nothing is
- * handed out once the client has closed. An import requested during a
- * delivery of the client's listeners waits, because the user action that
- * delivery belongs to has not finished yet.
+ * The imports of a collaborative client (ADR API-4). Owns four rules: one
+ * import runs at a time, waiting imports run in call order, nothing is
+ * handed out once the queue has closed, and the imports a close refuses
+ * settle after the import that runs, so the Promises keep their call order.
+ * An import requested during a delivery of the client's listeners waits,
+ * because the user action that delivery belongs to has not finished yet.
  */
 export class ImportQueue<Request extends object> {
     private readonly waiting: Request[] = [];
@@ -36,16 +37,26 @@ export class ImportQueue<Request extends object> {
         return next;
     }
 
-    finished(): void {
+    /** The imports refused by a close during the one that ran, in call order. */
+    finished(): Request[] {
         if (!this.running) {
             throw new Error("No import runs");
         }
         this.running = false;
+        return this.refused();
     }
 
-    /** The imports that still wait, in call order; none is handed out afterwards. */
+    /**
+     * The imports refused because the queue closes, in call order; while an
+     * import runs, `finished()` hands them back instead. Nothing is handed
+     * out afterwards.
+     */
     close(): Request[] {
         this.closed = true;
-        return this.waiting.splice(0);
+        return this.running ? [] : this.refused();
+    }
+
+    private refused(): Request[] {
+        return this.closed ? this.waiting.splice(0) : [];
     }
 }

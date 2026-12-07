@@ -95,15 +95,27 @@ describe("the import queue of a collaborative client", () => {
         expect(queue.close()).toEqual([]);
     });
 
-    it("lets the import that runs finish after it closed", () => {
+    it("hands nothing back when an import finishes while it is open", () => {
         const queue = new ImportQueue<Request>();
         queue.request(first, false);
         queue.request(second, false);
-        queue.close();
 
-        queue.finished();
+        expect(queue.finished()).toEqual([]);
+        expect(queue.takeNext()).toBe(second);
+    });
 
+    it("hands back the waiting imports only once the import that runs has finished, when it closes during that import", () => {
+        const queue = new ImportQueue<Request>();
+        queue.request(first, false);
+        queue.request(second, false);
+        queue.request(third, false);
+
+        expect(queue.close()).toEqual([]);
         expect(queue.takeNext()).toBeUndefined();
+
+        expect(queue.finished()).toEqual([second, third]);
+        expect(queue.takeNext()).toBeUndefined();
+        expect(queue.close()).toEqual([]);
     });
 
     it("refuses an import once it is closed", () => {

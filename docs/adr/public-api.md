@@ -323,17 +323,25 @@ label dictionary, replay or visual export.
       while an earlier import waits or runs, waits. It runs in a later task,
       once the user action that the delivery belongs to has finished. Every
       diagram-js input handler is synchronous, so a later task comes after
-      the whole action, including the steps it schedules within the same
-      dispatch.
+      the whole action, including the steps it runs within the same
+      dispatch. A step that an action leaves to a later task of its own,
+      such as the label editor's deferred focus, may run after a waiting
+      import. The glossary keeps such a step out of the user action, while
+      the contract counts it in.
     - Waiting imports run one per task, in call order. The text is parsed
       when the import runs, so the Promises settle in call order, including
       a rejected one. A Promise settles after its import and the fit that
       follows, and the next import starts only after that. A rejected
       import does not stop the queue.
-    - A destroy rejects every import that still waits.
-    - The client has one owner for two facts: that a delivery of its
-      listeners is on the stack, and that it is closed. Every listener set
-      delivers through that owner.
+    - A destroy rejects every import that still waits. While an import
+      runs, those rejections come after it has settled, so the call order
+      holds.
+    - The client has one owner for two facts that its deliveries and its
+      methods read: that a delivery of its listeners is on the stack, and
+      that it is closed. Every listener set delivers through that owner.
+      The import queue closes with it in the same `destroy()`; the queue's
+      own closed state only serves its rule that nothing is handed out
+      afterwards.
     - `createCollaborativeModeler` supplies the task as a message task per
       client, not a timer, because browsers throttle chained timers in
       hidden tabs, and collaborative hosts still import there.
