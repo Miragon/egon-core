@@ -360,7 +360,7 @@ async function confirmLabelEditor(
 /** Further than MoveCanvas's threshold of 15 px, so the first move pans. */
 const PAN_STEP_PX = 40;
 
-/** Pans the kit has not released; its runs share one modeler. */
+/** Pans the kit has not released; its runs share one client. */
 const heldPans = new Set<HeldPointer>();
 
 function releaseHeldPans(): void {
@@ -368,23 +368,27 @@ function releaseHeldPans(): void {
     heldPans.clear();
 }
 
+/** Read anew each time, since an import draws a new root. */
+function rootGraphicsOf(probe: EditorSessionProbe): Element {
+    return probe
+        .get<ElementRegistry>("elementRegistry")
+        .getGraphics(
+            probe.get<Canvas>("canvas").getRootElement(),
+        ) as unknown as Element;
+}
+
 /**
  * A press on the empty canvas, the way a user pans. The events go to the
  * root's graphics rather than to a page point: the kit stacks its hosts at
- * the same place, so a point could land on another modeler.
+ * the same place, so a point could land on another client.
  */
 function startPan(modeler: CollaborativeModeler): {
     move(): void;
     drop(): void;
 } {
-    releaseHeldPans();
     const probe = probeOf(modeler);
-    const canvas = probe.get<Canvas>("canvas");
-    const rootGraphics = probe
-        .get<ElementRegistry>("elementRegistry")
-        .getGraphics(canvas.getRootElement()) as unknown as Element;
-    let at: ClientPoint = centreOf(canvas.getContainer());
-    const pointer = pressOn(rootGraphics, at);
+    let at: ClientPoint = centreOf(probe.get<Canvas>("canvas").getContainer());
+    const pointer = pressOn(rootGraphicsOf(probe), at);
     heldPans.add(pointer);
     const moveOneStep = (): void => {
         at = {
@@ -399,6 +403,19 @@ function startPan(modeler: CollaborativeModeler): {
         drop() {
             heldPans.delete(pointer);
             pointer.release();
+            // A browser follows the release with a click on the empty canvas,
+            // which a pan carries along under the pointer. That click spends
+            // the trap MoveCanvas set against it; without it the client's
+            // next element click would be swallowed.
+            rootGraphicsOf(probe).dispatchEvent(
+                new MouseEvent("click", {
+                    ...at,
+                    button: 0,
+                    bubbles: true,
+                    cancelable: true,
+                    view: window,
+                }),
+            );
         },
     };
 }
