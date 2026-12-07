@@ -7,8 +7,10 @@ The standalone core for drawing and editing domain stories, built on
 [WPS/egon.io](https://github.com/WPS/egon.io). It must stay **host-independent**:
 the core owns canvas, model, and domain logic; persistence, dialogs,
 notifications, and file downloads belong to hosts (VS Code webview today, the
-WPS web app as the end goal). `EgonClient` is the public API; hosts import
-only from `src/index.ts`.
+WPS web app as the end goal). `EgonClient` is the public API, and
+`egon-core/collaborative` its facade for collaborative-modeler hosts
+(ADR API-4); hosts import only from the package entries `src/index.ts`,
+`src/icons.ts` and `src/collaborative.ts` (ADR API-1).
 
 ## Commands
 

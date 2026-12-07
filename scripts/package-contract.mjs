@@ -45,6 +45,10 @@ export const EXPECTED_PACKAGE_CONTRACT = Object.freeze({
             types: "./dist/icons.d.ts",
             import: "./dist/icons.js",
         },
+        "./collaborative": {
+            types: "./dist/collaborative.d.ts",
+            import: "./dist/collaborative.js",
+        },
         "./style.css": "./dist/style.css",
         "./package.json": "./package.json",
     },
@@ -151,6 +155,64 @@ export async function inspectPackageContract({
     return { manifest, emittedFiles };
 }
 
+const CONTRACT_PACKAGE = "@miragon/modeler-api";
+
+/**
+ * Only the collaborative entry may import the contract package, and it
+ * imports it rather than bundling it (ADRs API-4, REL-1). Follows static and
+ * dynamic imports between the emitted chunks, so a lazily loaded chunk of
+ * the main entry counts too.
+ */
+export async function inspectContractPackageReach(distRoot) {
+    const importsOf = async (file) =>
+        Array.from(
+            (await readFile(join(distRoot, file), "utf8")).matchAll(
+                /\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g,
+            ),
+            (match) => match[1],
+        );
+    const reach = async (entry) => {
+        const files = [];
+        const pending = [entry];
+        while (pending.length > 0) {
+            const file = pending.pop();
+            if (files.includes(file)) continue;
+            files.push(file);
+            for (const specifier of await importsOf(file)) {
+                if (specifier.startsWith("./")) {
+                    pending.push(specifier.slice(2));
+                }
+            }
+        }
+        return files;
+    };
+    const importsContractPackage = async (file) =>
+        (await importsOf(file)).some(
+            (specifier) =>
+                specifier === CONTRACT_PACKAGE ||
+                specifier.startsWith(`${CONTRACT_PACKAGE}/`),
+        );
+
+    for (const entry of ["index.js", "icons.js"]) {
+        for (const file of await reach(entry)) {
+            if (await importsContractPackage(file)) {
+                throw new Error(
+                    `${entry} reaches ${CONTRACT_PACKAGE} through ${file}.`,
+                );
+            }
+        }
+    }
+    let collaborativeImportsIt = false;
+    for (const file of await reach("collaborative.js")) {
+        collaborativeImportsIt ||= await importsContractPackage(file);
+    }
+    if (!collaborativeImportsIt) {
+        throw new Error(
+            `collaborative.js does not import ${CONTRACT_PACKAGE}; it must stay an external dependency.`,
+        );
+    }
+}
+
 function exportTargets(manifest) {
     return [
         manifest.main,
@@ -161,6 +223,8 @@ function exportTargets(manifest) {
         manifest.exports["."].import,
         manifest.exports["./icons"].types,
         manifest.exports["./icons"].import,
+        manifest.exports["./collaborative"].types,
+        manifest.exports["./collaborative"].import,
         manifest.exports["./style.css"],
         manifest.exports["./package.json"],
     ];

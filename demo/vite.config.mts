@@ -3,6 +3,9 @@ import { fileURLToPath } from "node:url";
 
 const publicEntry = fileURLToPath(new URL("../src/index.ts", import.meta.url));
 const publicIcons = fileURLToPath(new URL("../src/icons.ts", import.meta.url));
+const publicCollaborative = fileURLToPath(
+    new URL("../src/collaborative.ts", import.meta.url),
+);
 const publicStyles = fileURLToPath(
     new URL("../src/styles.scss", import.meta.url),
 );
@@ -41,6 +44,10 @@ export default defineConfig({
         alias: [
             { find: /^egon-core\/style\.css$/, replacement: publicStyles },
             { find: /^egon-core\/icons$/, replacement: publicIcons },
+            {
+                find: /^egon-core\/collaborative$/,
+                replacement: publicCollaborative,
+            },
             { find: /^egon-core$/, replacement: publicEntry },
             {
                 find: "react-dom/test-utils",

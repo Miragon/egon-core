@@ -56,6 +56,7 @@ export default defineConfig({
             entry: {
                 index: "src/index.ts",
                 icons: "src/icons.ts",
+                collaborative: "src/collaborative.ts",
                 style: "src/styles.scss",
             },
             formats: ["es"],
@@ -67,10 +68,13 @@ export default defineConfig({
             input: {
                 index: "src/index.ts",
                 icons: "src/icons.ts",
+                collaborative: "src/collaborative.ts",
                 style: "src/styles.scss",
             },
             external: (id: string) =>
                 [
+                    // Only the collaborative entry imports it (ADR API-4).
+                    "@miragon/modeler-api",
                     "diagram-js",
                     "diagram-js-direct-editing",
                     "didi",
@@ -115,6 +119,7 @@ export default defineConfig({
                 "src/**/__tests__/**",
                 "src/**/*.d.ts",
                 "src/types/**",
+                "src/collaborative.ts",
                 "src/icons.ts",
                 "src/index.ts",
             ],

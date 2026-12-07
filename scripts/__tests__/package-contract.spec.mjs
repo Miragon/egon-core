@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
     EXPECTED_PACKAGE_CONTRACT,
     extractCssAssetReferences,
+    inspectContractPackageReach,
     inspectPackageContract,
 } from "../package-contract.mjs";
 
@@ -58,6 +59,8 @@ describe("installed package contract", () => {
 
         expect(result.emittedFiles).toEqual([
             "chunk.js",
+            "collaborative.d.ts",
+            "collaborative.js",
             "icons.d.ts",
             "icons.js",
             "index.d.ts",
@@ -84,6 +87,59 @@ describe("installed package contract", () => {
     });
 });
 
+describe("contract package reach", () => {
+    it("accepts a contract package that only the collaborative entry imports", async () => {
+        const distRoot = await distFixture({
+            "index.js":
+                'export * from "./shared.js";\nconst load = () => import("./lazy.js");',
+            "lazy.js": 'import "./shared.js";',
+            "shared.js": 'import { x } from "diagram-js";',
+            "icons.js": "export const defaultIcons = {};",
+            "collaborative.js":
+                'import { MergeConflictError } from "@miragon/modeler-api";\nimport "./shared.js";',
+        });
+
+        await expect(
+            inspectContractPackageReach(distRoot),
+        ).resolves.toBeUndefined();
+    });
+
+    it("rejects a chunk that the main entry loads lazily and that imports the contract package", async () => {
+        const distRoot = await distFixture({
+            "index.js": 'const load = () => import("./lazy-a1.js");',
+            "lazy-a1.js": 'export { x } from "@miragon/modeler-api";',
+            "icons.js": "export const defaultIcons = {};",
+            "collaborative.js": 'import "@miragon/modeler-api";',
+        });
+
+        await expect(inspectContractPackageReach(distRoot)).rejects.toThrow(
+            "index.js reaches @miragon/modeler-api through lazy-a1.js",
+        );
+    });
+
+    it("rejects a collaborative entry that bundles the contract package instead of importing it", async () => {
+        const distRoot = await distFixture({
+            "index.js": "export {};",
+            "icons.js": "export const defaultIcons = {};",
+            "collaborative.js":
+                "class MergeConflictError extends Error {}\nexport { MergeConflictError };",
+        });
+
+        await expect(inspectContractPackageReach(distRoot)).rejects.toThrow(
+            "collaborative.js does not import @miragon/modeler-api",
+        );
+    });
+});
+
+async function distFixture(files) {
+    const root = await mkdtemp(join(tmpdir(), "egon-core-reach-test-"));
+    temporaryRoots.push(root);
+    for (const [file, contents] of Object.entries(files)) {
+        await writeFile(join(root, file), contents);
+    }
+    return root;
+}
+
 async function packageFixture(overrides = {}) {
     const root = await mkdtemp(join(tmpdir(), "egon-core-contract-test-"));
     temporaryRoots.push(root);
@@ -99,6 +155,10 @@ async function packageFixture(overrides = {}) {
         "index.d.ts": "export {};",
         "icons.js": "export const defaultIcons = {};",
         "icons.d.ts": "export declare const defaultIcons: {};",
+        "collaborative.js":
+            "export const createCollaborativeModeler = () => {};",
+        "collaborative.d.ts":
+            "export declare const createCollaborativeModeler: () => void;",
         "style.css": ".editor {}",
         "chunk.js": "export const chunk = true;",
     })) {

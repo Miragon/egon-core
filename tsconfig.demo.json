@@ -8,6 +8,7 @@
         "paths": {
             "egon-core": ["./src/index.ts"],
             "egon-core/icons": ["./src/icons.ts"],
+            "egon-core/collaborative": ["./src/collaborative.ts"],
             "egon-core/style.css": ["./src/styles.scss"]
         },
         "noEmit": true

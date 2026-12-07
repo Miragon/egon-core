@@ -80,7 +80,9 @@ Dependency rules:
 - History: 2026-07-20 decided (ADR 0005); rules added with ADRs 0010 (E–G),
   0012 (H), 0016 (I), 0020 (J) and 0039 (G, icons entry); 2026-12-02 rule G
   also freezes the main entry's type names and forbids star re-exports there
-  ([API-1](public-api.md#api-1))
+  ([API-1](public-api.md#api-1)); 2026-12-07 rule G covers three entries and
+  keeps `@miragon/modeler-api` to the collaborative entry, because that entry
+  is published ([API-4](public-api.md#api-4))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -97,19 +99,19 @@ When a rule fails, fix the code, never the rule. Allowlists only shrink.
 Widening a frozen list is a deliberate change to both the list and the
 decision that owns it.
 
-| Rule | Locks                                                                                                              | Decision                                |
-| ---- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
-| A    | the import graph is not empty (sanity check)                                                                       | ARC-2                                   |
-| B    | no import cycles                                                                                                   | [ARC-1](#arc-1)                         |
-| C    | domain purity                                                                                                      | [ARC-1](#arc-1)                         |
-| D    | the modeler service is framework-free                                                                              | [ARC-1](#arc-1)                         |
-| E    | service → infrastructure only in composition roots                                                                 | [ARC-1](#arc-1)                         |
-| F    | sibling isolation                                                                                                  | [ARC-1](#arc-1)                         |
-| G    | frozen public surface: both entries, the main entry's type names and no star re-exports, package `exports`/`files` | [API-1](public-api.md#api-1)            |
-| H    | no module-level mutable state                                                                                      | [ARC-5](#arc-5)                         |
-| I    | renderers do not write to the model                                                                                | [ARC-4](#arc-4)                         |
-| J    | infrastructure imports of element predicates only shrink                                                           | [ARC-3](#arc-3)                         |
-| K    | comments carry no issue or PR references                                                                           | [ENG-5](engineering-practices.md#eng-5) |
+| Rule | Locks                                                                                                                                                                                                                                          | Decision                                                   |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| A    | the import graph is not empty (sanity check)                                                                                                                                                                                                   | ARC-2                                                      |
+| B    | no import cycles                                                                                                                                                                                                                               | [ARC-1](#arc-1)                                            |
+| C    | domain purity                                                                                                                                                                                                                                  | [ARC-1](#arc-1)                                            |
+| D    | the modeler service is framework-free                                                                                                                                                                                                          | [ARC-1](#arc-1)                                            |
+| E    | service → infrastructure only in composition roots                                                                                                                                                                                             | [ARC-1](#arc-1)                                            |
+| F    | sibling isolation                                                                                                                                                                                                                              | [ARC-1](#arc-1)                                            |
+| G    | frozen public surface: each of the three entries' specifiers and runtime values, the main and collaborative entries' type names, no star re-exports, the contract package reached only from the collaborative entry, package `exports`/`files` | [API-1](public-api.md#api-1), [API-4](public-api.md#api-4) |
+| H    | no module-level mutable state                                                                                                                                                                                                                  | [ARC-5](#arc-5)                                            |
+| I    | renderers do not write to the model                                                                                                                                                                                                            | [ARC-4](#arc-4)                                            |
+| J    | infrastructure imports of element predicates only shrink                                                                                                                                                                                       | [ARC-3](#arc-3)                                            |
+| K    | comments carry no issue or PR references                                                                                                                                                                                                       | [ENG-5](engineering-practices.md#eng-5)                    |
 
 **Rejected alternatives.**
 

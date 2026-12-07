@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>egon-core collaborative demo</title>
+    </head>
+    <body>
+        <main class="demo-shell">
+            <header class="demo-header">
+                <div>
+                    <p class="eyebrow">Collaborative-modeler contract demo</p>
+                    <h1>egon-core/collaborative</h1>
+                    <p class="instructions">
+                        The story text below plays the shared file. Export
+                        writes the client's text there; Import replaces the
+                        story with it; Merge merges an edited text with the
+                        changes drawn since the last import, export or merge.
+                    </p>
+                </div>
+                <div class="toolbar" aria-label="Story text actions">
+                    <button id="export-text" type="button">Export text</button>
+                    <button id="import-text" type="button">Import text</button>
+                    <button id="merge-text" type="button">Merge text</button>
+                    <button id="destroy-client" type="button">
+                        Destroy client
+                    </button>
+                </div>
+            </header>
+
+            <p id="status" class="status" role="status" aria-live="polite">
+                Starting editor…
+            </p>
+            <p class="status">
+                Content changes:
+                <span id="content-changes">0</span>
+            </p>
+
+            <section class="workspace" aria-label="Domain story workspace">
+                <div id="canvas" aria-label="Domain story canvas"></div>
+                <aside class="json-panel">
+                    <label for="story-text">Story text</label>
+                    <textarea
+                        id="story-text"
+                        spellcheck="false"
+                        aria-describedby="text-help"
+                    ></textarea>
+                    <p id="text-help">Nothing is saved outside this page.</p>
+                </aside>
+            </section>
+        </main>
+        <script type="module" src="/collaborative.ts"></script>
+    </body>
+</html>

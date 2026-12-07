@@ -13,9 +13,13 @@ and how its operations treat the model.
   role ports, the color-picker bridge made internal and kept off the public
   types, and exported type names frozen, because a host test double had to
   implement the internal bridge; 2026-12-04 `IconPort`'s icon-set edits
-  join the edits that `story.changed` reports ([ICO-6](icons.md#ico-6))
+  join the edits that `story.changed` reports ([ICO-6](icons.md#ico-6));
+  2026-12-07 `egon-core/collaborative` entry with its own frozen lists,
+  because the collaborative-modeler facade is published
+  ([API-4](#api-4))
 - Enforced by: architecture rule G (specifiers, runtime values, type names,
-  no star re-exports); the demo's ESLint import restrictions and the package
+  no star re-exports, for each entry; only the collaborative entry reaches
+  `@miragon/modeler-api`); the demo's ESLint import restrictions and the package
   journey's host-double type check ([TST-3](testing.md#tst-3))
 
 **Context.** After the extraction the package also exported `EgonPlugin` (the
@@ -40,8 +44,17 @@ bridge.
 - `egon-core/icons` (`src/icons.ts`) is a secondary, data-only entry that
   exports only `defaultIcons` ([ICO-5](icons.md#ico-5)). The main entry must
   not reach it.
+- `egon-core/collaborative` (`src/collaborative.ts`) is a secondary entry for
+  the collaborative-modeler facade ([API-4](#api-4)). Its specifiers, runtime
+  values (`createCollaborativeModeler`, `mergeDomainStoryText`,
+  `DOMAIN_STORY_NOTATION`) and type names are frozen like the main entry's,
+  with no star re-exports. Unlike the main entry, it may name the
+  infrastructure module of its factory, because the facade constructs its
+  engine at once. Only this entry may reach `@miragon/modeler-api`; neither
+  the main entry nor the icons entry may, also not through a dynamic
+  `import()`.
 - The `exports` and `files` fields in `package.json` are locked to these
-  entries plus `style.css`
+  three entries plus `style.css`
   ([REL-1](release-and-distribution.md#rel-1)).
 - `EgonClient.create(config, additionalModules)` is the escape hatch for
   custom diagram-js modules. It does not make internal event names or model
@@ -72,8 +85,8 @@ bridge.
 - The barrel imports deep type paths, so it never pulls a feature's didi module
   into the package entry. Pulling one in would defeat lazy adapter loading.
 - Widening is allowed only as a deliberate act: record a decision here and
-  edit the frozen lists in `architecture.spec.ts`: specifiers, runtime values
-  and type names. A type added on a specifier that is already public is a
+  edit the frozen lists of the entry in `architecture.spec.ts`: specifiers,
+  runtime values and type names. A type added on a specifier that is already public is a
   widening too. A new `EgonClient` method does not touch the frozen lists,
   but it still needs a decision when it creates a new host-facing contract.
 - `EgonClient` has no test hooks in its public types. Tests use the same
@@ -256,7 +269,7 @@ inside the core would collide with the host's.
 
 ## <a id="api-4"></a>API-4 — The collaborative-modeler contract is a second facade on its own entry
 
-- Status: proposed
+- Status: accepted
 - History: 2026-12-02 decided; 2026-12-04 the facade's reading of the
   contract options `fitOnImport`, `freeArea` and `undoRedoKeys` recorded,
   because the contract leaves the post-import fit with a free area to the
@@ -279,10 +292,17 @@ inside the core would collide with the host's.
   the client exposes them; 2026-12-07 what the interaction surface reports
   recorded (which drags count, that a pan and an armed tool never do, and
   what a drop, a cancel, an import and a destroy report), because the
-  client exposes it
-- Changes when accepted: [API-1](#api-1) (a third entry and its frozen
-  list), [ARC-2](architecture.md#arc-2) (rule G covers three entries),
-  [REL-1](release-and-distribution.md#rel-1) (three entries)
+  client exposes it; 2026-12-07 the entry's module and its exported names
+  recorded, and the condition for publishing it stated as the conformance
+  level, because the entry was built; 2026-12-07 accepted, because the
+  conformance kit's allowlist holds only the read-only viewer and the
+  appearance surface; [API-1](#api-1), [ARC-2](architecture.md#arc-2) and
+  [REL-1](release-and-distribution.md#rel-1) name three entries
+- Enforced by: the conformance kit in
+  `CollaborativeConformance.browser.spec.ts`; architecture rule G (the
+  entry's frozen lists, and only this entry reaches `@miragon/modeler-api`);
+  the collaborative journey of `yarn test:package`
+  ([TST-3](testing.md#tst-3))
 
 **Context.** The other Miragon modelers implement `@miragon/modeler-api`, a
 contract for collaborative editing. It passes the document as text, states
@@ -294,10 +314,13 @@ label dictionary, replay or visual export.
 
 **Decision.**
 
-- `egon-core/collaborative` is a secondary entry. It exports
-  `createCollaborativeModeler`, the text merge function
+- `egon-core/collaborative` (`src/collaborative.ts`) is a secondary entry.
+  It exports `createCollaborativeModeler`, the text merge function
   `mergeDomainStoryText` (its policy is [DOC-7](documents.md#doc-7)), the
-  notation id and their types. `@miragon/modeler-api` is an exact,
+  notation id `DOMAIN_STORY_NOTATION` and the types
+  `CollaborativeClientOptions`, `CollaborativeClientWithExtensions` and
+  `CollaborativeExtensions`. The contract's own types stay in
+  `@miragon/modeler-api`, which a host imports them from. `@miragon/modeler-api` is an exact,
   external dependency of this entry only, pinned like every dependency
   ([ENG-1](engineering-practices.md#eng-1)). The main entry must not reach
   it.
@@ -553,8 +576,10 @@ label dictionary, replay or visual export.
   merge cases (M1–M5) in the unit tier. Skip and advisory results fail the
   run, except for one allowlist of cases not yet met. Like the architecture
   rules ([ARC-2](architecture.md#arc-2)), the allowlist only shrinks.
-- The facade lands as inert code and is exported once the laws pass. The
-  read-only viewer and the appearance surface are not part of this level.
+- The facade landed as inert code. Its entry is published only once the
+  conformance kit's allowlist holds nothing but the read-only viewer and the
+  appearance surface. Those two are not part of this level, and the client
+  does not offer them.
 
 **Rejected alternatives.**
 
