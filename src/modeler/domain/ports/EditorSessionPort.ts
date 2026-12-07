@@ -21,7 +21,8 @@ export interface SessionImporter<Prepared extends PreparedStory> {
     prepare(document: DomainStoryDocument): Prepared;
 
     /**
-     * Draws a prepared story into a session that shows nothing yet, and adds
+     * Draws a prepared story into a session that shows nothing yet, or
+     * nothing since `clear`, and adds
      * the document's artwork to that session's icon catalog (ADR ICO-7). A
      * story document without an icon set is drawn with the icon set the host
      * chose last, as restored into the session. A prepared story is drawn
@@ -154,6 +155,19 @@ export interface SessionNotifications {
     ): void;
 }
 
+/**
+ * The gesture the user holds in one editor session: a drag or a placement
+ * that follows the pointer (ADR ARC-8).
+ */
+export interface SessionGesture {
+    /**
+     * Cancels the held gesture without restoring the selection from before
+     * it, also a press that has not reached the drag threshold yet. A pan
+     * and an armed tool are not gestures and go on.
+     */
+    cancelHeld(): void;
+}
+
 /** The color-picker request open in one editor session (ADR EDT-2). */
 export interface SessionColorPicker {
     /** Retires the open request, if any; its provider is dismissed. */
@@ -186,6 +200,21 @@ export interface EditorSessionPort<
     /** Destroys a session that is no longer active. */
     dispose(session: Session): void;
 
+    /**
+     * Empties a session so that it shows nothing and can draw a story again
+     * (ADR ARC-8). Its canvas element, its services and its view stay, and
+     * its undo history is emptied without announcing a change of it.
+     */
+    clear(session: Session): void;
+
+    /**
+     * Announces that the active session shows another document, drawn in
+     * place after `clear`, to what follows it: deliveries it scheduled for
+     * the document before no longer apply. The session stays the same, so
+     * nothing moves, unlike after `promote`. Throws for any other session.
+     */
+    renew(session: Session): void;
+
     importer(session: Session): SessionImporter<Prepared>;
     exporter(session: Session): SessionExporter;
     iconCatalog(session: Session): SessionIconCatalog;
@@ -193,6 +222,7 @@ export interface EditorSessionPort<
     notifications(session: Session): SessionNotifications;
     colorPicker(session: Session): SessionColorPicker;
     interaction(session: Session): SessionInteraction;
+    gesture(session: Session): SessionGesture;
 }
 
 /**

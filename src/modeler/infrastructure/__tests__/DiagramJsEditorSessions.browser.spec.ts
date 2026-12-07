@@ -1,6 +1,19 @@
+import "diagram-js/assets/diagram-js.css";
+import "../../../styles.scss";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type CommandStack from "diagram-js/lib/command/CommandStack";
+import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
+import type Dragging from "diagram-js/lib/features/dragging/Dragging";
+import type Modeling from "diagram-js/lib/features/modeling/Modeling";
+import type { Shape } from "diagram-js/lib/model/Types";
+
 import { describeEditorSessionPortContract } from "../../../__tests__/fakes/editorSessionPortContract";
+import { aStory } from "../../../__tests__/builders/aStory";
+import { clientPointOf, pressOn } from "../../../__tests__/helpers/pointer";
+import { isBackground } from "../../../story/domain/elementPredicates";
 import { DiagramJsEditorSessions } from "../DiagramJsEditorSessions";
-import { EditorSessionOwner } from "../EditorSessionOwner";
+import { EditorSessionOwner, type EditorSession } from "../EditorSessionOwner";
 
 // Browser tier: drawing a story into a session makes the canvas run (ADR TST-2).
 describeEditorSessionPortContract("DiagramJsEditorSessions", () => {
@@ -9,11 +22,201 @@ describeEditorSessionPortContract("DiagramJsEditorSessions", () => {
     container.style.height = "600px";
     document.body.appendChild(container);
     const owner = new EditorSessionOwner(container, "800px", "600px");
+    const renewals: EditorSession[] = [];
+    owner.onRenewal((session) => renewals.push(session));
     return {
         port: new DiagramJsEditorSessions(owner),
+        renewalsHeard: () => [...renewals],
         cleanup: () => {
             owner.destroy();
             container.remove();
         },
     };
+});
+
+/** Further than Dragging's threshold of 5 px. */
+const PAST_DRAG_THRESHOLD = 40;
+
+const STORY = aStory()
+    .titled("in place")
+    .actor("actor_alice", { label: "Alice", at: { x: 200, y: 200 } })
+    .workObject("work_invoice", { label: "Invoice", at: { x: 450, y: 200 } })
+    .activity("actor_alice", "work_invoice", {
+        id: "activity_writes",
+        label: "writes",
+        number: 1,
+    })
+    .toDocument({});
+
+/**
+ * What only the diagram-js sessions can show, beyond the shared contract:
+ * the canvas, the injector, the command stack and the pointer that an
+ * import applied in place keeps or cancels (ADR ARC-8).
+ */
+describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
+    let container: HTMLElement | undefined;
+    let owner: EditorSessionOwner | undefined;
+
+    function begin(): { port: DiagramJsEditorSessions; live: EditorSession } {
+        container = document.createElement("div");
+        container.style.width = "800px";
+        container.style.height = "600px";
+        document.body.appendChild(container);
+        owner = new EditorSessionOwner(container, "800px", "600px");
+        const port = new DiagramJsEditorSessions(owner);
+        const live = port.active();
+        const importer = port.importer(live);
+        importer.materialize(importer.prepare(STORY));
+        return { port, live };
+    }
+
+    afterEach(() => {
+        owner?.destroy();
+        container?.remove();
+        owner = undefined;
+        container = undefined;
+    });
+
+    function actorOf(session: EditorSession): Shape {
+        return session.diagram
+            .get<ElementRegistry>("elementRegistry")
+            .get("actor_alice") as Shape;
+    }
+
+    function idsShownBy(port: DiagramJsEditorSessions, session: EditorSession) {
+        return port
+            .exporter(session)
+            .createDocument()
+            .domainStory.businessObjects.map(
+                (record) => (record as { id: string }).id,
+            )
+            .sort();
+    }
+
+    it("clears without a commandStack.changed event and leaves nothing to undo or redo", () => {
+        const { port, live } = begin();
+        const commandStack = live.diagram.get<CommandStack>("commandStack");
+        const modeling = live.diagram.get<Modeling>("modeling");
+        modeling.moveShape(actorOf(live), { x: 10, y: 0 });
+        modeling.moveShape(actorOf(live), { x: 10, y: 0 });
+        commandStack.undo();
+        const changes: unknown[] = [];
+        live.eventBus.on("commandStack.changed", (event: unknown) =>
+            changes.push(event),
+        );
+
+        port.clear(live);
+
+        expect(changes).toEqual([]);
+        expect(commandStack.canUndo()).toBe(false);
+        expect(commandStack.canRedo()).toBe(false);
+    });
+
+    it("keeps the canvas element, its container and the injector of the session it clears", () => {
+        const { port, live } = begin();
+        const svg = container!.querySelector("svg");
+        const canvasContainer = live.canvas.getContainer();
+        const injector = live.diagram.get("injector");
+
+        port.clear(live);
+
+        expect(container!.querySelector("svg")).toBe(svg);
+        expect(live.canvas.getContainer()).toBe(canvasContainer);
+        expect(live.diagram.get("injector")).toBe(injector);
+        expect(port.active()).toBe(live);
+    });
+
+    it("draws the story again onto a new background, which is still told apart from the elements", () => {
+        const { port, live } = begin();
+        const rootBefore = live.canvas.getRootElement();
+
+        port.clear(live);
+        const importer = port.importer(live);
+        importer.materialize(importer.prepare(STORY));
+
+        const root = live.canvas.getRootElement();
+        expect(root.id).not.toBe(rootBefore.id);
+        expect(isBackground(root)).toBe(true);
+        expect(actorOf(live).parent).toBe(root);
+        expect(idsShownBy(port, live)).toEqual([
+            "activity_writes",
+            "actor_alice",
+            "work_invoice",
+        ]);
+    });
+
+    it("cancels a held move, which then moves nothing at its release", () => {
+        const { port, live } = begin();
+        const actor = actorOf(live);
+        const before = { x: actor.x, y: actor.y };
+        const at = clientPointOf(live.canvas, { x: 200, y: 200 });
+        const hit = live.diagram
+            .get<ElementRegistry>("elementRegistry")
+            .getGraphics(actor)
+            .querySelector(".djs-hit")!;
+        const pointer = pressOn(hit, at);
+        pointer.moveTo({
+            clientX: at.clientX + PAST_DRAG_THRESHOLD,
+            clientY: at.clientY + PAST_DRAG_THRESHOLD,
+        });
+        const dragging = live.diagram.get<Dragging>("dragging");
+        expect(dragging.context()).not.toBeNull();
+
+        port.gesture(live).cancelHeld();
+        pointer.release();
+
+        expect(dragging.context()).toBeNull();
+        expect(live.diagram.get<CommandStack>("commandStack").canUndo()).toBe(
+            false,
+        );
+        expect({ x: actor.x, y: actor.y }).toEqual(before);
+    });
+
+    it("renews the active session for every listener, and for none that stopped listening", () => {
+        const { port, live } = begin();
+        const first: EditorSession[] = [];
+        const second: EditorSession[] = [];
+        const stopFirst = owner!.onRenewal((session) => first.push(session));
+        owner!.onRenewal((session) => second.push(session));
+
+        port.renew(live);
+        stopFirst();
+        port.renew(live);
+
+        expect(first).toEqual([live]);
+        expect(second).toEqual([live, live]);
+    });
+
+    it("reports a renewal listener that throws, and still renews for the others", () => {
+        const { port, live } = begin();
+        const failure = new Error("injected renewal failure");
+        const reported = vi.fn();
+        vi.stubGlobal("reportError", reported);
+        const heard: EditorSession[] = [];
+        owner!.onRenewal(() => {
+            throw failure;
+        });
+        owner!.onRenewal((session) => heard.push(session));
+
+        try {
+            port.renew(live);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+
+        expect(reported).toHaveBeenCalledWith(failure);
+        expect(heard).toEqual([live]);
+    });
+
+    it("hears no renewal once the owner is destroyed", () => {
+        const { port, live } = begin();
+        const heard: EditorSession[] = [];
+        owner!.onRenewal((session) => heard.push(session));
+
+        owner!.destroy();
+        owner = undefined;
+
+        port.renew(live);
+        expect(heard).toEqual([]);
+    });
 });

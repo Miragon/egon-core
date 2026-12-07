@@ -2,6 +2,7 @@ import type {
     EditorSessionPort,
     SessionColorPicker,
     SessionExporter,
+    SessionGesture,
     SessionIconCatalog,
     SessionImporter,
     SessionInteraction,
@@ -18,6 +19,7 @@ import type {
 import type { ColorPickerCoordinator } from "./color-picker/ColorPickerCoordinator";
 import type { EditorSession, EditorSessionOwner } from "./EditorSessionOwner";
 import { fireEditorEvent } from "./events/editorEvents";
+import type { GestureTracker } from "./gesture/GestureTracker";
 import type { DomainStoryInteractions } from "./interaction/DomainStoryInteractions";
 import type { CanvasViewport } from "./viewport/CanvasViewport";
 
@@ -47,6 +49,14 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
 
     dispose(session: EditorSession): void {
         this.owner.dispose(session);
+    }
+
+    clear(session: EditorSession): void {
+        this.owner.clear(session);
+    }
+
+    renew(session: EditorSession): void {
+        this.owner.renew(session);
     }
 
     importer(session: EditorSession): SessionImporter<PreparedImport> {
@@ -121,5 +131,10 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
         return session.diagram.get<DomainStoryInteractions>(
             "domainStoryInteractions",
         );
+    }
+
+    gesture(session: EditorSession): SessionGesture {
+        const tracker = session.diagram.get<GestureTracker>("gestureTracker");
+        return { cancelHeld: () => tracker.cancelHeld() };
     }
 }

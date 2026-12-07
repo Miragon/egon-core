@@ -15,6 +15,11 @@ export interface EditorSessionPortUnderTest<
     Prepared extends PreparedStory,
 > {
     readonly port: EditorSessionPort<Session, Prepared>;
+    /**
+     * Every session whose renewal reached what follows the live session,
+     * in order: the way a case observes `renew` from outside the port.
+     */
+    readonly renewalsHeard: () => readonly Session[];
     readonly cleanup: () => void;
 }
 
@@ -262,17 +267,79 @@ export function describeEditorSessionPortContract<
             port.dispose(previous);
         });
 
-        describe("the interaction open in a session (ADR EDT-7)", () => {
-            const showStory = (port: typeof underTest.port) => {
-                const previous = port.active();
-                const candidate = port.createCandidate();
-                const importer = port.importer(candidate);
-                importer.materialize(importer.prepare(story()));
-                port.promote(candidate);
-                port.dispose(previous);
-                return candidate;
-            };
+        const showStory = (port: typeof underTest.port) => {
+            const previous = port.active();
+            const candidate = port.createCandidate();
+            const importer = port.importer(candidate);
+            importer.materialize(importer.prepare(story()));
+            port.promote(candidate);
+            port.dispose(previous);
+            return candidate;
+        };
 
+        describe("a story applied in place (ADR ARC-8)", () => {
+            it("clears the live session, which then shows nothing and draws a story prepared again", () => {
+                const port = begin();
+                const live = showStory(port);
+
+                port.clear(live);
+
+                expect(idsShownBy(port, live)).toEqual([]);
+                const importer = port.importer(live);
+                importer.materialize(importer.prepare(story()));
+                expect(port.active()).toBe(live);
+                expect(idsShownBy(port, live)).toEqual([
+                    "activity_writes",
+                    "actor_alice",
+                    "work_invoice",
+                ]);
+            });
+
+            it("keeps the view of the session it clears", () => {
+                const port = begin();
+                const live = showStory(port);
+                const view = { x: 50, y: 40, width: 400, height: 300 };
+                port.viewport(live).set(view);
+
+                port.clear(live);
+
+                expect(port.viewport(live).get()).toEqual(view);
+            });
+
+            it("cancels nothing in a session where no gesture is held", () => {
+                const port = begin();
+                const live = showStory(port);
+
+                port.gesture(live).cancelHeld();
+
+                expect(idsShownBy(port, live)).toHaveLength(3);
+            });
+
+            it("announces the renewal of the live session to what follows it, which keeps the same session", () => {
+                const port = begin();
+                const live = showStory(port);
+                port.clear(live);
+                const importer = port.importer(live);
+                importer.materialize(importer.prepare(story()));
+
+                port.renew(live);
+
+                expect(underTest.renewalsHeard()).toEqual([live]);
+                expect(port.active()).toBe(live);
+            });
+
+            it("renews only the active session", () => {
+                const port = begin();
+                const candidate = port.createCandidate();
+
+                expect(() => port.renew(candidate)).toThrow();
+
+                expect(underTest.renewalsHeard()).toEqual([]);
+                port.dispose(candidate);
+            });
+        });
+
+        describe("the interaction open in a session (ADR EDT-7)", () => {
             it("is none in a session where nothing was opened", () => {
                 const port = begin();
                 const live = showStory(port);

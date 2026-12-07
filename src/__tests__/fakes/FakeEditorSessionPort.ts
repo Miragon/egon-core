@@ -8,6 +8,7 @@ import type {
     SessionColorPicker,
     SessionExporter,
     SessionFollower,
+    SessionGesture,
     SessionIconCatalog,
     SessionImporter,
     SessionInteraction,
@@ -44,6 +45,8 @@ export type FakeSessionStep =
     | "createCandidate"
     | "promote"
     | "dispose"
+    | "clear"
+    | "renew"
     | "prepare"
     | "materialize"
     | "createDocument"
@@ -56,7 +59,8 @@ export type FakeSessionStep =
     | "importRepaired"
     | "cancelColorPicker"
     | "suspendInteraction"
-    | "resumeInteraction";
+    | "resumeInteraction"
+    | "cancelGesture";
 
 export interface FakePreparedStory extends PreparedStory {
     readonly document: DomainStoryDocument;
@@ -80,6 +84,8 @@ export class FakeSession {
     viewport: ViewportData | undefined = { ...INITIAL_SESSION_VIEWPORT };
     openColorRequest: string | undefined;
     openInteraction: SuspendedInteraction | undefined;
+    /** Whether the user holds a gesture, a press below the threshold included. */
+    heldGesture = false;
     disposed = false;
     private readonly published: FakeSessionNotification[] = [];
 
@@ -112,17 +118,24 @@ export class FakeSession {
  * - a session hands on only what the host registered, never the artwork its
  *   story document brought (ADR ICO-7);
  * - promoting returns the session that was active;
+ * - clearing a session empties its story and keeps its view, so it draws a
+ *   story again; only the active session can be renewed, and it stays
+ *   active (ADR ARC-8);
  * - a suspended interaction reopens only on the element with the same id:
  *   a label editor on an element that is no connection, an activity popup
  *   on an activity (ADR EDT-7).
  * It is stricter than the real port on purpose, so a service that misuses
  * sessions fails its unit spec instead of leaking a canvas:
- * - a story is drawn only into a session that shows nothing yet, and a
+ * - a story is drawn only into a session that shows nothing yet, or
+ *   nothing since it was cleared, and a
  *   prepared story is drawn only once, because the real port hands its
  *   element records to the elements it draws;
  * - only a candidate that is neither disposed nor active can be promoted,
  *   and only a session that is not active can be disposed, once;
- * - a disposed session refuses every change.
+ * - a disposed session refuses every change;
+ * - a session is cleared only once its interaction is suspended and its
+ *   held gesture cancelled, as ADR ARC-8 orders, because the real port
+ *   would go on dragging elements the clear removed.
  * Preparing ignores the host's registrations, which the real port reads to
  * repair icon names with whitespace, and the fake exports only the icon set
  * it drew with, without the used icons the real export adds (ADR ICO-4).
@@ -135,6 +148,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     private readonly failures = new InjectedFailures<FakeSessionStep>();
     private readonly created: FakeSession[] = [];
     private readonly drawn = new WeakSet<FakePreparedStory>();
+    private readonly renewed: FakeSession[] = [];
     private live: FakeSession;
 
     constructor() {
@@ -151,6 +165,11 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     /** Every session this port made, the first active one included. */
     get sessions(): readonly FakeSession[] {
         return [...this.created];
+    }
+
+    /** Every session that was renewed, in order. */
+    get renewals(): readonly FakeSession[] {
+        return [...this.renewed];
     }
 
     // --- Sessions ---
@@ -186,6 +205,32 @@ export class FakeEditorSessionPort implements EditorSessionPort<
             throw new Error(`${session.name} is already disposed`);
         }
         session.disposed = true;
+    }
+
+    clear(session: FakeSession): void {
+        this.failures.throwIfArmed("clear");
+        this.requireUsable(session);
+        if (session.heldGesture) {
+            throw new Error(
+                `${session.name} holds a gesture and cannot be cleared`,
+            );
+        }
+        if (session.openInteraction) {
+            throw new Error(
+                `${session.name} has an open interaction and cannot be cleared`,
+            );
+        }
+        session.story = undefined;
+    }
+
+    renew(session: FakeSession): void {
+        this.failures.throwIfArmed("renew");
+        if (session !== this.live) {
+            throw new Error(
+                `${session.name} is not active and cannot be renewed`,
+            );
+        }
+        this.renewed.push(session);
     }
 
     // --- Per-session access ---
@@ -313,6 +358,15 @@ export class FakeEditorSessionPort implements EditorSessionPort<
                 if (element && takes(element, interaction)) {
                     session.openInteraction = reopenedOn(element, interaction);
                 }
+            },
+        };
+    }
+
+    gesture(session: FakeSession): SessionGesture {
+        return {
+            cancelHeld: () => {
+                this.failures.throwIfArmed("cancelGesture");
+                session.heldGesture = false;
             },
         };
     }

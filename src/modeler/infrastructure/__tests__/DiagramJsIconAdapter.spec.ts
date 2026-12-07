@@ -286,6 +286,7 @@ describe("DiagramJsIconAdapter", () => {
             const owner = {
                 getActiveDiagram: vi.fn(() => active),
                 onPromotion: vi.fn(() => vi.fn()),
+                onRenewal: vi.fn(() => vi.fn()),
             };
             const followingAdapter = new DiagramJsIconAdapter(owner as any);
 
@@ -496,6 +497,57 @@ describe("DiagramJsIconAdapter", () => {
             changeIconsAndWaitOutTheWindow();
 
             expect(iconsChanged).not.toHaveBeenCalled();
+        });
+
+        describe("on a session renewed in place (ADR ARC-8)", () => {
+            function followingOwner() {
+                const renewalListeners: ((session: {
+                    eventBus: unknown;
+                }) => void)[] = [];
+                const stopFollowingRenewals = vi.fn();
+                const owner = {
+                    getActiveDiagram: () => mocks.mockDiagram,
+                    onPromotion: vi.fn(() => vi.fn()),
+                    onRenewal: vi.fn(
+                        (
+                            listener: (session: { eventBus: unknown }) => void,
+                        ) => {
+                            renewalListeners.push(listener);
+                            return stopFollowingRenewals;
+                        },
+                    ),
+                };
+                const followingAdapter = new DiagramJsIconAdapter(owner as any);
+                const renew = () =>
+                    renewalListeners.forEach((listener) =>
+                        listener({ eventBus: mocks.mockEventBus }),
+                    );
+                return { followingAdapter, renew, stopFollowingRenewals };
+            }
+
+            it("drops the delivery still pending for the document before, and delivers later changes", () => {
+                const { followingAdapter, renew } = followingOwner();
+                const iconsChanged = vi.fn();
+                followingAdapter.onIconsChanged(iconsChanged);
+
+                followingAdapter.removeIcon("actor", "Test");
+                renew();
+                vi.runAllTimers();
+                expect(iconsChanged).not.toHaveBeenCalled();
+
+                followingAdapter.removeIcon("actor", "Test");
+                vi.runAllTimers();
+                expect(iconsChanged).toHaveBeenCalledTimes(1);
+            });
+
+            it("stops following renewals once destroyed", () => {
+                const { followingAdapter, stopFollowingRenewals } =
+                    followingOwner();
+
+                followingAdapter.destroy();
+
+                expect(stopFollowingRenewals).toHaveBeenCalledTimes(1);
+            });
         });
     });
 });

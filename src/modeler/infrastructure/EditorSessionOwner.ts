@@ -22,6 +22,8 @@ type PromotionListener = (
     current: EditorSession,
 ) => void;
 
+type RenewalListener = (session: EditorSession) => void;
+
 /**
  * Fires diagram teardown without allowing one faulty listener to strand the
  * listeners and DOM owned by the remaining services.
@@ -55,6 +57,7 @@ export class EditorSessionOwner {
     private active: EditorSession;
     private readonly sessionIds = new Ids();
     private readonly promotionListeners = new Set<PromotionListener>();
+    private readonly renewalListeners = new Set<RenewalListener>();
 
     constructor(
         private readonly container: HTMLElement,
@@ -78,6 +81,36 @@ export class EditorSessionOwner {
     onPromotion(listener: PromotionListener): () => void {
         this.promotionListeners.add(listener);
         return () => this.promotionListeners.delete(listener);
+    }
+
+    /**
+     * Hears that the active session shows another document, drawn into it
+     * in place (ADR ARC-8). Nothing moves, unlike after a promotion, but
+     * deliveries scheduled for the document before no longer apply.
+     */
+    onRenewal(listener: RenewalListener): () => void {
+        this.renewalListeners.add(listener);
+        return () => this.renewalListeners.delete(listener);
+    }
+
+    /** Empties a session in place: its canvas, injector and view stay. */
+    clear(session: EditorSession): void {
+        session.diagram.clear();
+    }
+
+    renew(session: EditorSession): void {
+        if (session !== this.active) {
+            throw new Error("Only the active editor session can be renewed");
+        }
+        // Listeners run after the document was drawn, so one that fails
+        // must not stop the others from dropping what no longer applies.
+        [...this.renewalListeners].forEach((listener) => {
+            try {
+                listener(session);
+            } catch (error) {
+                reportPostCommitError(error);
+            }
+        });
     }
 
     /**
@@ -203,6 +236,7 @@ export class EditorSessionOwner {
 
     destroy(reportCleanupError?: (error: unknown) => void): void {
         this.promotionListeners.clear();
+        this.renewalListeners.clear();
         this.dispose(this.active, reportCleanupError);
     }
 
