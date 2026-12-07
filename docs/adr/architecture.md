@@ -523,12 +523,27 @@ functions to objects that protect an invariant.
 - History: 2026-12-02 decided for the collaborative-modeler contract
   ([API-4](public-api.md#api-4)); 2026-12-04 a suspended interaction is
   reopened after the import, as the swap already does
-  ([EDT-7](editor-features.md#edt-7))
+  ([EDT-7](editor-features.md#edt-7)); 2026-12-07 settled what an import in
+  place means for extension modules, focus and the selection, that only
+  gestures are cancelled, what the redraw fallback stops and restores, and
+  that an import requested inside a running command falls back to the swap,
+  because the design of the switch found these open; recorded that an
+  import from a listener at a drag's start is safe on neither path;
+  corrected the consequence that only the peak memory and work of ARC-6
+  stay, since every import applied in place draws the story twice
 - Changes when accepted: [ARC-6](#arc-6) and
   [DOC-2](documents.md#doc-2) for imports,
-  [DOC-3](documents.md#doc-3) and [EDT-2](editor-features.md#edt-2) (what
-  invalidates session-scoped work), and the glossary's Editor session entry.
-  Visual export keeps its candidate session.
+  [DOC-3](documents.md#doc-3), [EDT-2](editor-features.md#edt-2) and
+  [EDT-4](editor-features.md#edt-4) (what invalidates session-scoped work),
+  [EDT-7](editor-features.md#edt-7) (the interaction is suspended and
+  reopened in the same session, except where the canvas element is
+  replaced, and an import rejected after the clear reopens it too), the
+  glossary's Editor session entry, and the `additionalModules` lifecycle in
+  `docs/Client.md`: an extension module of the live session sees
+  `diagram.clear` instead of `diagram.destroy` on each import applied in
+  place, and the canvas element keeps the focus across such an import. The
+  accepting commit describes that change, so that Release Please carries it
+  into `CHANGELOG.md`. Visual export keeps its candidate session.
 
 **Context.** [ARC-6](#arc-6) promotes a complete candidate session on every
 import, so every import replaces the canvas `<svg>`. Focus and selection
@@ -542,7 +557,10 @@ kit finds the canvas once per case and then imports again.
 down on that instance's `diagram.destroy`: zoom, palette, viewport and, in its
 IDE host, the document sync. Every suite renderer imports in place on one
 diagram. They stay atomic by checking the text before the clear, or by
-drawing the previous document again when the import throws.
+drawing the previous document again when the import throws. An `EgonClient`
+host can import from a listener that fires while a diagram-js command runs,
+or while diagram-js starts a drag. In both cases diagram-js goes on after the
+listener with the elements it started on.
 
 **Decision.**
 
@@ -550,24 +568,70 @@ drawing the previous document again when the import throws.
   builds the document in a candidate session as [ARC-6](#arc-6) describes. A
   text or document the candidate rejects leaves the live session untouched.
 - After the candidate succeeds, the import is applied in place to the live
-  session. The canvas element, the injector and its subscriptions stay.
+  session: its diagram is cleared and the document is drawn into it. The
+  canvas element, the injector and its subscriptions stay. An extension
+  module (`additionalModules`) of the live session therefore sees
+  `diagram.clear` on each import instead of `diagram.destroy`; an instance
+  built for a candidate is still destroyed with it.
+- A canvas that had the focus keeps it across an import applied in place.
+  Where the canvas element is replaced (an import inside a running command,
+  the last fallback), the focus is lost, as under [ARC-6](#arc-6).
+- The import clears the selection and selects nothing again afterwards. A
+  host that watches the selection sees a selection that was not empty
+  reported as empty exactly once, and nothing when it was empty already.
 - Before the live canvas is cleared, an open label editor or activity popup
-  is suspended without committing, and a held gesture is cancelled
-  (`dragging.cancel`). After the import, the suspended interaction is
-  reopened with the input the user changed on the element with the same
-  id, when that element still takes it ([EDT-7](editor-features.md#edt-7)).
-  The undo history is cleared without a `commandStack.changed` event, so the
-  import adds no undo step and fires no `story.changed`. A running pan keeps
-  running.
+  is suspended without committing, and a running gesture is cancelled, and
+  so is a held press that has not reached the drag threshold yet. The cancel
+  applies only when the drag that runs is a gesture or would start one: diagram-js runs an
+  armed tool and a pan on the same dragging service, and both are spared. A
+  running pan goes on from the current view, the one the import left or one
+  the host sets after it, also when the hand tool runs it, which diagram-js
+  would otherwise move back to the view from before.
+- After the import, also one rejected after the clear, the suspended
+  interaction is reopened with the input the user changed on the element
+  with the same id, when that element still takes it
+  ([EDT-7](editor-features.md#edt-7)). The undo history is cleared without a
+  `commandStack.changed` event, so the import adds no undo step and fires no
+  `story.changed`.
 - A successful import invalidates session-scoped work (color-picker
   requests, replay, pending PNG exports) as the swap did. A rejected import
-  does not.
+  does not, except for what the redraw fallback below stops.
 - If applying in place throws, the previous document is drawn again in
-  place, and the import is rejected.
+  place, and the import is rejected. The clear has already closed an open
+  color-picker request, and the redraw does not bring it back. The redraw
+  stops a running replay ([EDT-4](editor-features.md#edt-4)), whose steps
+  name elements the clear removed; nothing in diagram-js stops it, because
+  the clear empties the undo history without a `commandStack.changed`
+  event. Pending PNG exports are kept. The imported version and the dirty
+  state of the previous document are restored, so the redraw neither
+  reports the version the export writes nor marks a changed story clean.
 - If drawing the previous document again also throws, a candidate session is
   built from the previous document and promoted as [ARC-6](#arc-6)
   describes. The import is still rejected, and session-scoped work is
-  invalidated. Only in this case is the canvas element replaced.
+  invalidated.
+- An import requested while a diagram-js command is running is not applied
+  in place. The rest of the command would go on against the imported
+  document, act on elements the clear removed, and leave its step on the
+  fresh undo history. That one import falls back to the [ARC-6](#arc-6)
+  swap: its candidate is promoted, and the rest of the command touches only
+  the discarded session. `EgonClient` can reach this, for example from a
+  `colorPicker.closed` listener, which the color picker fires inside a
+  command that removes the element of its request. The collaborative facade
+  does not reach it from its own listeners, because its import queue
+  defers an import called during a delivery of those listeners to a later
+  task. An extension module of the facade that imports from inside a
+  command reaches it too.
+- Only in this case and in the last fallback is the canvas element
+  replaced.
+- An import from a listener that fires while diagram-js starts a drag is
+  safe on neither path, and this decision leaves it open. Dragging empties
+  the selection at a drag's start, so `colorPicker.closed` fires there
+  outside any command. Applied in place, the import cancels the gesture that
+  is starting, and diagram-js then reads the ended drag and throws in its
+  pointer handler. On the swap, diagram-js ends the drag on `diagram.destroy`
+  of the discarded session, with the same error. The collaborative facade's queue defers such an import from its own
+  listeners. An `EgonClient` host, or an extension module of either client,
+  that imports there meets that error; this is a known gap.
 
 **Rejected alternatives.**
 
@@ -580,23 +644,45 @@ drawing the previous document again when the import throws.
 - **Leave the client broken when drawing the previous document again
   throws:** the host would have to recreate the client, and the user would
   lose the document they were editing.
+- **Cancel every drag before the clear:** it would end a pan and an armed
+  tool, which the contract leaves running because neither is a gesture.
+- **Reject or defer an import requested inside a running command:**
+  `EgonClient.import` is synchronous and has never failed for that reason
+  ([DOC-2](documents.md#doc-2)), so a rejection would break hosts and a
+  deferral would change the contract.
 
 **Consequences.**
 
 - Hosts may keep references to the canvas element and the diagram across
-  imports.
-- An import still builds a second session, so the peak memory and work of
-  [ARC-6](#arc-6) stay.
+  imports, except across an import requested inside a running command and
+  the last fallback.
+- An extension module that resets per-document state on `diagram.destroy`
+  must also reset it on `diagram.clear`.
+- Every import applied in place draws the story twice, in the rehearsal and
+  in place, so it costs about twice the drawing work of the swap, and the
+  peak memory of two sessions from [ARC-6](#arc-6) stays. The redraw
+  fallback draws a third time; an import inside a running command and a
+  rejected rehearsal draw once.
 - In the rare case where applying throws after the rehearsal succeeded, the
   previous document comes back without its undo history, selection and
-  element object identity. This is accepted, because the alternative swap
-  disconnects the host.
-- In the rarer case where drawing it again throws as well, the canvas element
-  is replaced and a `@miragon/modeler-shell` host disconnects, as on every
-  import under [ARC-6](#arc-6). This is accepted, because it keeps the
+  element object identity, and a cancelled gesture does not come back. This
+  is accepted, because the alternative swap disconnects the host.
+- In the rarer case where drawing it again throws as well, the canvas
+  element is replaced and a `@miragon/modeler-shell` host disconnects, as on
+  every import under [ARC-6](#arc-6). This is accepted, because it keeps the
   user's document.
+- An import requested inside a running command also replaces the canvas
+  element and disconnects a `@miragon/modeler-shell` host. This is
+  accepted, because only an `EgonClient` host or an extension module can
+  request one, and the collaborative facade's own listeners cannot.
+- On that swap the running command finishes in the discarded session: its
+  effect does not reach the imported story. Whether it finishes there
+  without an error is not verified yet.
 - If building that last candidate throws too, the import rejects with the
   error, and the host has to destroy the client and create a new one.
-- The import without a command-stack event, the cancelled gesture and the
-  kept pan are behaviour this repository has to build and test in the browser
-  tier; the swap gave the first one for free.
+- The import without a command-stack event, the kept focus, the single
+  empty selection, the cancelled gestures, the kept pan from the current
+  view, the stopped replay, the restored version and dirty state after a
+  redraw, and the swap inside a running command, with no error escaping the
+  command, are behaviour this repository has to build and test in the
+  browser tier; the swap gave the first one for free.

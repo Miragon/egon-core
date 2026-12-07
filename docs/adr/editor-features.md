@@ -240,13 +240,16 @@ on one page must not affect each other.
 - Malformed graphs with cycles terminate safely.
 - Hosts own the timers and must stop them when replay becomes inactive.
 
-## <a id="edt-5"></a>EDT-5 — One user action is one undo step
+## <a id="edt-5"></a>EDT-5 — A user action is at most one undo step
 
 - Status: accepted
 - History: 2026-12-02 decided; 2026-12-04 accepted: removing a selection and
   recoloring a selection run one parent command, and the activity popup and
   direct label editing run no command when they are confirmed unchanged;
-  [EDT-2](#edt-2) edited in place
+  [EDT-2](#edt-2) edited in place; 2026-12-07 worded with the glossary's
+  User action and Gesture entries: a user action that changes nothing, such
+  as the start of a drag, is no undo step, and the list names user actions,
+  of which gestures are only the pointer drags
 - Enforced by: `GroupRemoval.browser.spec.ts`,
   `MultiRecolor.browser.spec.ts`, `ActivityPopupUndoSteps.browser.spec.ts`,
   `LabelEditing.browser.spec.ts`
@@ -258,13 +261,16 @@ could mark the story changed. Recoloring a multi-selection ran one color
 command per element, while [EDT-3](#edt-3) rejects one host action that needs
 several undo steps.
 
-**Decision.** Every user action is exactly one undo step. A gesture that
-changes several elements runs one parent command, whose `preExecute` runs the
-work per element, as [EDT-3](#edt-3) does for renames. A gesture that changes
-nothing adds no undo step and fires no `story.changed`: the domain decides
-whether it changes anything before a command runs.
+**Decision.** Every user action that changes the domain story is exactly one
+undo step. A user action that changes several elements runs one parent
+command, whose `preExecute` runs the work per element, as [EDT-3](#edt-3)
+does for renames. A user action that changes nothing adds no undo step and
+fires no `story.changed`: the domain decides whether it changes anything
+before a command runs. A host action that changes the story, such as
+`alignToOrigin()`, follows the same rule.
 
-The gestures of the core's own UI and how they meet this:
+The user actions of the core's own UI, and `alignToOrigin()`, meet this as
+follows:
 
 - Removing (context pad, Delete key, cut): one `elements.delete`, whose
   `preExecute` lifts the members of removed groups out ([EDT-6](#edt-6)).
@@ -292,8 +298,9 @@ The gestures of the core's own UI and how they meet this:
 - Undo reverses exactly what the user did, and the collaborative-modeler
   contract's user-action cases see one command per action
   ([API-4](public-api.md#api-4)).
-- Every multi-element gesture needs a parent command, and every gesture that
-  can change nothing needs a domain decision that says so.
+- Every user action that changes several elements needs a parent command,
+  and every user action that can change nothing needs a domain decision that
+  says so.
 
 ## <a id="edt-6"></a>EDT-6 — Removing a group keeps its members
 

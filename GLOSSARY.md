@@ -133,6 +133,22 @@ _Avoid_: numbering popup
 A **label editor** or **activity popup** that the user has open, with input not yet committed.
 _Avoid_: gesture
 
+### Working on the canvas
+
+**Gesture**:
+A drag or placement the user runs with the pointer, such as moving, resizing or connecting **elements**, a lasso selection, or placing an **element** from the palette. It runs from the moment a press has moved far enough to count as a drag, or a placement starts to follow the pointer, until its drop or its cancel.
+_Avoid_: interaction
+
+**Armed tool**:
+A tool, such as the lasso, the space tool or the hand tool, that the user has picked from the palette or by a key and that waits for the press that starts its drag. It is no **gesture**; the drag it starts is one, or a **pan** for the hand tool.
+
+**Pan**:
+A drag that only moves the view of the canvas, on its empty background or with the hand tool. A pan is never a **gesture**.
+
+**User action**:
+What the editor does in response to one input of the user, such as a **gesture**'s drop, the start of a drag, a delete, the commit of a **label**, an undo or a redo. It ends when the editor has handled that input; a step the editor leaves for later, such as moving the focus into a **label editor** it opened, comes after it.
+_Avoid_: command
+
 ### Icons
 
 **Icon**:
