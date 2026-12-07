@@ -30,6 +30,7 @@ export class CanvasViewport {
     static $inject = ["canvas", "eventBus"];
 
     private readonly keeper = new ViewportKeeper();
+    private readonly resizeObserver: ResizeObserver | undefined;
     private knownSize: CanvasSize | undefined;
     private showingRequested = false;
     private readFitInsets: (() => FreeAreaInsets | undefined) | undefined;
@@ -51,6 +52,7 @@ export class CanvasViewport {
         const Observer = container.ownerDocument.defaultView?.ResizeObserver;
         if (Observer) {
             const observer = new Observer(() => this.followSize());
+            this.resizeObserver = observer;
             observer.observe(container);
             eventBus.on("diagram.destroy", () => observer.disconnect());
         }
@@ -84,7 +86,12 @@ export class CanvasViewport {
         this.apply(this.keeper.requestFit());
     }
 
-    /** diagram-js caches the viewbox until it hears of a resize. */
+    /**
+     * diagram-js caches the viewbox until it hears of a resize. The observer
+     * starts over from the size found here: it compares with the size it
+     * saw last, so a container hidden while a read found it hidden, and
+     * shown again before the next frame, would never be reported.
+     */
     private followSize(): void {
         const size = this.canvas.getSize();
         if (
@@ -93,6 +100,9 @@ export class CanvasViewport {
             size.height !== this.knownSize.height
         ) {
             this.canvas.resized();
+            const container = this.canvas.getContainer();
+            this.resizeObserver?.unobserve(container);
+            this.resizeObserver?.observe(container);
         }
     }
 

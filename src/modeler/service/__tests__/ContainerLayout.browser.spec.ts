@@ -261,6 +261,21 @@ describe("import and export while the container has no layout", () => {
             await expect(shownAgain).resolves.toEqual(VISIBLE_AT_SCALE_TWO);
         });
 
+        it("tells the host once the kept view is shown again, also when the view was read while hidden and the container is shown in the same task", async () => {
+            const { client, container, events } = await boot();
+            client.import(story("A"));
+            const setByHost = events.next("viewport.changed");
+            client.setViewport(VISIBLE_AT_SCALE_TWO);
+            await expect(setByHost).resolves.toEqual(VISIBLE_AT_SCALE_TWO);
+
+            container.style.display = "none";
+            expect(client.getViewport()).toEqual(VISIBLE_AT_SCALE_TWO);
+            const shownAgain = events.next("viewport.changed");
+            container.style.display = "";
+
+            await expect(shownAgain).resolves.toEqual(VISIBLE_AT_SCALE_TWO);
+        });
+
         it("fits to screen while hidden once the container is shown, as it fits while shown", async () => {
             const reference = await boot();
             reference.client.import(spreadStory());
