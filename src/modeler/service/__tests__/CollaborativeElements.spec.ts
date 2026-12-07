@@ -55,6 +55,12 @@ class InMemoryCanvas implements CanvasElementsPort {
     ];
     drawnBox: ContentBoundsData | undefined;
     readonly revealed: string[] = [];
+    /**
+     * Host code the canvas reaches after the reveal has selected, outside a
+     * delivery of the client's listeners, as a host's diagram-js module that
+     * follows the view does while the reveal scrolls.
+     */
+    afterRevealSelected?: () => void;
     private selectedIds: string[] = [];
     private readonly selectionListeners = new Set<() => void>();
 
@@ -80,6 +86,7 @@ class InMemoryCanvas implements CanvasElementsPort {
     reveal(id: string): void {
         this.revealed.push(id);
         this.select(id);
+        this.afterRevealSelected?.();
     }
 
     drawnContentBox(): ContentBoundsData | undefined {
@@ -221,6 +228,28 @@ describe("revealing an element", () => {
         expect(elements.reveal(TICKET.id)).toBe(true);
         expect(canvas.revealed).toEqual([TICKET.id]);
         expect(elements.selection()).toEqual([TICKET.id]);
+    });
+
+    it("runs as a method of the client, so a destroy from host code the reveal reaches waits until it has returned", () => {
+        const { elements, connect, lifecycle } = setup();
+        const canvas = connect();
+        const teardowns: string[] = [];
+        canvas.afterRevealSelected = () => teardowns.push(lifecycle.close());
+
+        expect(elements.reveal(TICKET.id)).toBe(true);
+        expect(teardowns).toEqual(["deferred"]);
+    });
+
+    it("ends its method once it has returned, also when the canvas throws", () => {
+        const { elements, connect, lifecycle } = setup();
+        const canvas = connect();
+        const failure = new Error("the canvas could not scroll");
+        canvas.afterRevealSelected = () => {
+            throw failure;
+        };
+
+        expect(() => elements.reveal(TICKET.id)).toThrow(failure);
+        expect(lifecycle.close()).toBe("now");
     });
 
     it("reveals nothing for an id the canvas does not hold", () => {

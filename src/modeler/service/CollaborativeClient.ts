@@ -3,10 +3,17 @@ import type {
     CollaborativeImportData,
 } from "../domain/ports/CollaborativeEnginePort";
 import { Viewport } from "../domain/model/Viewport";
-import { FreeAreaInsets } from "../domain/model/FreeArea";
+import {
+    FreeAreaInsets,
+    type ContentBoundsData,
+} from "../domain/model/FreeArea";
 import { ClientLifecycle } from "../domain/model/ClientLifecycle";
 import { ImportQueue } from "../domain/model/ImportQueue";
 import { HostListeners } from "./HostListeners";
+import {
+    CollaborativeElements,
+    type CollaborativeElementsSurface,
+} from "./CollaborativeElements";
 import {
     collaborativeExtensions,
     type CollaborativeExtensions,
@@ -88,6 +95,15 @@ export class CollaborativeClient {
         portsToChangeTheStory: () =>
             this.requireEngineToChangeTheStory().extensionPorts,
     });
+    /**
+     * One object for the client's life, read live from the canvas: nothing
+     * before the client is attached and once it is destroyed. An import
+     * empties the selection and reports that once it has drawn the story,
+     * also one rejected after the clear (ADR ARC-8); one the parser or the
+     * rehearsal rejects reports nothing.
+     */
+    readonly elements: CollaborativeElementsSurface;
+    private readonly canvasElements: CollaborativeElements;
     private readonly fitOnImport: boolean;
     private readonly freeAreaInsets?: () => unknown;
     private readonly mountEngine: CollaborativeClientSetup["mountEngine"];
@@ -113,6 +129,11 @@ export class CollaborativeClient {
             this.lifecycle,
             this.reportError,
         );
+        this.canvasElements = new CollaborativeElements(
+            this.lifecycle,
+            this.reportError,
+        );
+        this.elements = this.canvasElements.surface;
     }
 
     attachTo(host: Element): void {
@@ -125,6 +146,7 @@ export class CollaborativeClient {
         this.stopFollowingStoryChanges = engine.onStoryChanged(() =>
             this.deliverContentChanged(),
         );
+        this.canvasElements.connect(engine);
     }
 
     /**
@@ -166,6 +188,15 @@ export class CollaborativeClient {
         return this.contentListeners.add(listener);
     }
 
+    /**
+     * What the canvas draws of the story, labels included, united with the
+     * element boxes; `undefined` without elements, before the client is
+     * attached and once it is destroyed (ADR API-4).
+     */
+    contentBounds(): ContentBoundsData | undefined {
+        return this.canvasElements.contentBounds();
+    }
+
     /** `undefined` until the client is attached, and after it is destroyed. */
     getViewState(): unknown {
         return this.lifecycle.closed ? undefined : this.engine?.getViewport();
@@ -190,6 +221,7 @@ export class CollaborativeClient {
             return;
         }
         this.contentListeners.clear();
+        this.canvasElements.disconnect();
         this.rejectRefusedImports(this.imports.close());
         if (teardown === "now") {
             this.tearDown();

@@ -23,15 +23,38 @@ export interface CollaborativeElementInfo {
 
 type SelectionListener = (ids: string[]) => void;
 
+/** Shaped like the collaborative-modeler contract's `ElementsSurface`. */
+export interface CollaborativeElementsSurface {
+    list(): CollaborativeElementInfo[];
+    reveal(id: string): boolean;
+    selection(): string[];
+    onSelection(listener: SelectionListener): () => void;
+    bounds(id: string): ContentBoundsData | undefined;
+}
+
 /**
  * The elements of a collaborative client, shaped like the contract's
  * elements surface plus its content bounds: read live from the canvas the
  * client is attached to, and nothing before the attach or once the client is
- * closed. No method throws. Selections reach the host through the client's
+ * closed. No method throws before the attach or once the client is closed;
+ * a reveal passes on an error of the canvas. Selections reach the host through the client's
  * one lifecycle, so an import or a destroy from a selection listener is seen
  * as one from a listener (ADR API-4).
  */
 export class CollaborativeElements {
+    /**
+     * What the client hands a host: a frozen object of the contract's
+     * methods and nothing else, so `connect` and `disconnect` stay the
+     * client's, and a method detached from it still works.
+     */
+    readonly surface: CollaborativeElementsSurface = Object.freeze({
+        list: () => this.list(),
+        reveal: (id: string) => this.reveal(id),
+        selection: () => this.selection(),
+        onSelection: (listener: SelectionListener) =>
+            this.onSelection(listener),
+        bounds: (id: string) => this.bounds(id),
+    });
     private canvas?: CanvasElementsPort;
     private stopFollowingSelection?: () => void;
     private readonly selectionListeners: HostListeners<[string[]]>;
@@ -72,14 +95,24 @@ export class CollaborativeElements {
         ).map(asElementInfo);
     }
 
-    /** `false` for an id that is no listed element. */
+    /**
+     * `false` for an id that is no listed element. A method of the client:
+     * the canvas goes on scrolling after the selection listeners, and a
+     * host's diagram-js module may follow that scroll, so a destroy from
+     * either leaves the canvas until the reveal has returned (ADR API-4).
+     */
     reveal(id: string): boolean {
         const canvas = this.openCanvas();
         const snapshot = canvas?.canvasItemSnapshot(id);
         if (!canvas || !snapshot || !isListedElement(snapshot)) {
             return false;
         }
-        canvas.reveal(id);
+        this.lifecycle.startMethod();
+        try {
+            canvas.reveal(id);
+        } finally {
+            this.lifecycle.endMethod();
+        }
         return true;
     }
 

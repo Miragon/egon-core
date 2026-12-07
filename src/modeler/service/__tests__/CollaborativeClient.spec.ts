@@ -4,7 +4,11 @@ import { CollaborativeClient } from "../CollaborativeClient";
 import type { CollaborativeEnginePort } from "../../domain/ports/CollaborativeEnginePort";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type { ViewportData } from "../../domain/model/Viewport";
-import type { FreeAreaInsets } from "../../domain/model/FreeArea";
+import type {
+    ContentBoundsData,
+    FreeAreaInsets,
+} from "../../domain/model/FreeArea";
+import type { CanvasItemSnapshot } from "../../../story/domain/listedElement";
 import { aStory } from "../../../__tests__/builders/aStory";
 import { FakeIconPort } from "../../../__tests__/fakes/FakeIconPort";
 import { FakeModelerPort } from "../../../__tests__/fakes/FakeModelerPort";
@@ -67,6 +71,12 @@ class InMemoryEngine implements CollaborativeEnginePort {
     fitsWait = false;
     private waitingFit?: () => void;
     private readonly storyListeners = new Set<() => void>();
+    items: CanvasItemSnapshot[] = [];
+    drawnBox: ContentBoundsData | undefined;
+    /** Host code that runs while a reveal scrolls, after it has selected. */
+    duringRevealScroll?: () => void;
+    private selectedIds: string[] = [];
+    private readonly selectionListeners = new Set<() => void>();
     readonly iconPort = new FakeIconPort();
     readonly modelerPort = new FakeModelerPort();
     readonly extensionPorts = {
@@ -140,27 +150,39 @@ class InMemoryEngine implements CollaborativeEnginePort {
         if (this.destroyFailure) throw this.destroyFailure;
     }
 
-    // The client does not use the elements and gestures yet.
-    canvasItemSnapshots(): [] {
-        return [];
+    canvasItemSnapshots(): CanvasItemSnapshot[] {
+        return [...this.items];
     }
 
-    canvasItemSnapshot(): undefined {
-        return undefined;
+    canvasItemSnapshot(id: string): CanvasItemSnapshot | undefined {
+        return this.items.find((item) => item.id === id);
     }
 
-    selectedCanvasItemSnapshots(): [] {
-        return [];
+    selectedCanvasItemSnapshots(): CanvasItemSnapshot[] {
+        return this.selectedIds.flatMap(
+            (id) => this.canvasItemSnapshot(id) ?? [],
+        );
     }
 
-    onSelectionChanged(): () => void {
-        return () => undefined;
+    onSelectionChanged(listener: () => void): () => void {
+        this.selectionListeners.add(listener);
+        return () => this.selectionListeners.delete(listener);
     }
 
-    reveal(): void {}
+    /** Selects, then scrolls, where host code may run again. */
+    reveal(id: string): void {
+        this.select(id);
+        this.duringRevealScroll?.();
+    }
 
-    drawnContentBox(): undefined {
-        return undefined;
+    drawnContentBox(): ContentBoundsData | undefined {
+        return this.drawnBox;
+    }
+
+    /** Selects as the canvas does, telling every selection listener. */
+    select(...ids: string[]): void {
+        this.selectedIds = ids;
+        [...this.selectionListeners].forEach((listener) => listener());
     }
 
     isGestureRunning(): boolean {
@@ -1130,6 +1152,193 @@ describe("CollaborativeClient", () => {
             client.destroy();
 
             expect(client.getViewState()).toBeUndefined();
+        });
+    });
+
+    describe("elements", () => {
+        const MOVIEGOER: CanvasItemSnapshot = {
+            id: "shape_1001",
+            type: "domainStory:actorPerson",
+            name: "Moviegoer",
+            box: { x: 100, y: 100, width: 75, height: 75 },
+        };
+        const TICKET: CanvasItemSnapshot = {
+            id: "shape_1003",
+            type: "domainStory:workObjectDocument",
+            name: "Ticket",
+            box: { x: 300, y: 300, width: 75, height: 75 },
+        };
+
+        it("are one object for the client's life: before the attach, after it and after an import", async () => {
+            const { client } = setup();
+            const beforeTheAttach = client.elements;
+
+            client.attachTo(document.createElement("div"));
+            const afterTheAttach = client.elements;
+            await client.importText(storyText("A"));
+
+            expect(beforeTheAttach.list).toBeTypeOf("function");
+            expect(afterTheAttach).toBe(beforeTheAttach);
+            expect(client.elements).toBe(beforeTheAttach);
+        });
+
+        it("offer the contract's elements surface and nothing else, which a host cannot change", () => {
+            const { client } = setup();
+
+            expect(Object.keys(client.elements).sort()).toEqual([
+                "bounds",
+                "list",
+                "onSelection",
+                "reveal",
+                "selection",
+            ]);
+            expect(Object.isFrozen(client.elements)).toBe(true);
+        });
+
+        it("list nothing before the client is attached, then the elements of its canvas", () => {
+            const { client, engine } = setup();
+            expect(client.elements.list()).toEqual([]);
+
+            client.attachTo(document.createElement("div"));
+            engine().items = [MOVIEGOER, TICKET];
+
+            expect(client.elements.list()).toEqual([
+                { id: "shape_1001", name: "Moviegoer" },
+                { id: "shape_1003", name: "Ticket" },
+            ]);
+        });
+
+        it("keep working when a host calls a method detached from the object", () => {
+            const { client, engine } = attachedSetup();
+            engine().items = [MOVIEGOER, TICKET];
+            const { reveal, selection, bounds } = client.elements;
+
+            expect(reveal(TICKET.id)).toBe(true);
+            expect(selection()).toEqual([TICKET.id]);
+            expect(bounds(TICKET.id)).toEqual({
+                x: 300,
+                y: 300,
+                width: 75,
+                height: 75,
+            });
+        });
+
+        it("deliver each selection change of the canvas to the host as element ids", () => {
+            const { client, engine } = attachedSetup();
+            engine().items = [MOVIEGOER, TICKET];
+            const deliveries: string[][] = [];
+            client.elements.onSelection((ids) => deliveries.push(ids));
+
+            engine().select(MOVIEGOER.id);
+            engine().select();
+
+            expect(deliveries).toEqual([[MOVIEGOER.id], []]);
+        });
+
+        it("deliver no selection once a listener destroyed the client, also while the teardown waits", () => {
+            const { client, engine, tasks } = attachedSetup();
+            engine().items = [MOVIEGOER, TICKET];
+            const deliveries: string[][] = [];
+            client.elements.onSelection((ids) => deliveries.push(ids));
+            client.onContentChanged(() => client.destroy());
+            engine().runCommand("Changed");
+
+            engine().select(MOVIEGOER.id);
+
+            expect(deliveries).toEqual([]);
+            expect(client.elements.list()).toEqual([]);
+            tasks.runNext();
+            expect(engine().destroyCount).toBe(1);
+        });
+
+        it("make an import from a selection listener wait until the user action has finished", async () => {
+            const { client, engine, tasks } = attachedSetup();
+            engine().items = [MOVIEGOER, TICKET];
+            let waitingImport: Promise<unknown> | undefined;
+            client.elements.onSelection(() => {
+                waitingImport ??= client.importText(storyText("Imported"));
+            });
+
+            engine().select(MOVIEGOER.id);
+
+            expect(titleOf(client)).toBe("");
+            await tasks.endUserAction();
+            await waitingImport;
+            expect(titleOf(client)).toBe("Imported");
+        });
+
+        it.each([
+            [
+                "a selection listener",
+                (client: CollaborativeClient, engine: InMemoryEngine) => {
+                    client.elements.onSelection(() => client.destroy());
+                    return engine;
+                },
+            ],
+            [
+                "host code the reveal's scroll reaches",
+                (client: CollaborativeClient, engine: InMemoryEngine) => {
+                    engine.duringRevealScroll = () => client.destroy();
+                    return engine;
+                },
+            ],
+        ])(
+            "leave the canvas until reveal has returned, when %s destroys the client",
+            (_where, destroyDuringReveal) => {
+                const { client, engine, tasks } = attachedSetup();
+                engine().items = [MOVIEGOER, TICKET];
+                destroyDuringReveal(client, engine());
+
+                expect(client.elements.reveal(TICKET.id)).toBe(true);
+
+                expect(engine().destroyCount).toBe(0);
+                tasks.runNext();
+                expect(engine().destroyCount).toBe(1);
+            },
+        );
+    });
+
+    describe("content bounds", () => {
+        const MOVIEGOER: CanvasItemSnapshot = {
+            id: "shape_1001",
+            type: "domainStory:actorPerson",
+            name: "Moviegoer",
+            box: { x: 100, y: 100, width: 75, height: 75 },
+        };
+
+        it("are unknown before the client is attached and once it is destroyed, and never throw", () => {
+            const { client } = setup();
+            expect(client.contentBounds()).toBeUndefined();
+
+            client.attachTo(document.createElement("div"));
+            client.destroy();
+
+            expect(client.contentBounds()).toBeUndefined();
+        });
+
+        it("are what the canvas draws, its labels included, united with the element boxes", () => {
+            const { client, engine } = attachedSetup();
+            engine().items = [MOVIEGOER];
+            engine().drawnBox = { x: 90, y: 100, width: 95, height: 100 };
+
+            expect(client.contentBounds()).toEqual({
+                x: 90,
+                y: 100,
+                width: 95,
+                height: 100,
+            });
+        });
+
+        it("are the union of the element boxes while the canvas cannot measure", () => {
+            const { client, engine } = attachedSetup();
+            engine().items = [MOVIEGOER];
+
+            expect(client.contentBounds()).toEqual({
+                x: 100,
+                y: 100,
+                width: 75,
+                height: 75,
+            });
         });
     });
 
