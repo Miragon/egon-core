@@ -347,7 +347,8 @@ candidate through the same port. Only after every step succeeds does a
 synchronous swap promote the candidate. The swap is a `PromotionStrategy`;
 `PromoteCandidate` is the one in force. Before it, a gesture the user holds
 is cancelled, and the label editor or activity popup the user had open is
-suspended without committing. After it:
+suspended without committing; `ImportDuringGesture.browser.spec.ts` pins
+what an `EgonClient` host sees of the cancel. After it:
 
 1. Subscriptions move to the new event bus.
 2. Pending deliveries that no longer apply are cancelled.
@@ -417,9 +418,11 @@ change the public surface.
   only once. It reports a commit, or a rejection after it changed or
   replaced the live session. For a rejection the transaction publishes
   neither the commit nor the repair, still drops the host deliveries the
-  attempt scheduled, moves the replay and invalidates session-scoped work
-  only when the outcome says so, and lets go every session the outcome
-  names.
+  attempt scheduled, and invalidates session-scoped work only when the
+  outcome says so. It moves the replay to a session that replaced the live
+  one, and stops a replay on the session that stays live when the outcome
+  says so. After either outcome it lets go every session the outcome names,
+  and the previous session and the candidate whenever they are not live.
 - An import works the same while the host's container is hidden, not in the
   document, or padded and bordered: padding and border do not change the
   zoom, and `getViewport()` never returns zeros or `NaN`. A view shown again
@@ -543,14 +546,21 @@ functions to objects that protect an invariant.
   because the design of the switch found these open; recorded that an
   import from a listener at a drag's start is safe on neither path;
   corrected the consequence that only the peak memory and work of ARC-6
-  stay, since every import applied in place draws the story twice
-- Changes when accepted: [ARC-6](#arc-6) and
+  stay, since every import applied in place draws the story twice;
+  2026-12-07 the list of changes when accepted names only what is still
+  pending, because the session seams for the apply in place already wrote
+  into ARC-6 and EDT-7 that a held gesture is cancelled and the interaction
+  suspended before the promotion, that a promotion strategy reports a
+  commit or a rejection after a change, and that the interaction is
+  reopened in the session live afterwards, also after such a rejection
+- Changes when accepted: [ARC-6](#arc-6) for imports (the apply in place
+  becomes the promotion strategy in force, and an import keeps the canvas
+  element, the injector and the live view),
   [DOC-2](documents.md#doc-2) for imports,
   [DOC-3](documents.md#doc-3), [EDT-2](editor-features.md#edt-2) and
   [EDT-4](editor-features.md#edt-4) (what invalidates session-scoped work),
-  [EDT-7](editor-features.md#edt-7) (the interaction is suspended and
-  reopened in the same session, except where the canvas element is
-  replaced, and an import rejected after the clear reopens it too), the
+  [EDT-7](editor-features.md#edt-7) (the session live afterwards is the
+  same session, except where the canvas element is replaced), the
   glossary's Editor session entry, and the `additionalModules` lifecycle in
   `docs/Client.md`: an extension module of the live session sees
   `diagram.clear` instead of `diagram.destroy` on each import applied in
