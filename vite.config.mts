@@ -126,7 +126,7 @@ export default defineConfig({
             thresholds: {
                 "src/**/domain/**": {
                     statements: 99,
-                    branches: 98,
+                    branches: 99,
                     functions: 100,
                     lines: 99,
                 },
@@ -137,8 +137,8 @@ export default defineConfig({
                     lines: 98,
                 },
                 "src/*/infrastructure/**": {
-                    statements: 93,
-                    branches: 84,
+                    statements: 94,
+                    branches: 85,
                     functions: 95,
                     lines: 94,
                 },

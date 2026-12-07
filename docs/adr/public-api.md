@@ -260,7 +260,9 @@ inside the core would collide with the host's.
 - History: 2026-12-02 decided; 2026-12-04 the facade's reading of the
   contract options `fitOnImport`, `freeArea` and `undoRedoKeys` recorded,
   because the contract leaves the post-import fit with a free area to the
-  renderer
+  renderer; 2026-12-07 the text merge function named
+  `mergeDomainStoryText`, because it landed inert with its policy in
+  [DOC-7](documents.md#doc-7)
 - Changes when accepted: [API-1](#api-1) (a third entry and its frozen
   list), [ARC-2](architecture.md#arc-2) (rule G covers three entries),
   [REL-1](release-and-distribution.md#rel-1) (three entries)
@@ -276,9 +278,10 @@ label dictionary, replay or visual export.
 **Decision.**
 
 - `egon-core/collaborative` is a secondary entry. It exports
-  `createCollaborativeModeler`, the text merge function, the notation id and
-  their types. `@miragon/modeler-api` is an exact, external dependency of
-  this entry only, pinned like every dependency
+  `createCollaborativeModeler`, the text merge function
+  `mergeDomainStoryText` (its policy is [DOC-7](documents.md#doc-7)), the
+  notation id and their types. `@miragon/modeler-api` is an exact,
+  external dependency of this entry only, pinned like every dependency
   ([ENG-1](engineering-practices.md#eng-1)). The main entry must not reach
   it.
 - The facade runs on the same engine as `EgonClient`. `EgonClient` keeps its

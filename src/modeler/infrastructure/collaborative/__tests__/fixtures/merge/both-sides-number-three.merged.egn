@@ -1,0 +1,217 @@
+{
+  "iconSet": {
+    "name": "cinema",
+    "actors": {
+      "Person": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"#1f77b4\"/></svg>",
+      "System": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"12\" fill=\"#9467bd\"/></svg>"
+    },
+    "workObjects": {
+      "Document": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"2\" width=\"20\" height=\"20\" fill=\"#2ca02c\"/></svg>"
+    }
+  },
+  "domainStory": {
+    "businessObjects": [
+      {
+        "id": "annotation_link_1",
+        "type": "domainStory:connection",
+        "name": "",
+        "source": "shape_ticket",
+        "target": "shape_note",
+        "waypoints": [
+          {
+            "x": 575,
+            "y": 137.5,
+            "original": {
+              "x": 575,
+              "y": 137.5
+            }
+          },
+          {
+            "x": 700,
+            "y": 115,
+            "original": {
+              "x": 700,
+              "y": 115
+            }
+          }
+        ]
+      },
+      {
+        "id": "connection_buys",
+        "type": "domainStory:activity",
+        "name": "buys",
+        "number": 1,
+        "source": "shape_customer",
+        "target": "shape_ticket",
+        "waypoints": [
+          {
+            "x": 175,
+            "y": 137.5,
+            "original": {
+              "x": 175,
+              "y": 137.5
+            }
+          },
+          {
+            "x": 500,
+            "y": 137.5,
+            "original": {
+              "x": 500,
+              "y": 137.5
+            }
+          }
+        ]
+      },
+      {
+        "id": "connection_buys_popcorn",
+        "type": "domainStory:activity",
+        "name": "buys",
+        "number": 3,
+        "source": "shape_customer",
+        "target": "shape_popcorn",
+        "waypoints": [
+          {
+            "x": 137.5,
+            "y": 175,
+            "original": {
+              "x": 137.5,
+              "y": 175
+            }
+          },
+          {
+            "x": 137.5,
+            "y": 500,
+            "original": {
+              "x": 137.5,
+              "y": 500
+            }
+          }
+        ]
+      },
+      {
+        "id": "connection_prints",
+        "type": "domainStory:activity",
+        "name": "prints",
+        "number": 3,
+        "source": "shape_cashier",
+        "target": "shape_receipt",
+        "waypoints": [
+          {
+            "x": 337.5,
+            "y": 375,
+            "original": {
+              "x": 337.5,
+              "y": 375
+            }
+          },
+          {
+            "x": 337.5,
+            "y": 500,
+            "original": {
+              "x": 337.5,
+              "y": 500
+            }
+          }
+        ]
+      },
+      {
+        "id": "connection_sells",
+        "type": "domainStory:activity",
+        "name": "sells",
+        "number": 2,
+        "source": "shape_cashier",
+        "target": "shape_ticket",
+        "waypoints": [
+          {
+            "x": 375,
+            "y": 337.5,
+            "original": {
+              "x": 375,
+              "y": 337.5
+            }
+          },
+          {
+            "x": 500,
+            "y": 137.5,
+            "original": {
+              "x": 500,
+              "y": 137.5
+            }
+          }
+        ]
+      },
+      {
+        "id": "shape_box_office",
+        "type": "domainStory:group",
+        "name": "Box office",
+        "x": 260,
+        "y": 260,
+        "width": 155,
+        "height": 155
+      },
+      {
+        "id": "shape_cashier",
+        "type": "domainStory:actorPerson",
+        "name": "Cashier",
+        "x": 300,
+        "y": 300,
+        "width": 75,
+        "height": 75,
+        "parent": "shape_box_office"
+      },
+      {
+        "id": "shape_customer",
+        "type": "domainStory:actorPerson",
+        "name": "Customer",
+        "x": 100,
+        "y": 100,
+        "width": 75,
+        "height": 75
+      },
+      {
+        "id": "shape_note",
+        "type": "domainStory:textAnnotation",
+        "name": "",
+        "text": "Cash only",
+        "x": 700,
+        "y": 100,
+        "width": 100,
+        "height": 30
+      },
+      {
+        "id": "shape_popcorn",
+        "type": "domainStory:workObjectDocument",
+        "name": "Popcorn",
+        "x": 100,
+        "y": 500,
+        "width": 75,
+        "height": 75
+      },
+      {
+        "id": "shape_receipt",
+        "type": "domainStory:workObjectDocument",
+        "name": "Receipt",
+        "x": 300,
+        "y": 500,
+        "width": 75,
+        "height": 75
+      },
+      {
+        "id": "shape_ticket",
+        "type": "domainStory:workObjectDocument",
+        "name": "Ticket",
+        "x": 500,
+        "y": 100,
+        "width": 75,
+        "height": 75
+      }
+    ],
+    "title": "Buying a cinema ticket",
+    "description": "At the box office",
+    "version": "4.0.0",
+    "scope": {
+      "granularity": "coarse-grained",
+      "pointInTime": "as-is"
+    }
+  }
+}
