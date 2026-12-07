@@ -1,7 +1,7 @@
 # Story documents
 
-The EGN file format and how documents are imported and exported, including
-visual exports.
+The EGN file format and how documents are imported, exported and merged,
+including visual exports.
 
 ## <a id="doc-1"></a>DOC-1 — Read every historical EGN shape; write only v4.0.0
 
@@ -507,3 +507,134 @@ new id must not start with an existing short id.
 - Ids now contain letters where locales collate differently, so any order of
   elements by id compares code points, never `localeCompare()`
   ([DOC-1](#doc-1)).
+
+## <a id="doc-7"></a>DOC-7 — The text merge keeps both sides' changes to different elements and never repairs
+
+- Status: accepted
+- History: 2026-12-07 decided and accepted: the conflicts specific to the
+  notation (granularity, connections whose end the other side removed,
+  sequence numbers) were decided by the user; the rest of the policy was
+  chosen to be conservative
+- Enforced by: `storyDocumentMerge.spec.ts` (domain),
+  `storyDocumentTextReader.spec.ts`, `mergeDomainStoryText.spec.ts` with the
+  contract's merge cases (M1–M5) over the reviewed texts in
+  `collaborative/__tests__/fixtures/merge/`, and `TextMerge.browser.spec.ts`
+
+**Context.** The collaborative-modeler contract offers a three-way text merge
+(`ModelTextMerge`): a host whose file changes under the user's unsaved edits
+passes the text both sides started from, the outside text and the draft. Its
+laws: an unchanged side keeps the other side's text byte for byte (M1),
+changes to different elements are all kept in a text the modeler imports
+(M2), two different changes to one element or a change against its removal
+throw a `MergeConflictError` (M3), a text that does not parse throws one too
+(M4), and the result is deterministic (M5). Which conflicts are specific to
+a notation the contract leaves to it. A story document references elements
+by id from other elements (`source`, `target`, `parent`), and an import
+repairs a reference that leads nowhere by dropping the connection or moving
+the member to the background ([DOC-2](#doc-2)).
+
+**Decision.**
+
+- **Every merged story document imports in a fresh client without an import
+  repair that loses data.** A rule that would produce one is a conflict.
+- **Elements by id, each element as one value.** Two different changes to
+  one element, in any fields, are a conflict, for example a move on one side
+  and a new label on the other; so is a change on one side against its
+  removal on the other. A conflict names the element id. Unknown fields of
+  an element ([DOC-4](#doc-4)) are fields of that value. Both sides making
+  the same change agree; values compare as JSON, without the order of keys.
+- **A connection whose end the other side removed is a conflict.** An
+  activity or annotation link that one side adds or changes while the other
+  side removes its source or target names the connection and the removed
+  element. The same holds for every reference: a member that one side adds
+  to, or keeps in, a group that the other side removed names the member and
+  the group.
+- **Group membership is a field of the member**, so the rule for elements
+  applies. Removing a group moves its members ([EDT-6](editor-features.md#edt-6)),
+  so a removal of a group conflicts with every change the other side made
+  to one of its members, and a member that side left alone keeps the
+  removing side's place. Two groups that each side put into the other form
+  a cycle the import would break; the merge names both.
+- **Sequence numbers are never renumbered.** When both sides add numbered
+  activities that end up with the same sequence number, the merge keeps both
+  exactly as each side wrote them. Numbers the editor changed on existing
+  activities are changes to those activities.
+- **Metadata value by value:** `title`, `description` and `version` each as
+  one value, the `scope` value by value (`granularity`, `pointInTime`,
+  `domainPurity`). A scope that one side removed and the other gave a new
+  value conflicts under `domainStory.scope`.
+- **The icon set:** its `name` as one value; icons by icon name, each
+  artwork one value, per icon category, so an icon offered for actors and
+  for work objects merges twice. An icon that one side removed while the
+  other side draws a merged element with it is a conflict naming the icon
+  and the element, because the element would lose its artwork. An element
+  whose icon no side's icon set held is left as it is.
+- **The palette order** ([ICO-3](icons.md#ico-3)) of each dictionary is the
+  order of the side that reordered the icons it shares with the base, or the
+  draft's when neither or both did alike. The other side's new icons go
+  after the icon that precedes them on that side, or first. An icon appended
+  outside therefore goes after the icon it followed there, not to the end of
+  the draft's new order. Two different reorderings conflict under the
+  dictionary's path, for example `iconSet.actors`.
+- **Unknown fields on every level** (envelope, `domainStory`, `scope`,
+  `iconSet`) merge by key, each as one value.
+- **What a conflict names:** element ids, and field paths for the other
+  values (`domainStory.title`, `domainStory.scope.granularity`, `iconSet.name`,
+  `iconSet.actors.Person`, an unknown envelope field by its key), each once,
+  in code-point order. The merge reports every conflict it finds, not only
+  the first.
+- **Reading.** The merge reads each text as the collaborative client's import
+  accepts it, connections the import drops apart, and only in the EGN 4.0.0
+  shape its export writes. A text that is not JSON, that the import rejects,
+  or that has another shape is a `MergeConflictError` without ids; its
+  message says why. The merged document is written by the canonical writer
+  ([DOC-5](#doc-5)).
+- **Layers.** The policy is a pure domain function, `mergeStoryDocuments` in
+  `story/domain/storyDocumentMerge.ts`, from three parsed story documents to
+  the merged document or the conflicting ids. The adapter
+  `mergeDomainStoryText` in `modeler/infrastructure/collaborative/` reads the
+  texts, calls it, writes the canonical text and throws the contract's
+  error ([API-4](public-api.md#api-4)).
+
+**Rejected alternatives.**
+
+- **Merge an element field by field:** a move and a new label would both be
+  kept, but a field of one element often depends on another (a move rewrites
+  the waypoints of its activities), and the contract's laws name the element
+  as the unit of a conflict.
+- **Drop the connection, or move the member, whose end the other side
+  removed:** that is the import's repair, and it loses what the user drew
+  without asking.
+- **Renumber activities that share a sequence number:** the merge would
+  change activities that neither side touched, and numbers can be shared on
+  purpose ([parallel activities](../../GLOSSARY.md)).
+- **Order a palette by the contract's `mergeItemsById` helper:** the
+  helper lives in a package the domain may not import
+  ([ARC-1](architecture.md#arc-1)). It also lets the outside's order lead
+  whenever the outside's list differs from the base at all, so an icon
+  appended outside would drop the draft's reordering, and it settles two
+  different reorderings for the outside without a conflict. The rule here
+  places new icons as the helper does, but compares only the order of the
+  icons a side shares with the base.
+- **Put new icons last:** this ignores where the side placed them.
+- **Merge legacy-shaped texts by converting them first:** a merge would then
+  rewrite a text that neither side changed in that way, and the contract
+  passes only the client's own export.
+
+**Consequences.**
+
+- A host gets a merged text whenever the two sides touched different
+  elements, metadata values or icons, and a `MergeConflictError` naming what
+  to resolve otherwise.
+- A merged text never makes the import report a dropped connection, so the
+  import that follows a merge returns no warning, and its export returns the
+  merged bytes.
+- Geometry is not reconciled: a connection one side added to an element the
+  other side moved keeps the docking points its side drew, as an import
+  keeps the geometry a file states ([DOC-2](#doc-2)).
+- A merge can leave two activities with the same sequence number that
+  neither side meant as parallel activities; the user sees them and can
+  renumber.
+- The merge is inert: no package entry exports it yet. The
+  `egon-core/collaborative` entry exports it together with the facade
+  ([API-4](public-api.md#api-4)), and `docs/Client.md` describes it then.

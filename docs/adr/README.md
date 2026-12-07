@@ -10,7 +10,7 @@ before making a structural change.
 | [Foundations](foundations.md)                           | Scope, license, relationship to upstream egon.io, glossary                                    | FND-1 – FND-4 |
 | [Architecture](architecture.md)                         | Code layout, dependency rules, runtime invariants, domain objects                             | ARC-1 – ARC-8 |
 | [Public API](public-api.md)                             | The `EgonClient` contract and the collaborative-modeler facade: surface, events, side effects | API-1 – API-4 |
-| [Story documents](documents.md)                         | EGN format, import, export, visual export                                                     | DOC-1 – DOC-6 |
+| [Story documents](documents.md)                         | EGN format, import, export, visual export, text merge                                         | DOC-1 – DOC-7 |
 | [Icons](icons.md)                                       | Icon names, content safety, selection, artwork, starters                                      | ICO-1 – ICO-7 |
 | [Editor features](editor-features.md)                   | Alignment, color picking, label renames, replay, undo steps, group removal, open interactions | EDT-1 – EDT-7 |
 | [Testing](testing.md)                                   | Test tiers, coverage, installed-package journeys, mutation gate, test-first                   | TST-1 – TST-5 |
