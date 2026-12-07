@@ -24,6 +24,7 @@ import DomainStoryDirtyFlag from "./dirty-flag";
 import DomainStoryColorPicker from "./color-picker";
 import DomainStoryCanvasViewport from "./viewport";
 import DomainStoryInteractions from "./interaction";
+import GestureTracking from "./gesture";
 import { StoryExportModule, StoryImportModule } from "../../story/service";
 
 const buildInModules = [
@@ -55,6 +56,7 @@ const domainStoryModules = [
     DomainStoryColorPicker,
     DomainStoryCanvasViewport,
     DomainStoryInteractions,
+    GestureTracking,
     StoryExportModule,
     StoryImportModule,
 ];
