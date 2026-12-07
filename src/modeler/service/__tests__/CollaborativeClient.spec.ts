@@ -6,6 +6,8 @@ import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocum
 import type { ViewportData } from "../../domain/model/Viewport";
 import type { FreeAreaInsets } from "../../domain/model/FreeArea";
 import { aStory } from "../../../__tests__/builders/aStory";
+import { FakeIconPort } from "../../../__tests__/fakes/FakeIconPort";
+import { FakeModelerPort } from "../../../__tests__/fakes/FakeModelerPort";
 
 /**
  * Unit tier: the client is service code behind `CollaborativeEnginePort`, so
@@ -64,6 +66,14 @@ class InMemoryEngine implements CollaborativeEnginePort {
     fitsWait = false;
     private waitingFit?: () => void;
     private readonly storyListeners = new Set<() => void>();
+    readonly iconPort = new FakeIconPort();
+    readonly modelerPort = new FakeModelerPort();
+    readonly extensionPorts = {
+        icons: this.iconPort,
+        labels: this.modelerPort,
+        replay: this.modelerPort,
+        visualExport: this.modelerPort,
+    };
 
     constructor(host: Element) {
         this.host = host;
@@ -1119,6 +1129,108 @@ describe("CollaborativeClient", () => {
             client.destroy();
 
             expect(client.getViewState()).toBeUndefined();
+        });
+    });
+
+    describe("extensions", () => {
+        const ROBOT = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+
+        it("reach the icon set, the label dictionary and the replay of the engine's editor", () => {
+            const { client, engine } = attachedSetup();
+
+            client.extensions.addIcon("actor", "Robot", ROBOT);
+
+            expect(engine().iconPort.hasIcon("actor", "Robot")).toBe(true);
+            expect(client.extensions.getLabelDictionary()).toEqual({
+                activities: [],
+                workObjects: [],
+            });
+            expect(client.extensions.getReplayState().active).toBe(false);
+        });
+
+        it("keep working when a host calls a method detached from the object", () => {
+            const { client, engine } = attachedSetup();
+            const { addIcon } = client.extensions;
+
+            addIcon("workObject", "Robot", ROBOT);
+
+            expect(engine().iconPort.hasIcon("workObject", "Robot")).toBe(true);
+        });
+
+        it("cannot be changed by a host", () => {
+            const { client } = setup();
+
+            expect(Object.isFrozen(client.extensions)).toBe(true);
+        });
+
+        it("hand a PNG export the host's signal as its cancellation", async () => {
+            const { client } = attachedSetup();
+
+            await expect(
+                client.extensions.exportPNG({ signal: AbortSignal.abort() }),
+            ).rejects.toThrow("Export cancelled");
+        });
+
+        it("act at once while an import waits, which then replaces the story", async () => {
+            const { client, engine, tasks } = attachedSetup();
+            let waitingImport: Promise<unknown> | undefined;
+            client.onContentChanged(() => {
+                waitingImport ??= client.importText(storyText("B"));
+                client.extensions.addIcon("actor", "Robot", ROBOT);
+            });
+
+            engine().runCommand("A");
+
+            expect(engine().iconPort.hasIcon("actor", "Robot")).toBe(true);
+            expect(engine().story.domainStory.title).toBe("A");
+            await tasks.endUserAction();
+            await waitingImport;
+            expect(engine().story.domainStory.title).toBe("B");
+        });
+
+        it("refuse every call before the client is attached, a visual export by rejecting", async () => {
+            const { client } = setup();
+            const attachFirst = new Error(
+                "Attach the client to a host before using its extensions",
+            );
+
+            expect(() => client.extensions.getIcons()).toThrow(attachFirst);
+            await expect(client.extensions.exportSVG()).rejects.toThrow(
+                attachFirst,
+            );
+        });
+
+        it("refuse every call once the client is destroyed, a visual export by rejecting", async () => {
+            const { client } = attachedSetup();
+            client.destroy();
+            const destroyed = new Error("The client has been destroyed");
+
+            expect(() =>
+                client.extensions.addIcon("actor", "Robot", ROBOT),
+            ).toThrow(destroyed);
+            await expect(client.extensions.exportPNG()).rejects.toThrow(
+                destroyed,
+            );
+        });
+
+        it("refuse a call at once when a listener destroyed the client, while the engine still waits for its teardown", () => {
+            const { client, engine } = attachedSetup();
+            const outcomes: unknown[] = [];
+            client.onContentChanged(() => {
+                client.destroy();
+                try {
+                    client.extensions.getIcons();
+                } catch (error) {
+                    outcomes.push(error);
+                }
+            });
+
+            engine().runCommand("A");
+
+            expect(outcomes).toEqual([
+                new Error("The client has been destroyed"),
+            ]);
+            expect(engine().destroyCount).toBe(0);
         });
     });
 });

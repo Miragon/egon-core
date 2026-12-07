@@ -8,6 +8,7 @@ import {
 } from "@miragon/modeler-api";
 
 import { CollaborativeClient } from "../../service/CollaborativeClient";
+import type { CollaborativeExtensions } from "../../service/CollaborativeExtensions";
 import {
     reportPostCommitError,
     reportToConsoleOnly,
@@ -45,6 +46,16 @@ export interface CollaborativeClientOptions extends Pick<
     readonly additionalModules?: ModuleDeclaration[];
 }
 
+/** The contract's client, plus what the contract does not cover (ADR API-4). */
+export interface CollaborativeModelerWithExtensions extends CollaborativeModeler {
+    /**
+     * `EgonClient`'s methods for icons, the label dictionary, replay and
+     * visual export, on the same editor. They throw before the client is
+     * attached and once it is destroyed; the visual exports reject instead.
+     */
+    readonly extensions: CollaborativeExtensions;
+}
+
 /**
  * Creates a client that implements the collaborative-modeler contract of
  * `@miragon/modeler-api` on `EgonClient`'s engine (ADR API-4). Inert until
@@ -52,7 +63,7 @@ export interface CollaborativeClientOptions extends Pick<
  */
 export function createCollaborativeModeler(
     options: CollaborativeClientOptions = {},
-): CollaborativeModeler {
+): CollaborativeModelerWithExtensions {
     return new CollaborativeClient({
         meta: {
             notation: DOMAIN_STORY_NOTATION,

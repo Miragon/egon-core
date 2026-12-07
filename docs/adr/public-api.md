@@ -268,7 +268,10 @@ inside the core would collide with the host's.
   keep their call order; 2026-12-07 the facade's destroy from a listener
   recorded, because the contract recommends since 1.6 that a host may
   destroy the client from any listener while the user's input or a method
-  of the contract runs
+  of the contract runs; 2026-12-07 the exact pick of the `extensions`
+  object, the engine it is served from and its behaviour before the
+  client is attached and after `destroy()` recorded, because the
+  extensions were built
 - Changes when accepted: [API-1](#api-1) (a third entry and its frozen
   list), [ARC-2](architecture.md#arc-2) (rule G covers three entries),
   [REL-1](release-and-distribution.md#rel-1) (three entries)
@@ -296,7 +299,42 @@ label dictionary, replay or visual export.
   on the object that `createCollaborativeModeler` returns. It is typed as a pick of `EgonClient` methods for
   icons, the label dictionary, replay and visual export. It has no
   `import`, `export`, `on`, `off` or `destroy`, so a host cannot bypass the
-  facade's import queue or its change delivery.
+  facade's import queue or its change delivery:
+    - The pick, named `CollaborativeExtensions`, is exactly `loadIcons`,
+      `addIcon`, `removeIcon`, `getIcons`, `hasIcon`,
+      `getIconConfiguration`, `setIconOrder`, `getLabelDictionary`,
+      `renameLabels`, `getReplayState`, `startReplay`, `stopReplay`,
+      `nextReplayStep`, `previousReplayStep`, `seekReplayStep`,
+      `setReplayShowGroups`, `exportSVG` and `exportPNG`. The factory's
+      return type adds it to the contract's `CollaborativeModeler` as
+      `CollaborativeModelerWithExtensions`. At runtime it is a frozen object
+      of those methods and nothing else, so no internal object is reachable
+      through it either.
+    - The facade serves the pick from the engine it already owns: the same
+      modeler adapter, and an icon adapter on the same editor sessions, as
+      `EgonClient` builds them. It holds no `EgonClient`, so there is one
+      engine and one import path.
+    - An icon-set edit that changes the story document
+      ([ICO-6](icons.md#ico-6)) and a rename through the label dictionary
+      are content changes: `onContentChanged` runs before the call returns,
+      and `exportText` already returns the change. A rename is one undo
+      step. Replay and visual export never change the story document. The
+      host events `icons.changed`, `labels.changed` and `replay.changed` are
+      not offered, because the pick has no `on`; a host reads the icon set
+      and the label dictionary again after a content change, and a replay
+      method returns the replay state.
+    - The methods are not queued: each acts at once on the story the client
+      shows, also while an import waits, which then replaces that story as
+      it replaces an edit of the user's. Most of them return a value, which
+      a queued call could not.
+    - Before the client is attached and once it is destroyed, also by a
+      listener while the canvas waits for its teardown, every method throws
+      and changes nothing; the two visual exports reject instead, as they
+      return a Promise. `EgonClient` decides this only for its visual
+      exports, which reject after `destroy()`; its other methods then act
+      on the disposed editor session. The facade's own `exportText` and
+      `setViewState` throw after `destroy()`, and the extensions follow
+      them.
 - `createCollaborativeModeler` takes the contract's options under the
   contract's names and defaults, plus `additionalModules`:
     - `fitOnImport` (default true) fits the story into the view after every

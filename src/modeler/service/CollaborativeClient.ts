@@ -8,6 +8,10 @@ import { ClientLifecycle } from "../domain/model/ClientLifecycle";
 import { ImportQueue } from "../domain/model/ImportQueue";
 import { HostListeners } from "./HostListeners";
 import {
+    collaborativeExtensions,
+    type CollaborativeExtensions,
+} from "./CollaborativeExtensions";
+import {
     formatStoryDocumentText,
     parseStoryDocumentText,
 } from "../../story/domain/storyDocumentText";
@@ -73,6 +77,14 @@ interface ImportRequest {
  */
 export class CollaborativeClient {
     readonly meta: CollaborativeClientMeta;
+    /**
+     * Reach the engine at each call: they throw before the client is
+     * attached and once it is destroyed, and act at once on the story the
+     * client shows, also while an import waits (ADR API-4).
+     */
+    readonly extensions: CollaborativeExtensions = collaborativeExtensions(
+        () => this.requireEngine("using its extensions").extensionPorts,
+    );
     private readonly fitOnImport: boolean;
     private readonly freeAreaInsets?: () => unknown;
     private readonly mountEngine: CollaborativeClientSetup["mountEngine"];
