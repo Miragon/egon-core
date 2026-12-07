@@ -276,7 +276,10 @@ inside the core would collide with the host's.
   content bounds map the notation for hosts recorded (which elements are
   listed, their names and order, the box rules, the content bounds, the
   reveal in a hidden host and the selection an import reports), because
-  the client exposes them
+  the client exposes them; 2026-12-07 what the interaction surface reports
+  recorded (which drags count, that a pan and an armed tool never do, and
+  what a drop, a cancel, an import and a destroy report), because the
+  client exposes it
 - Changes when accepted: [API-1](#api-1) (a third entry and its frozen
   list), [ARC-2](architecture.md#arc-2) (rule G covers three entries),
   [REL-1](release-and-distribution.md#rel-1) (three entries)
@@ -420,6 +423,42 @@ label dictionary, replay or visual export.
       import rejected after the clear, in ARC-8's redraw or last fallback,
       shows the previous story again but, like an accepted import, reports
       the emptied selection once.
+- The client offers the contract's optional `interaction` surface. The
+  contract's `interaction` is what the glossary calls a gesture; the
+  glossary keeps the word interaction for an open label editor or activity
+  popup, which is no gesture. The property keeps the contract's name, and
+  the code behind it says gesture. It reports as follows:
+    - `interaction` is one frozen object for the client's life, holding the
+      contract's `active` and `onChange` and nothing else. Before the client
+      is attached and once it is destroyed `active()` is false, and neither
+      method throws.
+    - A drag on the canvas counts once its press has moved past
+      diagram-js's drag threshold of 5 px: a move, a resize, a connect, a
+      bendpoint or segment move, a lasso drag and a space-tool drag, also
+      the drag an armed lasso, space tool or global connect starts with its
+      press, and a drag that a host's diagram-js module runs on the same
+      dragging service. A create from the palette, clicked or dragged,
+      counts from the moment its preview follows the pointer, also while
+      the preview is still over the palette.
+    - Never counted: a press that has not reached the threshold, a pan on
+      the empty canvas or with the hand tool, a tool that is only armed and
+      waits for its press, an open label editor or activity popup, and keys.
+      An import leaves a pan and an armed tool as they are.
+    - A drop reports false after its command has run and its content change
+      has reached `onContentChanged`, so a host that reads the shared
+      document when it hears false reads the drop. Escape reports false and
+      no content change.
+    - An accepted import cancels a held gesture the way Escape does, before
+      it clears the canvas ([ARC-8](architecture.md#arc-8)), and reports
+      false once, before its Promise settles; the release afterwards
+      applies nothing. A text that the parser or the rehearsal rejects
+      leaves the gesture running and reports nothing; an import rejected
+      after the clear has ended it already.
+    - A destroy ends a held gesture without a report, as described below.
+    - Each listener hears a change once and never the same value twice in a
+      row, and `active()` already returns the new value inside it. Its
+      deliveries are deliveries of the client's listeners, so an import from
+      one waits and a destroy from one is held.
 - `createCollaborativeModeler` takes the contract's options under the
   contract's names and defaults, plus `additionalModules`:
     - `fitOnImport` (default true) fits the story into the view after every

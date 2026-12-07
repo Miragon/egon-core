@@ -7,6 +7,7 @@ import {
     type ElementsSurface,
     type FreeArea,
     type FreeAreaInsets,
+    type InteractionSurface,
 } from "@miragon/modeler-api";
 
 import { CollaborativeClient } from "../../service/CollaborativeClient";
@@ -55,6 +56,13 @@ export interface CollaborativeClientWithExtensions extends CollaborativeModeler 
      * `bounds`: one object for the client's life (ADR API-4).
      */
     readonly elements: Required<ElementsSurface>;
+    /**
+     * The contract's optional interaction surface, always present here: one
+     * object for the client's life. The contract's `interaction` is what the
+     * glossary calls a gesture, a drag or placement with the pointer; a pan
+     * and an armed tool are none (ADR API-4).
+     */
+    readonly interaction: InteractionSurface;
     /** The contract's optional content bounds, always present here (ADR API-4). */
     contentBounds(): ElementBounds | undefined;
     /**

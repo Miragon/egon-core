@@ -16,6 +16,8 @@ import {
     conformanceCases,
     registerConformance,
     type ConformanceHarness,
+    type GestureKind,
+    type HeldGesture,
 } from "@miragon/modeler-api/conformance";
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -28,6 +30,8 @@ import type { DomainStoryModeling } from "../../modeling/DomainStoryModeling";
 import { importFixture } from "../../../../__tests__/helpers/importFixture";
 import {
     centreOf,
+    clickOn,
+    pressEscape,
     pressOn,
     type ClientPoint,
     type HeldPointer,
@@ -67,58 +71,6 @@ interface NotYetMet {
 }
 
 const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
-    // Recommendations (API-4 holds the client to them)
-    "L1 (recommended, 1.5): an accepted import cancels a running gesture, its release included, and a rejected one leaves it running":
-        {
-            shortfalls: [
-                {
-                    kind: "skips",
-                    detail: /^startGesture is undefined — that an import cancels a running gesture/,
-                },
-            ],
-            reason: "the harness has no startGesture yet",
-        },
-    "drop (recommended, 1.6): an import from the change listener of a drop waits until the drop has ended, and its Promise settles after the import":
-        {
-            shortfalls: [
-                {
-                    kind: "skips",
-                    detail: /^startGesture is undefined — that an import from the change listener of a drop/,
-                },
-            ],
-            reason: "the harness has no startGesture yet",
-        },
-    "drag start (recommended, 1.6): an import from the selection listener at the start of a move or a palette create runs once the drag has started, and then ends it":
-        {
-            shortfalls: [
-                {
-                    kind: "skips",
-                    detail: /^startGesture is undefined — that an import from the selection listener at a drag's start/,
-                },
-            ],
-            reason: "the harness has no startGesture yet",
-        },
-    "destroy from a listener (recommended, 1.6): a host may destroy the modeler from its listener at a drag's start, a drop, an Escape, a reveal() or an import, nothing throws, no listener is called afterwards and that import rejects, and a listener unsubscribed during a delivery is not called":
-        {
-            shortfalls: [
-                {
-                    kind: "skips",
-                    detail: /^startGesture is undefined — that a host may destroy [^;]* was not checked$/,
-                },
-            ],
-            reason: "the harness has no startGesture yet",
-        },
-    // Optional surfaces that this conformance level needs
-    "interaction (when present, 1.5): active() follows every gesture to its drop and its cancel, never an armed tool, and onChange reports each change once":
-        {
-            shortfalls: [
-                {
-                    kind: "skips",
-                    detail: /^the modeler exposes no interaction surface \(optional, 1\.5\) — nothing to verify$/,
-                },
-            ],
-            reason: "no interaction surface yet",
-        },
     // Outside this conformance level for good (API-4)
     "viewer (when shipped): read-only, silent, canonical, fits, reveals, keeps foreign content, unshaken by a rejected import":
         {
@@ -352,6 +304,155 @@ function startPan(modeler: CollaborativeModeler): {
     };
 }
 
+/** Further than Dragging's threshold of 5 px, so the first move starts the drag. */
+const GESTURE_STEP_PX = 40;
+const MOVED_ELEMENT_ID = "shape_1001";
+const CREATE_ENTRY = '.djs-palette [data-action^="domainStory-actor"]';
+const LASSO_ENTRY = '.djs-palette [data-action="lasso-tool"]';
+
+/**
+ * Presses the kit has not released, and whether a gesture or an armed tool
+ * may still wait for the pointer; the kit's runs share one page.
+ */
+const pressedPointers = new Set<HeldPointer>();
+let pointerInputHeld = false;
+
+/**
+ * Escape first: a release would drop a gesture that still runs, onto a story
+ * the kit has moved on from, and an armed tool would take the next press of
+ * another client, since Dragging listens on the whole document.
+ */
+function letGoOfHeldInput(): void {
+    if (pointerInputHeld) {
+        pressEscape();
+        pointerInputHeld = false;
+    }
+    pressedPointers.forEach((pointer) => pointer.release());
+    pressedPointers.clear();
+}
+
+function shiftedBy(at: ClientPoint, distance: number): ClientPoint {
+    return { clientX: at.clientX + distance, clientY: at.clientY + distance };
+}
+
+/** Clear of the palette, which sits at the top left. */
+function freeCanvasPoint(canvasContainer: Element): ClientPoint {
+    const container = canvasContainer.getBoundingClientRect();
+    return {
+        clientX: container.right - 2 * GESTURE_STEP_PX,
+        clientY: container.bottom - 2 * GESTURE_STEP_PX,
+    };
+}
+
+function requiredElement(within: Element, selector: string): Element {
+    const element = within.querySelector(selector);
+    if (!element) throw new Error(`${selector} is not drawn`);
+    return element;
+}
+
+/**
+ * A gesture the way a user holds one, driven through diagram-js's own
+ * pointer handling. The events go to the client's own graphics, since the
+ * kit stacks its hosts at the same place. That alone does not fix where a
+ * drop lands: diagram-js's HoverFix resolves a drag's hover by page point,
+ * and Chrome sends its own `mouseover` and `mouseout` when the story under
+ * the real pointer, which an earlier case left on the stacked hosts, is
+ * redrawn. So each drop names its target right before the release, in the
+ * same task, where no event of the browser can come between them.
+ *
+ * Everything the start needs is read before its first event, since a host
+ * may destroy the client from a listener of any of them, and the probe has
+ * no session then. The kit calls `drop()` and `cancel()` only on a client it
+ * has not destroyed, so a drop reads the root again before its first event:
+ * an import in place draws a new one.
+ */
+function startGesture(
+    modeler: CollaborativeModeler,
+    kind: GestureKind,
+): HeldGesture {
+    letGoOfHeldInput();
+    const probe = probeOf(modeler);
+    const canvasContainer = probe.get<Canvas>("canvas").getContainer();
+    const freeCanvas = freeCanvasPoint(canvasContainer);
+    if (kind === "move") {
+        const hit = requiredElement(
+            canvasContainer,
+            `[data-element-id="${MOVED_ELEMENT_ID}"] .djs-hit`,
+        );
+        const at = centreOf(hit);
+        const pointer = pressOn(hit, at);
+        pressedPointers.add(pointer);
+        pointerInputHeld = true;
+        const movedTo = shiftedBy(at, GESTURE_STEP_PX);
+        pointer.moveTo(movedTo);
+        return heldPress(pointer, () =>
+            pointer.moveTo(movedTo, rootGraphicsOf(probe)),
+        );
+    }
+    const entry = requiredElement(canvasContainer, CREATE_ENTRY);
+    const overThePalette = centreOf(
+        requiredElement(canvasContainer, ".djs-palette"),
+    );
+    const pointer = clickOn(entry);
+    pointerInputHeld = true;
+    if (kind === "create") {
+        pointer.moveTo(freeCanvas, rootGraphicsOf(probe));
+    } else {
+        pointer.moveTo(overThePalette);
+    }
+    return {
+        drop() {
+            pointerInputHeld = false;
+            pointer.moveTo(freeCanvas, rootGraphicsOf(probe));
+            pointer.release();
+        },
+        cancel() {
+            pointerInputHeld = false;
+            pressEscape();
+        },
+    };
+}
+
+function heldPress(
+    pointer: HeldPointer,
+    hoverTheDropTarget: () => void,
+): HeldGesture {
+    const letGo = (): void => {
+        pointerInputHeld = false;
+        pressedPointers.delete(pointer);
+    };
+    return {
+        drop() {
+            letGo();
+            hoverTheDropTarget();
+            pointer.release();
+        },
+        cancel() {
+            letGo();
+            pressEscape();
+            pointer.release();
+        },
+    };
+}
+
+/**
+ * A click on the palette's lasso, then the pointer moves onto free canvas
+ * without a press, the way a user heads for where the lasso starts. The armed
+ * lasso follows that move as a drag of its own, which must not count as a
+ * gesture either.
+ */
+function armTool(modeler: CollaborativeModeler): void {
+    letGoOfHeldInput();
+    const probe = probeOf(modeler);
+    const canvasContainer = probe.get<Canvas>("canvas").getContainer();
+    const emptyCanvas = rootGraphicsOf(probe);
+    const freeCanvas = freeCanvasPoint(canvasContainer);
+    const pointer = clickOn(requiredElement(canvasContainer, LASSO_ENTRY));
+    pointerInputHeld = true;
+    pointer.moveTo(shiftedBy(freeCanvas, -GESTURE_STEP_PX), emptyCanvas);
+    pointer.moveTo(freeCanvas, emptyCanvas);
+}
+
 function withForeignFields(text: string): string {
     const document = JSON.parse(text);
     document["x-vendor-envelope"] = "kept";
@@ -474,6 +575,8 @@ const harness: ConformanceHarness = {
         return "shape_1001";
     },
     startPan,
+    startGesture,
+    armTool,
 };
 
 interface ObservedShortfall {
@@ -527,6 +630,7 @@ function isExpected(
 describe("collaborative-modeler conformance", () => {
     afterEach(() => {
         releaseHeldPans();
+        letGoOfHeldInput();
         mountedModelers.splice(0).forEach((modeler) => modeler.destroy());
         mountedHosts.splice(0).forEach((host) => host.parentElement?.remove());
     });

@@ -5,6 +5,16 @@ import { HostListeners } from "./HostListeners";
 type GestureListener = (running: boolean) => void;
 
 /**
+ * Shaped like the collaborative-modeler contract's `InteractionSurface`,
+ * which the service layer cannot import; only the client's property keeps
+ * the contract's word.
+ */
+export interface CollaborativeGestureSurface {
+    active(): boolean;
+    onChange(listener: GestureListener): () => void;
+}
+
+/**
  * Whether the user holds a gesture on the canvas of a collaborative client,
  * for a host that defers a remote import while one runs (ADR API-4). Each
  * listener hears a gesture's start and its end once, in that order, and
@@ -15,6 +25,16 @@ type GestureListener = (running: boolean) => void;
  * waits for.
  */
 export class CollaborativeGestureWatch {
+    /**
+     * What the client hands a host: a frozen object of the contract's
+     * methods and nothing else, so `connect` and `disconnect` stay the
+     * client's, and a method detached from it still works.
+     */
+    readonly surface: CollaborativeGestureSurface = Object.freeze({
+        active: () => this.active(),
+        onChange: (listener: GestureListener) =>
+            this.onGestureChanged(listener),
+    });
     private stopFollowingGestures?: () => void;
     private running = false;
     private readonly listeners: HostListeners<[boolean]>;
