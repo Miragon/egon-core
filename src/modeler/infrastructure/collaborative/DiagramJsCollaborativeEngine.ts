@@ -118,14 +118,14 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         this.modelerAdapter.fitViewport(readInsets);
     }
 
-    destroy(): void {
+    destroy(reportCleanupError?: (error: unknown) => void): void {
         this.stopFollowingPromotions();
         this.stopFollowingStoryChanges(
             this.modelerAdapter.getSessionOwner().getActiveSession().eventBus,
         );
         this.storyListeners.clear();
         this.colorPickerController.destroy();
-        this.modelerAdapter.destroy();
+        this.modelerAdapter.destroy(reportCleanupError);
     }
 
     /** The version the parser read, which the import stored for the export. */

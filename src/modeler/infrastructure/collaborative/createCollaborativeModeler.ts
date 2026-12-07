@@ -8,7 +8,10 @@ import {
 } from "@miragon/modeler-api";
 
 import { CollaborativeClient } from "../../service/CollaborativeClient";
-import { reportPostCommitError } from "../../../shared/infrastructure/reportError";
+import {
+    reportPostCommitError,
+    reportToConsoleOnly,
+} from "../../../shared/infrastructure/reportError";
 import { DiagramJsCollaborativeEngine } from "./DiagramJsCollaborativeEngine";
 import { NextTaskScheduler } from "./NextTaskScheduler";
 
@@ -70,6 +73,9 @@ export function createCollaborativeModeler(
             });
         },
         reportError: reportPostCommitError,
+        // The contract's destroy rule counts an error on the window after a
+        // destroy from a listener as escaping from the user's input.
+        reportTeardownError: reportToConsoleOnly,
         afterUserAction: new NextTaskScheduler().schedule,
     });
 }

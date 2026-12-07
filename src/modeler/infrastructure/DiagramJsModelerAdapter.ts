@@ -281,15 +281,17 @@ export class DiagramJsModelerAdapter
 
     /**
      * Unsubscribes before destroying the diagram, so `canvas.destroy` on the
-     * still-live bus cannot reach a host handler.
+     * still-live bus cannot reach a host handler. Errors of the session's
+     * own cleanup go to `reportCleanupError`, by default the post-commit
+     * error reporter.
      */
-    destroy(): void {
+    destroy(reportCleanupError?: (error: unknown) => void): void {
         if (this.destroyed) return;
         this.destroyed = true;
         this.visualExports.destroy();
         this.replay.destroy();
         this.hostEvents.destroy();
-        this.sessionOwner.destroy();
+        this.sessionOwner.destroy(reportCleanupError);
     }
 
     getDiagram(): Diagram {

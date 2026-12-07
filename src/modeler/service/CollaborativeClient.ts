@@ -41,8 +41,18 @@ export interface CollaborativeClientSetup {
      */
     readonly freeAreaInsets?: () => unknown;
     readonly mountEngine: (host: Element) => CollaborativeEnginePort;
-    /** Where a failing host listener goes, so the next listener still runs. */
+    /**
+     * Where an error goes that no host call on the stack can take: a failing
+     * host listener, so the next listener still runs, and `freeAreaInsets`
+     * that throw, since the import has committed.
+     */
     readonly reportError: (error: unknown) => void;
+    /**
+     * Where an error of a teardown goes that waited for the user action: no
+     * host call is on the stack to throw to, and the contract lets nothing
+     * escape from the user's input once a listener has destroyed the client.
+     */
+    readonly reportTeardownError: (error: unknown) => void;
     /**
      * Runs `run` once the running user action has finished, every listener
      * of the same input dispatch included: in a later task, in call order.
@@ -67,6 +77,7 @@ export class CollaborativeClient {
     private readonly freeAreaInsets?: () => unknown;
     private readonly mountEngine: CollaborativeClientSetup["mountEngine"];
     private readonly reportError: CollaborativeClientSetup["reportError"];
+    private readonly reportTeardownError: CollaborativeClientSetup["reportTeardownError"];
     private readonly afterUserAction: CollaborativeClientSetup["afterUserAction"];
     private readonly lifecycle = new ClientLifecycle();
     private readonly imports = new ImportQueue<ImportRequest>();
@@ -81,6 +92,7 @@ export class CollaborativeClient {
         this.freeAreaInsets = setup.freeAreaInsets;
         this.mountEngine = setup.mountEngine;
         this.reportError = setup.reportError;
+        this.reportTeardownError = setup.reportTeardownError;
         this.afterUserAction = setup.afterUserAction;
         this.contentListeners = new HostListeners(
             this.lifecycle,
@@ -151,14 +163,38 @@ export class CollaborativeClient {
         );
     }
 
+    /**
+     * Closes at once: no listener is called afterwards, and every waiting
+     * import rejects. A destroy from a listener or from inside a method
+     * leaves the canvas until the next task, because diagram-js and the
+     * method go on with it once the host's code has returned (ADR API-4).
+     */
     destroy(): void {
-        if (!this.lifecycle.close()) {
+        const teardown = this.lifecycle.close();
+        if (teardown === "none") {
             return;
         }
         this.contentListeners.clear();
         this.rejectRefusedImports(this.imports.close());
+        if (teardown === "now") {
+            this.tearDown();
+        } else {
+            this.afterUserAction(() => this.tearDownAfterUserAction());
+        }
+    }
+
+    private tearDown(reportCleanupError?: (error: unknown) => void): void {
         this.stopFollowingStoryChanges?.();
-        this.engine?.destroy();
+        this.engine?.destroy(reportCleanupError);
+    }
+
+    /** No host call is on the stack to throw to. */
+    private tearDownAfterUserAction(): void {
+        try {
+            this.tearDown(this.reportTeardownError);
+        } catch (error) {
+            this.reportTeardownError(error);
+        }
     }
 
     private runNextImport(): void {
@@ -170,11 +206,13 @@ export class CollaborativeClient {
 
     /** The text is parsed only now, so imports settle in call order. */
     private runImport(request: ImportRequest): void {
+        this.lifecycle.startMethod();
         try {
             request.resolve(this.importAndFit(request.text));
         } catch (error) {
             request.reject(error);
         } finally {
+            this.lifecycle.endMethod();
             this.rejectRefusedImports(this.imports.finished());
         }
     }
@@ -196,6 +234,11 @@ export class CollaborativeClient {
             imported = engine.import(parsedDocument);
         } finally {
             this.importing = false;
+        }
+        // The client is gone, so the import rejects although it has drawn
+        // (outside contract law L7), and nothing fits a canvas about to go.
+        if (this.lifecycle.closed) {
+            throw new Error("The client was destroyed during the import");
         }
         if (this.fitOnImport) {
             const readHostInsets = this.freeAreaInsets;
@@ -223,16 +266,22 @@ export class CollaborativeClient {
     /**
      * The import has committed before any fit runs, so a host whose insets
      * throw gets the fit without them instead of a rejection that would
-     * claim nothing was imported (contract law L7).
+     * claim nothing was imported (contract law L7). A fit that waited for a
+     * size runs outside `importText`, so reading the insets counts as a
+     * method of its own: a destroy from them leaves the canvas to the fit
+     * that goes on.
      */
     private readFreeAreaInsets(
         readHostInsets: () => unknown,
     ): FreeAreaInsets | undefined {
+        this.lifecycle.startMethod();
         try {
             return FreeAreaInsets.read(readHostInsets());
         } catch (error) {
             this.reportError(error);
             return undefined;
+        } finally {
+            this.lifecycle.endMethod();
         }
     }
 
