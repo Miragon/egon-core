@@ -3,14 +3,15 @@ import type {
     PreparedStory,
 } from "../domain/ports/EditorSessionPort";
 import type {
-    Promotion,
+    CommittedPromotion,
     PromotionStrategy,
     Rehearsal,
 } from "./ImportTransaction";
 
 /**
  * ADR ARC-6's promotion: the rehearsed candidate becomes the live session,
- * and the session that was live is retired.
+ * and the session that was live is retired. A promotion that throws has
+ * changed nothing, so it never rejects after a change.
  */
 export class PromoteCandidate<
     Session,
@@ -20,8 +21,10 @@ export class PromoteCandidate<
         private readonly sessions: EditorSessionPort<Session, Prepared>,
     ) {}
 
-    promote({ candidate }: Rehearsal<Session, Prepared>): Promotion<Session> {
+    promote({
+        candidate,
+    }: Rehearsal<Session, Prepared>): CommittedPromotion<Session> {
         const retired = this.sessions.promote(candidate);
-        return { live: candidate, retired };
+        return { outcome: "committed", live: candidate, retired: [retired] };
     }
 }

@@ -12,9 +12,21 @@ import {
 import { FakeVisualRenderingPort } from "../../../__tests__/fakes/FakeVisualRenderingPort";
 import { RecordingErrorReporter } from "../../../__tests__/fakes/RecordingErrorReporter";
 import { Dictionary } from "../../../story/domain/dictionary";
-import type { SuspendedInteraction } from "../../domain/ports/EditorSessionPort";
+import type {
+    SessionColorPicker,
+    SessionGesture,
+    SessionImporter,
+    SessionInteraction,
+    SessionNotifications,
+    SuspendedInteraction,
+} from "../../domain/ports/EditorSessionPort";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
-import { ImportTransaction } from "../ImportTransaction";
+import {
+    ImportTransaction,
+    type PromotionOutcome,
+    type PromotionStrategy,
+    type Rehearsal,
+} from "../ImportTransaction";
 import { PromoteCandidate } from "../PromoteCandidate";
 import { VisualExportService } from "../VisualExportService";
 
@@ -61,9 +73,121 @@ function damagedStory(title: string): DomainStoryDocument {
     };
 }
 
+/**
+ * The fake session port, writing each step whose order is the import's
+ * contract into a journal shared with the followers and pending exports.
+ */
+class JournalingSessionPort extends FakeEditorSessionPort {
+    readonly journal: string[] = [];
+
+    override promote(candidate: FakeSession): FakeSession {
+        const previous = super.promote(candidate);
+        this.journal.push(`promote ${candidate.name}`);
+        return previous;
+    }
+
+    override dispose(session: FakeSession): void {
+        super.dispose(session);
+        this.journal.push(`dispose ${session.name}`);
+    }
+
+    override clear(session: FakeSession): void {
+        super.clear(session);
+        this.journal.push(`clear ${session.name}`);
+    }
+
+    override renew(session: FakeSession): void {
+        super.renew(session);
+        this.journal.push(`renew ${session.name}`);
+    }
+
+    override importer(
+        session: FakeSession,
+    ): SessionImporter<FakePreparedStory> {
+        const importer = super.importer(session);
+        return {
+            prepare: (document) => importer.prepare(document),
+            materialize: (prepared) => {
+                importer.materialize(prepared);
+                this.journal.push(`draw in ${session.name}`);
+            },
+        };
+    }
+
+    override gesture(session: FakeSession): SessionGesture {
+        const gesture = super.gesture(session);
+        return {
+            cancelHeld: () => {
+                gesture.cancelHeld();
+                this.journal.push(`cancel gesture in ${session.name}`);
+            },
+        };
+    }
+
+    override interaction(session: FakeSession): SessionInteraction {
+        const interaction = super.interaction(session);
+        return {
+            suspend: () => {
+                const suspended = interaction.suspend();
+                this.journal.push(`suspend interaction in ${session.name}`);
+                return suspended;
+            },
+            resume: (suspended) => {
+                interaction.resume(suspended);
+                this.journal.push(`resume interaction in ${session.name}`);
+            },
+        };
+    }
+
+    override colorPicker(session: FakeSession): SessionColorPicker {
+        const colorPicker = super.colorPicker(session);
+        return {
+            cancelActive: () => {
+                colorPicker.cancelActive();
+                this.journal.push(`cancel color picker in ${session.name}`);
+            },
+        };
+    }
+
+    override notifications(session: FakeSession): SessionNotifications {
+        const notifications = super.notifications(session);
+        return {
+            iconSetChanged: () => {
+                notifications.iconSetChanged();
+                this.journal.push(`publish icon set in ${session.name}`);
+            },
+            importCommitted: () => {
+                notifications.importCommitted();
+                this.journal.push(`publish commit in ${session.name}`);
+            },
+            importRepaired: (removedConnections) => {
+                notifications.importRepaired(removedConnections);
+                this.journal.push(`publish repair in ${session.name}`);
+            },
+        };
+    }
+}
+
+class JournalingFollower extends FakeSessionFollower {
+    constructor(
+        private readonly role: string,
+        private readonly journal: string[],
+        following: FakeSession,
+    ) {
+        super(following);
+    }
+
+    override sessionChanged(session: FakeSession): void {
+        super.sessionChanged(session);
+        this.journal.push(`move ${this.role} to ${session.name}`);
+    }
+}
+
 class CountingPendingExports {
     aborted = 0;
     failure?: unknown;
+
+    constructor(private readonly journal: string[] = []) {}
 
     abortPending(): void {
         if (this.failure !== undefined) {
@@ -72,11 +196,18 @@ class CountingPendingExports {
             throw failure;
         }
         this.aborted++;
+        this.journal.push("abort pending exports");
     }
 }
 
-function setup() {
-    const sessions = new FakeEditorSessionPort();
+type StrategyFor = (
+    sessions: JournalingSessionPort,
+) => PromotionStrategy<FakeSession, FakePreparedStory>;
+
+function setup(
+    promotionFor: StrategyFor = (sessions) => new PromoteCandidate(sessions),
+) {
+    const sessions = new JournalingSessionPort();
     const original = sessions.active();
     const importer = sessions.importer(original);
     importer.materialize(importer.prepare(story("original")));
@@ -84,14 +215,21 @@ function setup() {
     original.viewport = { x: 21, y: 34, width: 410, height: 310 };
     original.openColorRequest = "request_1";
     original.openInteraction = OPEN_LABEL_EDITOR;
+    original.heldGesture = true;
+    const { journal } = sessions;
+    journal.length = 0;
 
-    const hostSubscriptions = new FakeSessionFollower(original);
-    const replay = new FakeSessionFollower(original);
-    const pendingExports = new CountingPendingExports();
+    const hostSubscriptions = new JournalingFollower(
+        "host subscriptions",
+        journal,
+        original,
+    );
+    const replay = new JournalingFollower("replay", journal, original);
+    const pendingExports = new CountingPendingExports(journal);
     const errors = new RecordingErrorReporter();
     const transaction = new ImportTransaction({
         sessions,
-        promotion: new PromoteCandidate(sessions),
+        promotion: promotionFor(sessions),
         pendingExports,
         hostSubscriptions,
         replay,
@@ -100,6 +238,7 @@ function setup() {
     const titleOf = (session: FakeSession) => session.story?.domainStory.title;
     return {
         sessions,
+        journal,
         original,
         hostSubscriptions,
         replay,
@@ -110,7 +249,169 @@ function setup() {
     };
 }
 
+/**
+ * ADR ARC-8's apply in place, reduced to what the transaction sees: the
+ * rehearsed document is drawn again into the session that stays live.
+ */
+const applyInPlace: StrategyFor = (sessions) => ({
+    promote: ({ previous, candidate, document }) => {
+        sessions.clear(previous);
+        const importer = sessions.importer(previous);
+        importer.materialize(importer.prepare(document));
+        sessions.renew(previous);
+        return {
+            outcome: "committed",
+            live: previous,
+            retired: [candidate],
+        };
+    },
+});
+
+/**
+ * ADR ARC-8's redraw fallback, reduced to what the transaction sees: the
+ * apply in place failed after the clear, and the previous document is drawn
+ * again in the session that stays live.
+ */
+function redrawAfterFailure(
+    error: unknown,
+    effects: { stopsReplay: boolean; invalidatesWork: boolean },
+): StrategyFor {
+    return (sessions) => ({
+        promote: ({ previous, candidate }) => {
+            const snapshot = sessions.exporter(previous).createDocument();
+            sessions.clear(previous);
+            const importer = sessions.importer(previous);
+            importer.materialize(importer.prepare(snapshot));
+            sessions.renew(previous);
+            return {
+                outcome: "rejected",
+                error,
+                live: previous,
+                retired: [candidate],
+                ...effects,
+            };
+        },
+    });
+}
+
+/**
+ * ADR ARC-8's last fallback, reduced to what the transaction sees: a
+ * session built from the previous document is promoted, and the import is
+ * still rejected.
+ */
+function promotePreviousDocument(
+    error: unknown,
+    reported: { retiresBoth: boolean; stopsReplay: boolean } = {
+        retiresBoth: true,
+        stopsReplay: true,
+    },
+): StrategyFor {
+    return (sessions) => ({
+        promote: ({ previous, candidate }) => {
+            const snapshot = sessions.exporter(previous).createDocument();
+            const fallback = sessions.createCandidate();
+            const importer = sessions.importer(fallback);
+            importer.materialize(importer.prepare(snapshot));
+            sessions.promote(fallback);
+            return {
+                outcome: "rejected",
+                error,
+                live: fallback,
+                retired: reported.retiresBoth ? [previous, candidate] : [],
+                invalidatesWork: true,
+                stopsReplay: reported.stopsReplay,
+            };
+        },
+    });
+}
+
+/** A strategy that changes nothing and hands back the outcome built here. */
+function outcomeOf(
+    build: (
+        rehearsal: Rehearsal<FakeSession, FakePreparedStory>,
+    ) => PromotionOutcome<FakeSession>,
+): StrategyFor {
+    return () => ({ promote: build });
+}
+
 describe("ImportTransaction", () => {
+    describe("the order of an accepted import, which is its contract", () => {
+        it("cancels the held gesture and suspends the interaction after the rehearsal and before the promotion, then invalidates, moves, publishes, reopens and disposes", () => {
+            const { journal, transaction } = setup();
+
+            transaction.run(story("imported"));
+
+            expect(journal).toEqual([
+                "draw in session_2",
+                "cancel gesture in session_1",
+                "suspend interaction in session_1",
+                "promote session_2",
+                "abort pending exports",
+                "cancel color picker in session_1",
+                "move host subscriptions to session_2",
+                "move replay to session_2",
+                "publish icon set in session_2",
+                "publish commit in session_2",
+                "resume interaction in session_2",
+                "dispose session_1",
+            ]);
+        });
+
+        it("commits a document a strategy applied in place on the session that stays live, and lets the candidate go (ADR ARC-8)", () => {
+            const { sessions, journal, original, transaction, titleOf } =
+                setup(applyInPlace);
+
+            transaction.run(story("imported"));
+
+            expect(journal).toEqual([
+                "draw in session_2",
+                "cancel gesture in session_1",
+                "suspend interaction in session_1",
+                "clear session_1",
+                "draw in session_1",
+                "renew session_1",
+                "abort pending exports",
+                "cancel color picker in session_1",
+                "move host subscriptions to session_1",
+                "move replay to session_1",
+                "publish icon set in session_1",
+                "publish commit in session_1",
+                "resume interaction in session_1",
+                "dispose session_2",
+            ]);
+            expect(sessions.active()).toBe(original);
+            expect(titleOf(original)).toBe("imported");
+            expect(original.openInteraction).toEqual(OPEN_LABEL_EDITOR);
+        });
+
+        it("lets the candidate go when a strategy applied in place leaves it out of the sessions it retires", () => {
+            const { sessions, original, errors, transaction } = setup(
+                (port) => ({
+                    promote: (rehearsal) => {
+                        const outcome = applyInPlace(port).promote(rehearsal);
+                        return { ...outcome, retired: [] };
+                    },
+                }),
+            );
+
+            transaction.run(story("imported"));
+
+            const [, candidate] = sessions.sessions;
+            expect(candidate!.disposed).toBe(true);
+            expect(original.disposed).toBe(false);
+            expect(sessions.active()).toBe(original);
+            expect(errors.reported).toEqual([]);
+        });
+
+        it("ends the gesture the user held in the previous session", () => {
+            const { original, transaction } = setup();
+
+            transaction.run(story("imported"));
+
+            expect(original.heldGesture).toBe(false);
+        });
+    });
+
     describe("a successful import", () => {
         it("shows the imported story in a new session with the viewport and the host's icons of the previous one", () => {
             const { sessions, original, transaction, titleOf } = setup();
@@ -300,9 +601,8 @@ describe("ImportTransaction", () => {
             "restoreIconCatalog",
             "materialize",
             "setViewport",
-            "promote",
         ])(
-            "at %s rejects the import and leaves the live session, its subscriptions and its pending work untouched",
+            "at %s rejects the import and leaves the live session, its subscriptions, its pending work, its interaction and its gesture untouched",
             (step) => {
                 const {
                     sessions,
@@ -346,9 +646,45 @@ describe("ImportTransaction", () => {
                 expect(pendingExports.aborted).toBe(0);
                 expect(original.openColorRequest).toBe("request_1");
                 expect(original.openInteraction).toEqual(OPEN_LABEL_EDITOR);
+                expect(original.heldGesture).toBe(true);
                 expect(errors.reported).toEqual([]);
             },
         );
+
+        it("at the promotion rejects the import, keeps the live session and reopens its interaction on it, but the gesture stays cancelled", () => {
+            const {
+                sessions,
+                journal,
+                original,
+                hostSubscriptions,
+                replay,
+                pendingExports,
+                errors,
+                transaction,
+                titleOf,
+            } = setup();
+            const failure = new Error("injected failure at promote");
+            sessions.failNext("promote", failure);
+
+            expect(() => transaction.run(story("rejected"))).toThrow(failure);
+
+            expect(journal).toEqual([
+                "draw in session_2",
+                "cancel gesture in session_1",
+                "suspend interaction in session_1",
+                "resume interaction in session_1",
+                "dispose session_2",
+            ]);
+            expect(sessions.active()).toBe(original);
+            expect(titleOf(original)).toBe("original");
+            expect(original.openInteraction).toEqual(OPEN_LABEL_EDITOR);
+            expect(original.heldGesture).toBe(false);
+            expect(hostSubscriptions.moves).toEqual([]);
+            expect(replay.moves).toEqual([]);
+            expect(pendingExports.aborted).toBe(0);
+            expect(original.openColorRequest).toBe("request_1");
+            expect(errors.reported).toEqual([]);
+        });
 
         it("rejects a document that is no story document before it builds a candidate", () => {
             const { sessions, transaction } = setup();
@@ -384,6 +720,205 @@ describe("ImportTransaction", () => {
         });
     });
 
+    describe("a promotion that changed the live session and still rejects (ADR ARC-8)", () => {
+        it("after a redraw in place rejects with its error, publishes nothing, drops pending deliveries, stops the replay and reopens the interaction, but keeps the pending visual exports", () => {
+            const failure = new Error("injected failure while applying");
+            const {
+                sessions,
+                journal,
+                original,
+                hostSubscriptions,
+                replay,
+                pendingExports,
+                errors,
+                transaction,
+                titleOf,
+            } = setup(
+                redrawAfterFailure(failure, {
+                    stopsReplay: true,
+                    invalidatesWork: false,
+                }),
+            );
+
+            expect(() => transaction.run(story("rejected"))).toThrow(failure);
+
+            expect(journal).toEqual([
+                "draw in session_2",
+                "cancel gesture in session_1",
+                "suspend interaction in session_1",
+                "clear session_1",
+                "draw in session_1",
+                "renew session_1",
+                "move host subscriptions to session_1",
+                "move replay to session_1",
+                "resume interaction in session_1",
+                "dispose session_2",
+            ]);
+            expect(sessions.active()).toBe(original);
+            expect(titleOf(original)).toBe("original");
+            expect(
+                sessions.sessions.flatMap((session) => session.notifications),
+            ).toEqual([]);
+            expect(hostSubscriptions.moves).toEqual([original]);
+            expect(replay.moves).toEqual([original]);
+            expect(pendingExports.aborted).toBe(0);
+            // The clear closed it (ADR ARC-8), not an invalidation.
+            expect(original.openColorRequest).toBeUndefined();
+            expect(original.openInteraction).toEqual(OPEN_LABEL_EDITOR);
+            expect(errors.reported).toEqual([]);
+        });
+
+        it("drops pending deliveries but leaves the replay running on the session that stays live when the outcome does not stop it", () => {
+            const failure = new Error("injected failure while applying");
+            const { original, hostSubscriptions, replay, transaction } = setup(
+                redrawAfterFailure(failure, {
+                    stopsReplay: false,
+                    invalidatesWork: false,
+                }),
+            );
+
+            expect(() => transaction.run(story("rejected"))).toThrow(failure);
+
+            expect(hostSubscriptions.moves).toEqual([original]);
+            expect(replay.moves).toEqual([]);
+        });
+
+        it("after promoting the previous document invalidates the work, moves the followers to the promoted session, reopens the interaction there and lets both other sessions go", () => {
+            const failure = new Error("injected failure while drawing again");
+            const {
+                sessions,
+                journal,
+                original,
+                hostSubscriptions,
+                replay,
+                pendingExports,
+                errors,
+                transaction,
+                titleOf,
+            } = setup(promotePreviousDocument(failure));
+
+            expect(() => transaction.run(story("rejected"))).toThrow(failure);
+
+            const [, candidate, fallback] = sessions.sessions;
+            expect(journal).toEqual([
+                "draw in session_2",
+                "cancel gesture in session_1",
+                "suspend interaction in session_1",
+                "draw in session_3",
+                "promote session_3",
+                "abort pending exports",
+                "cancel color picker in session_1",
+                "move host subscriptions to session_3",
+                "move replay to session_3",
+                "resume interaction in session_3",
+                "dispose session_1",
+                "dispose session_2",
+            ]);
+            expect(sessions.active()).toBe(fallback);
+            expect(titleOf(fallback!)).toBe("original");
+            expect(
+                sessions.sessions.flatMap((session) => session.notifications),
+            ).toEqual([]);
+            expect(hostSubscriptions.following).toBe(fallback);
+            expect(replay.following).toBe(fallback);
+            expect(pendingExports.aborted).toBe(1);
+            expect(original.openColorRequest).toBeUndefined();
+            expect(fallback!.openInteraction).toEqual(OPEN_LABEL_EDITOR);
+            expect([original.disposed, candidate!.disposed]).toEqual([
+                true,
+                true,
+            ]);
+            expect(errors.reported).toEqual([]);
+        });
+
+        it("moves the replay to a session that replaced the live one and lets the sessions the outcome left out go", () => {
+            const failure = new Error("injected failure while drawing again");
+            const { sessions, original, replay, errors, transaction } = setup(
+                promotePreviousDocument(failure, {
+                    retiresBoth: false,
+                    stopsReplay: false,
+                }),
+            );
+
+            expect(() => transaction.run(story("rejected"))).toThrow(failure);
+
+            const [, candidate, fallback] = sessions.sessions;
+            expect(sessions.active()).toBe(fallback);
+            expect(replay.following).toBe(fallback);
+            expect([original.disposed, candidate!.disposed]).toEqual([
+                true,
+                true,
+            ]);
+            expect(errors.reported).toEqual([]);
+        });
+
+        it("reports a step that fails while it completes the rejection, runs every other step and still rejects with the outcome's error", () => {
+            const failure = new Error("injected failure while applying");
+            const subscriptionFailure = new Error(
+                "injected subscription failure",
+            );
+            const disposeFailure = new Error("injected dispose failure");
+            const {
+                sessions,
+                original,
+                hostSubscriptions,
+                replay,
+                pendingExports,
+                errors,
+                transaction,
+            } = setup(
+                outcomeOf(({ previous, candidate }) => ({
+                    outcome: "rejected",
+                    error: failure,
+                    live: previous,
+                    retired: [candidate],
+                    invalidatesWork: true,
+                    stopsReplay: true,
+                })),
+            );
+            hostSubscriptions.failNext(subscriptionFailure);
+            sessions.failNext("dispose", disposeFailure);
+
+            expect(() => transaction.run(story("rejected"))).toThrow(failure);
+
+            expect(errors.reported).toEqual([
+                subscriptionFailure,
+                disposeFailure,
+            ]);
+            expect(pendingExports.aborted).toBe(1);
+            expect(replay.moves).toEqual([original]);
+            expect(original.openInteraction).toEqual(OPEN_LABEL_EDITOR);
+            expect(sessions.active()).toBe(original);
+        });
+    });
+
+    describe("a failure while the live session is held still for the promotion", () => {
+        it.each<[FakeSessionStep, string]>([
+            ["cancelGesture", "cancelling the held gesture"],
+            ["suspendInteraction", "suspending the open interaction"],
+        ])("at %s (%s) is reported and the import still commits", (step) => {
+            const {
+                sessions,
+                original,
+                hostSubscriptions,
+                errors,
+                transaction,
+                titleOf,
+            } = setup();
+            const failure = new Error(`injected failure at ${step}`);
+            sessions.failNext(step, failure);
+
+            expect(() => transaction.run(story("imported"))).not.toThrow();
+
+            const live = sessions.active();
+            expect(titleOf(live)).toBe("imported");
+            expect(errors.reported).toEqual([failure]);
+            expect(hostSubscriptions.following).toBe(live);
+            expect(live.notifications).toHaveLength(2);
+            expect(original.disposed).toBe(true);
+        });
+    });
+
     describe("a failure after the commit", () => {
         const allNotifications = [
             { name: "iconSetChanged" },
@@ -399,7 +934,6 @@ describe("ImportTransaction", () => {
             ["iconSetChanged", "publishing the icon set"],
             ["importCommitted", "publishing the commit"],
             ["importRepaired", "publishing the repair"],
-            ["suspendInteraction", "suspending the open interaction"],
             ["resumeInteraction", "reopening the interaction"],
         ])(
             "at %s (%s) is reported, keeps the import and runs every other step",

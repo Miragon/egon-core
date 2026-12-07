@@ -27,6 +27,7 @@ export class DiagramJsIconAdapter implements IconPort {
     private readonly sessionOwner?: EditorSessionOwner;
     private readonly fixedDiagram?: Diagram;
     private readonly stopFollowingPromotions?: () => void;
+    private readonly stopFollowingRenewals?: () => void;
     private readonly hostEvents: HostEventHub<
         ReturnType<typeof iconHostEventChannels>
     >;
@@ -46,6 +47,12 @@ export class DiagramJsIconAdapter implements IconPort {
         this.stopFollowingPromotions = this.sessionOwner?.onPromotion(
             (_previous, current) =>
                 this.hostEvents.sessionChanged(current.eventBus),
+        );
+        // The bus stays, but an icons.changed still pending describes the
+        // document before, which a rejected import must not announce
+        // (ADR ARC-8, ADR API-2).
+        this.stopFollowingRenewals = this.sessionOwner?.onRenewal((session) =>
+            this.hostEvents.sessionChanged(session.eventBus),
         );
     }
 
@@ -183,6 +190,7 @@ export class DiagramJsIconAdapter implements IconPort {
     destroy(): void {
         this.hostEvents.destroy();
         this.stopFollowingPromotions?.();
+        this.stopFollowingRenewals?.();
     }
 
     private toElementType(category: IconCategory): ElementTypes {

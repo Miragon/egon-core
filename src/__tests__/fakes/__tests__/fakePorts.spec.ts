@@ -8,6 +8,7 @@ import {
     FakeEditorSessionPort,
     FakeSessionFollower,
     INITIAL_SESSION_VIEWPORT,
+    type FakeSessionStep,
 } from "../FakeEditorSessionPort";
 import { FakeVisualRenderingPort } from "../FakeVisualRenderingPort";
 import { RecordingErrorReporter } from "../RecordingErrorReporter";
@@ -376,6 +377,65 @@ describe("FakeEditorSessionPort", () => {
         expect(session.openColorRequest).toBeUndefined();
     });
 
+    it("clears a session only once its interaction is suspended and its gesture cancelled (ADR ARC-8)", () => {
+        const port = new FakeEditorSessionPort();
+        const session = port.active();
+        const importer = port.importer(session);
+        importer.materialize(importer.prepare(document()));
+        session.heldGesture = true;
+        session.openInteraction = {
+            interaction: "labelEditor",
+            elementId: "alice",
+            text: "Alice",
+            openedWith: { text: "" },
+            selection: undefined,
+        };
+
+        expect(() => port.clear(session)).toThrow(
+            "session_1 holds a gesture and cannot be cleared",
+        );
+        port.gesture(session).cancelHeld();
+        expect(session.heldGesture).toBe(false);
+        expect(() => port.clear(session)).toThrow(
+            "session_1 has an open interaction and cannot be cleared",
+        );
+        port.interaction(session).suspend();
+        port.clear(session);
+        expect(session.story).toBeUndefined();
+    });
+
+    it("refuses to clear or renew a disposed session", () => {
+        const port = new FakeEditorSessionPort();
+        const candidate = port.createCandidate();
+        port.dispose(candidate);
+
+        expect(() => port.clear(candidate)).toThrow("session_2 is disposed");
+        expect(() => port.renew(candidate)).toThrow(
+            "session_2 is not active and cannot be renewed",
+        );
+        expect(port.renewals).toEqual([]);
+    });
+
+    it.each<[FakeSessionStep, (port: FakeEditorSessionPort) => void]>([
+        ["clear", (port) => port.clear(port.active())],
+        ["renew", (port) => port.renew(port.active())],
+        ["cancelGesture", (port) => port.gesture(port.active()).cancelHeld()],
+    ])("fails an armed %s once, before it changes anything", (step, call) => {
+        const port = new FakeEditorSessionPort();
+        const session = port.active();
+        const importer = port.importer(session);
+        importer.materialize(importer.prepare(document()));
+        session.heldGesture = step === "cancelGesture";
+        const failure = new Error("injected");
+        port.failNext(step, failure);
+
+        expect(() => call(port)).toThrow(failure);
+
+        expect(session.story?.domainStory.title).toBe("story");
+        expect(session.heldGesture).toBe(step === "cancelGesture");
+        expect(port.renewals).toEqual([]);
+    });
+
     it("fails an armed step once, before it changes anything", () => {
         const port = new FakeEditorSessionPort();
         const failure = new Error("injected");
@@ -391,10 +451,19 @@ describe("FakeEditorSessionPort", () => {
     });
 });
 
-describeEditorSessionPortContract("FakeEditorSessionPort", () => ({
-    port: new FakeEditorSessionPort(),
-    cleanup: () => undefined,
-}));
+describeEditorSessionPortContract("FakeEditorSessionPort", () => {
+    const port = new FakeEditorSessionPort();
+    return {
+        port,
+        renewalsHeard: () => port.renewals,
+        openColorPickerRequest: (session) => {
+            session.openColorRequest = "request_actor_alice";
+        },
+        hasOpenColorPickerRequest: (session) =>
+            session.openColorRequest !== undefined,
+        cleanup: () => undefined,
+    };
+});
 
 describe("FakeSessionFollower", () => {
     it("follows every session it is moved to, and stays put when an armed move fails", () => {
