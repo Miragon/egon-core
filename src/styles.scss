@@ -29,9 +29,14 @@
     mask-position: center;
 }
 
-/* Instance-scoped markers added by headless replay presentation. */
+/*
+ * Instance-scoped markers added by headless replay presentation.
+ * diagram-js writes `display: block` as an inline style on every element it
+ * draws or redraws, which beats any class rule without `!important`; its own
+ * `djs-element-hidden` marker is `!important` for the same reason.
+ */
 .djs-element.egon-replay-hidden {
-    display: none;
+    display: none !important;
 }
 
 .djs-element.egon-replay-current .djs-visual > path {
