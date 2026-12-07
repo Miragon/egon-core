@@ -66,16 +66,31 @@ class CountingDrawingsPort extends FakeEditorSessionPort {
     private drawings = 0;
     private failing:
         { readonly drawing: number; readonly error: Error } | undefined;
+    private failingPreparation:
+        { readonly title: string; readonly error: Error } | undefined;
 
     failDrawing(drawing: number, error: Error): void {
         this.drawings = 0;
         this.failing = { drawing, error };
     }
 
+    /** Fails every preparation of a document with this title. */
+    failPreparing(title: string, error: Error): void {
+        this.failingPreparation = { title, error };
+    }
+
     override importer(session: FakeSession) {
         const importer = super.importer(session);
         return {
-            prepare: importer.prepare,
+            prepare: (document: DomainStoryDocument) => {
+                if (
+                    document.domainStory.title ===
+                    this.failingPreparation?.title
+                ) {
+                    throw this.failingPreparation.error;
+                }
+                return importer.prepare(document);
+            },
             materialize: (prepared: FakePreparedStory) => {
                 this.drawings += 1;
                 if (this.drawings === this.failing?.drawing) {
@@ -245,6 +260,18 @@ describe("InPlacePromotion", () => {
             expectSwapped(harness, rehearsal, outcome);
             expect(harness.errors.reported).toEqual([failure]);
         });
+
+        it("when the previous document cannot be prepared again from its export, which it reports", () => {
+            const harness = setup();
+            const rehearsal = harness.rehearse();
+            const failure = new Error("injected failure preparing the export");
+            harness.sessions.failPreparing("previous", failure);
+
+            const outcome = harness.strategy.promote(rehearsal);
+
+            expectSwapped(harness, rehearsal, outcome);
+            expect(harness.errors.reported).toEqual([failure]);
+        });
     });
 
     describe("an apply in place that throws draws the previous document again in place", () => {
@@ -290,6 +317,35 @@ describe("InPlacePromotion", () => {
                 dirty: true,
             });
             expect(sessions.viewport(live).get()).toEqual(LIVE_VIEW);
+        });
+
+        it("leaves a session that had imported no story document without a version and without unsaved changes", () => {
+            const sessions = new CountingDrawingsPort();
+            const live = sessions.active();
+            const strategy = new InPlacePromotion(
+                sessions,
+                new RecordingErrorReporter(),
+            );
+            const document = importedStory();
+            const candidate = sessions.createCandidate();
+            const prepared = sessions.importer(live).prepare(document);
+            sessions.importer(candidate).materialize(prepared);
+            failEach(sessions, ["materialize"]);
+
+            const outcome = strategy.promote({
+                previous: live,
+                candidate,
+                prepared,
+                document,
+                heldStill: true,
+            });
+
+            expect(outcome).toMatchObject({ outcome: "rejected", live });
+            expect(sessions.storyState(live).read()).toEqual({
+                importedVersion: "",
+                dirty: false,
+            });
+            expect(live.story?.domainStory.businessObjects).toEqual([]);
         });
 
         it("draws it with the artwork the previous document brought and the host's", () => {

@@ -29,6 +29,8 @@ interface ReadyToApply<Prepared> {
     readonly previous: PreviousDocument;
     /** The rehearsed document, prepared again for the live session. */
     readonly prepared: Prepared;
+    /** The previous document, prepared for a redraw in the live session. */
+    readonly preparedPrevious: Prepared;
 }
 
 interface FailuresSoFar {
@@ -42,8 +44,9 @@ interface FailuresSoFar {
  * its injector and its view stay.
  *
  * - An import requested while a diagram-js command runs, one whose live
- *   session could not be held still, and one whose preparation fails before
- *   the clear take ADR ARC-6's swap instead, before anything changes.
+ *   session could not be held still, and one whose snapshot or preparation
+ *   fails before the clear take ADR ARC-6's swap instead, before anything
+ *   changes.
  * - Applying that throws draws the previous document again in place and
  *   rejects the import.
  * - A redraw that throws too promotes a session built from the previous
@@ -74,7 +77,7 @@ export class InPlacePromotion<
         try {
             this.draw(live, ready.previous.hostRegistrations, ready.prepared);
         } catch (applyFailure) {
-            return this.redraw(rehearsal, ready.previous, applyFailure);
+            return this.redraw(rehearsal, ready, applyFailure);
         }
         this.reportFailureOf(() => this.sessions.renew(live));
         return { outcome: "committed", live, retired: [candidate] };
@@ -85,7 +88,9 @@ export class InPlacePromotion<
      * running command would act on elements the clear removed, and a
      * gesture or an interaction still open would go on in the emptied
      * session (ADR ARC-8). Nothing here changes the live session, so the
-     * swap is still open, which is what imports did before.
+     * swap is still open, which is what imports did before. The previous
+     * document is prepared here too, so a snapshot that cannot be drawn
+     * again is found before the clear.
      */
     private readyToApply({
         previous: live,
@@ -95,9 +100,12 @@ export class InPlacePromotion<
         if (!heldStill) return undefined;
         try {
             if (this.sessions.commandStack(live).isRunning()) return undefined;
+            const previous = this.previousDocumentOf(live);
+            const importer = this.sessions.importer(live);
             return {
-                previous: this.previousDocumentOf(live),
-                prepared: this.sessions.importer(live).prepare(document),
+                previous,
+                prepared: importer.prepare(document),
+                preparedPrevious: importer.prepare(previous.document),
             };
         } catch (error) {
             this.errors.report(error);
@@ -136,23 +144,18 @@ export class InPlacePromotion<
 
     /**
      * The clear closed the open color-picker request and emptied the undo
-     * history, so a replay's steps name removed elements; pending visual
+     * history, so the replay steps name removed elements; pending visual
      * exports still apply (ADR ARC-8).
      */
     private redraw(
         rehearsal: Rehearsal<Session, Prepared>,
-        previous: PreviousDocument,
+        { previous, preparedPrevious }: ReadyToApply<Prepared>,
         applyFailure: unknown,
     ): PromotionOutcome<Session> {
         const { sessions } = this;
         const { previous: live, candidate } = rehearsal;
         try {
-            const importer = sessions.importer(live);
-            this.draw(
-                live,
-                previous.hostRegistrations,
-                importer.prepare(previous.document),
-            );
+            this.draw(live, previous.hostRegistrations, preparedPrevious);
         } catch (redrawFailure) {
             return this.promotePrevious(rehearsal, previous, {
                 applyFailure,
@@ -204,6 +207,7 @@ export class InPlacePromotion<
         };
     }
 
+    /** A prepared story is drawn only once, so the snapshot is prepared again. */
     private buildFrom(session: Session, previous: PreviousDocument): void {
         const { sessions } = this;
         sessions
