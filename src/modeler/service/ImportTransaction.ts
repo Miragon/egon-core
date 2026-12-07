@@ -19,6 +19,24 @@ export interface Rehearsal<Session, Prepared> {
      * again from this.
      */
     readonly document: DomainStoryDocument;
+    /**
+     * Whether the gesture the user held was cancelled and the interaction
+     * the user had open suspended. Only a session held still may be cleared
+     * (ADR ARC-8); a failure in either step was reported.
+     */
+    readonly heldStill: boolean;
+}
+
+/** A successful rehearsal, before the live session was held still. */
+type RehearsedDocument<Session, Prepared> = Omit<
+    Rehearsal<Session, Prepared>,
+    "heldStill"
+>;
+
+/** What holding the live session still left behind. */
+interface Stillness {
+    readonly heldStill: boolean;
+    readonly suspended: SuspendedInteraction | undefined;
 }
 
 /** The rehearsed document is what the user sees now. */
@@ -119,8 +137,9 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         }
         this.running = true;
         try {
-            const rehearsal = this.rehearse(document);
-            const suspended = this.holdStill(rehearsal.previous);
+            const rehearsed = this.rehearse(document);
+            const { heldStill, suspended } = this.holdStill(rehearsed.previous);
+            const rehearsal = { ...rehearsed, heldStill };
             const outcome = this.promote(rehearsal, suspended);
             if (outcome.outcome === "committed") {
                 this.completeCommit(rehearsal, outcome, suspended);
@@ -134,7 +153,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
 
     private rehearse(
         document: DomainStoryDocument,
-    ): Rehearsal<Session, Prepared> {
+    ): RehearsedDocument<Session, Prepared> {
         const { sessions } = this.ports;
         const previous = sessions.active();
         const prepared = sessions.importer(previous).prepare(document);
@@ -167,14 +186,16 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
      * before a strategy clears the live session, which diagram-js would
      * otherwise go on dragging or editing (ADR ARC-8).
      */
-    private holdStill(previous: Session): SuspendedInteraction | undefined {
+    private holdStill(previous: Session): Stillness {
         const { sessions } = this.ports;
-        this.reportFailureOf(() => sessions.gesture(previous).cancelHeld());
+        const cancelled = this.reportFailureOf(() =>
+            sessions.gesture(previous).cancelHeld(),
+        );
         let suspended: SuspendedInteraction | undefined;
-        this.reportFailureOf(() => {
+        const suspendedAll = this.reportFailureOf(() => {
             suspended = sessions.interaction(previous).suspend();
         });
-        return suspended;
+        return { heldStill: cancelled && suspendedAll, suspended };
     }
 
     private promote(
@@ -282,11 +303,14 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         this.reportFailureOf(() => this.ports.sessions.dispose(candidate));
     }
 
-    private reportFailureOf(step: () => void): void {
+    /** Whether the step succeeded; a failure is reported. */
+    private reportFailureOf(step: () => void): boolean {
         try {
             step();
+            return true;
         } catch (error) {
             this.ports.errors.report(error);
+            return false;
         }
     }
 }

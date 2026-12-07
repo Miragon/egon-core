@@ -917,6 +917,30 @@ describe("ImportTransaction", () => {
             expect(live.notifications).toHaveLength(2);
             expect(original.disposed).toBe(true);
         });
+
+        it.each<[string, FakeSessionStep | undefined, boolean]>([
+            ["both steps succeeded", undefined, true],
+            ["cancelling the gesture failed", "cancelGesture", false],
+            ["suspending the interaction failed", "suspendInteraction", false],
+        ])(
+            "tells the strategy whether it held the live session still when %s, because only then may it clear it (ADR ARC-8)",
+            (_case, failingStep, heldStill) => {
+                const told: boolean[] = [];
+                const { sessions, transaction } = setup((port) => ({
+                    promote: (rehearsal) => {
+                        told.push(rehearsal.heldStill);
+                        return new PromoteCandidate(port).promote(rehearsal);
+                    },
+                }));
+                if (failingStep) {
+                    sessions.failNext(failingStep, new Error("injected"));
+                }
+
+                transaction.run(story("imported"));
+
+                expect(told).toEqual([heldStill]);
+            },
+        );
     });
 
     describe("a failure after the commit", () => {
