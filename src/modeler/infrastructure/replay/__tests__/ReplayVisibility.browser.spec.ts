@@ -5,7 +5,10 @@ import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { aStory } from "../../../../__tests__/builders/aStory";
+import {
+    aStory,
+    type StoryBuilder,
+} from "../../../../__tests__/builders/aStory";
 import {
     createTestDiagram,
     type TestDiagram,
@@ -16,7 +19,7 @@ import {
 } from "../../../../__tests__/helpers/testIconSet";
 import type { DomainStoryDocument } from "../../../../story/domain/DomainStoryDocument";
 
-function twoSentenceStory(): DomainStoryDocument {
+function twoSentenceStoryBuilder(): StoryBuilder {
     const person = { icon: TEST_ICON_NAMES.person };
     const document = { icon: TEST_ICON_NAMES.document };
     return aStory()
@@ -41,7 +44,16 @@ function twoSentenceStory(): DomainStoryDocument {
             id: "activity_files",
             label: "files",
             number: 2,
-        })
+        });
+}
+
+function twoSentenceStory(): DomainStoryDocument {
+    return twoSentenceStoryBuilder().toDocument(TEST_ICON_SET);
+}
+
+function twoSentenceStoryWithAGroupAroundTheFirstSentence(): DomainStoryDocument {
+    return twoSentenceStoryBuilder()
+        .group(["actor_alice", "work_invoice"], { id: "group_billing" })
         .toDocument(TEST_ICON_SET);
 }
 
@@ -69,9 +81,11 @@ describe("Replay visibility", () => {
         diagram = undefined;
     });
 
-    async function diagramShowingTheStory(): Promise<TestDiagram> {
+    async function diagramShowingTheStory(
+        story: DomainStoryDocument = twoSentenceStory(),
+    ): Promise<TestDiagram> {
         diagram = await createTestDiagram();
-        diagram.client.import(twoSentenceStory());
+        diagram.client.import(story);
         return diagram;
     }
 
@@ -98,10 +112,23 @@ describe("Replay visibility", () => {
     it("shows the whole story again when the replay stops", async () => {
         const { client, container } = await diagramShowingTheStory();
         client.startReplay();
+        expect(shownElementIds(container)).toEqual(FIRST_SENTENCE);
 
         client.stopReplay();
 
         expect(shownElementIds(container)).toEqual(WHOLE_STORY);
+    });
+
+    // diagram-js draws the members of a group next to the group's graphics,
+    // not inside them, so hiding the group must not hide its members.
+    it("shows the told members of a group that the replay hides", async () => {
+        const { client, container } = await diagramShowingTheStory(
+            twoSentenceStoryWithAGroupAroundTheFirstSentence(),
+        );
+
+        client.startReplay({ showGroups: false });
+
+        expect(shownElementIds(container)).toEqual(FIRST_SENTENCE);
     });
 
     it("keeps an untold element hidden when diagram-js redraws it", async () => {
