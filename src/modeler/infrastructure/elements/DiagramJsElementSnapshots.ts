@@ -28,7 +28,6 @@ interface CanvasItem {
         readonly name?: unknown;
         readonly text?: unknown;
     };
-    readonly labelTarget?: CanvasItem;
     readonly x?: number;
     readonly y?: number;
     readonly width?: number;
@@ -36,7 +35,7 @@ interface CanvasItem {
     readonly waypoints?: readonly { readonly x: number; readonly y: number }[];
 }
 
-/** A measurement of the drawn content, and whether a hidden element was left out. */
+/** A measurement of the drawn content, and whether something hidden was left out. */
 interface DrawnContent {
     readonly box: ContentBoundsData | undefined;
     readonly complete: boolean;
@@ -45,8 +44,8 @@ interface DrawnContent {
 /**
  * One editor session's canvas as the domain reads it: snapshots of the
  * items it holds and selects, the box of what it draws, and the reveal a
- * host asks for. A shape that only labels another item is given as that
- * item.
+ * host asks for. Egon draws every label inside its element, so the canvas
+ * holds no shape that only labels another.
  */
 export class DiagramJsElementSnapshots implements CanvasElementsPort {
     static $inject = [
@@ -87,7 +86,7 @@ export class DiagramJsElementSnapshots implements CanvasElementsPort {
     }
 
     canvasItemSnapshots(): CanvasItemSnapshot[] {
-        return this.items().map((item) => snapshotOf(targetOf(item)));
+        return this.items().map(snapshotOf);
     }
 
     canvasItemSnapshot(id: string): CanvasItemSnapshot | undefined {
@@ -96,9 +95,7 @@ export class DiagramJsElementSnapshots implements CanvasElementsPort {
     }
 
     selectedCanvasItemSnapshots(): CanvasItemSnapshot[] {
-        return (this.selection.get() as CanvasItem[]).map((item) =>
-            snapshotOf(targetOf(item)),
-        );
+        return (this.selection.get() as CanvasItem[]).map(snapshotOf);
     }
 
     onSelectionChanged(listener: () => void): () => void {
@@ -127,21 +124,27 @@ export class DiagramJsElementSnapshots implements CanvasElementsPort {
         if (this.keptDrawnBox) {
             return this.keptDrawnBox;
         }
-        const { width, height } = this.canvas.getSize();
-        if (!(width > 0 && height > 0)) {
+        if (!this.canvasHasSize()) {
             return undefined;
         }
         const drawn = this.measureDrawnContent();
-        // A replay hides elements for a while; their labels count again
-        // once it shows them, without a change of the story.
+        // An element or a label hidden for a while, as the label editor
+        // hides the label it edits, counts again once it is shown, without
+        // a change of the story.
         if (drawn.complete) {
             this.keptDrawnBox = drawn.box;
         }
         return drawn.box;
     }
 
-    /** A canvas that never had a size and keeps no view only selects. */
+    /**
+     * A hidden canvas only selects: the view it keeps, or the fit it waits
+     * for, is what the host left, and it shows that once it is shown again.
+     */
     private showRevealing(snapshot: CanvasItemSnapshot): void {
+        if (!this.canvasHasSize()) {
+            return;
+        }
         const view = this.viewport.read();
         const box = elementBox(snapshot);
         if (!view || !box) {
@@ -172,6 +175,9 @@ export class DiagramJsElementSnapshots implements CanvasElementsPort {
                 continue;
             }
             const visual = getVisual(graphics) as SVGGraphicsElement;
+            if (hidesALabel(visual)) {
+                complete = false;
+            }
             const { x, y, width, height } = visual.getBBox();
             // diagram-js draws a shape's visual relative to the shape and a
             // connection's at its absolute waypoints.
@@ -186,6 +192,11 @@ export class DiagramJsElementSnapshots implements CanvasElementsPort {
         return { box: unionOfBoxes(boxes), complete };
     }
 
+    private canvasHasSize(): boolean {
+        const { width, height } = this.canvas.getSize();
+        return width > 0 && height > 0;
+    }
+
     /** Every item but the canvas root, which draws nothing of the story. */
     private items(): CanvasItem[] {
         const root = this.canvas.getRootElement();
@@ -195,8 +206,11 @@ export class DiagramJsElementSnapshots implements CanvasElementsPort {
     }
 }
 
-function targetOf(item: CanvasItem): CanvasItem {
-    return item.labelTarget ?? item;
+function hidesALabel(visual: SVGGraphicsElement): boolean {
+    const view = visual.ownerDocument.defaultView;
+    return [...visual.querySelectorAll(".djs-label")].some(
+        (label) => view?.getComputedStyle(label).display === "none",
+    );
 }
 
 function snapshotOf(item: CanvasItem): CanvasItemSnapshot {

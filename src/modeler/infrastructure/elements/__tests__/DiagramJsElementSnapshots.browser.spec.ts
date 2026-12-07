@@ -7,6 +7,7 @@ import type EventBus from "diagram-js/lib/core/EventBus";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type Selection from "diagram-js/lib/features/selection/Selection";
 import type Modeling from "diagram-js/lib/features/modeling/Modeling";
+import type DirectEditing from "diagram-js-direct-editing/lib/DirectEditing";
 import type { Shape } from "diagram-js/lib/model/Types";
 
 import {
@@ -15,6 +16,7 @@ import {
 } from "../../../../__tests__/helpers/createTestDiagram";
 import type { DomainStoryDocument } from "../../../../story/domain/DomainStoryDocument";
 import type { DiagramJsElementSnapshots } from "../DiagramJsElementSnapshots";
+import type { CanvasViewport } from "../../viewport/CanvasViewport";
 import buyingACinemaTicket from "../../collaborative/__tests__/fixtures/buying-a-cinema-ticket.egn?raw";
 import filingAnInvoice from "../../collaborative/__tests__/fixtures/filing-an-invoice.egn?raw";
 
@@ -97,6 +99,22 @@ function withASecondSentence(text: string): string {
     return JSON.stringify(document);
 }
 
+/** The story with the clerk's label wrapped over several lines below the icon. */
+function withALongClerkLabel(text: string): string {
+    const document = JSON.parse(text) as {
+        domainStory: { businessObjects: { id: string; name?: string }[] };
+    };
+    document.domainStory.businessObjects.find(
+        ({ id }) => id === "shape_3001",
+    )!.name =
+        "Senior clerk of the accounts payable department who files every incoming invoice";
+    return JSON.stringify(document);
+}
+
+function bottomOf(box: ViewBox): number {
+    return box.y + box.height;
+}
+
 function snapshotsOf(story: TestDiagram): DiagramJsElementSnapshots {
     return story.services.get<DiagramJsElementSnapshots>(
         "domainStoryElementSnapshots",
@@ -144,13 +162,12 @@ function shows(view: ViewBox, box: ViewBox): boolean {
 }
 
 describe("the items on a session's canvas", () => {
-    it("gives every element of the story by its id, with its own fields", async () => {
+    it("gives every element of the story by its id, and not the canvas root", async () => {
         const story = await storyOn(buyingACinemaTicket);
 
         const ids = snapshotsOf(story)
             .canvasItemSnapshots()
-            .map(({ id }) => id)
-            .filter((id) => !id.startsWith("__implicitroot"));
+            .map(({ id }) => id);
 
         expect(ids.sort()).toEqual([
             "connection_2001",
@@ -328,6 +345,8 @@ describe("revealing an element", () => {
         const story = await storyOn(buyingACinemaTicket);
         await openLabelEditor(story, "shape_1001", "Moviegoer at noon");
         story.client.setViewport({ x: 1000, y: 1000, width: 400, height: 300 });
+        // Only what the reveal does may land in the window below.
+        await story.events.flush();
 
         await story.events.none("story.changed", () =>
             snapshotsOf(story).reveal("shape_1003"),
@@ -353,6 +372,44 @@ describe("revealing an element", () => {
 
         expect(selectedIds(story)).toEqual(["shape_1003"]);
         expect(story.client.getViewport()).toEqual(before);
+    });
+
+    it("only selects in a hidden host that keeps a view, which it shows unchanged once shown again", async () => {
+        const story = await storyOn(buyingACinemaTicket);
+        story.client.setViewport({ x: 1000, y: 1000, width: 400, height: 300 });
+        story.container.style.display = "none";
+
+        snapshotsOf(story).reveal("shape_1003");
+        story.container.style.display = "";
+
+        expect(selectedIds(story)).toEqual(["shape_1003"]);
+        expect(story.client.getViewport()).toEqual({
+            x: 1000,
+            y: 1000,
+            width: 400,
+            height: 300,
+        });
+    });
+
+    it("only selects in a hidden host that waits to fit, which fits once shown again", async () => {
+        const story = await storyOn(buyingACinemaTicket);
+        story.client.setViewport({ x: 1000, y: 1000, width: 400, height: 300 });
+        story.container.style.display = "none";
+        story.services.get<CanvasViewport>("domainStoryCanvasViewport").fit();
+
+        snapshotsOf(story).reveal("shape_1003");
+        story.container.style.display = "";
+
+        expect(selectedIds(story)).toEqual(["shape_1003"]);
+        // The story's elements span x 80 to 640 and y 40 to 460.
+        expect(
+            shows(story.client.getViewport(), {
+                x: 80,
+                y: 40,
+                width: 560,
+                height: 420,
+            }),
+        ).toBe(true);
     });
 
     it("does nothing for an id the canvas does not hold", async () => {
@@ -381,15 +438,40 @@ describe("the box of what the canvas draws", () => {
         expect(box.y + box.height).toBeGreaterThan(225);
     });
 
-    it("stays the same when the view is zoomed and scrolled", async () => {
-        const story = await storyOn(buyingACinemaTicket);
+    it("keeps the box it measured when the view is zoomed and scrolled, although a browser lays out a wrapped label differently at each zoom", async () => {
+        const story = await storyOn(withALongClerkLabel(filingAnInvoice));
         const snapshots = snapshotsOf(story);
         const before = snapshots.drawnContentBox();
 
-        story.client.setViewport({ x: -300, y: 120, width: 200, height: 150 });
+        story.client.setViewport({
+            x: -300,
+            y: 120,
+            width: 8000,
+            height: 6000,
+        });
+        const zoomedOut = snapshots.drawnContentBox();
+        story.client.setViewport({ x: 150, y: 150, width: 200, height: 150 });
+        const zoomedIn = snapshots.drawnContentBox();
 
         expect(before).toBeDefined();
-        expect(snapshots.drawnContentBox()).toEqual(before);
+        expect(zoomedOut).toEqual(before);
+        expect(zoomedIn).toEqual(before);
+    });
+
+    it("covers a label again once the label editor that hid it is cancelled", async () => {
+        const story = await storyOn(withALongClerkLabel(filingAnInvoice));
+        const snapshots = snapshotsOf(story);
+        await openLabelEditor(story, "shape_3001", "Clerk");
+        const whileEditing = snapshots.drawnContentBox()!;
+
+        story.services.get<DirectEditing>("directEditing").cancel();
+        const afterCancel = snapshots.drawnContentBox()!;
+
+        // The clerk's label wraps over several lines below its icon, lower
+        // than anything else the story draws.
+        expect(bottomOf(afterCancel)).toBeGreaterThan(
+            bottomOf(whileEditing) + 20,
+        );
     });
 
     it("follows a change of the story", async () => {
@@ -411,30 +493,29 @@ describe("the box of what the canvas draws", () => {
         );
     });
 
-    it("leaves out an element the canvas does not show, as a replay hides it, and counts it again once it is shown", async () => {
+    it("leaves out an element the canvas does not show, and counts it again once it is shown", async () => {
         const story = await storyOn(withASecondSentence(filingAnInvoice));
         const snapshots = snapshotsOf(story);
-        // The replay's stylesheet hides an element this way; the test tier
-        // loads no stylesheet, so the spec sets the style itself.
-        const secondSentence = ["connection_4002", "shape_3003", "shape_3004"]
-            .map((id) =>
-                story.container.querySelector<SVGGElement>(
-                    `.djs-element[data-element-id="${id}"]`,
-                ),
-            )
-            .filter((graphics) => graphics !== null);
+        const registry = story.services.get<ElementRegistry>("elementRegistry");
+        const secondSentence = [
+            "connection_4002",
+            "shape_3003",
+            "shape_3004",
+        ].map((id) => registry.getGraphics(id) as SVGGElement);
+        // Hidden as diagram-js hides an element, with an inline display:
+        // diagram-js writes `display: block` inline on every element, so no
+        // stylesheet rule, the replay marker's included, can hide one.
         secondSentence.forEach((graphics) => {
             graphics.style.display = "none";
         });
 
         const whileHidden = snapshots.drawnContentBox()!;
         secondSentence.forEach((graphics) => {
-            graphics.style.display = "";
+            graphics.style.display = "block";
         });
         const onceShown = snapshots.drawnContentBox()!;
 
         // The second sentence starts at y 400, and its icons end at y 475.
-        expect(secondSentence).toHaveLength(3);
         expect(whileHidden.y + whileHidden.height).toBeLessThan(400);
         expect(onceShown.y + onceShown.height).toBeGreaterThan(475);
     });

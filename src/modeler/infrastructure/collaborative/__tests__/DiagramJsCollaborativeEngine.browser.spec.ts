@@ -60,7 +60,6 @@ function elementIds(engine: DiagramJsCollaborativeEngine): string[] {
     return engine
         .canvasItemSnapshots()
         .map(({ id }) => id)
-        .filter((id) => !id.startsWith("__implicitroot"))
         .sort();
 }
 
@@ -184,6 +183,33 @@ describe("the elements of the collaborative engine", () => {
         });
     });
 
+    it("runs an import that a listener starts from its report of the replaced selection", () => {
+        const { engine } = mountEngine();
+        importText(engine, buyingACinemaTicket);
+        engine.reveal("shape_1001");
+        let reimported = false;
+        engine.onSelectionChanged(() => {
+            if (!reimported) {
+                reimported = true;
+                importText(engine, buyingACinemaTicket);
+            }
+        });
+
+        importText(engine, filingAnInvoice);
+
+        expect(reimported).toBe(true);
+        expect(elementIds(engine)).toEqual([
+            "connection_2001",
+            "connection_2002",
+            "connection_2003",
+            "shape_1001",
+            "shape_1002",
+            "shape_1003",
+            "shape_1004",
+            "shape_1005",
+        ]);
+    });
+
     it("stops reporting selection changes to a listener once it unsubscribed", () => {
         const { engine } = mountEngine();
         importText(engine, buyingACinemaTicket);
@@ -239,14 +265,21 @@ describe("the gestures on the collaborative engine", () => {
         expect(watch.active()).toBe(false);
     });
 
-    it("an import ends a held move in the session it replaces", () => {
+    it("an import ends a held move in the session it replaces, before it reports the emptied selection", () => {
         const { engine, host } = mountEngine();
         importText(engine, filingAnInvoice);
+        engine.reveal("shape_3001");
         const { watch, changes } = watchGesturesOf(engine);
         holdMoveOf(host, "shape_3001");
+        const heard: string[] = [];
+        watch.onGestureChanged((running) => heard.push(`gesture ${running}`));
+        engine.onSelectionChanged(() =>
+            heard.push(`selection ${selectedIds(engine).length}`),
+        );
 
         importText(engine, buyingACinemaTicket);
 
+        expect(heard).toEqual(["gesture false", "selection 0"]);
         expect(changes).toEqual([true, false]);
         expect(watch.active()).toBe(false);
         expect(engine.isGestureRunning()).toBe(false);

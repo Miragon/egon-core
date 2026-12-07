@@ -90,6 +90,18 @@ export function selectedElementIds(
 }
 
 /**
+ * Whether a host hears of a change of the selection: every change is
+ * reported, also the same element selected again, as a reveal does, but an
+ * empty selection that stays empty tells the host nothing (ADR ARC-8).
+ */
+export function reportsSelectionChange(
+    previousIds: readonly string[],
+    nextIds: readonly string[],
+): boolean {
+    return previousIds.length > 0 || nextIds.length > 0;
+}
+
+/**
  * An empty label or text, or one that is not a string, gives the host nothing
  * to show, so it counts as none.
  */

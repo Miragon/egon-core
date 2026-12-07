@@ -274,6 +274,22 @@ describe("a change of whether a gesture runs", () => {
         expect(changes).toEqual([true]);
     });
 
+    it("calls a listener subscribed again once per change, also after an old unsubscribe ran twice", () => {
+        const { watch, connect } = setup();
+        const gestures = connect();
+        const changes: boolean[] = [];
+        const listener = (running: boolean) => changes.push(running);
+        const unsubscribeFirst = watch.onGestureChanged(listener);
+        unsubscribeFirst();
+        watch.onGestureChanged(listener);
+
+        unsubscribeFirst();
+        watch.onGestureChanged(listener);
+        gestures.report(true);
+
+        expect(changes).toEqual([true]);
+    });
+
     it("reports a failing listener and still reaches the next one", () => {
         const { watch, connect, reportedErrors } = setup();
         const gestures = connect();

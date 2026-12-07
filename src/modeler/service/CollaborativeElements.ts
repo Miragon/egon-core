@@ -1,10 +1,15 @@
 import type { ClientLifecycle } from "../domain/model/ClientLifecycle";
-import { contentBounds, elementBox } from "../domain/model/ElementBox";
+import {
+    contentBounds,
+    elementBox,
+    listedElementBoxes,
+} from "../domain/model/ElementBox";
 import type { ContentBoundsData } from "../domain/model/FreeArea";
 import type { CanvasElementsPort } from "../domain/ports/CanvasElementsPort";
 import {
     isListedElement,
     listedElements,
+    reportsSelectionChange,
     selectedElementIds,
     type ListedElement,
 } from "../../story/domain/listedElement";
@@ -91,8 +96,12 @@ export class CollaborativeElements {
         this.deliveringListeners.set(listener, delivering);
         const unsubscribe = this.selectionListeners.add(delivering);
         return () => {
-            this.deliveringListeners.delete(listener);
-            unsubscribe();
+            // An old unsubscribe, called again, must not drop the wrapper of
+            // a later subscription of the same listener.
+            if (this.deliveringListeners.get(listener) === delivering) {
+                this.deliveringListeners.delete(listener);
+                unsubscribe();
+            }
         };
     }
 
@@ -109,26 +118,20 @@ export class CollaborativeElements {
         if (!canvas) {
             return undefined;
         }
-        const elementBoxes = canvas
-            .canvasItemSnapshots()
-            .filter(isListedElement)
-            .flatMap((snapshot) => elementBox(snapshot) ?? []);
-        return contentBounds(canvas.drawnContentBox(), elementBoxes);
+        return contentBounds(
+            canvas.drawnContentBox(),
+            listedElementBoxes(canvas.canvasItemSnapshots()),
+        );
     }
 
     private openCanvas(): CanvasElementsPort | undefined {
         return this.lifecycle.closed ? undefined : this.canvas;
     }
 
-    /**
-     * diagram-js reports every `select()`, also one that leaves an empty
-     * selection empty, which tells the host nothing (ADR ARC-8). Any other
-     * change is delivered, also the reveal of the element that is selected
-     * already.
-     */
+    /** diagram-js reports every `select()`, also one that tells the host nothing. */
     private selectionChanged(): void {
         const ids = this.selection();
-        if (ids.length === 0 && this.lastSelection.length === 0) {
+        if (!reportsSelectionChange(this.lastSelection, ids)) {
             return;
         }
         this.lastSelection = ids;

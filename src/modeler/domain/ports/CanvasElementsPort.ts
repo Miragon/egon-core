@@ -3,11 +3,11 @@ import type { ContentBoundsData } from "../model/FreeArea";
 
 /**
  * What the canvas of the active editor session holds and shows, read live,
- * and the reveal a host asks for. A shape that only labels another item is
- * given as that item, so every id is an element's id in the story document.
+ * and the reveal a host asks for. Each item is given under its own id;
+ * `isListedElement` tells an element from an item that is none.
  */
 export interface CanvasElementsPort {
-    /** Every item on the canvas, the canvas root included. */
+    /** Every item on the canvas but its root, which draws nothing of the story. */
     canvasItemSnapshots(): CanvasItemSnapshot[];
 
     /** `undefined` for an id the canvas does not hold. */
@@ -26,16 +26,19 @@ export interface CanvasElementsPort {
 
     /**
      * Selects the item, then shows it: a host's view change, which keeps an
-     * open label editor or activity popup open (ADR EDT-7). A canvas without
-     * a size only selects. Does nothing for an id the canvas does not hold.
+     * open label editor or activity popup open (ADR EDT-7). A hidden canvas
+     * only selects, so the view it keeps, or the fit it waits for, stays.
+     * Does nothing for an id the canvas does not hold.
      */
     reveal(id: string): void;
 
     /**
      * The box of what the canvas draws of the story, labels included, in
-     * diagram coordinates: measured once per change of the story and kept
-     * across view changes, because a browser lays out text differently at
-     * each zoom. `undefined` while the canvas has no size and cannot measure.
+     * diagram coordinates: measured at the zoom of the first read after a
+     * change of the story and kept across view changes, because a browser
+     * lays out text differently at each zoom. A measurement that misses a
+     * hidden element or label is not kept. `undefined` while the canvas has
+     * no size and cannot measure.
      */
     drawnContentBox(): ContentBoundsData | undefined;
 }

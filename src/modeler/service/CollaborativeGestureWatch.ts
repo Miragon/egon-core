@@ -59,8 +59,12 @@ export class CollaborativeGestureWatch {
         this.deliveringListeners.set(listener, delivering);
         const unsubscribe = this.listeners.add(delivering);
         return () => {
-            this.deliveringListeners.delete(listener);
-            unsubscribe();
+            // An old unsubscribe, called again, must not drop the wrapper of
+            // a later subscription of the same listener.
+            if (this.deliveringListeners.get(listener) === delivering) {
+                this.deliveringListeners.delete(listener);
+                unsubscribe();
+            }
         };
     }
 

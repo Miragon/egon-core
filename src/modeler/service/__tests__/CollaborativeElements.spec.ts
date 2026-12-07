@@ -13,7 +13,8 @@ import type { CanvasItemSnapshot } from "../../../story/domain/listedElement";
  * session's element snapshots and of the collaborative engine.
  */
 
-const ROOT: CanvasItemSnapshot = { id: "__implicitroot" };
+/** An item without a story type, which the port may give but no host addresses. */
+const NO_ELEMENT: CanvasItemSnapshot = { id: "label_1001", type: "label" };
 const MOVIEGOER: CanvasItemSnapshot = {
     id: "shape_1001",
     type: "domainStory:actorPerson",
@@ -45,7 +46,13 @@ const BUYS: CanvasItemSnapshot = {
 
 /** Selects as diagram-js does: every change is reported, also `[]` to `[]`. */
 class InMemoryCanvas implements CanvasElementsPort {
-    items: CanvasItemSnapshot[] = [ROOT, MOVIEGOER, TICKET, PAYS_BY_CARD, BUYS];
+    items: CanvasItemSnapshot[] = [
+        NO_ELEMENT,
+        MOVIEGOER,
+        TICKET,
+        PAYS_BY_CARD,
+        BUYS,
+    ];
     drawnBox: ContentBoundsData | undefined;
     readonly revealed: string[] = [];
     private selectedIds: string[] = [];
@@ -200,7 +207,7 @@ describe("listing the elements", () => {
         const { elements, connect } = setup();
         const canvas = connect();
 
-        canvas.items = [ROOT, TICKET];
+        canvas.items = [NO_ELEMENT, TICKET];
 
         expect(elements.list()).toEqual([{ id: "shape_1003" }]);
     });
@@ -224,11 +231,11 @@ describe("revealing an element", () => {
         expect(canvas.revealed).toEqual([]);
     });
 
-    it("reveals nothing for an item on the canvas that is no element, such as the canvas root", () => {
+    it("reveals nothing for an item on the canvas that is no element", () => {
         const { elements, connect } = setup();
         const canvas = connect();
 
-        expect(elements.reveal(ROOT.id)).toBe(false);
+        expect(elements.reveal(NO_ELEMENT.id)).toBe(false);
         expect(canvas.revealed).toEqual([]);
     });
 });
@@ -247,7 +254,7 @@ describe("the selection", () => {
         const { elements, connect } = setup();
         const canvas = connect();
 
-        canvas.select(ROOT.id, TICKET.id);
+        canvas.select(NO_ELEMENT.id, TICKET.id);
 
         expect(elements.selection()).toEqual([TICKET.id]);
     });
@@ -259,7 +266,7 @@ describe("the selection", () => {
         elements.onSelection((ids) => deliveries.push(ids));
 
         canvas.select(MOVIEGOER.id);
-        canvas.select(ROOT.id, TICKET.id);
+        canvas.select(NO_ELEMENT.id, TICKET.id);
         canvas.select();
 
         expect(deliveries).toEqual([[MOVIEGOER.id], [TICKET.id], []]);
@@ -353,6 +360,22 @@ describe("the selection", () => {
         expect(deliveries).toEqual([[MOVIEGOER.id]]);
     });
 
+    it("calls a listener subscribed again once per change, also after an old unsubscribe ran twice", () => {
+        const { elements, connect } = setup();
+        const canvas = connect();
+        const deliveries: string[][] = [];
+        const listener = (ids: string[]) => deliveries.push(ids);
+        const unsubscribeFirst = elements.onSelection(listener);
+        unsubscribeFirst();
+        elements.onSelection(listener);
+
+        unsubscribeFirst();
+        elements.onSelection(listener);
+        canvas.select(MOVIEGOER.id);
+
+        expect(deliveries).toEqual([[MOVIEGOER.id]]);
+    });
+
     it("hands a later listener the newest selection when an earlier one changed it during the delivery", () => {
         const { elements, connect } = setup();
         const canvas = connect();
@@ -416,7 +439,7 @@ describe("the box of an element", () => {
         connect();
 
         expect(elements.bounds("shape_9999")).toBeUndefined();
-        expect(elements.bounds(ROOT.id)).toBeUndefined();
+        expect(elements.bounds(NO_ELEMENT.id)).toBeUndefined();
     });
 });
 
@@ -462,7 +485,7 @@ describe("the content bounds", () => {
     it("is unknown for a story without elements", () => {
         const { elements, connect } = setup();
         const canvas = connect();
-        canvas.items = [ROOT];
+        canvas.items = [NO_ELEMENT];
 
         expect(elements.contentBounds()).toBeUndefined();
     });

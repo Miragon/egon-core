@@ -222,9 +222,10 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
      * The new session starts with nothing selected and no gesture, and the
      * previous one ends its gesture when it is disposed, after this, by when
      * it reports to no one. So the change is reported here, once the import
-     * has drawn the story: a listener that reads the canvas then reads the
-     * new one, and one that destroys the client does not tear it down in the
-     * middle of the import.
+     * has finished: a listener that reads the canvas then reads the new one,
+     * one that imports again is not refused as a reentrant import, and one
+     * that destroys the client does not tear it down in the middle of the
+     * import.
      */
     private moveToSession(
         previous: EditorSession,
@@ -233,11 +234,13 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         const gestureEnded = gestureTrackerOf(previous).isGestureRunning();
         this.stopFollowingSession();
         this.stopFollowingSession = this.followSession(current);
+        // The gesture ends first, as ADR ARC-8 cancels it before the clear
+        // that empties the selection.
         this.whenImportHasDrawn(() => {
-            this.deliverSelectionChanged();
             if (gestureEnded) {
                 this.deliverGestureChanged(false);
             }
+            this.deliverSelectionChanged();
         });
     }
 
