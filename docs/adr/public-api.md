@@ -376,9 +376,10 @@ label dictionary, replay or visual export.
       says label.
     - The list follows the order the canvas holds the elements. An import
       draws the groups first, each after the group it lies in, then the
-      other shapes and then the activities and annotation links, each in
-      the order of the story document. An element created afterwards comes
-      after them.
+      actors, work objects and annotations and then the activities and
+      annotation links, each in the order of the story document. An
+      element added afterwards, also one an undo brings back, comes after
+      them.
     - `bounds(id)` is in diagram coordinates and reads the live canvas: an
       actor's, a work object's, an annotation's or a group's own box, and
       the box around the waypoints of an activity or an annotation link.
@@ -390,8 +391,9 @@ label dictionary, replay or visual export.
       as one a replay hides, still counts. A browser lays out text
       differently at each zoom, so the box is measured at the first read
       after the drawing changes and kept until it changes again: zoom and
-      scroll do not move it. In a hidden host, whose canvas has no size, it
-      is the union of the element boxes. It is `undefined` for a story
+      scroll do not move it. While the canvas has no size, as in a hidden
+      host, and nothing was measured since the drawing last changed, it is
+      the union of the element boxes. It is `undefined` for a story
       without elements, before the client is attached and once it is
       destroyed, and it never throws.
     - `reveal(id)` selects the element and, when the view does not show it
@@ -413,8 +415,11 @@ label dictionary, replay or visual export.
       ([ARC-8](architecture.md#arc-8)): a selection that was not empty is
       reported as `[]` once, after the import has drawn the story and
       before its Promise settles, so a listener that calls `list()` reads
-      the imported elements. A rejected import reports nothing and keeps
-      the elements and the selection (L7).
+      the imported elements. A text that the parser or the rehearsal
+      rejects reports nothing and keeps the elements and the selection. An
+      import rejected after the clear, in ARC-8's redraw or last fallback,
+      shows the previous story again but, like an accepted import, reports
+      the emptied selection once.
 - `createCollaborativeModeler` takes the contract's options under the
   contract's names and defaults, plus `additionalModules`:
     - `fitOnImport` (default true) fits the story into the view after every

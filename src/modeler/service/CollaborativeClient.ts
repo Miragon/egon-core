@@ -98,8 +98,9 @@ export class CollaborativeClient {
     /**
      * One object for the client's life, read live from the canvas: nothing
      * before the client is attached and once it is destroyed. An import
-     * empties the selection and reports that once it has drawn the story
-     * (ADR ARC-8); a rejected one reports nothing.
+     * empties the selection and reports that once it has drawn the story,
+     * also one rejected after the clear (ADR ARC-8); one the parser or the
+     * rehearsal rejects reports nothing.
      */
     readonly elements: CollaborativeElementsSurface;
     private readonly canvasElements: CollaborativeElements;

@@ -36,7 +36,8 @@ export interface CollaborativeElementsSurface {
  * The elements of a collaborative client, shaped like the contract's
  * elements surface plus its content bounds: read live from the canvas the
  * client is attached to, and nothing before the attach or once the client is
- * closed. No method throws. Selections reach the host through the client's
+ * closed. No method throws before the attach or once the client is closed;
+ * a reveal passes on an error of the canvas. Selections reach the host through the client's
  * one lifecycle, so an import or a destroy from a selection listener is seen
  * as one from a listener (ADR API-4).
  */

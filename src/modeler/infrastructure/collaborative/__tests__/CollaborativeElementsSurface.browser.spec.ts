@@ -1,5 +1,7 @@
 import { attachedHost } from "@miragon/modeler-api/conformance";
-import { afterEach, describe, expect, it } from "vitest";
+import type { ModuleDeclaration } from "didi";
+import type EventBus from "diagram-js/lib/core/EventBus";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
     createCollaborativeModeler,
@@ -21,8 +23,10 @@ const mounted: {
     host: HTMLElement;
 }[] = [];
 
-function mountClient(): CollaborativeClientWithExtensions {
-    const client = createCollaborativeModeler();
+function mountClient(
+    additionalModules: ModuleDeclaration[] = [],
+): CollaborativeClientWithExtensions {
+    const client = createCollaborativeModeler({ additionalModules });
     const host = attachedHost();
     client.attachTo(host);
     mounted.push({ client, host });
@@ -36,6 +40,39 @@ afterEach(() => {
     });
 });
 
+/**
+ * Makes drawing the ids of `failingIds` fail in the first editor session, the
+ * live one: the rehearsal draws in a candidate session and passes, so the
+ * import fails only once it is applied in place, after the clear (ADR ARC-8).
+ */
+function failInTheLiveSession(failingIds: string[]): ModuleDeclaration {
+    let liveSessionSeen = false;
+    function failOnShapeAdded(eventBus: EventBus): void {
+        const live = !liveSessionSeen;
+        liveSessionSeen = true;
+        eventBus.on("shape.added", (event: { element: { id: string } }) => {
+            if (live && failingIds.includes(event.element.id)) {
+                throw new Error(`injected live failure at ${event.element.id}`);
+            }
+        });
+    }
+    failOnShapeAdded.$inject = ["eventBus"];
+    return { __init__: [failOnShapeAdded] };
+}
+
+/** Parses, but two elements share one id, so the rehearsal rejects it. */
+const DUPLICATE_ID_TEXT =
+    '{"domainStory":{"businessObjects":[{"id":"shape_1","type":"domainStory:actorPerson","x":0,"y":0},{"id":"shape_1","type":"domainStory:actorPerson","x":9,"y":9}],"title":"","description":"","version":"4.0.0"}}';
+
+/** The invoice story with its clerk moved below every other element. */
+function withClerkBelowTheInvoice(text: string): string {
+    const document = JSON.parse(text);
+    document.domainStory.businessObjects.find(
+        (element: { id: string }) => element.id === "shape_3001",
+    ).y = 300;
+    return JSON.stringify(document);
+}
+
 /** The ids of the invoice story, in the order its import drew them. */
 const INVOICE_ELEMENTS = [
     { id: "shape_3001", name: "Clerk" },
@@ -44,7 +81,7 @@ const INVOICE_ELEMENTS = [
 ];
 
 describe("the elements surface of a collaborative client", () => {
-    it("lists the groups first, then the other shapes and then the connections, with their labels and an annotation's text as names", async () => {
+    it("lists the groups first, then the actors, work objects and annotations, and then the activities and annotation links, with their labels and an annotation's text as names", async () => {
         const client = mountClient();
 
         await client.importText(buyingACinemaTicket);
@@ -101,18 +138,49 @@ describe("the elements surface of a collaborative client", () => {
         expect(deliveries).toEqual([]);
     });
 
-    it("reports nothing for a rejected import, which keeps the elements and the selection", async () => {
-        const client = mountClient();
+    it.each([
+        { rejectedBy: "the parser", text: "{" },
+        { rejectedBy: "the rehearsal", text: DUPLICATE_ID_TEXT },
+    ])(
+        "reports nothing for an import that $rejectedBy rejects, which keeps the elements and the selection",
+        async ({ text }) => {
+            const client = mountClient();
+            await client.importText(filingAnInvoice);
+            client.elements.reveal("shape_3002");
+            const deliveries: string[][] = [];
+            client.elements.onSelection((ids) => deliveries.push(ids));
+
+            await expect(client.importText(text)).rejects.toThrow();
+
+            expect(deliveries).toEqual([]);
+            expect(client.elements.list()).toEqual(INVOICE_ELEMENTS);
+            expect(client.elements.selection()).toEqual(["shape_3002"]);
+        },
+    );
+
+    it("reports the emptied selection once for an import rejected after the clear, and lists the previous story again", async () => {
+        const client = mountClient([failInTheLiveSession(["shape_1005"])]);
         await client.importText(filingAnInvoice);
         client.elements.reveal("shape_3002");
-        const deliveries: string[][] = [];
-        client.elements.onSelection((ids) => deliveries.push(ids));
+        const deliveries: { ids: string[]; listed: unknown[] }[] = [];
+        client.elements.onSelection((ids) =>
+            deliveries.push({ ids, listed: client.elements.list() }),
+        );
+        const consoleError = vi
+            .spyOn(console, "error")
+            .mockImplementation(() => {});
 
-        await expect(client.importText("{")).rejects.toThrow();
+        try {
+            await expect(
+                client.importText(buyingACinemaTicket),
+            ).rejects.toThrow("injected live failure at shape_1005");
+        } finally {
+            consoleError.mockRestore();
+        }
 
-        expect(deliveries).toEqual([]);
+        expect(deliveries).toEqual([{ ids: [], listed: INVOICE_ELEMENTS }]);
         expect(client.elements.list()).toEqual(INVOICE_ELEMENTS);
-        expect(client.elements.selection()).toEqual(["shape_3002"]);
+        expect(client.elements.selection()).toEqual([]);
     });
 });
 
@@ -123,17 +191,18 @@ describe("the content bounds of a collaborative client", () => {
 
     it("cover an actor's label below its icon", async () => {
         const client = mountClient();
-        await client.importText(filingAnInvoice);
+        await client.importText(withClerkBelowTheInvoice(filingAnInvoice));
 
         const content = client.contentBounds()!;
 
-        // The clerk's icon spans y 150 to 225; its label is drawn below.
+        // The clerk's icon spans y 300 to 375, below everything else; only
+        // its label, drawn under the icon, reaches further down.
         expect(client.elements.bounds("shape_3001")).toEqual({
             x: 200,
-            y: 150,
+            y: 300,
             width: 75,
             height: 75,
         });
-        expect(content.y + content.height).toBeGreaterThan(225);
+        expect(content.y + content.height).toBeGreaterThan(375);
     });
 });
