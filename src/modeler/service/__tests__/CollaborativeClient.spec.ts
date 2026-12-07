@@ -123,10 +123,49 @@ class InMemoryEngine implements CollaborativeEnginePort {
     }
 }
 
+/**
+ * Holds the task the client schedules for after the user action, as the
+ * browser holds a task until the running input handler has returned.
+ */
+class HeldTasks {
+    private readonly waiting: (() => void)[] = [];
+
+    readonly schedule = (run: () => void): void => {
+        this.waiting.push(run);
+    };
+
+    get count(): number {
+        return this.waiting.length;
+    }
+
+    /** Runs the oldest task, as the browser runs the next one. */
+    runNext(): void {
+        this.waiting.shift()?.();
+    }
+
+    /** The user action has ended: every task runs, each in its own turn. */
+    async endUserAction(): Promise<void> {
+        while (this.waiting.length > 0) {
+            this.runNext();
+            await settledMicrotasks();
+        }
+    }
+}
+
+/** Lets every pending Promise reaction run, as before the browser's next task. */
+function settledMicrotasks(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function titleOf(client: CollaborativeClient): string {
+    return JSON.parse(client.exportText()).domainStory.title;
+}
+
 interface Setup {
     client: CollaborativeClient;
     engines: InMemoryEngine[];
     reportedErrors: unknown[];
+    tasks: HeldTasks;
     engine(): InMemoryEngine;
 }
 
@@ -138,6 +177,7 @@ interface SetupOptions {
 function setup(options: SetupOptions = {}): Setup {
     const engines: InMemoryEngine[] = [];
     const reportedErrors: unknown[] = [];
+    const tasks = new HeldTasks();
     const client = new CollaborativeClient({
         meta: META,
         fitOnImport: options.fitOnImport ?? true,
@@ -148,11 +188,13 @@ function setup(options: SetupOptions = {}): Setup {
             return engine;
         },
         reportError: (error) => reportedErrors.push(error),
+        afterUserAction: tasks.schedule,
     });
     return {
         client,
         engines,
         reportedErrors,
+        tasks,
         engine: () => {
             const [engine] = engines;
             if (!engine) throw new Error("no engine mounted");
@@ -581,6 +623,176 @@ describe("CollaborativeClient", () => {
         });
     });
 
+    describe("the import queue", () => {
+        it("applies an import at rest within the call", () => {
+            const { client, tasks } = attachedSetup();
+
+            void client.importText(storyText("At rest"));
+
+            expect(titleOf(client)).toBe("At rest");
+            expect(tasks.count).toBe(0);
+        });
+
+        it("leaves the story untouched by an import requested inside a content delivery until the user action ends, then resolves with it applied", async () => {
+            const { client, engine, tasks } = attachedSetup();
+            let importing: Promise<unknown> | undefined;
+            const titlesInTheListener: string[] = [];
+            client.onContentChanged(() => {
+                importing ??= client.importText(storyText("Imported"));
+                titlesInTheListener.push(titleOf(client));
+            });
+            let settled = false;
+
+            engine().runCommand("Changed");
+            void importing?.then(() => (settled = true));
+            await settledMicrotasks();
+
+            expect(titlesInTheListener).toEqual(["Changed"]);
+            expect(titleOf(client)).toBe("Changed");
+            expect(settled).toBe(false);
+
+            await tasks.endUserAction();
+
+            await expect(importing).resolves.toEqual({ warnings: [] });
+            expect(titleOf(client)).toBe("Imported");
+            expect(client.getViewState()).toEqual(FITTED_VIEWPORT);
+        });
+
+        it("keeps the call order, also of an import requested once the user action has returned while an earlier one waits", async () => {
+            const { client, engine, tasks } = attachedSetup();
+            const settledInOrder: string[] = [];
+            let first: Promise<unknown> | undefined;
+            client.onContentChanged(() => {
+                first ??= client
+                    .importText(storyText("Before"))
+                    .then(() =>
+                        settledInOrder.push("the document from before"),
+                    );
+            });
+
+            engine().runCommand("Changed");
+            const second = client
+                .importText(storyText("Echo"))
+                .then(() => settledInOrder.push("the echo"));
+
+            expect(titleOf(client)).toBe("Changed");
+
+            await tasks.endUserAction();
+            await Promise.all([first, second]);
+
+            expect(settledInOrder).toEqual([
+                "the document from before",
+                "the echo",
+            ]);
+            expect(titleOf(client)).toBe("Echo");
+        });
+
+        it("starts the next import only once the Promise of the one before has settled", async () => {
+            const { client, engine, tasks } = attachedSetup();
+            const titlesWhenSettled: string[] = [];
+            client.onContentChanged(() => {
+                void client
+                    .importText(storyText("First"))
+                    .then(() => titlesWhenSettled.push(titleOf(client)));
+                void client
+                    .importText(storyText("Second"))
+                    .then(() => titlesWhenSettled.push(titleOf(client)));
+            });
+            engine().runCommand("Changed");
+
+            await tasks.endUserAction();
+
+            expect(titlesWhenSettled).toEqual(["First", "Second"]);
+        });
+
+        it("settles a text that is no story document in its turn, and the next import runs", async () => {
+            const { client, engine, tasks } = attachedSetup();
+            const settledInOrder: string[] = [];
+            client.onContentChanged(() => {
+                void client
+                    .importText(storyText("Before"))
+                    .then(() => settledInOrder.push("Before"));
+                client
+                    .importText('{"domainStory":')
+                    .catch((error: Error) =>
+                        settledInOrder.push(error.message),
+                    );
+                void client
+                    .importText(storyText("After"))
+                    .then(() => settledInOrder.push("After"));
+            });
+            engine().runCommand("Changed");
+
+            await tasks.endUserAction();
+
+            expect(settledInOrder).toEqual([
+                "Before",
+                "The text is not a story document: it is not JSON",
+                "After",
+            ]);
+            expect(titleOf(client)).toBe("After");
+        });
+
+        it("settles what the engine rejects in its turn, and the next import runs", async () => {
+            const { client, engine, tasks } = attachedSetup();
+            const settledInOrder: string[] = [];
+            client.onContentChanged(() => {
+                client
+                    .importText(storyText("Rejected"))
+                    .catch((error: Error) =>
+                        settledInOrder.push(error.message),
+                    );
+                void client
+                    .importText(storyText("After"))
+                    .then(() => settledInOrder.push("After"));
+            });
+            engine().runCommand("Changed");
+            engine().rejectNextImport = true;
+
+            tasks.runNext();
+            engine().rejectNextImport = false;
+            await tasks.endUserAction();
+
+            expect(settledInOrder).toEqual(["rejected by the engine", "After"]);
+            expect(titleOf(client)).toBe("After");
+        });
+
+        it("lets an import requested while an import at rest runs wait for its turn", async () => {
+            let nested: Promise<unknown> | undefined;
+            const { client, tasks } = attachedSetup({
+                freeAreaInsets: () => {
+                    nested ??= client.importText(storyText("Nested"));
+                    return { top: 0, right: 0, bottom: 0, left: 0 };
+                },
+            });
+
+            await client.importText(storyText("At rest"));
+
+            expect(titleOf(client)).toBe("At rest");
+
+            await tasks.endUserAction();
+
+            await expect(nested).resolves.toEqual({ warnings: [] });
+            expect(titleOf(client)).toBe("Nested");
+        });
+
+        it("delivers no content change while a waiting import runs", async () => {
+            const { client, engine, tasks } = attachedSetup();
+            let calls = 0;
+            client.onContentChanged(() => {
+                calls += 1;
+                if (calls === 1) void client.importText(storyText("A"));
+            });
+            engine().runCommand("Changed");
+            engine().changeDuringImport = true;
+
+            await tasks.endUserAction();
+
+            expect(titleOf(client)).toBe("A");
+            expect(calls).toBe(1);
+        });
+    });
+
     describe("destroy", () => {
         it("destroys the engine and unsubscribes from it", () => {
             const { client, engine } = attachedSetup();
@@ -625,6 +837,62 @@ describe("CollaborativeClient", () => {
             await expect(client.importText(storyText("A"))).rejects.toThrow(
                 new Error("The client has been destroyed"),
             );
+        });
+
+        it("rejects every waiting import in call order, and imports nothing afterwards", async () => {
+            const { client, engine, tasks } = attachedSetup();
+            const settledInOrder: string[] = [];
+            client.onContentChanged(() => {
+                client
+                    .importText(storyText("First"))
+                    .catch((error: Error) =>
+                        settledInOrder.push(`first: ${error.message}`),
+                    );
+                client
+                    .importText(storyText("Second"))
+                    .catch((error: Error) =>
+                        settledInOrder.push(`second: ${error.message}`),
+                    );
+            });
+            engine().runCommand("Changed");
+
+            client.destroy();
+            await tasks.endUserAction();
+
+            expect(settledInOrder).toEqual([
+                "first: The client was destroyed before the import ran",
+                "second: The client was destroyed before the import ran",
+            ]);
+            expect(engine().story.domainStory.title).toBe("Changed");
+        });
+
+        it("rejects the imports that wait only after the running one has settled, when its fit destroys the client", async () => {
+            const settledInOrder: string[] = [];
+            const { client, engine, tasks } = attachedSetup({
+                freeAreaInsets: () => {
+                    client.destroy();
+                    return { top: 0, right: 0, bottom: 0, left: 0 };
+                },
+            });
+            client.onContentChanged(() => {
+                void client
+                    .importText(storyText("First"))
+                    .then(() => settledInOrder.push("first: imported"));
+                client
+                    .importText(storyText("Second"))
+                    .catch((error: Error) =>
+                        settledInOrder.push(`second: ${error.message}`),
+                    );
+            });
+            engine().runCommand("Changed");
+
+            await tasks.endUserAction();
+
+            expect(settledInOrder).toEqual([
+                "first: imported",
+                "second: The client was destroyed before the import ran",
+            ]);
+            expect(engine().destroyCount).toBe(1);
         });
 
         it("has no view state after it was destroyed", () => {
