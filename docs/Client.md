@@ -640,7 +640,7 @@ A host that embeds every notation through the collaborative-modeler contract
 of `@miragon/modeler-api` uses the `egon-core/collaborative` entry instead of
 `EgonClient` ([ADR API-4](adr/public-api.md#api-4)). The client it creates
 runs on the same engine as `EgonClient`, passes the story document as text,
-and meets the contract's laws.
+and meets the contract's laws and its recommendations.
 
 ```ts
 import {
@@ -734,7 +734,7 @@ contract's names and defaults, plus `additionalModules`:
   takes such a state back; it is no change of the story and never commits
   an open label editor or activity popup.
 
-### Elements and content bounds
+### Elements, content bounds and gestures
 
 - `elements` is one frozen object for the client's life. `list()` gives each
   actor, work object, activity, annotation, annotation link and group once,
@@ -758,6 +758,18 @@ contract's names and defaults, plus `additionalModules`:
   in a container without a size it is the union of the element boxes. It is
   `undefined` for a story without elements, before `attachTo` and after
   `destroy()`.
+- `interaction` reports whether the user holds a gesture on the canvas: a
+  drag or placement with the pointer, such as moving, resizing or connecting
+  elements, a lasso selection, or placing an element from the palette.
+  `active()` reads it, and `onChange(listener)` reports each change. A drag
+  counts once its press has moved past diagram-js's drag threshold; a pan of
+  the view, a tool that is only armed, an open label editor or activity
+  popup, and keys never count. A drop reports `false` after its change has
+  reached `onContentChanged`, so a host that reads the story when it hears
+  `false` reads the drop. A host with a live sync defers a remote import
+  while a gesture runs; an import that runs anyway cancels the gesture
+  first and reports `false`. An import whose text is rejected before the
+  canvas changes leaves the gesture running.
 
 ### Extensions
 
@@ -836,5 +848,4 @@ JSON, that the import refuses, or that is not in the EGN 4.0.0 shape that
 ### Not offered
 
 The client offers neither the contract's read-only viewer (`meta.editable`
-is always `true`) nor its `appearance` surface. It does not offer the
-`interaction` surface yet either.
+is always `true`) nor its `appearance` surface.
