@@ -78,7 +78,7 @@ const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
                     detail: /^startGesture is undefined — that an import from the change listener of a drop/,
                 },
             ],
-            reason: "the harness has no startGesture yet; there is no import queue",
+            reason: "the harness has no startGesture yet",
         },
     "drag start (recommended, 1.6): an import from the selection listener at the start of a move or a palette create runs once the drag has started, and then ends it":
         {
@@ -88,21 +88,17 @@ const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
                     detail: /^startGesture is undefined — that an import from the selection listener at a drag's start/,
                 },
             ],
-            reason: "the harness has no startGesture yet; there is no import queue",
+            reason: "the harness has no startGesture yet",
         },
     "user action (recommended, 1.6): an import from the selection listener of a delete, an undo or a redo waits until the command has finished, and imports keep their call order":
         {
             shortfalls: [
                 {
-                    kind: "advises",
-                    detail: /^an import met the user's running command: .* the first ran before the command had finished \(the importText call in the change listener replaced the document at once\)/,
-                },
-                {
                     kind: "skips",
                     detail: /^the modeler exposes no elements surface \(optional\) — imports from the selection listener during a delete, an undo and a redo were not checked$/,
                 },
             ],
-            reason: "there is no import queue: an import from a change listener replaces the story inside the command",
+            reason: "no elements surface yet",
         },
     "pan (recommended, 1.6): a pan is no gesture, and it runs on through an import from the current view, the one the import left or the one the host restores":
         {

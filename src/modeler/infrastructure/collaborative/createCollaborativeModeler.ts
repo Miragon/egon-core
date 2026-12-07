@@ -10,6 +10,7 @@ import {
 import { CollaborativeClient } from "../../service/CollaborativeClient";
 import { reportPostCommitError } from "../../../shared/infrastructure/reportError";
 import { DiagramJsCollaborativeEngine } from "./DiagramJsCollaborativeEngine";
+import { NextTaskScheduler } from "./NextTaskScheduler";
 
 /** The notation id of Domain Storytelling under the contract. */
 export const DOMAIN_STORY_NOTATION = "domain-story";
@@ -69,6 +70,7 @@ export function createCollaborativeModeler(
             });
         },
         reportError: reportPostCommitError,
+        afterUserAction: new NextTaskScheduler().schedule,
     });
 }
 

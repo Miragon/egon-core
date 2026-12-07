@@ -4,6 +4,9 @@ import type {
 } from "../domain/ports/CollaborativeEnginePort";
 import { Viewport } from "../domain/model/Viewport";
 import { FreeAreaInsets } from "../domain/model/FreeArea";
+import { ClientLifecycle } from "../domain/model/ClientLifecycle";
+import { ImportQueue } from "../domain/model/ImportQueue";
+import { HostListeners } from "./HostListeners";
 import {
     formatStoryDocumentText,
     parseStoryDocumentText,
@@ -40,6 +43,17 @@ export interface CollaborativeClientSetup {
     readonly mountEngine: (host: Element) => CollaborativeEnginePort;
     /** Where a failing host listener goes, so the next listener still runs. */
     readonly reportError: (error: unknown) => void;
+    /**
+     * Runs `run` once the running user action has finished, the steps it
+     * schedules for later included: in a later task, in call order.
+     */
+    readonly afterUserAction: (run: () => void) => void;
+}
+
+interface ImportRequest {
+    readonly text: string;
+    readonly resolve: (result: CollaborativeImportResult) => void;
+    readonly reject: (error: unknown) => void;
 }
 
 /**
@@ -53,11 +67,13 @@ export class CollaborativeClient {
     private readonly freeAreaInsets?: () => unknown;
     private readonly mountEngine: CollaborativeClientSetup["mountEngine"];
     private readonly reportError: CollaborativeClientSetup["reportError"];
-    private readonly contentListeners = new Set<() => void>();
+    private readonly afterUserAction: CollaborativeClientSetup["afterUserAction"];
+    private readonly lifecycle = new ClientLifecycle();
+    private readonly imports = new ImportQueue<ImportRequest>();
+    private readonly contentListeners: HostListeners<[]>;
     private engine?: CollaborativeEnginePort;
     private stopFollowingStoryChanges?: () => void;
     private importing = false;
-    private destroyed = false;
 
     constructor(setup: CollaborativeClientSetup) {
         this.meta = setup.meta;
@@ -65,6 +81,11 @@ export class CollaborativeClient {
         this.freeAreaInsets = setup.freeAreaInsets;
         this.mountEngine = setup.mountEngine;
         this.reportError = setup.reportError;
+        this.afterUserAction = setup.afterUserAction;
+        this.contentListeners = new HostListeners(
+            this.lifecycle,
+            this.reportError,
+        );
     }
 
     attachTo(host: Element): void {
@@ -80,10 +101,89 @@ export class CollaborativeClient {
     }
 
     /**
-     * Async only because the contract is: the import itself runs before this
-     * returns, so a rejected text leaves the story as it was (ADR DOC-2).
+     * An import at rest runs before this returns, so a rejected text leaves
+     * the story as it was (ADR DOC-2). One requested during a delivery of
+     * the client's listeners, or while an earlier one waits or runs, waits
+     * until the user action has finished and every import before it has
+     * settled (ADR API-4).
      */
-    async importText(text: string): Promise<CollaborativeImportResult> {
+    importText(text: string): Promise<CollaborativeImportResult> {
+        try {
+            this.requireEngine("importing");
+        } catch (error) {
+            return Promise.reject(error);
+        }
+        return new Promise((resolve, reject) => {
+            const request: ImportRequest = { text, resolve, reject };
+            const turn = this.imports.request(
+                request,
+                this.lifecycle.delivering,
+            );
+            if (turn === "now") {
+                this.runImport(request);
+            } else {
+                // One task per waiting import: each runs in a task of its
+                // own, so the reactions to the Promise before it have run.
+                this.afterUserAction(() => this.runNextImport());
+            }
+        });
+    }
+
+    exportText(): string {
+        return formatStoryDocumentText(
+            this.requireEngine("exporting").export(),
+        );
+    }
+
+    onContentChanged(listener: () => void): () => void {
+        return this.contentListeners.add(listener);
+    }
+
+    /** `undefined` until the client is attached, and after it is destroyed. */
+    getViewState(): unknown {
+        return this.lifecycle.closed ? undefined : this.engine?.getViewport();
+    }
+
+    setViewState(state: unknown): void {
+        const viewport = Viewport.fromViewState(state);
+        this.requireEngine("setting the view state").setViewport(
+            viewport.toPlainObject(),
+        );
+    }
+
+    destroy(): void {
+        if (!this.lifecycle.close()) {
+            return;
+        }
+        this.contentListeners.clear();
+        for (const waiting of this.imports.close()) {
+            waiting.reject(
+                new Error("The client was destroyed before the import ran"),
+            );
+        }
+        this.stopFollowingStoryChanges?.();
+        this.engine?.destroy();
+    }
+
+    private runNextImport(): void {
+        const request = this.imports.takeNext();
+        if (request) {
+            this.runImport(request);
+        }
+    }
+
+    /** The text is parsed only now, so imports settle in call order. */
+    private runImport(request: ImportRequest): void {
+        try {
+            request.resolve(this.importAndFit(request.text));
+        } catch (error) {
+            request.reject(error);
+        } finally {
+            this.imports.finished();
+        }
+    }
+
+    private importAndFit(text: string): CollaborativeImportResult {
         const engine = this.requireEngine("importing");
         const parsedDocument = parseStoryDocumentText(text);
         this.importing = true;
@@ -108,58 +208,12 @@ export class CollaborativeClient {
         };
     }
 
-    exportText(): string {
-        return formatStoryDocumentText(
-            this.requireEngine("exporting").export(),
-        );
-    }
-
-    onContentChanged(listener: () => void): () => void {
-        this.contentListeners.add(listener);
-        return () => {
-            this.contentListeners.delete(listener);
-        };
-    }
-
-    /** `undefined` until the client is attached, and after it is destroyed. */
-    getViewState(): unknown {
-        return this.destroyed ? undefined : this.engine?.getViewport();
-    }
-
-    setViewState(state: unknown): void {
-        const viewport = Viewport.fromViewState(state);
-        this.requireEngine("setting the view state").setViewport(
-            viewport.toPlainObject(),
-        );
-    }
-
-    destroy(): void {
-        if (this.destroyed) {
-            return;
-        }
-        this.destroyed = true;
-        this.contentListeners.clear();
-        this.stopFollowingStoryChanges?.();
-        this.engine?.destroy();
-    }
-
     private deliverContentChanged(): void {
         // An import is never a content change (contract law L1).
         if (this.importing) {
             return;
         }
-        for (const listener of [...this.contentListeners]) {
-            // An earlier listener may have unsubscribed this one, or destroyed
-            // the client, which clears every subscription.
-            if (!this.contentListeners.has(listener)) {
-                continue;
-            }
-            try {
-                listener();
-            } catch (error) {
-                this.reportError(error);
-            }
-        }
+        this.contentListeners.deliver();
     }
 
     /**
@@ -187,7 +241,7 @@ export class CollaborativeClient {
     }
 
     private assertNotDestroyed(): void {
-        if (this.destroyed) {
+        if (this.lifecycle.closed) {
             throw new Error("The client has been destroyed");
         }
     }
