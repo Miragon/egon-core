@@ -6,6 +6,7 @@ import type {
     EditorSessionPort,
     PreparedStory,
     SessionColorPicker,
+    SessionCommandStack,
     SessionExporter,
     SessionFollower,
     SessionGesture,
@@ -13,6 +14,7 @@ import type {
     SessionImporter,
     SessionInteraction,
     SessionNotifications,
+    SessionStoryState,
     SessionViewport,
     SuspendedInteraction,
 } from "../../modeler/domain/ports/EditorSessionPort";
@@ -21,6 +23,7 @@ import { reopenInput } from "../../modeler/domain/model/InteractionInput";
 import { Dictionary } from "../../story/domain/dictionary";
 import type { IconSet } from "../../story/domain/iconSet";
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
+import { WRITTEN_EGN_VERSION } from "../../story/domain/storyDocument";
 import { InjectedFailures } from "./Subscriptions";
 
 /** The view a session starts with, before it shows a story. */
@@ -60,7 +63,10 @@ export type FakeSessionStep =
     | "cancelColorPicker"
     | "suspendInteraction"
     | "resumeInteraction"
-    | "cancelGesture";
+    | "cancelGesture"
+    | "readStoryState"
+    | "restoreStoryState"
+    | "readCommandStack";
 
 export interface FakePreparedStory extends PreparedStory {
     readonly document: DomainStoryDocument;
@@ -89,6 +95,10 @@ export class FakeSession {
      * drag threshold yet.
      */
     heldGesture = false;
+    /** Whether a diagram-js command, an undo or a redo runs right now. */
+    commandRunning = false;
+    importedVersion = "";
+    dirty = false;
     disposed = false;
     private readonly published: FakeSessionNotification[] = [];
 
@@ -121,9 +131,12 @@ export class FakeSession {
  * - a session hands on only what the host registered, never the artwork its
  *   story document brought (ADR ICO-7);
  * - promoting returns the session that was active;
- * - clearing a session empties its story, retires its open color-picker
- *   request and keeps its view, so it draws a story again; only the active
- *   session can be renewed, and it stays active (ADR ARC-8);
+ * - clearing a session empties its story, leaves it without unsaved
+ *   changes, retires its open color-picker request and keeps its view, so
+ *   it draws a story again; only the active session can be renewed, and it
+ *   stays active (ADR ARC-8);
+ * - drawing a story records the version its document states, while an
+ *   export writes the current version (ADR DOC-1);
  * - a suspended interaction reopens only on the element with the same id:
  *   a label editor on an element that is no connection, an activity popup
  *   on an activity (ADR EDT-7).
@@ -138,11 +151,13 @@ export class FakeSession {
  * - a disposed session refuses every change;
  * - a session is cleared only once its interaction is suspended and its
  *   held gesture cancelled, as ADR ARC-8 orders, because the real port
- *   would go on dragging elements the clear removed.
+ *   would go on dragging elements the clear removed, and only while no
+ *   command runs in it, whose rest would act on the emptied session.
  * Preparing ignores the host's registrations, which the real port reads to
  * repair icon names with whitespace, and the fake exports only the icon set
  * it drew with, without the used icons the real export adds (ADR ICO-4).
- * A step armed with `failNext` throws before it changes anything.
+ * A step armed with `failNext` throws before it changes anything; armed
+ * again, it throws once more.
  */
 export class FakeEditorSessionPort implements EditorSessionPort<
     FakeSession,
@@ -213,6 +228,11 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     clear(session: FakeSession): void {
         this.failures.throwIfArmed("clear");
         this.requireUsable(session);
+        if (session.commandRunning) {
+            throw new Error(
+                `${session.name} runs a command and cannot be cleared`,
+            );
+        }
         if (session.heldGesture) {
             throw new Error(
                 `${session.name} holds a gesture and cannot be cleared`,
@@ -224,6 +244,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
             );
         }
         session.story = undefined;
+        session.dirty = false;
         session.openColorRequest = undefined;
     }
 
@@ -259,6 +280,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
                     .hostRegistrations()
                     .iconSetFor(documentIconSet(prepared.document));
                 session.iconCatalog.receiveDocumentIconSet(iconSet);
+                session.importedVersion = prepared.document.domainStory.version;
                 session.story = {
                     ...structuredClone(prepared.document),
                     iconSet: {
@@ -275,7 +297,14 @@ export class FakeEditorSessionPort implements EditorSessionPort<
         return {
             createDocument: () => {
                 this.failures.throwIfArmed("createDocument");
-                return structuredClone(session.story ?? emptyStory());
+                const document = structuredClone(session.story ?? emptyStory());
+                return {
+                    ...document,
+                    domainStory: {
+                        ...document.domainStory,
+                        version: WRITTEN_EGN_VERSION,
+                    },
+                };
             },
         };
     }
@@ -371,6 +400,33 @@ export class FakeEditorSessionPort implements EditorSessionPort<
             cancelHeld: () => {
                 this.failures.throwIfArmed("cancelGesture");
                 session.heldGesture = false;
+            },
+        };
+    }
+
+    storyState(session: FakeSession): SessionStoryState {
+        return {
+            read: () => {
+                this.failures.throwIfArmed("readStoryState");
+                return {
+                    importedVersion: session.importedVersion,
+                    dirty: session.dirty,
+                };
+            },
+            restore: ({ importedVersion, dirty }) => {
+                this.failures.throwIfArmed("restoreStoryState");
+                this.requireUsable(session);
+                session.importedVersion = importedVersion;
+                session.dirty = dirty;
+            },
+        };
+    }
+
+    commandStack(session: FakeSession): SessionCommandStack {
+        return {
+            isRunning: () => {
+                this.failures.throwIfArmed("readCommandStack");
+                return session.commandRunning;
             },
         };
     }

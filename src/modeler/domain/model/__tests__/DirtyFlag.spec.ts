@@ -61,6 +61,42 @@ describe("the dirty flag of an editor session", () => {
         expect(flag.dirty).toBe(false);
     });
 
+    describe("restored after the story was drawn again from its export (ADR ARC-8)", () => {
+        it("stays dirty when it was dirty, also once the history is empty again, because the changes are no longer on it", () => {
+            const flag = new DirtyFlag();
+
+            flag.restore(true);
+            expect(flag.dirty).toBe(true);
+
+            flag.historyChanged(true);
+            flag.historyChanged(false);
+            expect(flag.dirty).toBe(true);
+        });
+
+        it("is clean when it was clean, and dirty again with the next command", () => {
+            const flag = new DirtyFlag();
+            flag.iconSetEdited();
+
+            flag.restore(false);
+            expect(flag.dirty).toBe(false);
+
+            flag.historyChanged(true);
+            expect(flag.dirty).toBe(true);
+            flag.historyChanged(false);
+            expect(flag.dirty).toBe(false);
+        });
+
+        it("forgets a restored change once marked clean, as when the session begins anew", () => {
+            const flag = new DirtyFlag();
+            flag.restore(true);
+
+            flag.markClean();
+            flag.historyChanged(false);
+
+            expect(flag.dirty).toBe(false);
+        });
+    });
+
     it("counts an icon-set edit made after it was marked clean", () => {
         const flag = new DirtyFlag();
         flag.markClean();

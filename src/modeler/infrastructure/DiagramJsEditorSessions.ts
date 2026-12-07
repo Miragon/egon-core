@@ -1,22 +1,29 @@
+import type CommandStack from "diagram-js/lib/command/CommandStack";
+
 import type {
     EditorSessionPort,
     SessionColorPicker,
+    SessionCommandStack,
     SessionExporter,
     SessionGesture,
     SessionIconCatalog,
     SessionImporter,
     SessionInteraction,
     SessionNotifications,
+    SessionStoryState,
     SessionViewport,
 } from "../domain/ports/EditorSessionPort";
 import type { FreeAreaInsets } from "../domain/model/FreeArea";
 import type { IconDictionaryService } from "../../iconSet/service";
+import type { DirtyFlagService } from "../service/DirtyFlagService";
+import type { DomainStoryPropertiesService } from "../service/DomainStoryPropertiesService";
 import type {
     DomainStoryExportService,
     DomainStoryImportService,
     PreparedImport,
 } from "../../story/service";
 import type { ColorPickerCoordinator } from "./color-picker/ColorPickerCoordinator";
+import { isCommandRunning } from "./command-stack/runningCommand";
 import type { EditorSession, EditorSessionOwner } from "./EditorSessionOwner";
 import { fireEditorEvent } from "./events/editorEvents";
 import type { GestureTracker } from "./gesture/GestureTracker";
@@ -136,5 +143,32 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
     gesture(session: EditorSession): SessionGesture {
         const tracker = session.diagram.get<GestureTracker>("gestureTracker");
         return { cancelHeld: () => tracker.cancelHeld() };
+    }
+
+    storyState(session: EditorSession): SessionStoryState {
+        const properties = session.diagram.get<DomainStoryPropertiesService>(
+            "domainStoryPropertiesService",
+        );
+        const dirtyFlag = session.diagram.get<DirtyFlagService>(
+            "domainStoryDirtyFlagService",
+        );
+        const importService = session.diagram.get<DomainStoryImportService>(
+            "domainStoryImportService",
+        );
+        return {
+            read: () => ({
+                importedVersion: properties.getVersion(),
+                dirty: dirtyFlag.dirty,
+            }),
+            restore: ({ importedVersion, dirty }) => {
+                importService.restoreImportedVersion(importedVersion);
+                dirtyFlag.restore(dirty);
+            },
+        };
+    }
+
+    commandStack(session: EditorSession): SessionCommandStack {
+        const commandStack = session.diagram.get<CommandStack>("commandStack");
+        return { isRunning: () => isCommandRunning(commandStack) };
     }
 }

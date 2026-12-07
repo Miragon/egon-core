@@ -449,6 +449,35 @@ describe("FakeEditorSessionPort", () => {
         viewport.set({ x: 1, y: 2, width: 3, height: 4 });
         expect(viewport.get()).toEqual({ x: 1, y: 2, width: 3, height: 4 });
     });
+
+    it("fails a step armed twice twice, in the order the failures were armed, and then works", () => {
+        const port = new FakeEditorSessionPort();
+        const first = new Error("first");
+        const second = new Error("second");
+        port.failNext("setViewport", first);
+        port.failNext("setViewport", second);
+        const viewport = port.viewport(port.active());
+        const view = { x: 1, y: 2, width: 3, height: 4 };
+
+        expect(() => viewport.set(view)).toThrow(first);
+        expect(() => viewport.set(view)).toThrow(second);
+        viewport.set(view);
+        expect(viewport.get()).toEqual(view);
+    });
+
+    it("clears a session only while no command runs in it (ADR ARC-8)", () => {
+        const port = new FakeEditorSessionPort();
+        const session = port.active();
+        const importer = port.importer(session);
+        importer.materialize(importer.prepare(document()));
+        session.commandRunning = true;
+
+        expect(port.commandStack(session).isRunning()).toBe(true);
+        expect(() => port.clear(session)).toThrow(
+            "session_1 runs a command and cannot be cleared",
+        );
+        expect(session.story?.domainStory.title).toBe("story");
+    });
 });
 
 describeEditorSessionPortContract("FakeEditorSessionPort", () => {

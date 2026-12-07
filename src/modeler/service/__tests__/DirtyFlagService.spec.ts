@@ -41,6 +41,18 @@ describe("DirtyFlagService", () => {
         expect(seen).toEqual([false, true, false, true, false]);
     });
 
+    it("restores the flag a story drawn again had before, and notifies its change (ADR ARC-8)", () => {
+        const dirtyFlag = new DirtyFlagService();
+        const seen: boolean[] = [];
+        dirtyFlag.onDirtyChange((dirty) => seen.push(dirty));
+
+        dirtyFlag.restore(true);
+        dirtyFlag.historyChanged(false);
+        dirtyFlag.restore(false);
+
+        expect(seen).toEqual([false, true, false]);
+    });
+
     it("stops notifying a listener that unsubscribed", () => {
         const dirtyFlag = new DirtyFlagService();
         const seen: boolean[] = [];

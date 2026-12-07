@@ -37,6 +37,14 @@ export class DomainStoryPropertiesService {
         this.unknownFields = unknownFields;
     }
 
+    /**
+     * The version a story drawn again from its export was first imported
+     * with, which the export overwrote (ADR ARC-8).
+     */
+    restoreVersion(version: string): void {
+        this.version = version;
+    }
+
     getTitle(): string {
         return this.title;
     }

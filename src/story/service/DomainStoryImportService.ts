@@ -166,6 +166,15 @@ export class DomainStoryImportService {
         );
     }
 
+    /**
+     * States again the version a story drawn again from its export was first
+     * imported with, because the export writes the current one (ADR ARC-8).
+     */
+    restoreImportedVersion(version: string): void {
+        this.versionBanner.show(version);
+        this.propertiesService.restoreVersion(version);
+    }
+
     private createShape(
         prepared: PreparedShape,
         groupElements: Map<string, ElementLike>,

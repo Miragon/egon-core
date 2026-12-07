@@ -223,6 +223,51 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
         expect({ x: actor.x, y: actor.y }).toEqual(before);
     });
 
+    it("restores the imported version, which the version banner shows again", () => {
+        const { port, live } = begin();
+        const snapshot = port.exporter(live).createDocument();
+        port.clear(live);
+        const importer = port.importer(live);
+        importer.materialize(importer.prepare(snapshot));
+        expect(container!.textContent).toContain("Version 4.0.0");
+
+        port.storyState(live).restore({
+            importedVersion: "3.0.0",
+            dirty: false,
+        });
+
+        expect(container!.textContent).toContain("Version 3.0.0");
+        expect(container!.textContent).not.toContain("Version 4.0.0");
+    });
+
+    it("keeps a restored unsaved change through a command and its undo, which the undo history never held", () => {
+        const { port, live } = begin();
+        port.storyState(live).restore({
+            importedVersion: "4.0.0",
+            dirty: true,
+        });
+
+        live.diagram
+            .get<Modeling>("modeling")
+            .moveShape(actorOf(live), { x: 10, y: 0 });
+        live.diagram.get<CommandStack>("commandStack").undo();
+
+        expect(port.storyState(live).read().dirty).toBe(true);
+    });
+
+    it("reports the command that runs to a listener inside it, and none once it ended", () => {
+        const { port, live } = begin();
+        const seen: boolean[] = [];
+        live.eventBus.on("shape.remove", () => {
+            seen.push(port.commandStack(live).isRunning());
+        });
+
+        live.diagram.get<Modeling>("modeling").removeShape(actorOf(live));
+
+        expect(seen).toEqual([true]);
+        expect(port.commandStack(live).isRunning()).toBe(false);
+    });
+
     it("renews the active session for every listener, and for none that stopped listening", () => {
         const { port, live } = begin();
         const first: EditorSession[] = [];

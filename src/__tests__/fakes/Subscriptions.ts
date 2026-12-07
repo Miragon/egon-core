@@ -49,18 +49,23 @@ export class Subscriptions<
     }
 }
 
-/** One-shot failures a spec arms on a port method, as a broken adapter would. */
+/**
+ * One-shot failures a spec arms on a port method, as a broken adapter would.
+ * A method armed twice fails twice, in the order the failures were armed.
+ */
 export class InjectedFailures<Method extends string> {
-    private readonly armed = new Map<Method, unknown>();
+    private readonly armed = new Map<Method, readonly unknown[]>();
 
     failNext(method: Method, error: unknown): void {
-        this.armed.set(method, error);
+        this.armed.set(method, [...(this.armed.get(method) ?? []), error]);
     }
 
     throwIfArmed(method: Method): void {
-        if (!this.armed.has(method)) return;
-        const error = this.armed.get(method);
-        this.armed.delete(method);
+        const armed = this.armed.get(method);
+        if (!armed) return;
+        const [error, ...rest] = armed;
+        if (rest.length > 0) this.armed.set(method, rest);
+        else this.armed.delete(method);
         throw error;
     }
 }
