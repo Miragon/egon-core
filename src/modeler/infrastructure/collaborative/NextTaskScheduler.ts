@@ -1,7 +1,7 @@
 /**
  * Runs each scheduled function in a task of its own, in call order: after
- * the input handler that scheduled it has returned, the steps a user action
- * schedules for later in the same dispatch included. A message task rather
+ * the input handler that scheduled it has returned, every listener of the
+ * same input dispatch included. A message task rather
  * than a timer, because browsers throttle chained timers in hidden tabs,
  * where collaborative hosts still import. One per client (ADR ARC-5).
  */

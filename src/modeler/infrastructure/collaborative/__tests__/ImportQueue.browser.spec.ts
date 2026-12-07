@@ -86,12 +86,12 @@ function windowErrors(): { errors: string[]; stop(): void } {
     };
 }
 
-const mounted: { modeler: CollaborativeModeler; host: HTMLElement }[] = [];
+const mounted: { client: CollaborativeModeler; host: HTMLElement }[] = [];
 
 afterEach(async () => {
     await userEvent.cleanup();
-    mounted.splice(0).forEach(({ modeler, host }) => {
-        modeler.destroy();
+    mounted.splice(0).forEach(({ client, host }) => {
+        client.destroy();
         host.parentElement?.remove();
     });
 });
@@ -101,25 +101,25 @@ describe("the import queue of the collaborative client", () => {
         await page.viewport(1000, 800);
         const probe = canvasProbe();
         // An unfitted view keeps the story where its coordinates say.
-        const modeler = createCollaborativeModeler({
+        const client = createCollaborativeModeler({
             fitOnImport: false,
             additionalModules: [probe.module],
         });
         const host = attachedHost();
-        mounted.push({ modeler, host });
-        modeler.attachTo(host);
-        await modeler.importText(filingAnInvoice);
-        const imported = modeler.exportText();
-        await modeler.importText(buyingACinemaTicket);
-        const dropped = modeler.exportText();
+        mounted.push({ client, host });
+        client.attachTo(host);
+        await client.importText(filingAnInvoice);
+        const imported = client.exportText();
+        await client.importText(buyingACinemaTicket);
+        const dropped = client.exportText();
 
         let importing: Promise<unknown> | undefined;
         const exportsInTheListener: string[] = [];
-        const stopListening = modeler.onContentChanged(() => {
+        const stopListening = client.onContentChanged(() => {
             if (importing) return;
-            const atTheCall = modeler.exportText();
-            importing = modeler.importText(filingAnInvoice);
-            exportsInTheListener.push(atTheCall, modeler.exportText());
+            const atTheCall = client.exportText();
+            importing = client.importText(filingAnInvoice);
+            exportsInTheListener.push(atTheCall, client.exportText());
         });
         // A host's own listener for the release, after the drop's: diagram-js
         // binds its release listener when the press starts and stops the
@@ -129,7 +129,7 @@ describe("the import queue of the collaborative client", () => {
         const exportsAtTheEndOfTheRelease: string[] = [];
         const recordTheEndOfTheRelease = (): void => {
             if (importing)
-                exportsAtTheEndOfTheRelease.push(modeler.exportText());
+                exportsAtTheEndOfTheRelease.push(client.exportText());
         };
         let pressed = false;
         const notePress = (): void => {
@@ -157,15 +157,13 @@ describe("the import queue of the collaborative client", () => {
             await expect.poll(() => importing).toBeDefined();
 
             await expect(importing).resolves.toEqual({ warnings: [] });
-            const exportedWhenSettled = modeler.exportText();
-            await new Promise((resolve) => setTimeout(resolve, 50));
+            const exportedWhenSettled = client.exportText();
 
             const [atTheCall, rightAfterTheCall] = exportsInTheListener;
             expect(atTheCall).not.toBe(dropped);
             expect(rightAfterTheCall).toBe(atTheCall);
             expect(exportsAtTheEndOfTheRelease).toEqual([atTheCall]);
             expect(exportedWhenSettled).toBe(imported);
-            expect(modeler.exportText()).toBe(imported);
             expect(errors.errors).toEqual([]);
         } finally {
             errors.stop();

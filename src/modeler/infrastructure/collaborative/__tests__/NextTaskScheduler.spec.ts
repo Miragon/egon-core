@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { NextTaskScheduler } from "../NextTaskScheduler";
 
@@ -16,6 +16,23 @@ function ranAll(count: number, ran: string[]): Promise<void> {
         check();
     });
 }
+
+/** Counts the channels the scheduler opens, each still a real one. */
+function countOpenedChannels(): { opened(): number } {
+    let opened = 0;
+    class CountedMessageChannel extends MessageChannel {
+        constructor() {
+            super();
+            opened += 1;
+        }
+    }
+    vi.stubGlobal("MessageChannel", CountedMessageChannel);
+    return { opened: () => opened };
+}
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
 
 describe("the next-task scheduler of a collaborative client", () => {
     it("runs nothing within the call or in a microtask after it", async () => {
@@ -56,6 +73,22 @@ describe("the next-task scheduler of a collaborative client", () => {
         await ranAll(2, ran);
 
         expect(ran).toEqual(["first", "second"]);
+    });
+
+    it("keeps one channel while runs wait, and lets it go once nothing waits", async () => {
+        const channels = countOpenedChannels();
+        const scheduler = new NextTaskScheduler();
+        const ran: string[] = [];
+        scheduler.schedule(() => ran.push("first"));
+        scheduler.schedule(() => ran.push("second"));
+        await ranAll(2, ran);
+
+        expect(channels.opened()).toBe(1);
+
+        scheduler.schedule(() => ran.push("third"));
+        await ranAll(3, ran);
+
+        expect(channels.opened()).toBe(2);
     });
 
     it("runs what a run schedules after it", async () => {
