@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { Injector } from "didi";
+import EventBus from "diagram-js/lib/core/EventBus";
 import IdFactoryModule from "../id-factory";
 import IconSetModule from "../../../iconSet/service";
 import {
@@ -21,6 +22,8 @@ function makeInjector(
     scopeId = "test-scope",
 ): Injector {
     return new Injector([
+        // Per injector, as diagram-js's core module provides it.
+        { eventBus: ["type", EventBus] },
         IdFactoryModule,
         // Every draw is index 0, so each injector wants actor_a00000000000.
         { [ELEMENT_ID_RANDOM_INDEX]: ["value", () => 0] },

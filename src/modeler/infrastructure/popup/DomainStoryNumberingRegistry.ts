@@ -25,7 +25,13 @@ export class DomainStoryNumberingRegistry {
     constructor(
         private readonly eventBus: EventBus,
         private readonly domainStoryElementRegistryService: ElementRegistryService,
-    ) {}
+    ) {
+        // An import applied in place clears the canvas and draws the next
+        // story into this session, which must start as a new one does.
+        eventBus.on("diagram.clear", () => {
+            this.multipleNumberRegistry = [false];
+        });
+    }
 
     isNumberMultiple(number: number): boolean {
         return this.multipleNumberRegistry[number] ?? false;

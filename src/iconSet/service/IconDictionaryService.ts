@@ -121,13 +121,21 @@ export class IconDictionaryService {
         return this.catalog.hostRegistrations();
     }
 
-    /** Seeds a new editor session with the host's sanitized registrations. */
+    /**
+     * Seeds a new editor session with the host's sanitized registrations. The
+     * stylesheet is emptied first, so a session that showed a story document
+     * before keeps none of that document's artwork (ADR ICO-7). Clearing the
+     * canvas does not reset the catalog, so a session that draws into a
+     * cleared canvas, also to draw the previous document again, calls this
+     * first with registrations taken before the first clear.
+     */
     restoreHostRegistrations(registrations: HostIconRegistrations): void {
         this.catalog = new IconCatalog(
             registrations.mapArtwork((artwork) =>
                 this.iconSanitizer.sanitize(artwork),
             ),
         );
+        this.iconStyleSheet.clearIconStyles();
         this.addIconsToCss(this.catalog.toDictionary());
     }
 

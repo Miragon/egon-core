@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DomainStoryNumberingRegistry } from "../DomainStoryNumberingRegistry";
-import type EventBus from "diagram-js/lib/core/EventBus";
+import EventBus from "diagram-js/lib/core/EventBus";
 import type { ElementRegistryService } from "../../../service/ElementRegistryService";
 
 /**
@@ -19,7 +19,8 @@ const activityWithNumber = (id: string, number?: number) => ({
 });
 
 function makeSut(activitiesFromActors: unknown[] = []) {
-    const eventBus = { fire: vi.fn() } as unknown as EventBus;
+    const eventBus = new EventBus();
+    vi.spyOn(eventBus, "fire");
     const registry = new DomainStoryNumberingRegistry(
         eventBus,
         makeRegistry(activitiesFromActors),
@@ -154,6 +155,36 @@ describe("DomainStoryNumberingRegistry", () => {
             registry.restoreMultipleNumberRegistry(snapshot);
 
             expect(registry.isNumberMultiple(7)).toBe(false);
+        });
+    });
+
+    // An import applied in place (ADR ARC-8) clears the canvas; the registry
+    // must then know no parallel activities of the story shown before, as in
+    // a fresh client.
+    describe("when the canvas is cleared", () => {
+        it("allows no number to occur multiple times", () => {
+            const { registry, eventBus } = makeSut();
+            registry.setNumberIsMultiple(1, true);
+            registry.setNumberIsMultiple(4, true);
+
+            eventBus.fire("diagram.clear");
+
+            expect(
+                [0, 1, 2, 3, 4].map((n) => registry.isNumberMultiple(n)),
+            ).toEqual([false, false, false, false, false]);
+        });
+
+        it("carries no flag of the previous story into the next cascade", () => {
+            const { registry, eventBus } = makeSut();
+            registry.setNumberIsMultiple(1, true);
+
+            eventBus.fire("diagram.clear");
+            registry.updateExistingNumbersAtEditing(
+                [activityWithNumber("a", 1)] as never[],
+                { id: "edited", number: 1, multipleAllowed: false },
+            );
+
+            expect(registry.isNumberMultiple(2)).toBe(false);
         });
     });
 

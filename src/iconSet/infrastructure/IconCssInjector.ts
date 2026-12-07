@@ -51,6 +51,18 @@ export class IconCssInjector implements IconStyleSheetPort {
         }
 
         this.rulesByClass.set(cssClassName, iconStyle);
+        this.publish(styleElement);
+    }
+
+    clearIconStyles(): void {
+        this.rulesByClass.clear();
+        const styleElement = this.config?.styleElement;
+        if (styleElement) {
+            this.publish(styleElement);
+        }
+    }
+
+    private publish(styleElement: HTMLStyleElement): void {
         // `textContent`, unlike `.sheet`, works while detached, so the rules go
         // live whenever a host attaches the node.
         styleElement.textContent = Array.from(this.rulesByClass.values()).join(

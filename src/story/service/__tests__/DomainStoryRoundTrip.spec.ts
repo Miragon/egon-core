@@ -10,7 +10,10 @@ import type { ElementRegistryService } from "../../../modeler/service/ElementReg
 import { passThroughIconSanitizer } from "../../../__tests__/helpers/passThroughIconSanitizer";
 
 // This proves metadata survival, not CSS injection.
-const noopStyleSheet: IconStyleSheetPort = { addIconStyle() {} };
+const noopStyleSheet: IconStyleSheetPort = {
+    addIconStyle() {},
+    clearIconStyles() {},
+};
 
 /**
  * Drives the real icon and properties services on both sides and stubs only the

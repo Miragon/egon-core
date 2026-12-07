@@ -19,7 +19,10 @@ import { DomainStoryPropertiesService } from "../../../modeler/service/DomainSto
 import { passThroughIconSanitizer } from "../../../__tests__/helpers/passThroughIconSanitizer";
 
 // Import never renders, so CSS injection is irrelevant here.
-const noopStyleSheet: IconStyleSheetPort = { addIconStyle() {} };
+const noopStyleSheet: IconStyleSheetPort = {
+    addIconStyle() {},
+    clearIconStyles() {},
+};
 
 /**
  * Recording fakes for the diagram-js primitives import touches. Import only
