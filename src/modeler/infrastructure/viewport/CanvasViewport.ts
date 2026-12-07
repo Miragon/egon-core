@@ -30,7 +30,7 @@ export class CanvasViewport {
     static $inject = ["canvas", "eventBus"];
 
     private readonly keeper = new ViewportKeeper();
-    private readonly window: Window | null;
+    private readonly window: (Window & typeof globalThis) | null;
     private pendingRecheck: number | undefined;
     private knownSize: CanvasSize | undefined;
     private showingRequested = false;
