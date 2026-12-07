@@ -77,6 +77,8 @@ class InMemoryEngine implements CollaborativeEnginePort {
     duringRevealScroll?: () => void;
     private selectedIds: string[] = [];
     private readonly selectionListeners = new Set<() => void>();
+    private gestureRunning = false;
+    private readonly gestureListeners = new Set<(running: boolean) => void>();
     readonly iconPort = new FakeIconPort();
     readonly modelerPort = new FakeModelerPort();
     readonly extensionPorts = {
@@ -186,11 +188,18 @@ class InMemoryEngine implements CollaborativeEnginePort {
     }
 
     isGestureRunning(): boolean {
-        return false;
+        return this.gestureRunning;
     }
 
-    onGestureChanged(): () => void {
-        return () => undefined;
+    onGestureChanged(listener: (running: boolean) => void): () => void {
+        this.gestureListeners.add(listener);
+        return () => this.gestureListeners.delete(listener);
+    }
+
+    /** A gesture starts or ends on the canvas, telling every listener. */
+    reportGesture(running: boolean): void {
+        this.gestureRunning = running;
+        [...this.gestureListeners].forEach((listener) => listener(running));
     }
 
     /** A user command: the story changes, then the listeners run. */
@@ -1296,6 +1305,83 @@ describe("CollaborativeClient", () => {
                 expect(engine().destroyCount).toBe(1);
             },
         );
+    });
+
+    describe("interaction", () => {
+        it("is one object for the client's life, with the contract's methods only, which a host cannot change", async () => {
+            const { client } = setup();
+            const beforeTheAttach = client.interaction;
+
+            client.attachTo(document.createElement("div"));
+            await client.importText(storyText("A"));
+
+            expect(client.interaction).toBe(beforeTheAttach);
+            expect(Object.keys(client.interaction).sort()).toEqual([
+                "active",
+                "onChange",
+            ]);
+            expect(Object.isFrozen(client.interaction)).toBe(true);
+        });
+
+        it("is not active before the client is attached", () => {
+            const { client } = setup();
+
+            expect(client.interaction.active()).toBe(false);
+        });
+
+        it("follows each gesture on the canvas from its start to its end", () => {
+            const { client, engine } = attachedSetup();
+            const heard: [boolean, boolean][] = [];
+            const { active, onChange } = client.interaction;
+            onChange((running) => heard.push([running, active()]));
+
+            engine().reportGesture(true);
+            engine().reportGesture(false);
+
+            expect(heard).toEqual([
+                [true, true],
+                [false, false],
+            ]);
+        });
+
+        it("tells nothing once the client is destroyed, also the end of the gesture the destroy cancels", () => {
+            const { client, engine } = attachedSetup();
+            const heard: boolean[] = [];
+            client.interaction.onChange((running) => heard.push(running));
+            engine().reportGesture(true);
+
+            client.destroy();
+            engine().reportGesture(false);
+
+            expect(heard).toEqual([true]);
+            expect(client.interaction.active()).toBe(false);
+        });
+
+        it("leaves the canvas until the gesture's handler has returned, when a listener destroys the client", () => {
+            const { client, engine, tasks } = attachedSetup();
+            client.interaction.onChange(() => client.destroy());
+
+            engine().reportGesture(true);
+
+            expect(engine().destroyCount).toBe(0);
+            tasks.runNext();
+            expect(engine().destroyCount).toBe(1);
+        });
+
+        it("makes an import from a listener wait until the user action has finished", async () => {
+            const { client, engine, tasks } = attachedSetup();
+            let waitingImport: Promise<unknown> | undefined;
+            client.interaction.onChange(() => {
+                waitingImport ??= client.importText(storyText("Imported"));
+            });
+
+            engine().reportGesture(true);
+
+            expect(titleOf(client)).toBe("");
+            await tasks.endUserAction();
+            await waitingImport;
+            expect(titleOf(client)).toBe("Imported");
+        });
     });
 
     describe("content bounds", () => {

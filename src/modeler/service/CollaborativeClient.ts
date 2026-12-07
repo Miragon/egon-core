@@ -15,6 +15,10 @@ import {
     type CollaborativeElementsSurface,
 } from "./CollaborativeElements";
 import {
+    CollaborativeGestureWatch,
+    type CollaborativeInteractionSurface,
+} from "./CollaborativeGestureWatch";
+import {
     collaborativeExtensions,
     type CollaborativeExtensions,
 } from "./CollaborativeExtensions";
@@ -103,7 +107,16 @@ export class CollaborativeClient {
      * rehearsal rejects reports nothing.
      */
     readonly elements: CollaborativeElementsSurface;
+    /**
+     * Whether the user holds a gesture on the canvas, one object for the
+     * client's life. `interaction` is the contract's name for it; the
+     * glossary keeps that word for an open label editor or activity popup,
+     * which is no gesture. An accepted import's cancel of a held gesture
+     * reaches the listeners before `importText` settles (ADR API-4).
+     */
+    readonly interaction: CollaborativeInteractionSurface;
     private readonly canvasElements: CollaborativeElements;
+    private readonly gestures: CollaborativeGestureWatch;
     private readonly fitOnImport: boolean;
     private readonly freeAreaInsets?: () => unknown;
     private readonly mountEngine: CollaborativeClientSetup["mountEngine"];
@@ -134,6 +147,11 @@ export class CollaborativeClient {
             this.reportError,
         );
         this.elements = this.canvasElements.surface;
+        this.gestures = new CollaborativeGestureWatch(
+            this.lifecycle,
+            this.reportError,
+        );
+        this.interaction = this.gestures.surface;
     }
 
     attachTo(host: Element): void {
@@ -147,6 +165,7 @@ export class CollaborativeClient {
             this.deliverContentChanged(),
         );
         this.canvasElements.connect(engine);
+        this.gestures.connect(engine);
     }
 
     /**
@@ -222,6 +241,7 @@ export class CollaborativeClient {
         }
         this.contentListeners.clear();
         this.canvasElements.disconnect();
+        this.gestures.disconnect();
         this.rejectRefusedImports(this.imports.close());
         if (teardown === "now") {
             this.tearDown();
