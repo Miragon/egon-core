@@ -146,7 +146,7 @@ A tool, such as the lasso, the space tool or the hand tool, that the user has pi
 A drag that only moves the view of the canvas, on its empty background or with the hand tool. A pan is never a **gesture**.
 
 **User action**:
-What the editor does for one input of the user, such as a **gesture**'s drop, the start of a drag, a delete, the commit of a **label**, an undo or a redo, until it has done everything that input causes.
+What the editor does in response to one input of the user, such as a **gesture**'s drop, the start of a drag, a delete, the commit of a **label**, an undo or a redo. It ends when the editor has handled that input; a step the editor leaves for later, such as moving the focus into a **label editor** it opened, comes after it.
 _Avoid_: command
 
 ### Icons
