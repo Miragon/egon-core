@@ -2,7 +2,10 @@ import {
     isActivity,
     isConnection,
 } from "../../../story/domain/elementPredicates";
-import type { CanvasItemSnapshot } from "../../../story/domain/listedElement";
+import {
+    isListedElement,
+    type CanvasItemSnapshot,
+} from "../../../story/domain/listedElement";
 import type { ContentBoundsData } from "./FreeArea";
 import { Viewport } from "./Viewport";
 
@@ -32,6 +35,18 @@ export function elementBox(
 }
 
 /**
+ * The box of each listed element among the snapshots, in their order; what
+ * is no element, and an element whose box is unknown, gives none.
+ */
+export function listedElementBoxes(
+    snapshots: readonly CanvasItemSnapshot[],
+): ContentBoundsData[] {
+    return snapshots
+        .filter(isListedElement)
+        .flatMap((snapshot) => elementBox(snapshot) ?? []);
+}
+
+/**
  * The smallest box that holds every measurable box, or unknown when there is
  * none.
  */
@@ -52,7 +67,9 @@ export function unionOfBoxes(
 /**
  * The box of everything the canvas draws of the story. The drawn layer's
  * measured box includes the labels, so it is the content bounds whenever the
- * canvas could measure it. It still has to cover every element box: an
+ * canvas could measure it. A browser lays out text differently at each zoom,
+ * so that box is measured at the zoom of the first read after a change of
+ * the story and kept across view changes (`CanvasElementsPort`). It still has to cover every element box: an
  * element the drawn layer does not show, such as one a replay hides, keeps
  * its box, and a host fits to the content bounds expecting every element
  * inside. A hidden canvas measures nothing or an empty box; then the element

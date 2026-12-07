@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
     isListedElement,
     listedElements,
+    reportsSelectionChange,
     selectedElementIds,
 } from "../listedElement";
 
@@ -179,5 +180,22 @@ describe("the selection a story reports", () => {
 
     it("reports an empty selection", () => {
         expect(selectedElementIds([])).toStrictEqual([]);
+    });
+});
+
+describe("whether a change of the selection is reported", () => {
+    it.each([
+        ["from nothing to an element", [], ["actor_1"], true],
+        ["from an element to nothing", ["actor_1"], [], true],
+        ["from one element to another", ["actor_1"], ["group_1"], true],
+        [
+            "for the same element selected again, as a reveal does",
+            ["actor_1"],
+            ["actor_1"],
+            true,
+        ],
+        ["from nothing to nothing", [], [], false],
+    ])("%s", (_case, previous, next, reported) => {
+        expect(reportsSelectionChange(previous, next)).toBe(reported);
     });
 });

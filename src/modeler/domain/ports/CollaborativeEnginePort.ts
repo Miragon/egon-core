@@ -2,6 +2,8 @@ import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocum
 import type { ViewportData } from "../model/Viewport";
 import type { FreeAreaInsets } from "../model/FreeArea";
 import type { ImportRepairData } from "./ModelerPort";
+import type { CanvasElementsPort } from "./CanvasElementsPort";
+import type { GesturePort } from "./GesturePort";
 
 /** What an import read and what its repair had to drop. */
 export interface CollaborativeImportData extends ImportRepairData {
@@ -15,9 +17,11 @@ export interface CollaborativeImportData extends ImportRepairData {
 /**
  * The editor engine a collaborative client runs on: the same canvas, import
  * and export as `EgonClient`'s, with change delivery that is synchronous
- * instead of debounced (ADR API-4).
+ * instead of debounced (ADR API-4). Its elements and gestures are those of
+ * the session the user sees, also after an import replaced it.
  */
-export interface CollaborativeEnginePort {
+export interface CollaborativeEnginePort
+    extends CanvasElementsPort, GesturePort {
     /**
      * Imports any story document shape the parser reads, atomically
      * (ADR DOC-2). Throws when it rejects the document, which then leaves the

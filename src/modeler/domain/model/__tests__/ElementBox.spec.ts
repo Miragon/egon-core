@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { contentBounds, elementBox, unionOfBoxes } from "../ElementBox";
+import {
+    contentBounds,
+    elementBox,
+    listedElementBoxes,
+    unionOfBoxes,
+} from "../ElementBox";
 
 describe("the box of an element", () => {
     it.each([
@@ -297,5 +302,52 @@ describe("the content bounds of a story", () => {
         expect(
             contentBounds({ x: 0, y: 0, width: 0, height: 0 }, []),
         ).toBeUndefined();
+    });
+});
+
+describe("the boxes of the listed elements", () => {
+    it("gives the box of each element, in the order of the snapshots", () => {
+        expect(
+            listedElementBoxes([
+                {
+                    id: "actor_1",
+                    type: "domainStory:actorPerson",
+                    box: { x: 100, y: 100, width: 75, height: 75 },
+                },
+                {
+                    id: "activity_1",
+                    type: "domainStory:activity",
+                    waypoints: [
+                        { x: 175, y: 138 },
+                        { x: 500, y: 138 },
+                    ],
+                },
+            ]),
+        ).toStrictEqual([
+            { x: 100, y: 100, width: 75, height: 75 },
+            { x: 175, y: 138, width: 325, height: 0 },
+        ]);
+    });
+
+    it("leaves out what is no element and an element without a measurable box", () => {
+        expect(
+            listedElementBoxes([
+                {
+                    id: "__implicitroot_7f2a",
+                    box: { x: 0, y: 0, width: 10, height: 10 },
+                },
+                {
+                    id: "label_1",
+                    type: "label",
+                    box: { x: 0, y: 0, width: 10, height: 10 },
+                },
+                {
+                    id: "actor_2",
+                    type: "domainStory:actorPerson",
+                    box: { x: 0, y: 0, width: -1, height: 10 },
+                },
+                { id: "actor_3", type: "domainStory:actorPerson" },
+            ]),
+        ).toStrictEqual([]);
     });
 });

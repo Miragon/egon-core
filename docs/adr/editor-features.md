@@ -351,10 +351,14 @@ pad, the Delete key or cut. To remove the members, the user selects them.
   import suspends the interaction once its rehearsal succeeded, before the
   session changes, and reopens it in whichever session is live afterwards,
   because [ARC-8](architecture.md#arc-8)'s apply in place clears the live
-  session before it draws
+  session before it draws; 2026-12-07 a
+  reveal of an element, which the contract's elements surface asks for, is a
+  host's view change too, because diagram-js's own scroll to an element
+  would commit the label editor; a hidden canvas only selects
 - Enforced by: `OpenInteractions.browser.spec.ts`, `InteractionInput.spec.ts`,
   the contract's L1 and L5 interaction cases in
-  `CollaborativeConformance.browser.spec.ts`, `ImportTransaction.spec.ts`
+  `CollaborativeConformance.browser.spec.ts`, `ImportTransaction.spec.ts`,
+  `DiagramJsElementSnapshots.browser.spec.ts`
 
 **Context.** The label editor completed on every `canvas.viewbox.changing`,
 as diagram-js's and bpmn-js's editors do. A host that restored the viewport
@@ -373,7 +377,12 @@ input.
   element with input the user has not committed.
 - A view change the host makes never commits it and never closes it:
   `setViewport()`, the fit of `fitToScreen()`, the facade's `setViewState()`
-  and its fit after an import. The interaction is suspended around the
+  and its fit after an import, and an editor session's reveal of an element,
+  which the collaborative client's elements surface is built on. The reveal
+  selects the element and then shows it through the session's kept view,
+  never through diagram-js's `scrollToElement`, whose scroll the label
+  editor takes for the user's own. A hidden canvas only selects: the view it
+  keeps, or the fit it waits for, stays. The interaction is suspended around the
   change and reopened where its element now lies, as the user left it: the
   input, the field with the focus, and the caret or selection in it. The
   focus returns before the host's call does, so no key the user types next
