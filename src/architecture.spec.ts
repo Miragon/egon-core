@@ -331,6 +331,71 @@ const FROZEN_ICONS_SPECIFIERS: readonly string[] = [
 const FROZEN_ICONS_RUNTIME_EXPORTS: readonly string[] = ["defaultIcons"];
 
 /**
+ * The collaborative-modeler facade's entry (ADRs API-1, API-4). The factory
+ * lives in infrastructure, so this entry may name it; the main entry may not.
+ */
+const FROZEN_COLLABORATIVE_SPECIFIERS: readonly string[] = [
+    "./modeler/infrastructure/collaborative/createCollaborativeModeler",
+    "./modeler/infrastructure/collaborative/mergeDomainStoryText",
+    "./modeler/service/CollaborativeExtensions",
+];
+
+const FROZEN_COLLABORATIVE_RUNTIME_EXPORTS: readonly string[] = [
+    "DOMAIN_STORY_NOTATION",
+    "createCollaborativeModeler",
+    "mergeDomainStoryText",
+];
+
+const FROZEN_COLLABORATIVE_TYPE_EXPORTS: readonly string[] = [
+    "CollaborativeClientOptions",
+    "CollaborativeClientWithExtensions",
+    "CollaborativeExtensions",
+];
+
+/** The contract package that only the collaborative entry may reach (ADR API-4). */
+const CONTRACT_PACKAGE = "@miragon/modeler-api";
+
+/**
+ * Source files an entry reaches through relative imports, `import type` and
+ * dynamic `import()` included: archunit's graph has no edge for a dynamic
+ * `import()`, which is how `EgonClient` loads its adapters.
+ */
+function reachableSourceFiles(entry: string): Set<string> {
+    const reachable = new Set<string>();
+    const pending = [entry];
+    while (pending.length > 0) {
+        const file = pending.pop() as string;
+        if (reachable.has(file)) continue;
+        reachable.add(file);
+        for (const specifier of importedModules(readSource(file))) {
+            const target = resolveSpecifier(file, specifier);
+            if (target === null) continue;
+            const targetFile = [
+                `${target}.ts`,
+                `${target}.tsx`,
+                `${target}/index.ts`,
+            ].find((candidate) => {
+                try {
+                    return statSync(resolve(REPO_ROOT, candidate)).isFile();
+                } catch {
+                    return false;
+                }
+            });
+            if (targetFile) pending.push(targetFile);
+        }
+    }
+    return reachable;
+}
+
+function importsContractPackage(file: string): boolean {
+    return importedModules(readSource(file)).some(
+        (specifier) =>
+            specifier === CONTRACT_PACKAGE ||
+            specifier.startsWith(`${CONTRACT_PACKAGE}/`),
+    );
+}
+
+/**
  * Anchored at column 0 because class members are indented. Non-empty literal
  * config and `export const` arrow functions deliberately don't match.
  */
@@ -585,9 +650,9 @@ describe("architecture", () => {
         });
     });
 
-    // ─── G. Public surface freeze (ADRs API-1, ICO-5) ───────────────────────
-    // Widening `src/index.ts` or `src/icons.ts` must be a deliberate edit to
-    // the frozen lists.
+    // ─── G. Public surface freeze (ADRs API-1, API-4, ICO-5) ────────────────
+    // Widening `src/index.ts`, `src/icons.ts` or `src/collaborative.ts` must be
+    // a deliberate edit to the frozen lists.
     describe("public surface freeze", () => {
         // G1: an infrastructure path would pull a didi module into the package
         // entry and defeat EgonClient's lazy adapter loading.
@@ -694,15 +759,72 @@ describe("architecture", () => {
             ).toEqual([]);
         });
 
+        // G1–G3 for the collaborative entry: its specifiers, runtime values
+        // and type names are frozen like the main entry's.
+        it("keeps the collaborative entry exactly frozen", async () => {
+            const specifiers = [
+                ...new Set(importedModules(readSource("src/collaborative.ts"))),
+            ].sort();
+            expect(specifiers).toEqual([...FROZEN_COLLABORATIVE_SPECIFIERS]);
+
+            const module = await import("./collaborative");
+            const runtimeExports = Object.keys(module)
+                .filter((name) => name !== "__esModule")
+                .sort();
+            expect(runtimeExports).toEqual([
+                ...FROZEN_COLLABORATIVE_RUNTIME_EXPORTS,
+            ]);
+
+            expect(typeOnlyExports("src/collaborative.ts").sort()).toEqual([
+                ...FROZEN_COLLABORATIVE_TYPE_EXPORTS,
+            ]);
+            expect(starExports("src/collaborative.ts")).toEqual([]);
+        });
+
+        // Every EgonClient host would otherwise pull in the contract
+        // package (ADR API-4); the icons entry is data only anyway.
+        it("only the collaborative entry reaches the contract package", () => {
+            const fromMainEntry = reachableSourceFiles("src/index.ts");
+            // Guards against a vacuous pass: the walk must follow the
+            // dynamic import() of EgonClient's adapters.
+            expect(fromMainEntry).toContain(
+                "src/modeler/infrastructure/DiagramJsModelerAdapter.ts",
+            );
+            const offenders = [
+                ...fromMainEntry,
+                ...reachableSourceFiles("src/icons.ts"),
+            ].filter(importsContractPackage);
+            expect(offenders).toEqual([]);
+
+            expect(
+                [...reachableSourceFiles("src/collaborative.ts")].some(
+                    importsContractPackage,
+                ),
+            ).toBe(true);
+        });
+
         it("package.json exports and files stay locked to public entries", () => {
             const packageJson = JSON.parse(readSource("package.json"));
             expect(Object.keys(packageJson.exports).sort()).toEqual([
                 ".",
+                "./collaborative",
                 "./icons",
                 "./package.json",
                 "./style.css",
             ]);
             expect(packageJson.files).toEqual(["dist"]);
+        });
+
+        // The contract package is a runtime dependency of the collaborative
+        // entry only, pinned exactly like every dependency (ADRs API-4, ENG-1).
+        it("declares the contract package as an exact runtime dependency", () => {
+            const packageJson = JSON.parse(readSource("package.json"));
+            expect(packageJson.dependencies[CONTRACT_PACKAGE]).toMatch(
+                /^\d+\.\d+\.\d+$/,
+            );
+            expect(packageJson.devDependencies[CONTRACT_PACKAGE]).toBe(
+                undefined,
+            );
         });
     });
 

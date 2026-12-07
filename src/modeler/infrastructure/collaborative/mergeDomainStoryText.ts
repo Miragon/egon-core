@@ -9,9 +9,8 @@ import { readStoryDocumentText } from "../../../story/service";
  * The three-way merge of story document texts under the
  * collaborative-modeler contract (laws M1–M5). The merge policy is the
  * domain's (ADR DOC-7); this adapter reads the three texts as the import
- * would accept them and writes the canonical text (ADR DOC-5). Inert until
- * the `egon-core/collaborative` entry exports it with the facade
- * (ADR API-4).
+ * would accept them and writes the canonical text (ADR DOC-5). The
+ * `egon-core/collaborative` entry exports it with the facade (ADR API-4).
  *
  * @throws MergeConflictError naming what could not be merged, or without
  * ids for a text that does not parse (law M4).

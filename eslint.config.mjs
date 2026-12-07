@@ -46,9 +46,9 @@ export default tseslint.config(
                                 "Demo code must obtain dependency editor styles from egon-core/style.css.",
                         },
                         {
-                            regex: "^egon-core/(?!icons$|style\\.css$)",
+                            regex: "^egon-core/(?!icons$|collaborative$|style\\.css$)",
                             message:
-                                "Demo code may import only egon-core, egon-core/icons, and egon-core/style.css.",
+                                "Demo code may import only egon-core, egon-core/icons, egon-core/collaborative, and egon-core/style.css.",
                         },
                     ],
                 },

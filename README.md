@@ -68,6 +68,10 @@ layout, the BPMN icon font, and egon-core's built-in SVG masks. Hosts only need
 to give the canvas container a usable size. See
 [docs/Client.md](docs/Client.md) for the full `EgonClient` API.
 
+Hosts of the `@miragon/modeler-api` collaborative-modeler contract import
+`createCollaborativeModeler` from `egon-core/collaborative` instead; see
+[docs/Client.md](docs/Client.md#collaborative-modeler-hosts).
+
 ## Color picker
 
 Plain clients include an anchored, keyboard-accessible color picker. A host can

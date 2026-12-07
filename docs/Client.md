@@ -3,7 +3,9 @@
 `EgonClient` is the primary entry point for embedding a Domain Storytelling
 diagram in an application. It acts as an application-service facade over the
 diagram-js modeler, exposing a small, domain-focused API and hiding the
-infrastructure (adapters, ports) behind it.
+infrastructure (adapters, ports) behind it. Hosts of the collaborative-modeler
+contract use `egon-core/collaborative` instead (see
+[Collaborative-modeler hosts](#collaborative-modeler-hosts)).
 
 ```ts
 import { EgonClient } from "egon-core";
@@ -631,3 +633,201 @@ destroy their
 instance afterwards. An import keeps the shown session: its instance sees
 `diagram.clear` before the imported story is drawn, not `diagram.destroy` (see
 [The canvas across an import](#the-canvas-across-an-import)).
+
+## Collaborative-modeler hosts
+
+A host that embeds every notation through the collaborative-modeler contract
+of `@miragon/modeler-api` uses the `egon-core/collaborative` entry instead of
+`EgonClient` ([ADR API-4](adr/public-api.md#api-4)). The client it creates
+runs on the same engine as `EgonClient`, passes the story document as text,
+and meets the contract's laws.
+
+```ts
+import {
+    createCollaborativeModeler,
+    mergeDomainStoryText,
+    DOMAIN_STORY_NOTATION, // "domain-story"
+} from "egon-core/collaborative";
+import "egon-core/style.css";
+import {
+    apiVersionsCompatible,
+    MODELER_API_VERSION,
+} from "@miragon/modeler-api";
+
+const client = createCollaborativeModeler({ fitOnImport: true });
+if (!apiVersionsCompatible(client.meta.apiVersion, MODELER_API_VERSION)) {
+    throw new Error("This host binds another contract version");
+}
+client.attachTo(document.getElementById("canvas")!);
+await client.importText(sharedText);
+const stopListening = client.onContentChanged(() => {
+    saveSharedText(client.exportText());
+});
+```
+
+`@miragon/modeler-api` is an exact runtime dependency of egon-core, and only
+this entry imports it: the bundle of an `EgonClient` host does not contain
+it. A host that imports the contract's types or helpers itself declares the
+same version in its own `package.json`. The entry exports
+`createCollaborativeModeler`, `mergeDomainStoryText`, `DOMAIN_STORY_NOTATION`
+and the types `CollaborativeClientOptions`,
+`CollaborativeClientWithExtensions` and `CollaborativeExtensions`; the
+contract's own types come from `@miragon/modeler-api`.
+
+### Creating and attaching
+
+`client.meta` is
+`{ notation: "domain-story", apiVersion: "2.0.0", editable: true }`.
+`attachTo(host)` mounts the canvas once, into an HTML element that is
+attached to the document and has a size. A second call, an element that is
+not HTML (such as an SVG element) and a call after `destroy()` throw.
+
+`createCollaborativeModeler(options)` takes the contract's options under the
+contract's names and defaults, plus `additionalModules`:
+
+- `fitOnImport` (default `true`): every import fits the story into the view.
+  In a container without width or height, such as a hidden one, the fit
+  waits until the container has a size, unless the host sets a view first.
+- `freeArea`: given `insets`, that fit centres the story in the rectangle
+  the insets leave free, scaled down but never zoomed in. The insets and the
+  container's size are read each time the fit runs. A side that is negative
+  or not a finite number counts as no inset. Insets that leave no free width
+  or height, and an `insets` function that throws, give the fit into the
+  whole container; the error is reported through the window's
+  `reportError`, because the import has committed and still resolves. Given
+  only `center`, the fit is the one without the option.
+- `undoRedoKeys` (default `true`): `false` leaves Cmd/Ctrl+Z,
+  Cmd/Ctrl+Shift+Z, Cmd/Ctrl+Y and Cmd/Ctrl+Shift+Y to the host, neither
+  prevented nor stopped. Every other key binding stays, and a label being
+  edited keeps its own undo.
+- `additionalModules`: extra diagram-js modules for every editor session, as
+  `EgonClient.create` takes them (see
+  [Advanced integration](#advanced-integration)).
+
+### Text, changes and view
+
+- `importText(text)` replaces the story with the story document in `text`,
+  in every EGN version that `EgonClient.import` reads. It never calls the
+  `onContentChanged` listeners and starts an empty undo history; the icon set
+  of the story document becomes the client's. It resolves with `warnings`:
+  a migration from an older EGN version, and each connection it dropped
+  because an end is missing. It rejects for a text that does not parse or
+  that the import refuses; the story, its undo history and the selection
+  then stay as they were. The canvas element, its focus and the
+  subscriptions survive an import
+  ([The canvas across an import](#the-canvas-across-an-import)).
+- `exportText()` returns the canonical text of the story document:
+  importing that text and exporting again returns it byte for byte.
+- `onContentChanged(listener)` is called synchronously for every change of
+  the story document: a command, an undo, a redo, and an icon-set edit or a
+  rename through the extensions. Inside the listener `exportText()` already
+  returns the change. It returns the unsubscribe function.
+- `getViewState()` returns `{ x, y, width, height }` in diagram coordinates,
+  or `undefined` before `attachTo` and after `destroy()`. `setViewState`
+  takes such a state back; it is no change of the story and never commits
+  an open label editor or activity popup.
+
+### Elements and content bounds
+
+- `elements` is one frozen object for the client's life. `list()` gives each
+  actor, work object, activity, annotation, annotation link and group once,
+  under the id of its element record, with its label as `name`: an
+  annotation's text, and no `name` for an empty label. The list follows the
+  order the canvas holds the elements: an import draws the groups first,
+  then the actors, work objects and annotations, then the activities and
+  annotation links, each in the order of the story document; elements added
+  later come after them. `bounds(id)` is the element's own box in diagram
+  coordinates (the box around the waypoints for a connection), without its
+  label. `reveal(id)` selects the element and, when the view does not show
+  it with some room around it, centres it at the same zoom; it returns
+  `false` for an id that is not listed. `selection()` and
+  `onSelection(listener)` give the selected ids in the order they were
+  selected. An import reports an emptied selection as `[]` once, after it
+  has drawn the story. Before `attachTo` and after `destroy()` the surface
+  knows no element, and none of its methods throws.
+- `contentBounds()` is the box of what the canvas draws of the story, labels
+  included, united with every element box. It is measured from the drawn
+  layer once per change of the drawing, so zoom and scroll do not move it;
+  in a container without a size it is the union of the element boxes. It is
+  `undefined` for a story without elements, before `attachTo` and after
+  `destroy()`.
+
+### Extensions
+
+`extensions` is a frozen object of `EgonClient`'s methods for icons, the
+label dictionary, replay and visual export: `loadIcons`, `addIcon`,
+`removeIcon`, `getIcons`, `hasIcon`, `getIconConfiguration`, `setIconOrder`,
+`getLabelDictionary`, `renameLabels`, `getReplayState`, `startReplay`,
+`stopReplay`, `nextReplayStep`, `previousReplayStep`, `seekReplayStep`,
+`setReplayShowGroups`, `exportSVG` and `exportPNG`. They behave as the
+sections above describe, with these differences:
+
+- There is no `on`. A host reads the icon set, the label dictionary and the
+  replay state again after `onContentChanged` and after each `importText`
+  settles. A command, an undo, a redo and a successful import stop a running
+  replay; a successful import also cancels a pending `exportPNG`, which
+  rejects with `AbortError`.
+- They are not queued and act at once on the story the client shows. While
+  an import runs, the methods that change the story document (`loadIcons`,
+  `addIcon`, `removeIcon`, `setIconOrder`, `renameLabels`) throw and change
+  nothing.
+- Before `attachTo` and after `destroy()` every method throws; `exportSVG`
+  and `exportPNG` reject instead.
+
+### The import queue and `destroy()`
+
+- An `importText` at rest runs before the call returns.
+- An `importText` called from a listener the client calls, or while an
+  earlier import waits or runs, waits for a later task, once the user action
+  that the delivery belongs to has finished. Waiting imports run one per
+  task, in call order, and their Promises settle in call order; a rejected
+  import does not stop the queue.
+- A host may call `destroy()` from any listener, also while the user's input
+  or a method of the client runs. It closes at once: no listener is called
+  afterwards, and every waiting import rejects. The canvas is removed at
+  once when no delivery and no method runs, otherwise in a later task. An
+  import that called the listener which destroyed the client rejects, also
+  once it has drawn the story. A second `destroy()` does nothing.
+
+### Merging story document texts
+
+```ts
+mergeDomainStoryText(lastSyncedText, externalText, draftText): string
+```
+
+A host whose shared text changes under the user's unsaved edits passes the
+text both sides started from, the outside text and the client's
+`exportText()`, and imports the merged text it gets back
+([ADR DOC-7](adr/documents.md#doc-7)). The merged text is canonical, so its
+import resolves without warnings and the export returns it byte for byte.
+An unchanged side keeps the other side's text byte for byte, and the same
+three texts always give the same result.
+
+The merge works on elements by id, each element as one value. It throws a
+`MergeConflictError` whose `conflictingIds` name every conflict once, in
+code-point order:
+
+- two different changes to one element, in any fields, or a change on one
+  side against its removal on the other: the element id;
+- a connection that one side adds or changes while the other removes its
+  source or target, and a member that one side adds to or keeps in a group
+  the other removed: both ids; two groups that each side put into the other:
+  both ids;
+- two different values of `title`, `description`, `version` or a scope
+  value: its path, such as `domainStory.title` or
+  `domainStory.scope.granularity`;
+- two different artworks of one icon, two different icon-set names or two
+  different reorderings of a palette: `iconSet.actors.Person`,
+  `iconSet.name` or `iconSet.actors`; an icon that one side removed while
+  the other draws a merged element with it: the icon and those elements.
+
+Sequence numbers are never renumbered: activities that both sides gave the
+same sequence number keep it. Geometry is not reconciled. A text that is not
+JSON, that the import refuses, or that is not in the EGN 4.0.0 shape that
+`exportText()` writes throws a `MergeConflictError` without ids.
+
+### Not offered
+
+The client offers neither the contract's read-only viewer (`meta.editable`
+is always `true`) nor its `appearance` surface. It does not offer the
+`interaction` surface yet either.

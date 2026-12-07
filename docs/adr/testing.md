@@ -211,7 +211,10 @@ creates.
   2026-09-11 the same journeys run through an isolated package consumer (ADR
   0028); 2026-09-15 tree-shaking checks for the icons entry (ADR 0039);
   2026-12-02 the consumer type check covers a host test double
-  ([API-1](public-api.md#api-1))
+  ([API-1](public-api.md#api-1)); 2026-12-07 a collaborative journey on its
+  own demo page and the contract package's absence from `EgonClient`
+  bundles, because the `egon-core/collaborative` entry is published
+  ([API-4](public-api.md#api-4))
 
 **Context.** Browser-tier fixtures may use infrastructure classes and the
 injector. That is right for focused tests, but it does not prove that a host
@@ -229,12 +232,17 @@ also pass while the package itself is broken, for example through:
 - `demo/__tests__/` holds a thin Playwright tier: user journeys plus focused
   stylesheet and asset checks. The journeys cover drawing and numbering,
   connecting with renumbering and undo/redo, label editing with autocomplete,
-  recoloring, and export/reset/import with malformed input.
+  recoloring, and export/reset/import with malformed input. A collaborative
+  journey on the demo page `collaborative.html` covers the
+  `egon-core/collaborative` entry: drawing with a content change, exporting
+  the text and importing it back byte for byte, a text merge with and
+  without a conflict, a rejected text, and `destroy()`.
 - Journeys use only the mouse and keyboard. They may inspect the DOM, rendered
   bounds, and exported JSON. They never reach into modeler internals or seed a
   story programmatically.
 - The demo in `demo/` acts as a consumer. It imports only `egon-core`,
-  `egon-core/icons`, and `egon-core/style.css`, and ESLint enforces this. For
+  `egon-core/icons`, `egon-core/collaborative`, and `egon-core/style.css`,
+  and ESLint enforces this. For
   local development, exact Vite aliases and TypeScript paths map those
   specifiers to the source.
 - `yarn test:package` runs the same suite against the installed package:
@@ -250,7 +258,10 @@ also pass while the package itself is broken, for example through:
     No workspace link, source alias, or repository `node_modules` takes part in
     resolving the consumer. The run also builds a client-only consumer and one
     that imports the icons entry, to prove that unused starter artwork is
-    tree-shaken out ([ICO-5](icons.md#ico-5)).
+    tree-shaken out ([ICO-5](icons.md#ico-5)) and that neither bundle
+    contains `@miragon/modeler-api`. It checks in the installed package that
+    only the collaborative entry imports the contract package, and that it
+    imports it rather than bundling it ([API-4](public-api.md#api-4)).
 
 - Release archives go through the same runner
   ([REL-2](release-and-distribution.md#rel-2)).

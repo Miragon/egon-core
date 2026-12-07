@@ -2,12 +2,14 @@
 
 What the package ships and how a version is released.
 
-## <a id="rel-1"></a>REL-1 — Ship ESM, two entries and one stylesheet
+## <a id="rel-1"></a>REL-1 — Ship ESM, three entries and one stylesheet
 
 - Status: accepted
 - History: 2026-07-20 ESM-only build (ADR 0004); 2026-09-11 single public
   stylesheet (ADR 0028); 2026-09-13 bundled color picker (ADR 0038);
-  2026-09-15 `./icons` entry (ADR 0039)
+  2026-09-15 `./icons` entry (ADR 0039); 2026-12-07 `./collaborative` entry
+  and `@miragon/modeler-api` as a runtime dependency, because the
+  collaborative-modeler facade is published ([API-4](public-api.md#api-4))
 - Enforced by: architecture rule G; `yarn test:package` ([TST-3](testing.md#tst-3))
 
 **Context.** Hosts use the package through a bundler. Whether the published
@@ -15,9 +17,12 @@ archive is usable depends on what a host has to import and configure.
 
 **Decision.**
 
-- **Format:** ESM only. The package has two entries, `dist/index.js` (main)
-  and `dist/icons.js` (data only, [ICO-5](icons.md#ico-5)), each with type
-  declarations. `exports` and `files` are locked
+- **Format:** ESM only. The package has three entries, `dist/index.js`
+  (main), `dist/icons.js` (data only, [ICO-5](icons.md#ico-5)) and
+  `dist/collaborative.js` (the collaborative-modeler facade,
+  [API-4](public-api.md#api-4)), each with type declarations. The entries
+  share chunks, so a host that imports two of them loads the shared code
+  once. `exports` and `files` are locked
   ([API-1](public-api.md#api-1)).
 - **Styles:** there is one host-facing stylesheet, `egon-core/style.css`. It
   contains diagram-js's base stylesheet, egon-core's font, minimap, and mask
@@ -27,7 +32,10 @@ archive is usable depends on what a host has to import and configure.
   declared as runtime dependencies. The one exception is `react-colorful`,
   which is bundled and mapped onto diagram-js's Preact
   ([EDT-2](editor-features.md#edt-2)). Its license notice ships in the
-  package. Consumers never need React.
+  package. Consumers never need React. `@miragon/modeler-api` is a runtime
+  dependency that only the collaborative entry imports: neither the main
+  entry nor any chunk it loads imports it, so an `EgonClient` host's bundle
+  does not contain it.
 - **Side effects:** `sideEffects` lists only styles. Runtime modules must have
   no side effects at import time, or bundlers will tree-shake incorrectly.
 

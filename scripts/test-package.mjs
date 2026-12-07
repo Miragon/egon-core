@@ -16,12 +16,15 @@ import { fileURLToPath, URL } from "node:url";
 import { createRequire } from "node:module";
 import {
     extractCssAssetReferences,
+    inspectContractPackageReach,
     inspectPackageContract,
 } from "./package-contract.mjs";
 
 const REQUIRED_NODE_MAJOR = 24;
 const READY_TIMEOUT_MS = 120_000;
 const STARTER_ICON_MARKERS = ["M12 4a4 4 0 1 1 0 8", "M6 2h8l6 6v16"];
+// A string the contract package's error class keeps through minification.
+const CONTRACT_PACKAGE_MARKER = "MergeConflictError";
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 const activeChildren = new Set();
 let interrupted = false;
@@ -87,6 +90,10 @@ try {
     });
     console.log(
         `Validated package identity, license, exports, and ${emittedFiles.length} emitted dist files.`,
+    );
+    await inspectContractPackageReach(join(installedPackageRoot, "dist"));
+    console.log(
+        "Validated that only egon-core/collaborative imports @miragon/modeler-api.",
     );
     await inspectPackagedStyles(installedPackageRoot);
     await inspectPreactIntegration(
@@ -216,7 +223,13 @@ function parseArguments(arguments_) {
 
 async function stageConsumer(root, archivePath, repositoryPackage) {
     await mkdir(root, { recursive: true });
-    for (const file of ["index.html", "main.ts", "styles.css"]) {
+    for (const file of [
+        "index.html",
+        "main.ts",
+        "collaborative.html",
+        "collaborative.ts",
+        "styles.css",
+    ]) {
         await cp(join(repositoryRoot, "demo", file), join(root, file));
     }
     await cp(
@@ -250,6 +263,12 @@ async function stageConsumer(root, archivePath, repositoryPackage) {
             "enableTelemetry: false",
             "enableTransparentWorkspaces: false",
             "nodeLinker: node-modules",
+            // The repository's scope route, so the contract package
+            // resolves from the public registry whatever a global Yarn
+            // configuration says.
+            "npmScopes:",
+            "    miragon:",
+            '        npmRegistryServer: "https://registry.npmjs.org"',
             "",
         ].join("\n"),
     );
@@ -266,7 +285,7 @@ async function stageConsumer(root, archivePath, repositoryPackage) {
                     target: "ES2022",
                     types: ["vite/client"],
                 },
-                include: ["main.ts", "hostTestDouble.ts"],
+                include: ["main.ts", "collaborative.ts", "hostTestDouble.ts"],
             },
             null,
             4,
@@ -274,7 +293,7 @@ async function stageConsumer(root, archivePath, repositoryPackage) {
     );
     await writeFile(
         join(root, "vite.config.mts"),
-        `import { defineConfig, type Plugin } from "vite";\n\nfunction announceReady(): Plugin {\n    return {\n        name: "announce-package-preview-url",\n        configurePreviewServer(server) {\n            server.httpServer?.once("listening", () => {\n                const url = process.env.PORTLESS_URL;\n                if (!url) throw new Error("PORTLESS_URL is missing.");\n                console.log(\`EGON_PACKAGE_READY \${url}\`);\n            });\n        },\n    };\n}\n\nexport default defineConfig({\n    plugins: [announceReady()],\n    preview: { host: "127.0.0.1", strictPort: true },\n});\n`,
+        `import { defineConfig, type Plugin } from "vite";\n\nfunction announceReady(): Plugin {\n    return {\n        name: "announce-package-preview-url",\n        configurePreviewServer(server) {\n            server.httpServer?.once("listening", () => {\n                const url = process.env.PORTLESS_URL;\n                if (!url) throw new Error("PORTLESS_URL is missing.");\n                console.log(\`EGON_PACKAGE_READY \${url}\`);\n            });\n        },\n    };\n}\n\nexport default defineConfig({\n    plugins: [announceReady()],\n    build: {\n        rollupOptions: {\n            input: { main: "index.html", collaborative: "collaborative.html" },\n        },\n    },\n    preview: { host: "127.0.0.1", strictPort: true },\n});\n`,
     );
 
     await Promise.all([
@@ -328,6 +347,16 @@ async function verifyOptionalIconBundles(consumerRoot, environment) {
         readBundleText(join(fixtureRoot, "client-only", "dist")),
         readBundleText(join(fixtureRoot, "opted-in", "dist")),
     ]);
+    for (const [name, bundle] of [
+        ["Client-only", clientOnly],
+        ["Opted-in", optedIn],
+    ]) {
+        if (bundle.includes(CONTRACT_PACKAGE_MARKER)) {
+            throw new Error(
+                `${name} consumer bundle unexpectedly contains @miragon/modeler-api.`,
+            );
+        }
+    }
     for (const marker of STARTER_ICON_MARKERS) {
         if (clientOnly.includes(marker)) {
             throw new Error(
@@ -341,7 +370,7 @@ async function verifyOptionalIconBundles(consumerRoot, environment) {
         }
     }
     console.log(
-        "Validated starter icon exclusion and inclusion in isolated consumer bundles.",
+        "Validated starter icon exclusion and inclusion, and the contract package's absence, in isolated consumer bundles.",
     );
 }
 

@@ -534,7 +534,9 @@ new id must not start with an existing short id.
 - History: 2026-12-07 decided and accepted: the conflicts specific to the
   notation (granularity, connections whose end the other side removed,
   sequence numbers) were decided by the user; the rest of the policy was
-  chosen to be conservative
+  chosen to be conservative; 2026-12-07 exported on the
+  `egon-core/collaborative` entry, because the facade it belongs to is
+  published ([API-4](public-api.md#api-4))
 - Enforced by: `storyDocumentMerge.spec.ts` (domain),
   `storyDocumentTextReader.spec.ts`, `mergeDomainStoryText.spec.ts` with the
   contract's merge cases (M1–M5) over the reviewed texts in
@@ -664,6 +666,6 @@ the member to the background ([DOC-2](#doc-2)).
 - A merge can leave two activities with the same sequence number that
   neither side meant as parallel activities; the user sees them and can
   renumber.
-- The merge is inert: no package entry exports it yet. The
-  `egon-core/collaborative` entry exports it together with the facade
-  ([API-4](public-api.md#api-4)), and `docs/Client.md` describes it then.
+- The `egon-core/collaborative` entry exports the merge together with the
+  facade ([API-4](public-api.md#api-4)), and `docs/Client.md` describes it
+  for hosts.
