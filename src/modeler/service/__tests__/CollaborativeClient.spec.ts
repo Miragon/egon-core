@@ -51,6 +51,13 @@ class InMemoryEngine implements CollaborativeEnginePort {
      */
     duringImport?: () => void;
     destroyFailure?: Error;
+    /**
+     * An error the teardown catches itself, as the real engine does with a
+     * failing `diagram.destroy` listener, and hands to the given reporter.
+     */
+    cleanupFailure?: Error;
+    /** What the teardown reported where no reporter was given to it. */
+    readonly cleanupErrorsOfItsOwn: unknown[] = [];
     /** The free-area insets of every fit, `undefined` for a fit without. */
     readonly fits: (FreeAreaInsets | undefined)[] = [];
     /** Holds each fit back, as a canvas without a size does, until `runWaitingFit()`. */
@@ -111,8 +118,14 @@ class InMemoryEngine implements CollaborativeEnginePort {
         this.waitingFit = undefined;
     }
 
-    destroy(): void {
+    destroy(reportCleanupError?: (error: unknown) => void): void {
         this.destroyCount += 1;
+        if (this.cleanupFailure) {
+            (
+                reportCleanupError ??
+                ((error) => this.cleanupErrorsOfItsOwn.push(error))
+            )(this.cleanupFailure);
+        }
         if (this.destroyFailure) throw this.destroyFailure;
     }
 
@@ -173,6 +186,7 @@ interface Setup {
     client: CollaborativeClient;
     engines: InMemoryEngine[];
     reportedErrors: unknown[];
+    reportedTeardownErrors: unknown[];
     tasks: HeldTasks;
     engine(): InMemoryEngine;
 }
@@ -185,6 +199,7 @@ interface SetupOptions {
 function setup(options: SetupOptions = {}): Setup {
     const engines: InMemoryEngine[] = [];
     const reportedErrors: unknown[] = [];
+    const reportedTeardownErrors: unknown[] = [];
     const tasks = new HeldTasks();
     const client = new CollaborativeClient({
         meta: META,
@@ -196,12 +211,14 @@ function setup(options: SetupOptions = {}): Setup {
             return engine;
         },
         reportError: (error) => reportedErrors.push(error),
+        reportTeardownError: (error) => reportedTeardownErrors.push(error),
         afterUserAction: tasks.schedule,
     });
     return {
         client,
         engines,
         reportedErrors,
+        reportedTeardownErrors,
         tasks,
         engine: () => {
             const [engine] = engines;
@@ -940,15 +957,53 @@ describe("CollaborativeClient", () => {
             expect(engine().destroyCount).toBe(1);
         });
 
-        it("reports the error of a teardown that waited for the user action, instead of throwing it", () => {
-            const { client, engine, tasks, reportedErrors } = attachedSetup();
+        it("reports the error of a teardown that waited for the user action to the teardown reporter, instead of throwing it", () => {
+            const {
+                client,
+                engine,
+                tasks,
+                reportedErrors,
+                reportedTeardownErrors,
+            } = attachedSetup();
             const failure = new Error("the canvas could not be removed");
             engine().destroyFailure = failure;
             client.onContentChanged(() => client.destroy());
             engine().runCommand("Changed");
 
             expect(() => tasks.runNext()).not.toThrow();
-            expect(reportedErrors).toEqual([failure]);
+            expect(reportedTeardownErrors).toEqual([failure]);
+            expect(reportedErrors).toEqual([]);
+        });
+
+        it("hands the teardown reporter to the engine for the errors it catches itself, when the teardown waited for the user action", () => {
+            const {
+                client,
+                engine,
+                tasks,
+                reportedErrors,
+                reportedTeardownErrors,
+            } = attachedSetup();
+            const failure = new Error("a destroy listener failed");
+            engine().cleanupFailure = failure;
+            client.onContentChanged(() => client.destroy());
+            engine().runCommand("Changed");
+
+            tasks.runNext();
+
+            expect(reportedTeardownErrors).toEqual([failure]);
+            expect(engine().cleanupErrorsOfItsOwn).toEqual([]);
+            expect(reportedErrors).toEqual([]);
+        });
+
+        it("leaves the errors of a teardown at rest to the engine's own reporter", () => {
+            const { client, engine, reportedTeardownErrors } = attachedSetup();
+            const failure = new Error("a destroy listener failed");
+            engine().cleanupFailure = failure;
+
+            client.destroy();
+
+            expect(engine().cleanupErrorsOfItsOwn).toEqual([failure]);
+            expect(reportedTeardownErrors).toEqual([]);
         });
 
         it("rejects an import during which the client was destroyed, also once the engine has drawn it, and skips the fit", async () => {

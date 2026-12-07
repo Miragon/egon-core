@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { createCollaborativeModeler } from "../createCollaborativeModeler";
+import { windowErrors } from "../../../../__tests__/helpers/windowErrors";
 import buyingACinemaTicket from "./fixtures/buying-a-cinema-ticket.egn?raw";
 import filingAnInvoice from "./fixtures/filing-an-invoice.egn?raw";
 
@@ -63,27 +64,6 @@ function dropTargetOnTheRoot(canvas: Canvas): SVGElement {
     target.setAttribute("fill", "rgba(0, 0, 0, 0.001)");
     canvas.getContainer().querySelector("svg")!.appendChild(target);
     return target;
-}
-
-function windowErrors(): { errors: string[]; stop(): void } {
-    const errors: string[] = [];
-    const onError = (event: ErrorEvent): void => {
-        errors.push(String(event.error ?? event.message));
-        event.preventDefault();
-    };
-    const onRejection = (event: PromiseRejectionEvent): void => {
-        errors.push(String(event.reason));
-        event.preventDefault();
-    };
-    window.addEventListener("error", onError);
-    window.addEventListener("unhandledrejection", onRejection);
-    return {
-        errors,
-        stop: () => {
-            window.removeEventListener("error", onError);
-            window.removeEventListener("unhandledrejection", onRejection);
-        },
-    };
 }
 
 const mounted: { client: CollaborativeModeler; host: HTMLElement }[] = [];

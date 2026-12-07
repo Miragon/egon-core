@@ -41,8 +41,18 @@ export interface CollaborativeClientSetup {
      */
     readonly freeAreaInsets?: () => unknown;
     readonly mountEngine: (host: Element) => CollaborativeEnginePort;
-    /** Where a failing host listener goes, so the next listener still runs. */
+    /**
+     * Where an error goes that no host call on the stack can take: a failing
+     * host listener, so the next listener still runs, and `freeAreaInsets`
+     * that throw, since the import has committed.
+     */
     readonly reportError: (error: unknown) => void;
+    /**
+     * Where an error of a teardown goes that waited for the user action: no
+     * host call is on the stack to throw to, and the contract lets nothing
+     * escape from the user's input once a listener has destroyed the client.
+     */
+    readonly reportTeardownError: (error: unknown) => void;
     /**
      * Runs `run` once the running user action has finished, every listener
      * of the same input dispatch included: in a later task, in call order.
@@ -67,6 +77,7 @@ export class CollaborativeClient {
     private readonly freeAreaInsets?: () => unknown;
     private readonly mountEngine: CollaborativeClientSetup["mountEngine"];
     private readonly reportError: CollaborativeClientSetup["reportError"];
+    private readonly reportTeardownError: CollaborativeClientSetup["reportTeardownError"];
     private readonly afterUserAction: CollaborativeClientSetup["afterUserAction"];
     private readonly lifecycle = new ClientLifecycle();
     private readonly imports = new ImportQueue<ImportRequest>();
@@ -81,6 +92,7 @@ export class CollaborativeClient {
         this.freeAreaInsets = setup.freeAreaInsets;
         this.mountEngine = setup.mountEngine;
         this.reportError = setup.reportError;
+        this.reportTeardownError = setup.reportTeardownError;
         this.afterUserAction = setup.afterUserAction;
         this.contentListeners = new HostListeners(
             this.lifecycle,
@@ -171,17 +183,17 @@ export class CollaborativeClient {
         }
     }
 
-    private tearDown(): void {
+    private tearDown(reportCleanupError?: (error: unknown) => void): void {
         this.stopFollowingStoryChanges?.();
-        this.engine?.destroy();
+        this.engine?.destroy(reportCleanupError);
     }
 
     /** No host call is on the stack to throw to. */
     private tearDownAfterUserAction(): void {
         try {
-            this.tearDown();
+            this.tearDown(this.reportTeardownError);
         } catch (error) {
-            this.reportError(error);
+            this.reportTeardownError(error);
         }
     }
 
@@ -223,7 +235,7 @@ export class CollaborativeClient {
         } finally {
             this.importing = false;
         }
-        // The instance is gone, so the import rejects although it has drawn
+        // The client is gone, so the import rejects although it has drawn
         // (outside contract law L7), and nothing fits a canvas about to go.
         if (this.lifecycle.closed) {
             throw new Error("The client was destroyed during the import");

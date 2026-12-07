@@ -4,11 +4,12 @@ import "diagram-js/assets/diagram-js.css";
 import "../../../../styles.scss";
 
 import type Canvas from "diagram-js/lib/core/Canvas";
+import type EventBus from "diagram-js/lib/core/EventBus";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { ModuleDeclaration } from "didi";
 import type { CollaborativeModeler } from "@miragon/modeler-api";
 import { attachedHost } from "@miragon/modeler-api/conformance";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import { createCollaborativeModeler } from "../createCollaborativeModeler";
@@ -18,6 +19,7 @@ import {
     type HeldPointer,
     pressOn,
 } from "../../../../__tests__/helpers/pointer";
+import { windowErrors } from "../../../../__tests__/helpers/windowErrors";
 import buyingACinemaTicket from "./fixtures/buying-a-cinema-ticket.egn?raw";
 
 /**
@@ -34,6 +36,7 @@ const PAST_THRESHOLD = 40;
 interface Session {
     canvas: Canvas;
     elementRegistry: ElementRegistry;
+    eventBus: EventBus;
 }
 
 /** Follows every editor session; the newest is the live one. */
@@ -47,8 +50,13 @@ function sessionProbe(): { module: ModuleDeclaration; live(): Session } {
                 [
                     "canvas",
                     "elementRegistry",
-                    (canvas: Canvas, elementRegistry: ElementRegistry) => {
-                        sessions.push({ canvas, elementRegistry });
+                    "eventBus",
+                    (
+                        canvas: Canvas,
+                        elementRegistry: ElementRegistry,
+                        eventBus: EventBus,
+                    ) => {
+                        sessions.push({ canvas, elementRegistry, eventBus });
                         return {};
                     },
                 ],
@@ -62,25 +70,46 @@ function sessionProbe(): { module: ModuleDeclaration; live(): Session } {
     };
 }
 
-function windowErrors(): { errors: string[]; stop(): void } {
-    const errors: string[] = [];
-    const onError = (event: ErrorEvent): void => {
-        errors.push(String(event.error ?? event.message));
-        event.preventDefault();
-    };
-    const onRejection = (event: PromiseRejectionEvent): void => {
-        errors.push(String(event.reason));
-        event.preventDefault();
-    };
-    window.addEventListener("error", onError);
-    window.addEventListener("unhandledrejection", onRejection);
+/**
+ * A host's module whose cleanup fails when an editor session is removed,
+ * once armed: the import that mounts the client also retires a session.
+ */
+function failingCleanup(failure: Error): {
+    module: ModuleDeclaration;
+    arm(): void;
+} {
+    let armed = false;
     return {
-        errors,
-        stop: () => {
-            window.removeEventListener("error", onError);
-            window.removeEventListener("unhandledrejection", onRejection);
+        module: {
+            __init__: ["failingCleanup"],
+            failingCleanup: [
+                "factory",
+                [
+                    "eventBus",
+                    (eventBus: EventBus) => {
+                        eventBus.on("diagram.destroy", () => {
+                            if (armed) throw failure;
+                        });
+                        return {};
+                    },
+                ],
+            ],
+        },
+        arm: () => {
+            armed = true;
         },
     };
+}
+
+/** Dragging's own steps of a drag, in the order the session's bus fires them. */
+function dragSteps(session: Session): string[] {
+    const steps: string[] = [];
+    for (const step of ["cancel", "cleanup", "end"]) {
+        session.eventBus.on(`drag.${step}`, () => {
+            steps.push(step);
+        });
+    }
+    return steps;
 }
 
 function shifted(at: ClientPoint, distance: number): ClientPoint {
@@ -91,22 +120,11 @@ function canvasOf(host: HTMLElement): Element | null {
     return host.querySelector(".djs-container");
 }
 
-/** The release a user's later mouseup gives, on the page. */
-function releaseOnThePage(at: ClientPoint): void {
-    document.dispatchEvent(
-        new MouseEvent("mouseup", {
-            ...at,
-            bubbles: true,
-            cancelable: true,
-            view: window,
-        }),
-    );
-}
-
 const mounted: { client: CollaborativeModeler; host: HTMLElement }[] = [];
 let stopRecording: (() => void) | undefined;
 
 afterEach(() => {
+    vi.restoreAllMocks();
     stopRecording?.();
     stopRecording = undefined;
     mounted.splice(0).forEach(({ client, host }) => {
@@ -115,7 +133,9 @@ afterEach(() => {
     });
 });
 
-async function mountedClient(): Promise<{
+async function mountedClient(
+    additionalModules: ModuleDeclaration[] = [],
+): Promise<{
     client: CollaborativeModeler;
     host: HTMLElement;
     session: Session;
@@ -125,7 +145,7 @@ async function mountedClient(): Promise<{
     // An unfitted view keeps the story where its coordinates say.
     const client = createCollaborativeModeler({
         fitOnImport: false,
-        additionalModules: [probe.module],
+        additionalModules: [probe.module, ...additionalModules],
     });
     const host = attachedHost();
     mounted.push({ client, host });
@@ -135,10 +155,7 @@ async function mountedClient(): Promise<{
 }
 
 /** A move of the actor `shape_1001`, past the drag threshold, over the root. */
-function moveTheActor(session: Session): {
-    pointer: HeldPointer;
-    end: ClientPoint;
-} {
+function moveTheActor(session: Session): { pointer: HeldPointer } {
     const hit = session.elementRegistry
         .getGraphics("shape_1001")
         .querySelector(".djs-hit")!;
@@ -148,13 +165,12 @@ function moveTheActor(session: Session): {
         session.canvas.getRootElement(),
     );
     pointer.moveTo(shifted(start, PAST_THRESHOLD / 2), root);
-    const end = shifted(start, PAST_THRESHOLD);
-    pointer.moveTo(end, root);
-    return { pointer, end };
+    pointer.moveTo(shifted(start, PAST_THRESHOLD), root);
+    return { pointer };
 }
 
 describe("a destroy of the collaborative client while the user's input runs", () => {
-    it("throws nothing from a drop whose change listener destroyed the client, calls no later listener, and a later release reaches nothing", async () => {
+    it("throws nothing from a drop whose change listener destroyed the client, and calls no later listener", async () => {
         const { client, host, session } = await mountedClient();
         const heard: string[] = [];
         client.onContentChanged(() => {
@@ -165,7 +181,7 @@ describe("a destroy of the collaborative client while the user's input runs", ()
         client.onContentChanged(() => heard.push("a later listener"));
         const recorded = windowErrors();
         stopRecording = recorded.stop;
-        const { pointer, end } = moveTheActor(session);
+        const { pointer } = moveTheActor(session);
 
         pointer.release();
 
@@ -173,28 +189,43 @@ describe("a destroy of the collaborative client while the user's input runs", ()
         // diagram-js goes on with the drop after its change listeners.
         expect(canvasOf(host)).not.toBeNull();
         await expect.poll(() => canvasOf(host)).toBeNull();
-
-        releaseOnThePage(end);
-
         expect(heard).toEqual(["the destroying listener"]);
         expect(recorded.errors).toEqual([]);
     });
 
-    it("throws nothing when the client is destroyed while a move is held, and a later release reaches nothing", async () => {
-        const { client, host, session } = await mountedClient();
-        const heard: string[] = [];
-        client.onContentChanged(() => heard.push("a change"));
+    it("keeps the error of a teardown that waited for a drop from the window", async () => {
+        const failure = new Error("the host's cleanup failed");
+        const cleanup = failingCleanup(failure);
+        const { client, host, session } = await mountedClient([cleanup.module]);
+        cleanup.arm();
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        client.onContentChanged(() => client.destroy());
         const recorded = windowErrors();
         stopRecording = recorded.stop;
         const { pointer } = moveTheActor(session);
 
+        pointer.release();
+        await expect.poll(() => canvasOf(host)).toBeNull();
+
+        expect(recorded.errors).toEqual([]);
+        expect(logged).toHaveBeenCalledWith(failure);
+    });
+
+    it("cancels a held move through Dragging's own cancel when destroyed at rest, so a later release ends no drag", async () => {
+        const { client, host, session } = await mountedClient();
+        const recorded = windowErrors();
+        stopRecording = recorded.stop;
+        const { pointer } = moveTheActor(session);
+        const steps = dragSteps(session);
+
         client.destroy();
 
         expect(canvasOf(host)).toBeNull();
+        expect(steps).toEqual(["cancel", "cleanup"]);
 
         pointer.release();
 
-        expect(heard).toEqual([]);
+        expect(steps).toEqual(["cancel", "cleanup"]);
         expect(recorded.errors).toEqual([]);
     });
 });

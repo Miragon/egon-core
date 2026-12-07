@@ -22,3 +22,15 @@ export function reportPostCommitError(error: unknown): void {
         // A host may replace console methods. There is no further safe sink.
     }
 }
+
+/**
+ * Reports an error on the console only, never as a window `error` event, for
+ * an error that a host must not see as escaping to the page.
+ */
+export function reportToConsoleOnly(error: unknown): void {
+    try {
+        console.error(error);
+    } catch {
+        // A host may replace console methods. There is no further safe sink.
+    }
+}

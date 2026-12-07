@@ -97,14 +97,15 @@ describe("the lifecycle of a collaborative client", () => {
         expect(lifecycle.close()).toBe("now");
     });
 
-    it("ends a method that started before it closed, and is no delivery", () => {
+    it("ends a method that started before it closed", () => {
         const lifecycle = new ClientLifecycle();
         lifecycle.startMethod();
         lifecycle.close();
 
-        lifecycle.endMethod();
-
-        expect(lifecycle.delivering).toBe(false);
+        expect(() => lifecycle.endMethod()).not.toThrow();
+        expect(() => lifecycle.endMethod()).toThrow(
+            new Error("No method of the client runs"),
+        );
     });
 
     it("starts no delivery once closed", () => {

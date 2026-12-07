@@ -48,5 +48,10 @@ export interface CollaborativeEnginePort {
      */
     fitViewport(readInsets?: () => FreeAreaInsets | undefined): void;
 
-    destroy(): void;
+    /**
+     * Removes the canvas. An error that its own cleanup catches, such as a
+     * failing `diagram.destroy` listener, goes to `reportCleanupError` when
+     * given, otherwise to the engine's post-commit error reporter.
+     */
+    destroy(reportCleanupError?: (error: unknown) => void): void;
 }

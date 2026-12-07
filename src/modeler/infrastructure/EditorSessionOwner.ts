@@ -29,7 +29,7 @@ type PromotionListener = (
 function destroyEventBus(
     eventBus: EventBus,
     destroy: () => void = () => eventBus.fire("diagram.destroy"),
-    reportErrors = true,
+    reportCleanupError: (error: unknown) => void = reportPostCommitError,
 ): void {
     const cleanupErrors: unknown[] = [];
     const handleCleanupError = (event: unknown): false => {
@@ -44,8 +44,11 @@ function destroyEventBus(
     } finally {
         eventBus.off("error", handleCleanupError);
     }
-    if (reportErrors) cleanupErrors.forEach(reportPostCommitError);
+    cleanupErrors.forEach((error) => reportCleanupError(error));
 }
+
+/** A failed creation rethrows its own error; its cleanup's errors add nothing. */
+function ignoreCleanupError(): void {}
 
 /** Owns the one active diagram-js injector and any isolated import candidate. */
 export class EditorSessionOwner {
@@ -173,13 +176,24 @@ export class EditorSessionOwner {
             : FALLBACK_CANVAS_SIZE;
     }
 
-    dispose(session: EditorSession): void {
+    /**
+     * Errors of the session's own cleanup go to `reportCleanupError`, by
+     * default the post-commit error reporter.
+     */
+    dispose(
+        session: EditorSession,
+        reportCleanupError: (error: unknown) => void = reportPostCommitError,
+    ): void {
         const canvasContainer =
             typeof session.canvas.getContainer === "function"
                 ? session.canvas.getContainer()
                 : undefined;
         try {
-            destroyEventBus(session.eventBus, () => session.diagram.destroy());
+            destroyEventBus(
+                session.eventBus,
+                () => session.diagram.destroy(),
+                reportCleanupError,
+            );
         } finally {
             canvasContainer?.remove();
             session.iconStyleElement.remove();
@@ -187,9 +201,9 @@ export class EditorSessionOwner {
         }
     }
 
-    destroy(): void {
+    destroy(reportCleanupError?: (error: unknown) => void): void {
         this.promotionListeners.clear();
-        this.dispose(this.active);
+        this.dispose(this.active, reportCleanupError);
     }
 
     private createSession(stagingHost?: HTMLDivElement): EditorSession {
@@ -253,7 +267,7 @@ export class EditorSessionOwner {
                     destroyEventBus(
                         creationEventBus,
                         () => creationEventBus?.fire("diagram.destroy"),
-                        false,
+                        ignoreCleanupError,
                     );
                 } else {
                     diagram?.destroy();

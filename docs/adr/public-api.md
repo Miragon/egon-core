@@ -267,7 +267,7 @@ inside the core would collide with the host's.
   a listener waits until the user action has finished and that imports
   keep their call order; 2026-12-07 the facade's destroy from a listener
   recorded, because the contract recommends since 1.6 that a host may
-  destroy the modeler from any listener while the user's input or a method
+  destroy the client from any listener while the user's input or a method
   of the contract runs
 - Changes when accepted: [API-1](#api-1) (a third entry and its frozen
   list), [ARC-2](architecture.md#arc-2) (rule G covers three entries),
@@ -345,6 +345,11 @@ label dictionary, replay or visual export.
       delivers through that owner. The import queue closes with it in the
       same `destroy()`; the queue's own closed state only serves its rule
       that nothing is handed out afterwards.
+    - `createCollaborativeModeler` supplies the task as a message task per
+      client, not a timer, because browsers throttle chained timers in
+      hidden tabs, and collaborative hosts still import there.
+    - `EgonClient.import` and `ImportTransaction` stay synchronous
+      ([ARC-6](architecture.md#arc-6)); the queue sits above them.
 - A host may destroy the client from any of its listeners, also while the
   user's input runs (a drag's start, a drop, an Escape) or inside a method
   of the client that reaches the host's code:
@@ -352,32 +357,35 @@ label dictionary, replay or visual export.
       listener is called afterwards, also not a later one of the same
       delivery, and it rejects every waiting import.
     - It removes the canvas at once when no delivery and no method runs.
-      Otherwise it removes it in the next task, through the same task as
-      the import queue: diagram-js reads the drag again after the listeners
-      of its start and goes on with a drop after its change listeners, so a
-      canvas removed inside the listener throws from the user's input.
-      `importText` counts as such a method, and so does reading the
-      `freeArea` insets, because a fit that waited for a size runs outside
-      `importText` and goes on after the insets return.
-    - An `importText` during which the client was destroyed rejects, also
-      once it has drawn, and skips the fit. The contract puts that
-      rejection outside L7, because the instance is gone.
+      Otherwise it removes it in a later task, in a task of its own,
+      through the same next-task port as the import queue: diagram-js
+      reads the drag again after the listeners of its start and goes on
+      with a drop after its change listeners, so a canvas removed inside
+      the listener throws from the user's input. `importText` counts as
+      such a method, and so does reading the `freeArea` insets, because a
+      fit that waited for a size runs outside `importText` and goes on
+      after the insets return.
+    - An `importText` that called the listener which destroyed the client,
+      while it drew the story, rejects, also once it has drawn, and skips
+      the fit. The contract puts that rejection outside L7, because the
+      client is gone.
     - A destroy from the `freeArea` insets leaves the running import to
       resolve: the insets are no listener, so the contract's rejection does
       not cover them, and the import has committed before the fit reads
       them, so a rejection would break L7. The fit still runs on the canvas
       that is removed after it.
-    - An error of a teardown in the next task goes to the client's error
-      reporter, because no host call is on the stack to throw to. A second
+    - An error of a teardown in a later task goes to the client's teardown
+      error reporter, also an error that the canvas's own cleanup catches,
+      such as a failing `diagram.destroy` listener of a host's module.
+      `createCollaborativeModeler` writes it to the console only and never
+      raises it on the window: no host call is on the stack to throw to,
+      and the contract counts an error on the window after such a destroy
+      as one that escaped from the user's input. A teardown at once keeps
+      the post-commit error reporter, as `EgonClient`'s does. A second
       `destroy()` does nothing.
     - A held drag ends through diagram-js's own cancel when the canvas is
       removed; the host hears nothing of it, because the listeners are
       already cleared.
-    - `createCollaborativeModeler` supplies the task as a message task per
-      client, not a timer, because browsers throttle chained timers in
-      hidden tabs, and collaborative hosts still import there.
-    - `EgonClient.import` and `ImportTransaction` stay synchronous
-      ([ARC-6](architecture.md#arc-6)); the queue sits above them.
 - Conformance level: the laws and the recommendations. The contract's
   conformance kit runs in the browser tier as the acceptance test, and its
   merge cases (M1–M5) in the unit tier. Skip and advisory results fail the

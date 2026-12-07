@@ -1,7 +1,7 @@
 /**
- * When a closing client tears its canvas down: `"now"`, `"deferred"` until
- * the delivery or method that runs has returned, or `"none"` because an
- * earlier close already decided.
+ * When a closing client tears its canvas down: `"now"`, `"deferred"` to the
+ * next task, which comes after the delivery or method that runs has
+ * returned, or `"none"` because an earlier close already decided.
  */
 export type Teardown = "now" | "deferred" | "none";
 
