@@ -463,10 +463,15 @@ order. Its fields keep the order [DOC-4](#doc-4) describes.
   an element (palette, context pad, connect, paste, replace) now draws its id
   from one domain rule, with the random source passed in; export now sorts by
   code point ([DOC-1](#doc-1)), because random letters made the
-  locale-aware order differ between runtimes
+  locale-aware order differ between runtimes; 2026-12-07 the ids taken are
+  those of the domain story drawn since the canvas was last cleared, so an
+  import applied in place ([ARC-8](architecture.md#arc-8)) draws as a fresh
+  client does, the way the swap's new editor session always has
 - Enforced by: `story/domain/elementId.ts` and its spec;
   `NewElementIds.browser.spec.ts` covers each creation path, an imported
-  egon.io story and a draw that hits an imported id
+  egon.io story and a draw that hits an imported id;
+  `DomainStoryIdFactory.spec.ts` and `ClearedEditorSession.browser.spec.ts`
+  cover a cleared canvas
 
 **Context.** egon.io's new element ids are a prefix (`shape_` for shapes,
 `connection_` for connections) plus four random digits, and egon-core used
@@ -486,9 +491,11 @@ new id must not start with an existing short id.
   migration.
 - The format is a domain rule that takes its random source as an argument.
   Infrastructure supplies `crypto.getRandomValues`, without modulo bias, and
-  draws again if the id is already taken in the editor session: registered
-  on import or creation, or handed out before, even for an element deleted
-  since.
+  draws again if the id is already taken in the domain story drawn since the
+  canvas was last cleared: registered on import or creation, or handed out
+  since, even for an element deleted since. A clear also empties the undo
+  history, the only way the editor brings a deleted element back, so the
+  replaced story's ids are free again.
 
 **Rejected alternatives.**
 

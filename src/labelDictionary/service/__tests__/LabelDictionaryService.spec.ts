@@ -16,6 +16,7 @@ import { passThroughIconSanitizer } from "../../../__tests__/helpers/passThrough
 /** The style-sheet port is irrelevant here; icons are only ever read back. */
 class NoopStyleSheetPort implements IconStyleSheetPort {
     addIconStyle(): void {}
+    clearIconStyles(): void {}
 }
 
 /**

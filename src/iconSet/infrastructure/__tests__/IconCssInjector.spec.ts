@@ -212,6 +212,43 @@ describe("IconCssInjector", () => {
         expect(rulesOf(styleElement)).toHaveLength(1);
     });
 
+    describe("clearing", () => {
+        it("removes every rule from the stylesheet", () => {
+            const styleElement = createStyleElement();
+            const injector = injectorFor(styleElement);
+            injector.addIconStyle("icon-domain-story-a", "<svg>A</svg>");
+            injector.addIconStyle("icon-domain-story-b", "<svg>B</svg>");
+
+            injector.clearIconStyles();
+
+            expect(styleElement.textContent).toBe("");
+            expect(rulesOf(styleElement)).toEqual([]);
+        });
+
+        it("shows only the rules added after it, a rule it removed included", () => {
+            const styleElement = createStyleElement();
+            const injector = injectorFor(styleElement);
+            injector.addIconStyle("icon-domain-story-a", "<svg>A</svg>");
+            injector.addIconStyle("icon-domain-story-b", "<svg>B</svg>");
+
+            injector.clearIconStyles();
+            injector.addIconStyle("icon-domain-story-a", "<svg>A</svg>");
+
+            expect(
+                rulesOf(styleElement).map((rule) => [
+                    rule.selectorText,
+                    encodedSvg(rule),
+                ]),
+            ).toEqual([
+                [scopedSelector("icon-domain-story-a"), "<svg>A</svg>"],
+            ]);
+        });
+
+        it("does nothing without a stylesheet", () => {
+            expect(() => new IconCssInjector().clearIconStyles()).not.toThrow();
+        });
+    });
+
     it("retains distinct class rules when one class is replaced", () => {
         const styleElement = createStyleElement();
         const injector = injectorFor(styleElement);

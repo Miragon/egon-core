@@ -11,7 +11,10 @@ import { Dictionary } from "../../../story/domain/dictionary";
 import type { UsedIconList } from "../../../story/domain/UsedIconList";
 
 // This suite exercises import/export, not CSS injection.
-const noopStyleSheet: IconStyleSheetPort = { addIconStyle() {} };
+const noopStyleSheet: IconStyleSheetPort = {
+    addIconStyle() {},
+    clearIconStyles() {},
+};
 
 /**
  * Dotted icon names must survive createIconSetConfiguration → loadConfiguration

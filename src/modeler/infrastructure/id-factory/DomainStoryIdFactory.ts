@@ -1,3 +1,5 @@
+import type EventBus from "diagram-js/lib/core/EventBus";
+
 import {
     newElementId,
     type RandomIndexSource,
@@ -11,16 +13,26 @@ export const ELEMENT_ID_RANDOM_INDEX = "elementIdRandomIndex";
 const MAX_DRAWS = 100;
 
 /**
- * Hands out new element ids that are not yet taken in this editor session:
- * not registered on import or creation, and not handed out before, even if
- * that element was deleted since. The record is per instance (ADR ARC-5).
+ * Hands out new element ids that are not yet taken in the domain story drawn
+ * since the canvas was last cleared: not registered on import or creation,
+ * and not handed out since, even if that element was deleted since
+ * (ADR DOC-6). The record is per instance (ADR ARC-5).
  */
 export class DomainStoryIdFactory {
-    static $inject: string[] = [ELEMENT_ID_RANDOM_INDEX];
+    static $inject: string[] = [ELEMENT_ID_RANDOM_INDEX, "eventBus"];
 
     private readonly ids = new Set<string>();
 
-    constructor(private readonly randomIndex: RandomIndexSource) {}
+    constructor(
+        private readonly randomIndex: RandomIndexSource,
+        eventBus: EventBus,
+    ) {
+        // An import applied in place (ADR ARC-8) clears the canvas and the
+        // undo history that could bring a deleted element back, so the ids of
+        // the replaced story are free again, as in a fresh client; the next
+        // story registers its own ids as it is drawn (ADR DOC-6).
+        eventBus.on("diagram.clear", () => this.ids.clear());
+    }
 
     getId(prefix: string): string {
         for (let draw = 0; draw < MAX_DRAWS; draw++) {

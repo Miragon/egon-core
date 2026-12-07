@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Injector } from "didi";
+import EventBus from "diagram-js/lib/core/EventBus";
 
 import IdFactoryModule from "..";
 import { DomainStoryIdFactory } from "../DomainStoryIdFactory";
@@ -15,16 +16,23 @@ function onePerId(): (bound: number) => number {
     return (bound) => Math.floor(draws++ / 12) % bound;
 }
 
+function factoryWith(
+    randomIndex: (bound: number) => number,
+    eventBus = new EventBus(),
+): DomainStoryIdFactory {
+    return new DomainStoryIdFactory(randomIndex, eventBus);
+}
+
 describe("DomainStoryIdFactory", () => {
     it("prefixes a new id with the diagram-js element kind", () => {
-        const factory = new DomainStoryIdFactory(() => 0);
+        const factory = factoryWith(() => 0);
 
         expect(factory.getId("shape")).toBe("shape_a00000000000");
         expect(factory.getId("connection")).toBe("connection_a00000000000");
     });
 
     it("draws again when the drawn id is already taken", () => {
-        const factory = new DomainStoryIdFactory(onePerId());
+        const factory = factoryWith(onePerId());
 
         factory.registerId("shape_a00000000000");
 
@@ -32,7 +40,7 @@ describe("DomainStoryIdFactory", () => {
     });
 
     it("never hands out an id twice", () => {
-        const factory = new DomainStoryIdFactory(onePerId());
+        const factory = factoryWith(onePerId());
 
         const first = factory.getId("shape");
         const second = factory.getId("shape");
@@ -42,7 +50,7 @@ describe("DomainStoryIdFactory", () => {
     });
 
     it("keeps old registered ids as they are and draws around them", () => {
-        const factory = new DomainStoryIdFactory(() => 0);
+        const factory = factoryWith(() => 0);
 
         factory.registerId("shape_1234");
 
@@ -50,13 +58,50 @@ describe("DomainStoryIdFactory", () => {
     });
 
     it("keeps registered ids isolated between instances", () => {
-        const factoryA = new DomainStoryIdFactory(onePerId());
-        const factoryB = new DomainStoryIdFactory(onePerId());
+        const factoryA = factoryWith(onePerId());
+        const factoryB = factoryWith(onePerId());
 
         factoryA.registerId("shape_a00000000000");
 
         expect(factoryA.getId("shape")).toBe("shape_b11111111111");
         expect(factoryB.getId("shape")).toBe("shape_a00000000000");
+    });
+
+    /**
+     * An import applied in place (ADR ARC-8) clears the canvas; the factory
+     * must then draw as in a fresh client that imported only the next story
+     * document (ADR DOC-6).
+     */
+    describe("when the canvas is cleared", () => {
+        it("may hand out an id again that was registered before", () => {
+            const eventBus = new EventBus();
+            const factory = factoryWith(() => 0, eventBus);
+            factory.registerId("shape_a00000000000");
+
+            eventBus.fire("diagram.clear");
+
+            expect(factory.getId("shape")).toBe("shape_a00000000000");
+        });
+
+        it("may hand out an id again that it handed out before", () => {
+            const eventBus = new EventBus();
+            const factory = factoryWith(() => 0, eventBus);
+            factory.getId("shape");
+
+            eventBus.fire("diagram.clear");
+
+            expect(factory.getId("shape")).toBe("shape_a00000000000");
+        });
+
+        it("draws around the ids registered after the clear", () => {
+            const eventBus = new EventBus();
+            const factory = factoryWith(onePerId(), eventBus);
+
+            eventBus.fire("diagram.clear");
+            factory.registerId("shape_a00000000000");
+
+            expect(factory.getId("shape")).toBe("shape_b11111111111");
+        });
     });
 
     describe("with a source that keeps repeating a taken id", () => {
@@ -67,14 +112,14 @@ describe("DomainStoryIdFactory", () => {
         }
 
         it("still finds a free id on the 100th draw", () => {
-            const factory = new DomainStoryIdFactory(repeatingFor(99));
+            const factory = factoryWith(repeatingFor(99));
             factory.registerId("shape_a00000000000");
 
             expect(factory.getId("shape")).toBe("shape_b11111111111");
         });
 
         it("gives up after 100 taken draws instead of looping forever", () => {
-            const factory = new DomainStoryIdFactory(repeatingFor(100));
+            const factory = factoryWith(repeatingFor(100));
             factory.registerId("shape_a00000000000");
 
             expect(() => factory.getId("shape")).toThrow(
@@ -85,6 +130,7 @@ describe("DomainStoryIdFactory", () => {
 
     it("draws from the platform's cryptographic source in the id-factory module", () => {
         const factory = new Injector([
+            { eventBus: ["value", new EventBus()] },
             IdFactoryModule,
         ]).get<DomainStoryIdFactory>("domainStoryIdFactory");
 

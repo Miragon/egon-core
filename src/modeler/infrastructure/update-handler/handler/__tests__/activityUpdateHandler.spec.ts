@@ -31,7 +31,7 @@ const ACTOR_SOURCE = { type: "domainStory:actorPerson" };
 
 /** The stub re-sorts on every call, like the real `activitiesFromActors`. */
 function makeSut(activitiesFromActors: ReturnType<typeof activity>[]) {
-    const eventBus = { fire: vi.fn() } as unknown as EventBus;
+    const eventBus = { fire: vi.fn(), on: vi.fn() } as unknown as EventBus;
     const elementRegistryService = {
         getActivitiesFromActors: () =>
             [...activitiesFromActors].sort(

@@ -20,10 +20,15 @@ import {
  * IconCssInjector.spec.ts.
  */
 class RecordingStyleSheetPort implements IconStyleSheetPort {
+    /** Every call since the last clear, in order, repeats included. */
     readonly calls: Array<[string, string]> = [];
 
     addIconStyle(cssClassName: string, svgMarkup: string): void {
         this.calls.push([cssClassName, svgMarkup]);
+    }
+
+    clearIconStyles(): void {
+        this.calls.length = 0;
     }
 }
 
@@ -734,6 +739,19 @@ describe("IconDictionaryService host registrations and story documents (ADR ICO-
         expect(
             next.importDocumentIconSet(undefined).actors.keysArray(),
         ).toEqual(["Person"]);
+    });
+
+    it("publishes only the host's registrations when it restores them over a story document's artwork", () => {
+        const port = new RecordingStyleSheetPort();
+        const service = aService(port);
+        service.updateIconRegistries(iconSet({ Person: "<person/>" }, {}));
+        service.importDocumentIconSet(iconSet({ Boss: "<boss/>" }, {}));
+
+        service.restoreHostRegistrations(service.hostRegistrations());
+
+        expect(port.calls).toEqual([
+            [`${ICON_CSS_CLASS_PREFIX}person`, "<person/>"],
+        ]);
     });
 
     it("sanitizes the host's registrations it restores", () => {
