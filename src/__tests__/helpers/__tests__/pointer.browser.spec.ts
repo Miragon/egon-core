@@ -18,10 +18,10 @@ import {
 import { addActor } from "../storyBuilder";
 
 /**
- * The held pointer gestures that specs and the conformance harness hold
- * apply where a user's would: a drop changes the story, Escape changes
- * nothing. Browser tier (ADR TST-2): the gestures run diagram-js's own
- * pointer handling on a real canvas, and a drop runs `canvas.addShape`.
+ * The held pointer presses and placements that specs hold apply where a
+ * user's would: a drop changes the story, Escape changes nothing. Browser
+ * tier (ADR TST-2): they run diagram-js's own pointer handling on a real
+ * canvas, and a drop runs `canvas.addShape`.
  */
 
 let modeler: TestModeler;
@@ -71,7 +71,7 @@ function expectOneActorAt(point: Point): void {
     expect(Math.abs(centres[0]!.y - point.y)).toBeLessThanOrEqual(1);
 }
 
-describe("held pointer gestures", () => {
+describe("held pointer presses and placements", () => {
     it("a press on an element, moved and released, moves it", () => {
         const actor = addActor(modeler, { point: { x: 200, y: 200 } });
         const hit = modeler.elementRegistry

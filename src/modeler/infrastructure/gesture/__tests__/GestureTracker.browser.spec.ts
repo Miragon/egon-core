@@ -28,9 +28,9 @@ import { addActor, addGroup } from "../../../../__tests__/helpers/storyBuilder";
 import type { GestureTracker } from "../GestureTracker";
 
 /**
- * Which drags of the pointer the session reports as a gesture, and which an
- * import may cancel: a gesture, also a press below the drag threshold, but
- * never a pan or an armed tool (ADR ARC-8). Browser tier (ADR TST-2): every
+ * What the session reports as a gesture, and what an import may cancel: a
+ * gesture, also a press below the drag threshold, but never a pan or an
+ * armed tool (ADR ARC-8). Browser tier (ADR TST-2): every
  * case drives diagram-js's own pointer handling with DOM events on a real
  * canvas, and the shapes it presses are drawn with `canvas.addShape`.
  */
@@ -84,6 +84,26 @@ function pressActor(): { actor: Shape; pointer: HeldPointer; at: ClientPoint } {
     const actor = addActor(modeler, { point: { x: 200, y: 200 } });
     const at = canvasPoint({ x: 200, y: 200 });
     return { actor, pointer: pressOn(hitOf(actor), at), at };
+}
+
+function resizeHandle(): { handle: Element; at: ClientPoint } {
+    const group = addGroup(modeler, { point: { x: 300, y: 300 } });
+    modeler.get<Selection>("selection").select(group);
+    const handle = modeler.container.querySelector(
+        `.djs-resizer-${group.id}.djs-resizer-se .djs-resizer-hit`,
+    )!;
+    return { handle, at: centreOf(handle) };
+}
+
+/** Errors that escape diagram-js's DOM handlers reach the window, not the spec. */
+function recordWindowErrors(): { errors: unknown[]; stop: () => void } {
+    const errors: unknown[] = [];
+    const record = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener("error", record);
+    return {
+        errors,
+        stop: () => window.removeEventListener("error", record),
+    };
 }
 
 function viewOrigin(): Point {
@@ -150,21 +170,27 @@ describe("a gesture counts once it has started", () => {
         expect(changes).toEqual([true, false]);
     });
 
-    it("a resize counts from the press on its handle, which diagram-js starts without a drag threshold", () => {
-        const group = addGroup(modeler, { point: { x: 300, y: 300 } });
-        modeler.get<Selection>("selection").select(group);
-        const handle = modeler.container.querySelector(
-            `.djs-resizer-${group.id}.djs-resizer-se .djs-resizer-hit`,
-        )!;
-        const at = centreOf(handle);
+    it("a resize counts once the press on its handle passed the drag threshold", () => {
+        const { handle, at } = resizeHandle();
         const pointer = pressOn(handle, at);
-        expect(changes).toEqual([true]);
+        expect(changes).toEqual([]);
+
+        pointer.moveTo(shifted(at, BELOW_THRESHOLD));
+        expect(changes).toEqual([]);
 
         pointer.moveTo(shifted(at, PAST_THRESHOLDS));
         expect(changes).toEqual([true]);
 
         pointer.release();
         expect(changes).toEqual([true, false]);
+    });
+
+    it("a click on a resize handle reports nothing", () => {
+        const { handle, at } = resizeHandle();
+
+        pressOn(handle, at).release();
+
+        expect(changes).toEqual([]);
     });
 
     it("a drag that another module started counts as a gesture", () => {
@@ -211,9 +237,7 @@ describe("a gesture counts once it has started", () => {
 
 describe("cancelling what an import ends", () => {
     it("ends a held move once, and the release afterwards applies nothing and throws nothing", () => {
-        const errors: unknown[] = [];
-        const recordError = (event: ErrorEvent) => errors.push(event.error);
-        window.addEventListener("error", recordError);
+        const { errors, stop } = recordWindowErrors();
         const { actor, pointer, at } = pressActor();
         const { x, y } = actor;
         pointer.moveTo(shifted(at, PAST_THRESHOLDS));
@@ -223,7 +247,7 @@ describe("cancelling what an import ends", () => {
         expect(changes).toEqual([true, false]);
 
         pointer.release();
-        window.removeEventListener("error", recordError);
+        stop();
         expect(errors).toEqual([]);
         expect(changes).toEqual([true, false]);
         expect({ x: actor.x, y: actor.y }).toEqual({ x, y });
@@ -242,6 +266,20 @@ describe("cancelling what an import ends", () => {
         expect({ x: actor.x, y: actor.y }).toEqual({ x, y });
     });
 
+    it("leaves the selection from before the drag empty, since an import replaces its elements", () => {
+        const actor = addActor(modeler, { point: { x: 200, y: 200 } });
+        const selection = modeler.get<Selection>("selection");
+        selection.select(actor);
+        const at = canvasPoint({ x: 200, y: 200 });
+        const pointer = pressOn(hitOf(actor), at);
+        pointer.moveTo(shifted(at, PAST_THRESHOLDS));
+
+        tracker.cancelHeld();
+
+        expect(selection.get()).toEqual([]);
+        pointer.release();
+    });
+
     it("does nothing while no pointer is held", () => {
         tracker.cancelHeld();
 
@@ -250,22 +288,146 @@ describe("cancelling what an import ends", () => {
     });
 });
 
+describe("delivering a change", () => {
+    it("a listener that an earlier listener of the same delivery unsubscribed is not called", () => {
+        const heard: string[] = [];
+        let unsubscribeLater = () => {};
+        tracker.onGestureChanged(() => {
+            heard.push("earlier");
+            unsubscribeLater();
+        });
+        unsubscribeLater = tracker.onGestureChanged(() => heard.push("later"));
+        const { pointer, at } = pressActor();
+
+        pointer.moveTo(shifted(at, PAST_THRESHOLDS));
+
+        expect(heard).toEqual(["earlier"]);
+        pointer.release();
+    });
+
+    it("a listener added during a delivery hears the next change, not that one", () => {
+        const heard: boolean[] = [];
+        let added = false;
+        tracker.onGestureChanged(() => {
+            if (!added) {
+                added = true;
+                tracker.onGestureChanged((running) => heard.push(running));
+            }
+        });
+        const { pointer, at } = pressActor();
+
+        pointer.moveTo(shifted(at, PAST_THRESHOLDS));
+        expect(heard).toEqual([]);
+
+        pointer.release();
+        expect(heard).toEqual([false]);
+    });
+
+    it("a listener that ends the gesture it hears start leaves later listeners only the end", () => {
+        const heardLater: boolean[] = [];
+        const unsubscribe = tracker.onGestureChanged((running) => {
+            if (running) {
+                unsubscribe();
+                tracker.cancelHeld();
+            }
+        });
+        tracker.onGestureChanged((running) => heardLater.push(running));
+        const { pointer, at } = pressActor();
+
+        pointer.moveTo(shifted(at, PAST_THRESHOLDS));
+
+        expect(tracker.isGestureRunning()).toBe(false);
+        expect(heardLater).toEqual([false]);
+        pointer.release();
+    });
+
+    it("a listener hears the end of a move after its drop has moved the element", () => {
+        const { actor, pointer, at } = pressActor();
+        const { x } = actor;
+        let xWhenEnded: number | undefined;
+        tracker.onGestureChanged((running) => {
+            if (!running) xWhenEnded = actor.x;
+        });
+        pointer.moveTo(shifted(at, PAST_THRESHOLDS));
+
+        pointer.release();
+
+        expect(xWhenEnded).toBeGreaterThan(x);
+    });
+
+    it("a cancel from a drag.move listener that runs before the tracker reports the end once and throws nothing", () => {
+        let moves = 0;
+        modeler.eventBus.on("drag.move", 1500, () => {
+            moves += 1;
+            if (moves === 3) modeler.get<Dragging>("dragging").cancel(true);
+        });
+        const { errors, stop } = recordWindowErrors();
+        const { pointer, at } = pressActor();
+
+        pointer.moveTo(shifted(at, PAST_THRESHOLDS));
+        pointer.moveTo(shifted(at, PAST_THRESHOLDS + 10));
+        pointer.moveTo(shifted(at, PAST_THRESHOLDS + 20));
+        pointer.release();
+        stop();
+
+        expect(errors).toEqual([]);
+        expect(changes).toEqual([true, false]);
+    });
+});
+
+describe("a destroy", () => {
+    it.each([
+        ["its drop", (pointer: HeldPointer) => pointer.release()],
+        ["Escape", () => pressEscape()],
+    ])(
+        "from a listener at %s throws nothing and calls no later listener",
+        (_end, endGesture) => {
+            const heardLater: boolean[] = [];
+            tracker.onGestureChanged((running) => {
+                if (!running) modeler.cleanup();
+            });
+            tracker.onGestureChanged((running) => heardLater.push(running));
+            const { errors, stop } = recordWindowErrors();
+            const { pointer, at } = pressActor();
+            pointer.moveTo(shifted(at, PAST_THRESHOLDS));
+
+            endGesture(pointer);
+            stop();
+
+            expect(errors).toEqual([]);
+            expect(heardLater).toEqual([true]);
+        },
+    );
+
+    it("that ends a held gesture calls no listener", () => {
+        const { pointer, at } = pressActor();
+        pointer.moveTo(shifted(at, PAST_THRESHOLDS));
+
+        modeler.cleanup();
+
+        expect(changes).toEqual([true]);
+    });
+});
+
 describe("an armed tool is no gesture, and the press that starts its drag is", () => {
     it.each([
         ["lasso", '[data-action="lasso-tool"]'],
         ["space tool", '[data-action="space-tool"]'],
     ])(
-        "an armed %s does not count, survives a cancel, and its drag counts",
+        "an armed %s does not count, survives a cancel, and its drag counts once past the drag threshold",
         (_tool, selector) => {
             const pointer = clickOn(paletteEntry(selector));
             pointer.moveTo(canvasPoint({ x: 300, y: 300 }), emptyCanvas());
             expect(changes).toEqual([]);
 
             tracker.cancelHeld();
-            const drag = pressOn(
-                emptyCanvas(),
-                canvasPoint({ x: 300, y: 300 }),
-            );
+            const at = canvasPoint({ x: 300, y: 300 });
+            const drag = pressOn(emptyCanvas(), at);
+            expect(changes).toEqual([]);
+
+            drag.moveTo(shifted(at, BELOW_THRESHOLD));
+            expect(changes).toEqual([]);
+
             drag.moveTo(canvasPoint({ x: 400, y: 400 }));
             expect(changes).toEqual([true]);
 

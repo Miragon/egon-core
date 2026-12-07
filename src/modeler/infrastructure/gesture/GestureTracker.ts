@@ -1,44 +1,56 @@
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type Dragging from "diagram-js/lib/features/dragging/Dragging";
+import { toPoint } from "diagram-js/lib/util/Event";
 
 import {
     countsAsGesture,
     endsWithImport,
-    type PointerDrag,
+    type PointerActivity,
+    type ScreenPoint,
 } from "../../domain/model/Gesture";
 
 /**
- * The drags diagram-js runs on its dragging service that are no gesture.
- * Each armed tool waits in a drag of its own until the press that starts its
- * real drag: `lasso`, `spaceTool` and `global-connect.drag` are gestures,
- * `hand.move` is a pan.
+ * The prefixes under which diagram-js's modules run what the pointer does on
+ * its dragging service. An armed global connect starts its drag as `connect`.
  */
-const DRAGS_THAT_ARE_NO_GESTURE: Readonly<Record<string, PointerDrag>> =
+const ACTIVITY_OF_PREFIX: Readonly<Record<string, PointerActivity>> =
     Object.freeze({
+        "shape.move": "drag",
+        resize: "drag",
+        connect: "drag",
+        "bendpoint.move": "drag",
+        "connectionSegment.move": "drag",
+        lasso: "drag",
+        spaceTool: "drag",
+        create: "placement",
+        "hand.move": "pan",
         "lasso.selection": "armedTool",
         "spaceTool.selection": "armedTool",
         hand: "armedTool",
         "global-connect": "armedTool",
-        "hand.move": "pan",
     });
 
 /** What the tracker reads of the drag Dragging holds. */
 interface HeldDrag {
     readonly prefix: string;
-    /** Set once the drag passed its threshold or started without one. */
-    readonly active?: boolean;
+    /** Where the event that started the drag happened, in client pixels. */
+    readonly globalStart: ScreenPoint;
+    readonly threshold: number;
 }
 
-/**
- * Below the default priority, so diagram-js's own listeners have finished
- * with the ended drag before anyone hears that the gesture ended.
- */
-const AFTER_OTHER_LISTENERS = 250;
+/** Above Dragging's own `diagram.destroy` listener, which cancels the drag. */
+const BEFORE_DRAGGING_CANCELS = 1500;
 
 /**
  * Whether the user holds a gesture in this editor session, and the cancel an
  * accepted import applies to it (ADR ARC-8). A MoveCanvas pan never reaches
  * the dragging service, so it is never seen here.
+ *
+ * A change reaches the listeners at the generic `drag.ended` or
+ * `drag.canceled`, after the drop's command has run in `<prefix>.end`.
+ * diagram-js fires the prefixed `<prefix>.ended` and `<prefix>.canceled`
+ * after the generic event, so its own listeners there, such as a tool that
+ * re-arms itself, run after the listeners heard the end.
  */
 export class GestureTracker {
     static $inject = ["eventBus", "dragging"];
@@ -51,14 +63,18 @@ export class GestureTracker {
         private readonly dragging: Dragging,
     ) {
         // Not at `drag.start`, which a module such as Move can still veto.
-        eventBus.on("drag.move", () => this.dragMoved());
+        eventBus.on("drag.move", (event: { originalEvent: Event }) =>
+            this.dragMoved(event.originalEvent),
+        );
         // Not at `drag.cleanup`: Dragging still holds the drag there, and a
         // listener that destroys the diagram would make it read a drag
         // that is gone.
-        eventBus.on(
-            ["drag.ended", "drag.canceled"],
-            AFTER_OTHER_LISTENERS,
-            () => this.changeTo(false),
+        eventBus.on(["drag.ended", "drag.canceled"], () =>
+            this.changeTo(false),
+        );
+        // A destroy cancels a held drag; nothing is called after it.
+        eventBus.on("diagram.destroy", BEFORE_DRAGGING_CANCELS, () =>
+            this.listeners.clear(),
         );
     }
 
@@ -66,7 +82,11 @@ export class GestureTracker {
         return this.running;
     }
 
-    /** Called once each time a gesture starts or ends. Returns the unsubscribe. */
+    /**
+     * Called once each time a gesture starts or ends. A listener added
+     * during a delivery hears the next change, one removed during it is not
+     * called. Returns the unsubscribe.
+     */
     onGestureChanged(listener: (running: boolean) => void): () => void {
         this.listeners.add(listener);
         return () => {
@@ -82,7 +102,7 @@ export class GestureTracker {
      */
     cancelHeld(): void {
         const drag = this.heldDrag();
-        if (drag && endsWithImport(pointerDragOf(drag.prefix))) {
+        if (drag && endsWithImport(activityOf(drag.prefix))) {
             this.dragging.cancel(false);
         }
     }
@@ -92,10 +112,20 @@ export class GestureTracker {
         return this.dragging.context() as HeldDrag | null;
     }
 
-    private dragMoved(): void {
-        // Dragging fires `drag.move` only for the drag it holds.
-        const drag = this.heldDrag()!;
-        if (countsAsGesture(pointerDragOf(drag.prefix), drag.active === true)) {
+    private dragMoved(pointerEvent: Event): void {
+        // An earlier `drag.move` listener may have cancelled the drag.
+        const drag = this.heldDrag();
+        if (!drag) {
+            return;
+        }
+        const counts = countsAsGesture({
+            activity: activityOf(drag.prefix),
+            startedAt: drag.globalStart,
+            // Dragging has measured this event already, so it has a point.
+            pointerAt: toPoint(pointerEvent)!,
+            dragThreshold: drag.threshold,
+        });
+        if (counts) {
             this.changeTo(true);
         }
     }
@@ -106,12 +136,18 @@ export class GestureTracker {
         }
         this.running = running;
         for (const listener of [...this.listeners]) {
-            listener(running);
+            // A listener that changed the state again has delivered the
+            // newer value already.
+            if (this.running !== running) {
+                return;
+            }
+            if (this.listeners.has(listener)) {
+                listener(running);
+            }
         }
     }
 }
 
-/** A drag of a module the core does not know counts as a gesture, so a host defers its import rather than lose the drop. */
-function pointerDragOf(prefix: string): PointerDrag {
-    return DRAGS_THAT_ARE_NO_GESTURE[prefix] ?? "gesture";
+function activityOf(prefix: string): PointerActivity {
+    return ACTIVITY_OF_PREFIX[prefix] ?? "unknown";
 }

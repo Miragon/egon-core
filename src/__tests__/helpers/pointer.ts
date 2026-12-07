@@ -1,5 +1,5 @@
 /**
- * Held pointer gestures from synthetic DOM events, which drive diagram-js's
+ * Held pointer presses and placements from synthetic DOM events, which drive diagram-js's
  * own pointer handling the way a user's input does. Each event goes where
  * the browser delivers it and diagram-js listens for it: `mousedown` and
  * `mouseover` on the element under the pointer (InteractionEvents, the
