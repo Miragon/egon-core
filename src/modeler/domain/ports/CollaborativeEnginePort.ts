@@ -1,9 +1,34 @@
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type { ViewportData } from "../model/Viewport";
 import type { FreeAreaInsets } from "../model/FreeArea";
-import type { ImportRepairData } from "./ModelerPort";
+import type {
+    ImportRepairData,
+    LabelDictionaryPort,
+    ReplayPort,
+    VisualExportPort,
+} from "./ModelerPort";
+import type { IconPort } from "./IconPort";
 import type { CanvasElementsPort } from "./CanvasElementsPort";
 import type { GesturePort } from "./GesturePort";
+
+/**
+ * What a collaborative client's extensions reach beyond the contract: the
+ * icon set, the label dictionary, replay and visual export of the engine's
+ * editor, without their host events, so every change of the story document
+ * reaches the host through `onStoryChanged` alone (ADR API-4).
+ */
+export interface CollaborativeExtensionPorts {
+    readonly icons: Omit<
+        IconPort,
+        "onIconsChanged" | "offIconsChanged" | "destroy"
+    >;
+    readonly labels: Omit<
+        LabelDictionaryPort,
+        "onLabelsChanged" | "offLabelsChanged"
+    >;
+    readonly replay: Omit<ReplayPort, "onReplayChanged" | "offReplayChanged">;
+    readonly visualExport: VisualExportPort;
+}
 
 /** What an import read and what its repair had to drop. */
 export interface CollaborativeImportData extends ImportRepairData {
@@ -38,6 +63,13 @@ export interface CollaborativeEnginePort
      * returns the changed story. Returns the unsubscribe.
      */
     onStoryChanged(listener: () => void): () => void;
+
+    /**
+     * The same editor's icon set, label dictionary, replay and visual export.
+     * An icon-set edit or a rename that changes the story document reaches
+     * `onStoryChanged` before the call returns.
+     */
+    readonly extensionPorts: CollaborativeExtensionPorts;
 
     getViewport(): ViewportData;
 

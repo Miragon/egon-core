@@ -3,6 +3,7 @@ import type EventBus from "diagram-js/lib/core/EventBus";
 
 import type {
     CollaborativeEnginePort,
+    CollaborativeExtensionPorts,
     CollaborativeImportData,
 } from "../../domain/ports/CollaborativeEnginePort";
 import type { ImportRepairData } from "../../domain/ports";
@@ -14,6 +15,7 @@ import type {
 import type { CanvasItemSnapshot } from "../../../story/domain/listedElement";
 import type { DomainStoryPropertiesService } from "../../service/DomainStoryPropertiesService";
 import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
+import { DiagramJsIconAdapter } from "../DiagramJsIconAdapter";
 import { ColorPickerController } from "../../service/ColorPickerController";
 import { postCommitErrorReporter } from "../postCommitErrorReporter";
 import { createDefaultColorPickerProvider } from "../color-picker/DefaultColorPickerProvider";
@@ -27,6 +29,9 @@ import type { EditorSession } from "../EditorSessionOwner";
 import type { DiagramJsElementSnapshots } from "../elements/DiagramJsElementSnapshots";
 import type { GestureTracker } from "../gesture/GestureTracker";
 
+/** Below diagram-js's default listener priority of 1000. */
+const AFTER_THE_EDITOR = 500;
+
 export interface CollaborativeEngineOptions {
     /** Extra diagram-js modules for every editor session. */
     readonly additionalModules?: ModuleDeclaration[];
@@ -39,7 +44,7 @@ export interface CollaborativeEngineOptions {
 }
 
 /**
- * `EgonClient`'s engine for the collaborative client: the same adapter and
+ * `EgonClient`'s engine for the collaborative client: the same adapters and
  * the same default color picker, plus a story change delivered synchronously
  * from the command stack and from icon-set edits (ADR ICO-6) instead of
  * through `story.changed`'s debounce. Its elements, selection and gestures
@@ -48,7 +53,9 @@ export interface CollaborativeEngineOptions {
  * inside a running command.
  */
 export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
+    readonly extensionPorts: CollaborativeExtensionPorts;
     private readonly modelerAdapter: DiagramJsModelerAdapter;
+    private readonly iconAdapter: DiagramJsIconAdapter;
     private readonly colorPickerController: ColorPickerController;
     private readonly storyListeners = new Set<() => void>();
     private readonly selectionListeners = new Set<() => void>();
@@ -68,9 +75,16 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
                 ...(options.undoRedoKeys ? [] : [hostOwnedHistoryKeysModule]),
             ],
         );
-        // Only listener registrations follow, so no rollback of the adapter
-        // is needed: none of them can throw.
+        // Only listener registrations follow, the icon adapter's included,
+        // so no rollback of the adapter is needed: none of them can throw.
         const sessionOwner = this.modelerAdapter.getSessionOwner();
+        this.iconAdapter = new DiagramJsIconAdapter(sessionOwner);
+        this.extensionPorts = Object.freeze({
+            icons: this.iconAdapter,
+            labels: this.modelerAdapter,
+            replay: this.modelerAdapter,
+            visualExport: this.modelerAdapter,
+        });
         this.colorPickerController = new ColorPickerController(
             this.modelerAdapter,
             createDefaultColorPickerProvider(container),
@@ -193,6 +207,8 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         );
         this.storyListeners.clear();
         this.colorPickerController.destroy();
+        // First, since the modeler adapter tears down the sessions it reads.
+        this.iconAdapter.destroy();
         this.modelerAdapter.destroy(reportCleanupError);
     }
 
@@ -271,11 +287,17 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
             .getVersion();
     }
 
+    /**
+     * After every listener of the default priority, so the editor has
+     * reacted to the command before the host hears of it: a replay the
+     * command ends has stopped (ADR EDT-4).
+     */
     private followStoryChanges(eventBus: EventBus): void {
         onEditorEvent(
             eventBus,
             "commandStack.changed",
             this.onCommandStackChanged,
+            AFTER_THE_EDITOR,
         );
         onEditorEvent(eventBus, "dst.iconSet.edited", this.deliverStoryChanged);
     }

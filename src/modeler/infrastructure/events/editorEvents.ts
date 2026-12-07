@@ -42,12 +42,18 @@ export type EditorEventListener<Name extends EditorEventName> = (
     event: EditorEventMap[Name],
 ) => void;
 
+/** `priority` as diagram-js takes it: higher runs first, 1000 by default. */
 export function onEditorEvent<Name extends EditorEventName>(
     eventBus: EventBus,
     name: Name,
     listener: EditorEventListener<Name>,
+    priority?: number,
 ): void {
-    eventBus.on<EditorEventMap[Name]>(name, listener);
+    if (priority === undefined) {
+        eventBus.on<EditorEventMap[Name]>(name, listener);
+    } else {
+        eventBus.on<EditorEventMap[Name]>(name, priority, listener);
+    }
 }
 
 export function offEditorEvent<Name extends EditorEventName>(
