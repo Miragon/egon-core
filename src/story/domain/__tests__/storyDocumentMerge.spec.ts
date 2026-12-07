@@ -1,0 +1,1027 @@
+import { describe, expect, it } from "vitest";
+
+import { mergeStoryDocuments } from "../storyDocumentMerge";
+import type { DomainStoryDocument } from "../DomainStoryDocument";
+import { aStory } from "../../../__tests__/builders/aStory";
+
+/**
+ * The three-way merge of story documents (ADR DOC-7). Every expected merge is
+ * a worked example: both sides' edits applied to the base by hand.
+ */
+
+type ElementRecord = Record<string, unknown> & {
+    id: string;
+    type?: unknown;
+    name?: unknown;
+    text?: unknown;
+    x?: unknown;
+    y?: unknown;
+    parent?: unknown;
+};
+
+interface EditableStory {
+    [field: string]: unknown;
+    iconSet: {
+        [field: string]: unknown;
+        name: string;
+        actors: Record<string, string>;
+        workObjects: Record<string, string>;
+    };
+    domainStory: {
+        [field: string]: unknown;
+        businessObjects: ElementRecord[];
+        title: string;
+        description: string;
+        version: string;
+        scope?: Record<string, unknown>;
+    };
+}
+
+const PERSON = "<svg>person</svg>";
+const SYSTEM = "<svg>system</svg>";
+const DOCUMENT = "<svg>document</svg>";
+const TICKET = "<svg>ticket</svg>";
+
+/**
+ * Customer buys a ticket (1), the cashier in the box office hands it over (2),
+ * and a note on the ticket says "Cash only".
+ */
+const BASE: DomainStoryDocument = aStory()
+    .titled("Buying a cinema ticket")
+    .described("At the box office")
+    .scoped({
+        granularity: "coarse-grained" as never,
+        pointInTime: "as-is" as never,
+    })
+    .actor("customer", { label: "Customer" })
+    .actor("cashier", { label: "Cashier" })
+    .workObject("ticket", { label: "Ticket" })
+    .activity("customer", "ticket", { id: "buys", label: "buys", number: 1 })
+    .activity("cashier", "ticket", {
+        id: "hands_over",
+        label: "hands over",
+        number: 2,
+    })
+    .group(["cashier"], { id: "box_office", label: "Box office" })
+    .annotation("note", { text: "Cash only", annotates: "ticket" })
+    .toDocument({
+        name: "Cinema",
+        actors: { Person: PERSON, System: SYSTEM },
+        workObjects: { Document: DOCUMENT },
+    });
+
+function edited(
+    document: DomainStoryDocument,
+    ...edits: ((story: EditableStory) => void)[]
+): DomainStoryDocument {
+    const story = structuredClone(document) as unknown as EditableStory;
+    edits.forEach((edit) => edit(story));
+    return story as unknown as DomainStoryDocument;
+}
+
+function elementOf(story: EditableStory, id: string): ElementRecord {
+    const element = story.domainStory.businessObjects.find(
+        (candidate) => candidate.id === id,
+    );
+    if (!element) throw new Error(`no element ${id}`);
+    return element;
+}
+
+function removeElements(...ids: string[]) {
+    return (story: EditableStory) => {
+        story.domainStory.businessObjects =
+            story.domainStory.businessObjects.filter(
+                (element) => !ids.includes(element.id),
+            );
+    };
+}
+
+function addElement(element: ElementRecord) {
+    return (story: EditableStory) => {
+        story.domainStory.businessObjects.push(structuredClone(element));
+    };
+}
+
+const moveCustomer = (story: EditableStory) => {
+    elementOf(story, "customer").x = 120;
+    elementOf(story, "customer").y = 260;
+};
+const relabelCustomer = (story: EditableStory) => {
+    elementOf(story, "customer").name = "Moviegoer";
+};
+const relabelCashier = (story: EditableStory) => {
+    elementOf(story, "cashier").name = "Box office clerk";
+};
+const retitle = (title: string) => (story: EditableStory) => {
+    story.domainStory.title = title;
+};
+const redescribe = (description: string) => (story: EditableStory) => {
+    story.domainStory.description = description;
+};
+
+/** EDT-6: the cashier, the only member, moves to the background. */
+const removeBoxOffice = (story: EditableStory) => {
+    removeElements("box_office")(story);
+    delete elementOf(story, "cashier")["parent"];
+};
+
+/** Deleting an element deletes the connections that end at it. */
+const removeTicket = removeElements(
+    "ticket",
+    "buys",
+    "hands_over",
+    "annotation_link_1",
+);
+
+const removeCustomer = removeElements("customer", "buys");
+
+const popcorn: ElementRecord = {
+    id: "popcorn",
+    type: "domainStory:workObjectDocument",
+    name: "Popcorn",
+    x: 500,
+    y: 300,
+    width: 75,
+    height: 75,
+};
+
+function activity(
+    id: string,
+    source: string,
+    target: string,
+    number: number | null,
+): ElementRecord {
+    return {
+        id,
+        type: "domainStory:activity",
+        name: id,
+        number,
+        source,
+        target,
+        waypoints: [
+            { x: 0, y: 0 },
+            { x: 10, y: 10 },
+        ],
+    };
+}
+
+function inIdOrder(document: DomainStoryDocument): DomainStoryDocument {
+    return edited(document, (story) => {
+        story.domainStory.businessObjects.sort((left, right) =>
+            left.id < right.id ? -1 : 1,
+        );
+    });
+}
+
+function mergedOf(
+    base: DomainStoryDocument,
+    external: DomainStoryDocument,
+    draft: DomainStoryDocument,
+): DomainStoryDocument | undefined {
+    const result = mergeStoryDocuments(base, external, draft);
+    expect(result.conflictingIds).toBeUndefined();
+    return result.merged;
+}
+
+function conflictsOf(
+    base: DomainStoryDocument,
+    external: DomainStoryDocument,
+    draft: DomainStoryDocument,
+): readonly string[] | undefined {
+    const result = mergeStoryDocuments(base, external, draft);
+    expect(result.merged).toBeUndefined();
+    return result.conflictingIds;
+}
+
+/** Both orders of the sides give the same conflict (M3 is symmetric). */
+function expectConflict(
+    external: DomainStoryDocument,
+    draft: DomainStoryDocument,
+    conflictingIds: readonly string[],
+): void {
+    expect(conflictsOf(BASE, external, draft)).toEqual(conflictingIds);
+    expect(conflictsOf(BASE, draft, external)).toEqual(conflictingIds);
+}
+
+/** Both orders of the sides give the same document. */
+function expectMerged(
+    external: DomainStoryDocument,
+    draft: DomainStoryDocument,
+    expected: DomainStoryDocument,
+): void {
+    expect(mergedOf(BASE, external, draft)).toEqual(inIdOrder(expected));
+    expect(mergedOf(BASE, draft, external)).toEqual(inIdOrder(expected));
+}
+
+function deepFreeze<T>(value: T): T {
+    if (typeof value === "object" && value !== null) {
+        Object.values(value).forEach(deepFreeze);
+        Object.freeze(value);
+    }
+    return value;
+}
+
+describe("merging story documents (ADR DOC-7)", () => {
+    describe("M1: a side that changed nothing", () => {
+        const changedSide = edited(
+            BASE,
+            moveCustomer,
+            retitle("At the cinema"),
+            addElement(popcorn),
+            removeElements("note", "annotation_link_1"),
+        );
+
+        it("keeps the draft when the outside is unchanged", () => {
+            expect(mergedOf(BASE, BASE, changedSide)).toEqual(
+                inIdOrder(changedSide),
+            );
+        });
+
+        it("takes the outside when the draft is unchanged", () => {
+            expect(mergedOf(BASE, changedSide, BASE)).toEqual(
+                inIdOrder(changedSide),
+            );
+        });
+
+        it("keeps the same change on both sides once", () => {
+            expect(mergedOf(BASE, changedSide, changedSide)).toEqual(
+                inIdOrder(changedSide),
+            );
+        });
+    });
+
+    describe("elements: rule 1, one element is merged as a whole", () => {
+        it("keeps changes to different elements from both sides", () => {
+            expectMerged(
+                edited(BASE, moveCustomer),
+                edited(BASE, relabelCashier),
+                edited(BASE, moveCustomer, relabelCashier),
+            );
+        });
+
+        it("keeps an element each side added", () => {
+            const drink = { ...popcorn, id: "drink", name: "Drink" };
+            expectMerged(
+                edited(BASE, addElement(popcorn)),
+                edited(BASE, addElement(drink)),
+                edited(BASE, addElement(popcorn), addElement(drink)),
+            );
+        });
+
+        it("removes an element one side removed and the other left alone", () => {
+            const removeNote = removeElements("note", "annotation_link_1");
+            expectMerged(
+                edited(BASE, removeNote),
+                edited(BASE, relabelCashier),
+                edited(BASE, removeNote, relabelCashier),
+            );
+        });
+
+        it("removes an element both sides removed", () => {
+            const removeNote = removeElements("note", "annotation_link_1");
+            expectMerged(
+                edited(BASE, removeNote),
+                edited(BASE, removeNote, relabelCashier),
+                edited(BASE, removeNote, relabelCashier),
+            );
+        });
+
+        it("keeps an element both sides added alike once", () => {
+            expectMerged(
+                edited(BASE, addElement(popcorn)),
+                edited(BASE, addElement(popcorn), relabelCashier),
+                edited(BASE, addElement(popcorn), relabelCashier),
+            );
+        });
+
+        it("compares records by value, not by the order of their fields", () => {
+            const reordered = edited(BASE, (story) => {
+                const customer = elementOf(story, "customer");
+                const reversed = Object.fromEntries(
+                    Object.entries(customer).reverse(),
+                ) as ElementRecord;
+                story.domainStory.businessObjects = [
+                    reversed,
+                    ...story.domainStory.businessObjects.filter(
+                        (element) => element.id !== "customer",
+                    ),
+                ];
+            });
+            expectMerged(
+                reordered,
+                edited(BASE, relabelCashier),
+                edited(BASE, relabelCashier),
+            );
+        });
+
+        it("conflicts on a move on one side and a new label on the other, naming the element", () => {
+            expectConflict(
+                edited(BASE, moveCustomer),
+                edited(BASE, relabelCustomer),
+                ["customer"],
+            );
+        });
+
+        it("conflicts on two different labels of one element", () => {
+            expectConflict(
+                edited(BASE, relabelCustomer),
+                edited(BASE, (story) => {
+                    elementOf(story, "customer").name = "Guest";
+                }),
+                ["customer"],
+            );
+        });
+
+        it("conflicts on a change against a removal", () => {
+            const removeNote = removeElements("note", "annotation_link_1");
+            expectConflict(
+                edited(BASE, removeNote),
+                edited(BASE, (story) => {
+                    elementOf(story, "note").text = "Cards too";
+                }),
+                ["note"],
+            );
+        });
+
+        it("conflicts on one id that both sides added with different records", () => {
+            expectConflict(
+                edited(BASE, addElement(popcorn)),
+                edited(BASE, addElement({ ...popcorn, name: "Nachos" })),
+                ["popcorn"],
+            );
+        });
+
+        it("conflicts on a change of an element's unknown field against a move", () => {
+            expectConflict(
+                edited(BASE, (story) => {
+                    elementOf(story, "customer")["externalId"] = "crm-7";
+                }),
+                edited(BASE, moveCustomer),
+                ["customer"],
+            );
+        });
+
+        it("names every conflicting element once, in code-point order", () => {
+            expectConflict(
+                edited(BASE, moveCustomer, relabelCashier),
+                edited(BASE, relabelCustomer, (story) => {
+                    elementOf(story, "cashier").name = "Clerk";
+                }),
+                ["cashier", "customer"],
+            );
+        });
+
+        it("lists the merged elements in the code-point order of their ids", () => {
+            const upper = { ...popcorn, id: "Zebra" };
+            const merged = mergedOf(
+                BASE,
+                edited(BASE, addElement(upper)),
+                edited(BASE, addElement(popcorn)),
+            );
+            expect(
+                (merged?.domainStory.businessObjects as ElementRecord[]).map(
+                    ({ id }) => id,
+                ),
+            ).toEqual([
+                "Zebra",
+                "annotation_link_1",
+                "box_office",
+                "buys",
+                "cashier",
+                "customer",
+                "hands_over",
+                "note",
+                "popcorn",
+                "ticket",
+            ]);
+        });
+    });
+
+    describe("group membership: a member's group is a field of the element", () => {
+        it("conflicts on a member moved out of its group on one side and relabeled on the other", () => {
+            expectConflict(
+                edited(BASE, (story) => {
+                    delete elementOf(story, "cashier")["parent"];
+                }),
+                edited(BASE, relabelCashier),
+                ["cashier"],
+            );
+        });
+
+        it("removes a group whose members the other side left alone; they stay at the background", () => {
+            expectMerged(
+                edited(BASE, removeBoxOffice),
+                edited(BASE, relabelCustomer),
+                edited(BASE, removeBoxOffice, relabelCustomer),
+            );
+        });
+
+        it("conflicts on a group removed on one side and a member changed on the other, naming the member and the group", () => {
+            expectConflict(
+                edited(BASE, removeBoxOffice),
+                edited(BASE, relabelCashier),
+                ["box_office", "cashier"],
+            );
+        });
+
+        it("conflicts on a group removed on one side and relabeled on the other", () => {
+            expectConflict(
+                edited(BASE, removeBoxOffice),
+                edited(BASE, (story) => {
+                    elementOf(story, "box_office").name = "Foyer";
+                }),
+                ["box_office"],
+            );
+        });
+
+        it("conflicts on a member added to a group the other side removed, naming the member and the group", () => {
+            expectConflict(
+                edited(BASE, removeBoxOffice),
+                edited(BASE, addElement({ ...popcorn, parent: "box_office" })),
+                ["box_office", "popcorn"],
+            );
+        });
+
+        it("conflicts on two groups that each side put into the other, naming both", () => {
+            const lobby: ElementRecord = {
+                id: "lobby",
+                type: "domainStory:group",
+                name: "Lobby",
+                x: 0,
+                y: 400,
+                width: 300,
+                height: 200,
+            };
+            const withLobby = edited(BASE, addElement(lobby));
+            expect(
+                conflictsOf(
+                    withLobby,
+                    edited(withLobby, (story) => {
+                        elementOf(story, "lobby").parent = "box_office";
+                    }),
+                    edited(withLobby, (story) => {
+                        elementOf(story, "box_office").parent = "lobby";
+                    }),
+                ),
+            ).toEqual(["box_office", "lobby"]);
+        });
+    });
+
+    describe("connections: rule 2, an end the other side removed", () => {
+        it("conflicts on an activity added from an actor the other side removed, naming both", () => {
+            expectConflict(
+                edited(BASE, removeCustomer),
+                edited(
+                    BASE,
+                    addElement(activity("pays", "customer", "ticket", 3)),
+                ),
+                ["customer", "pays"],
+            );
+        });
+
+        it("conflicts on an activity relabeled while the other side removed its target, naming both", () => {
+            expectConflict(
+                edited(BASE, removeTicket),
+                edited(BASE, (story) => {
+                    elementOf(story, "buys").name = "orders";
+                }),
+                ["buys", "ticket"],
+            );
+        });
+
+        it("conflicts on an annotation link added to an annotation the other side removed", () => {
+            const link: ElementRecord = {
+                ...activity("annotation_link_2", "customer", "note", null),
+                type: "domainStory:connection",
+                name: "",
+            };
+            delete link["number"];
+            expectConflict(
+                edited(BASE, removeElements("note", "annotation_link_1")),
+                edited(BASE, addElement(link)),
+                ["annotation_link_2", "note"],
+            );
+        });
+
+        it("keeps an activity added between elements both sides kept", () => {
+            const pays = activity("pays", "customer", "ticket", 3);
+            expectMerged(
+                edited(BASE, addElement(pays)),
+                edited(BASE, removeElements("note", "annotation_link_1")),
+                edited(
+                    BASE,
+                    addElement(pays),
+                    removeElements("note", "annotation_link_1"),
+                ),
+            );
+        });
+    });
+
+    describe("sequence numbers: rule 3, never renumbered", () => {
+        it("keeps two activities both sides numbered 3 exactly as each side wrote them", () => {
+            const pays = activity("pays", "customer", "ticket", 3);
+            const checks = activity("checks", "cashier", "ticket", 3);
+            const merged = mergedOf(
+                BASE,
+                edited(BASE, addElement(pays)),
+                edited(BASE, addElement(checks)),
+            );
+            expect(merged).toEqual(
+                inIdOrder(edited(BASE, addElement(pays), addElement(checks))),
+            );
+            const numbers = (
+                merged?.domainStory.businessObjects as ElementRecord[]
+            )
+                .filter((element) => element.type === "domainStory:activity")
+                .map(({ id, number }) => [id, number]);
+            expect(numbers).toEqual([
+                ["buys", 1],
+                ["checks", 3],
+                ["hands_over", 2],
+                ["pays", 3],
+            ]);
+        });
+    });
+
+    describe("metadata: title, description and scope value by value", () => {
+        it("keeps a new title from one side and a new description from the other", () => {
+            expectMerged(
+                edited(BASE, retitle("At the cinema")),
+                edited(BASE, redescribe("Cash only")),
+                edited(BASE, retitle("At the cinema"), redescribe("Cash only")),
+            );
+        });
+
+        it("conflicts on two different titles", () => {
+            expectConflict(
+                edited(BASE, retitle("At the cinema")),
+                edited(BASE, retitle("Box office")),
+                ["domainStory.title"],
+            );
+        });
+
+        it("conflicts on two different descriptions", () => {
+            expectConflict(
+                edited(BASE, redescribe("Cash only")),
+                edited(BASE, redescribe("Cards too")),
+                ["domainStory.description"],
+            );
+        });
+
+        it("keeps a new granularity from one side and a new point in time from the other", () => {
+            const fineGrained = (story: EditableStory) => {
+                story.domainStory.scope!["granularity"] = "fine-grained";
+            };
+            const toBe = (story: EditableStory) => {
+                story.domainStory.scope!["pointInTime"] = "to-be";
+            };
+            expectMerged(
+                edited(BASE, fineGrained),
+                edited(BASE, toBe),
+                edited(BASE, fineGrained, toBe),
+            );
+        });
+
+        it("conflicts on two different granularities", () => {
+            expectConflict(
+                edited(BASE, (story) => {
+                    story.domainStory.scope!["granularity"] = "fine-grained";
+                }),
+                edited(BASE, (story) => {
+                    story.domainStory.scope!["granularity"] = "medium-grained";
+                }),
+                ["domainStory.scope.granularity"],
+            );
+        });
+
+        it("keeps a scope one side added to a story without one", () => {
+            const unscoped = edited(BASE, (story) => {
+                delete story.domainStory.scope;
+            });
+            const scoped = edited(unscoped, (story) => {
+                story.domainStory.scope = { domainPurity: "pure" };
+            });
+            expect(
+                mergedOf(unscoped, scoped, edited(unscoped, relabelCashier)),
+            ).toEqual(inIdOrder(edited(scoped, relabelCashier)));
+        });
+
+        it("removes a scope one side removed and the other left alone", () => {
+            const unscope = (story: EditableStory) => {
+                delete story.domainStory.scope;
+            };
+            expectMerged(
+                edited(BASE, unscope),
+                edited(BASE, relabelCashier),
+                edited(BASE, unscope, relabelCashier),
+            );
+        });
+
+        it("conflicts on a scope removed on one side and given a new value on the other", () => {
+            expectConflict(
+                edited(BASE, (story) => {
+                    delete story.domainStory.scope;
+                }),
+                edited(BASE, (story) => {
+                    story.domainStory.scope!["domainPurity"] = "pure";
+                }),
+                ["domainStory.scope"],
+            );
+        });
+
+        it("conflicts on two different versions", () => {
+            expectConflict(
+                edited(BASE, (story) => {
+                    story.domainStory.version = "4.1.0";
+                }),
+                edited(BASE, (story) => {
+                    story.domainStory.version = "5.0.0";
+                }),
+                ["domainStory.version"],
+            );
+        });
+    });
+
+    describe("the icon set: its name, icons by icon name, and the palette order", () => {
+        const actorNames = (document: DomainStoryDocument | undefined) =>
+            Object.keys(document?.iconSet.actors ?? {});
+
+        it("keeps a new icon-set name from one side and an element change from the other", () => {
+            const renameIconSet = (story: EditableStory) => {
+                story.iconSet.name = "Multiplex";
+            };
+            expectMerged(
+                edited(BASE, renameIconSet),
+                edited(BASE, relabelCashier),
+                edited(BASE, renameIconSet, relabelCashier),
+            );
+        });
+
+        it("conflicts on two different icon-set names", () => {
+            expectConflict(
+                edited(BASE, (story) => {
+                    story.iconSet.name = "Multiplex";
+                }),
+                edited(BASE, (story) => {
+                    story.iconSet.name = "Arthouse";
+                }),
+                ["iconSet.name"],
+            );
+        });
+
+        it("keeps an actor icon from one side and a work-object icon from the other", () => {
+            const addCashierIcon = (story: EditableStory) => {
+                story.iconSet.actors["Cashier"] = "<svg>cashier</svg>";
+            };
+            const addTicketIcon = (story: EditableStory) => {
+                story.iconSet.workObjects["Ticket"] = TICKET;
+            };
+            expectMerged(
+                edited(BASE, addCashierIcon),
+                edited(BASE, addTicketIcon),
+                edited(BASE, addCashierIcon, addTicketIcon),
+            );
+        });
+
+        it("keeps new artwork from each side for different icons", () => {
+            const newPerson = (story: EditableStory) => {
+                story.iconSet.actors["Person"] = "<svg>person 2</svg>";
+            };
+            const newDocument = (story: EditableStory) => {
+                story.iconSet.workObjects["Document"] = "<svg>document 2</svg>";
+            };
+            expectMerged(
+                edited(BASE, newPerson),
+                edited(BASE, newDocument),
+                edited(BASE, newPerson, newDocument),
+            );
+        });
+
+        it("conflicts on two different artworks for one icon, naming the icon", () => {
+            expectConflict(
+                edited(BASE, (story) => {
+                    story.iconSet.actors["Person"] = "<svg>person 2</svg>";
+                }),
+                edited(BASE, (story) => {
+                    story.iconSet.actors["Person"] = "<svg>person 3</svg>";
+                }),
+                ["iconSet.actors.Person"],
+            );
+        });
+
+        it("conflicts on new artwork against the removal of the icon", () => {
+            expectConflict(
+                edited(BASE, (story) => {
+                    story.iconSet.actors["System"] = "<svg>system 2</svg>";
+                }),
+                edited(BASE, (story) => {
+                    delete story.iconSet.actors["System"];
+                }),
+                ["iconSet.actors.System"],
+            );
+        });
+
+        it("keeps an icon of one name offered for actors and for work objects apart", () => {
+            const asWorkObject = (story: EditableStory) => {
+                story.iconSet.workObjects["System"] = "<svg>server</svg>";
+            };
+            const withoutActor = (story: EditableStory) => {
+                delete story.iconSet.actors["System"];
+            };
+            expectMerged(
+                edited(BASE, asWorkObject),
+                edited(BASE, withoutActor),
+                edited(BASE, asWorkObject, withoutActor),
+            );
+        });
+
+        it("keeps one side's new palette order, with the other side's new icon after the icon it follows there", () => {
+            const reorder = (story: EditableStory) => {
+                story.iconSet.actors = { System: SYSTEM, Person: PERSON };
+            };
+            const addAfterPerson = (story: EditableStory) => {
+                story.iconSet.actors = {
+                    Person: PERSON,
+                    Cashier: "<svg>cashier</svg>",
+                    System: SYSTEM,
+                };
+            };
+            expect(
+                actorNames(
+                    mergedOf(
+                        BASE,
+                        edited(BASE, reorder),
+                        edited(BASE, addAfterPerson),
+                    ),
+                ),
+            ).toEqual(["System", "Person", "Cashier"]);
+            expect(
+                actorNames(
+                    mergedOf(
+                        BASE,
+                        edited(BASE, addAfterPerson),
+                        edited(BASE, reorder),
+                    ),
+                ),
+            ).toEqual(["System", "Person", "Cashier"]);
+        });
+
+        it("puts an icon appended on one side after the icon it follows there, not at the end of the other side's new order", () => {
+            const reorder = (story: EditableStory) => {
+                story.iconSet.actors = { System: SYSTEM, Person: PERSON };
+            };
+            const append = (story: EditableStory) => {
+                story.iconSet.actors["Cashier"] = "<svg>cashier</svg>";
+            };
+            expect(
+                actorNames(
+                    mergedOf(BASE, edited(BASE, append), edited(BASE, reorder)),
+                ),
+            ).toEqual(["System", "Cashier", "Person"]);
+        });
+
+        it("puts a new icon that leads the other side's palette first", () => {
+            const addFirst = (story: EditableStory) => {
+                story.iconSet.actors = {
+                    Cashier: "<svg>cashier</svg>",
+                    Person: PERSON,
+                    System: SYSTEM,
+                };
+            };
+            const addLast = (story: EditableStory) => {
+                story.iconSet.actors["Usher"] = "<svg>usher</svg>";
+            };
+            expect(
+                actorNames(
+                    mergedOf(
+                        BASE,
+                        edited(BASE, addFirst),
+                        edited(BASE, addLast),
+                    ),
+                ),
+            ).toEqual(["Cashier", "Person", "System", "Usher"]);
+        });
+
+        it("keeps a palette order both sides changed alike", () => {
+            const reorder = (story: EditableStory) => {
+                story.iconSet.actors = { System: SYSTEM, Person: PERSON };
+            };
+            expect(
+                actorNames(
+                    mergedOf(
+                        BASE,
+                        edited(BASE, reorder),
+                        edited(BASE, reorder, relabelCashier),
+                    ),
+                ),
+            ).toEqual(["System", "Person"]);
+        });
+
+        it("conflicts on two different palette orders, naming the dictionary", () => {
+            const threeActors = edited(BASE, (story) => {
+                story.iconSet.actors["Usher"] = "<svg>usher</svg>";
+            });
+            const usher = threeActors.iconSet.actors["Usher"]!;
+            expect(
+                conflictsOf(
+                    threeActors,
+                    edited(threeActors, (story) => {
+                        story.iconSet.actors = {
+                            System: SYSTEM,
+                            Person: PERSON,
+                            Usher: usher,
+                        };
+                    }),
+                    edited(threeActors, (story) => {
+                        story.iconSet.actors = {
+                            Person: PERSON,
+                            Usher: usher,
+                            System: SYSTEM,
+                        };
+                    }),
+                ),
+            ).toEqual(["iconSet.actors"]);
+        });
+
+        it("conflicts on an icon one side removed while the other side drew an element with it", () => {
+            const systemActor: ElementRecord = {
+                id: "till",
+                type: "domainStory:actorSystem",
+                name: "Till",
+                x: 700,
+                y: 100,
+                width: 75,
+                height: 75,
+            };
+            expectConflict(
+                edited(BASE, (story) => {
+                    delete story.iconSet.actors["System"];
+                }),
+                edited(BASE, addElement(systemActor)),
+                ["iconSet.actors.System", "till"],
+            );
+        });
+
+        it("leaves an element alone whose icon no side's icon set had", () => {
+            const unknownIcon: ElementRecord = {
+                ...popcorn,
+                type: "domainStory:workObjectBucket",
+            };
+            expectMerged(
+                edited(BASE, addElement(unknownIcon)),
+                edited(BASE, relabelCashier),
+                edited(BASE, addElement(unknownIcon), relabelCashier),
+            );
+        });
+    });
+
+    describe("unknown fields (ADR DOC-4): by key on every level", () => {
+        it.each([
+            [
+                "the envelope",
+                (story: EditableStory, value: unknown) => {
+                    story["origin"] = value;
+                },
+                "origin",
+            ],
+            [
+                "the domain story",
+                (story: EditableStory, value: unknown) => {
+                    story.domainStory["origin"] = value;
+                },
+                "domainStory.origin",
+            ],
+            [
+                "the scope",
+                (story: EditableStory, value: unknown) => {
+                    story.domainStory.scope!["origin"] = value;
+                },
+                "domainStory.scope.origin",
+            ],
+            [
+                "the icon set",
+                (story: EditableStory, value: unknown) => {
+                    story.iconSet["origin"] = value;
+                },
+                "iconSet.origin",
+            ],
+        ])("on %s, keeps a new one from each side", (_level, setField) => {
+            const expected = edited(
+                BASE,
+                (story) => setField(story, { tool: "a" }),
+                relabelCashier,
+            );
+            expectMerged(
+                edited(BASE, (story) => setField(story, { tool: "a" })),
+                edited(BASE, relabelCashier),
+                expected,
+            );
+        });
+
+        it.each([
+            [
+                "the envelope",
+                (story: EditableStory, value: unknown) => {
+                    story["origin"] = value;
+                },
+                "origin",
+            ],
+            [
+                "the domain story",
+                (story: EditableStory, value: unknown) => {
+                    story.domainStory["origin"] = value;
+                },
+                "domainStory.origin",
+            ],
+            [
+                "the scope",
+                (story: EditableStory, value: unknown) => {
+                    story.domainStory.scope!["origin"] = value;
+                },
+                "domainStory.scope.origin",
+            ],
+            [
+                "the icon set",
+                (story: EditableStory, value: unknown) => {
+                    story.iconSet["origin"] = value;
+                },
+                "iconSet.origin",
+            ],
+        ])(
+            "on %s, conflicts on two different values, naming the field",
+            (_level, setField, path) => {
+                expectConflict(
+                    edited(BASE, (story) => setField(story, { tool: "a" })),
+                    edited(BASE, (story) => setField(story, { tool: "b" })),
+                    [path],
+                );
+            },
+        );
+
+        it("agrees on one value both sides wrote with its keys in another order", () => {
+            const first = (story: EditableStory) => {
+                story["origin"] = { tool: "a", version: 2 };
+            };
+            const second = (story: EditableStory) => {
+                story["origin"] = { version: 2, tool: "a" };
+            };
+            expect(
+                mergedOf(BASE, edited(BASE, first), edited(BASE, second)),
+            ).toEqual(inIdOrder(edited(BASE, first)));
+        });
+
+        it("keeps a field named like an Object.prototype member as an own field", () => {
+            const withProtoField = edited(BASE, (story) => {
+                Object.defineProperty(story, "__proto__", {
+                    value: { tool: "a" },
+                    enumerable: true,
+                    writable: true,
+                    configurable: true,
+                });
+            });
+            const merged = mergedOf(
+                BASE,
+                withProtoField,
+                edited(BASE, relabelCashier),
+            );
+            expect(Object.keys(merged ?? {})).toContain("__proto__");
+            expect(Object.getPrototypeOf(merged)).toBe(Object.prototype);
+            expect(
+                Object.getOwnPropertyDescriptor(merged, "__proto__")?.value,
+            ).toEqual({ tool: "a" });
+        });
+    });
+
+    describe("M5: determinism", () => {
+        it("gives the same document for the same three documents", () => {
+            const external = edited(BASE, moveCustomer, addElement(popcorn));
+            const draft = edited(
+                BASE,
+                relabelCashier,
+                retitle("At the cinema"),
+            );
+            expect(mergedOf(BASE, external, draft)).toEqual(
+                mergedOf(BASE, external, draft),
+            );
+        });
+
+        it("gives the same document whatever order the sides list their elements in", () => {
+            const external = edited(BASE, moveCustomer);
+            const reversedDraft = edited(BASE, relabelCashier, (story) => {
+                story.domainStory.businessObjects.reverse();
+            });
+            expect(mergedOf(BASE, external, reversedDraft)).toEqual(
+                mergedOf(BASE, external, edited(BASE, relabelCashier)),
+            );
+        });
+
+        it("changes none of the three documents", () => {
+            const external = deepFreeze(edited(BASE, moveCustomer));
+            const draft = deepFreeze(edited(BASE, relabelCashier));
+            const base = deepFreeze(structuredClone(BASE));
+            expect(mergedOf(base, external, draft)).toEqual(
+                inIdOrder(edited(BASE, moveCustomer, relabelCashier)),
+            );
+        });
+    });
+});

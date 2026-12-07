@@ -1,0 +1,104 @@
+import { isMergeConflict, MergeConflictError } from "@miragon/modeler-api";
+import { registerMergeConformance } from "@miragon/modeler-api/conformance";
+import { describe, expect, it } from "vitest";
+
+import { mergeDomainStoryText } from "../mergeDomainStoryText";
+import {
+    CONFLICTING_MERGES,
+    DISJOINT_MERGES,
+    MERGE_BASE,
+    MERGE_FIXTURES,
+} from "./fixtures/mergeFixtures";
+
+/**
+ * Unit tier: the text merge reads and writes text and never draws a story
+ * (ADR TST-2). The contract's merge cases (laws M1–M5) are its acceptance
+ * test (ADR API-4); the notation's rules are specified on the domain merge
+ * (ADR DOC-7).
+ */
+
+function conflictOf(attempt: () => string): MergeConflictError {
+    try {
+        attempt();
+    } catch (error) {
+        if (error instanceof MergeConflictError) return error;
+        throw error;
+    }
+    throw new Error("the merge returned a text instead of a conflict");
+}
+
+/** The same JSON value without the canonical layout. */
+function compact(text: string): string {
+    return JSON.stringify(JSON.parse(text));
+}
+
+describe("mergeDomainStoryText", () => {
+    registerMergeConformance(mergeDomainStoryText, MERGE_FIXTURES, it);
+
+    it.each(CONFLICTING_MERGES.map((fixture) => [fixture.name, fixture]))(
+        "names what conflicts: %s",
+        (_name, fixture) => {
+            expect(
+                conflictOf(() =>
+                    mergeDomainStoryText(
+                        MERGE_BASE,
+                        fixture.external,
+                        fixture.draft,
+                    ),
+                ).conflictingIds,
+            ).toEqual(fixture.conflictingIds);
+        },
+    );
+
+    it.each([
+        ["the base", (invalid: string) => [invalid, MERGE_BASE, MERGE_BASE]],
+        [
+            "the outside text",
+            (invalid: string) => [MERGE_BASE, invalid, MERGE_BASE],
+        ],
+        ["the draft", (invalid: string) => [MERGE_BASE, MERGE_BASE, invalid]],
+    ])(
+        "throws a conflict without ids when %s does not parse",
+        (_which, texts) => {
+            const [base, external, draft] = texts('{"iconSet":') as [
+                string,
+                string,
+                string,
+            ];
+            const conflict = conflictOf(() =>
+                mergeDomainStoryText(base, external, draft),
+            );
+            expect(isMergeConflict(conflict)).toBe(true);
+            expect(conflict.conflictingIds).toEqual([]);
+            expect(conflict.message).toBe(
+                "The text is not a story document: it is not JSON",
+            );
+        },
+    );
+
+    it("throws a conflict for a text in an older EGN shape, which a merge would rewrite", () => {
+        const bareElementArray = JSON.stringify(
+            (
+                JSON.parse(MERGE_BASE) as {
+                    domainStory: { businessObjects: unknown };
+                }
+            ).domainStory.businessObjects,
+        );
+        expect(
+            conflictOf(() =>
+                mergeDomainStoryText(MERGE_BASE, bareElementArray, MERGE_BASE),
+            ).message,
+        ).toBe("The text is not an EGN 4.0.0 story document");
+    });
+
+    it("writes the canonical text also for texts in another layout", () => {
+        const [fixture] = DISJOINT_MERGES;
+        expect(
+            mergeDomainStoryText(
+                compact(MERGE_BASE),
+                compact(fixture!.external),
+                compact(fixture!.draft),
+            ),
+        ).toBe(fixture!.merged);
+    });
+});
