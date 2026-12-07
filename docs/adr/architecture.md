@@ -309,7 +309,11 @@ instance anyway, so clients contaminated each other.
   view, because an import into a hidden, detached or padded container threw,
   drew the story at zoom 0 or changed the zoom; 2026-12-04 a committed import
   reopens the interaction the user had open in the new session, uncommitted
-  ([EDT-7](editor-features.md#edt-7))
+  ([EDT-7](editor-features.md#edt-7)); 2026-12-07 a held gesture is
+  cancelled and the open interaction suspended once the rehearsal succeeded,
+  before the promotion, and a promotion strategy reports a commit or a
+  rejection after a change, because [ARC-8](#arc-8)'s apply in place clears
+  the live session inside the strategy
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -341,19 +345,24 @@ reports errors after the swap through the `ErrorReporter` port. Visual
 export, `VisualExportService` in `modeler/service`, builds and destroys its
 candidate through the same port. Only after every step succeeds does a
 synchronous swap promote the candidate. The swap is a `PromotionStrategy`;
-`PromoteCandidate` is the one in force. After it:
+`PromoteCandidate` is the one in force. Before it, a gesture the user holds
+is cancelled, and the label editor or activity popup the user had open is
+suspended without committing. After it:
 
 1. Subscriptions move to the new event bus.
 2. Pending deliveries that no longer apply are cancelled.
 3. Public notifications are published.
-4. The label editor or activity popup the user had open is reopened,
-   uncommitted, on the element with the same id in the new session, with
-   the input the user changed ([EDT-7](editor-features.md#edt-7)).
+4. The suspended label editor or activity popup is reopened, uncommitted,
+   on the element with the same id in the new session, with the input the
+   user changed ([EDT-7](editor-features.md#edt-7)).
 5. The previous session is destroyed.
 
-A failure before the swap destroys only the candidate. Session-scoped work
-(color-picker requests, replay, pending PNG exports) is invalidated by a
-successful swap or by destruction. A failed import does not invalidate it.
+A failure in the rehearsal destroys only the candidate and touches neither
+the gesture nor the interaction. A swap that throws destroys the candidate
+too and reopens the interaction in the live session; the cancelled gesture
+does not come back. Session-scoped work (color-picker requests, replay,
+pending PNG exports) is invalidated by a successful swap or by destruction.
+A failed import does not invalidate it.
 
 The import hands the live session's viewport to the candidate. Each
 session's view is owned by a `ViewportKeeper` (modeler domain), whose
@@ -404,9 +413,13 @@ change the public surface.
   through `ImportTransaction`, and a new promotion strategy is wired in the
   diagram-js adapter.
 - The promotion strategy is where [ARC-8](#arc-8)'s apply in place plugs in.
-  Its rejection branches still change how the transaction completes: a
-  rejected import must not publish the rejected document's commit or repair,
-  and it lets two sessions go instead of one.
+  The rehearsal hands it the document, because a prepared story is drawn
+  only once. It reports a commit, or a rejection after it changed or
+  replaced the live session. For a rejection the transaction publishes
+  neither the commit nor the repair, still drops the host deliveries the
+  attempt scheduled, moves the replay and invalidates session-scoped work
+  only when the outcome says so, and lets go every session the outcome
+  names.
 - An import works the same while the host's container is hidden, not in the
   document, or padded and bordered: padding and border do not change the
   zoom, and `getViewport()` never returns zeros or `NaN`. A view shown again

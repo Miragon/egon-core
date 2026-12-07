@@ -347,7 +347,11 @@ pad, the Delete key or cut. To remove the members, the user selects them.
 
 - Status: accepted
 - History: 2026-12-04 decided and accepted, for the collaborative-modeler
-  contract's interaction laws ([API-4](public-api.md#api-4))
+  contract's interaction laws ([API-4](public-api.md#api-4)); 2026-12-07 the
+  import suspends the interaction once its rehearsal succeeded, before the
+  session changes, and reopens it in whichever session is live afterwards,
+  because [ARC-8](architecture.md#arc-8)'s apply in place clears the live
+  session before it draws
 - Enforced by: `OpenInteractions.browser.spec.ts`, `InteractionInput.spec.ts`,
   the contract's L1 and L5 interaction cases in
   `CollaborativeConformance.browser.spec.ts`, `ImportTransaction.spec.ts`
@@ -380,11 +384,12 @@ input.
   diagram-js. The editor box is placed in screen coordinates, and a user who
   scrolls away has left the edit. The activity popup has never reacted to
   the view.
-- A committed import suspends the interaction in the previous session and
-  reopens it on the element with the same id in the new one, when that
-  element still takes it. Nothing is committed into either story, and
-  nothing lands on the new undo history. A rejected import leaves the
-  interaction as it was.
+- An import whose rehearsal succeeded suspends the interaction before the
+  session changes, and reopens it on the element with the same id in the
+  session that is live afterwards, when that element still takes it, also
+  when the import is rejected after that. Nothing is committed into either
+  story, and nothing lands on the new undo history. An import its rehearsal
+  rejects leaves the interaction as it was.
 - Reopening carries only what the user changed. Each field remembers the
   value it opened with. A field that still holds that value was never
   typed, so it shows the element's value in the new session and now counts
