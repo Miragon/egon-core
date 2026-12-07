@@ -45,6 +45,12 @@ class InMemoryEngine implements CollaborativeEnginePort {
     importedVersion = "4.0.0";
     rejectNextImport = false;
     changeDuringImport = false;
+    /**
+     * Host code that runs while the engine imports, after it has drawn the
+     * story, as a listener of a delivery inside the import does.
+     */
+    duringImport?: () => void;
+    destroyFailure?: Error;
     /** The free-area insets of every fit, `undefined` for a fit without. */
     readonly fits: (FreeAreaInsets | undefined)[] = [];
     /** Holds each fit back, as a canvas without a size does, until `runWaitingFit()`. */
@@ -64,6 +70,7 @@ class InMemoryEngine implements CollaborativeEnginePort {
             this.emitStoryChanged();
         }
         this.story = document as DomainStoryDocument;
+        this.duringImport?.();
         return {
             removedConnectionIds: [...this.removedConnectionIds],
             importedVersion: this.importedVersion,
@@ -106,6 +113,7 @@ class InMemoryEngine implements CollaborativeEnginePort {
 
     destroy(): void {
         this.destroyCount += 1;
+        if (this.destroyFailure) throw this.destroyFailure;
     }
 
     /** A user command: the story changes, then the listeners run. */
@@ -892,6 +900,131 @@ describe("CollaborativeClient", () => {
                 "first: imported",
                 "second: The client was destroyed before the import ran",
             ]);
+            expect(engine().destroyCount).toBe(1);
+        });
+
+        it("tears the engine down only once the user action has ended, when a listener destroyed the client", () => {
+            const { client, engine, tasks } = attachedSetup();
+            client.onContentChanged(() => client.destroy());
+
+            engine().runCommand("Changed");
+
+            expect(engine().destroyCount).toBe(0);
+            expect(tasks.count).toBe(1);
+
+            tasks.runNext();
+
+            expect(engine().destroyCount).toBe(1);
+            expect(engine().storyListenerCount).toBe(0);
+        });
+
+        it("tears the engine down at once when destroyed at rest, with nothing left for later", () => {
+            const { client, engine, tasks } = attachedSetup();
+
+            client.destroy();
+
+            expect(engine().destroyCount).toBe(1);
+            expect(tasks.count).toBe(0);
+        });
+
+        it("tears down once, when a listener destroys the client twice", async () => {
+            const { client, engine, tasks } = attachedSetup();
+            client.onContentChanged(() => {
+                client.destroy();
+                client.destroy();
+            });
+
+            engine().runCommand("Changed");
+            await tasks.endUserAction();
+
+            expect(engine().destroyCount).toBe(1);
+        });
+
+        it("reports the error of a teardown that waited for the user action, instead of throwing it", () => {
+            const { client, engine, tasks, reportedErrors } = attachedSetup();
+            const failure = new Error("the canvas could not be removed");
+            engine().destroyFailure = failure;
+            client.onContentChanged(() => client.destroy());
+            engine().runCommand("Changed");
+
+            expect(() => tasks.runNext()).not.toThrow();
+            expect(reportedErrors).toEqual([failure]);
+        });
+
+        it("rejects an import during which the client was destroyed, also once the engine has drawn it, and skips the fit", async () => {
+            const { client, engine, tasks } = attachedSetup();
+            engine().duringImport = () => client.destroy();
+
+            await expect(client.importText(storyText("Drawn"))).rejects.toThrow(
+                new Error("The client was destroyed during the import"),
+            );
+
+            expect(engine().story.domainStory.title).toBe("Drawn");
+            expect(engine().fits).toEqual([]);
+            expect(engine().destroyCount).toBe(0);
+
+            tasks.runNext();
+
+            expect(engine().destroyCount).toBe(1);
+        });
+
+        it("rejects a waiting import during which the client was destroyed", async () => {
+            const { client, engine, tasks } = attachedSetup();
+            let importing: Promise<unknown> | undefined;
+            client.onContentChanged(() => {
+                importing ??= client.importText(storyText("Waited"));
+            });
+            engine().runCommand("Changed");
+            engine().duringImport = () => client.destroy();
+            const rejection = expect(importing).rejects.toThrow(
+                new Error("The client was destroyed during the import"),
+            );
+
+            await tasks.endUserAction();
+
+            await rejection;
+            expect(engine().destroyCount).toBe(1);
+        });
+
+        it("resolves an import whose fit destroyed the client from the insets, and tears down after the fit", async () => {
+            const { client, engine, tasks } = attachedSetup({
+                freeAreaInsets: () => {
+                    client.destroy();
+                    return { top: 10, right: 0, bottom: 0, left: 0 };
+                },
+            });
+
+            await expect(client.importText(storyText("A"))).resolves.toEqual({
+                warnings: [],
+            });
+
+            expect(engine().fits).toEqual([
+                { top: 10, right: 0, bottom: 0, left: 0 },
+            ]);
+            expect(engine().destroyCount).toBe(0);
+
+            tasks.runNext();
+
+            expect(engine().destroyCount).toBe(1);
+        });
+
+        it("tears down after a fit that waited for a size, when its insets destroyed the client", async () => {
+            const { client, engine, tasks } = attachedSetup({
+                freeAreaInsets: () => {
+                    client.destroy();
+                    return { top: 0, right: 0, bottom: 0, left: 40 };
+                },
+            });
+            engine().fitsWait = true;
+            await client.importText(storyText("A"));
+
+            engine().runWaitingFit();
+
+            expect(engine().viewport).toEqual(FITTED_VIEWPORT);
+            expect(engine().destroyCount).toBe(0);
+
+            tasks.runNext();
+
             expect(engine().destroyCount).toBe(1);
         });
 

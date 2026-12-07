@@ -265,7 +265,10 @@ inside the core would collide with the host's.
   [DOC-7](documents.md#doc-7); 2026-12-07 the facade's import queue
   recorded, because the contract recommends since 1.6 that an import from
   a listener waits until the user action has finished and that imports
-  keep their call order
+  keep their call order; 2026-12-07 the facade's destroy from a listener
+  recorded, because the contract recommends since 1.6 that a host may
+  destroy the modeler from any listener while the user's input or a method
+  of the contract runs
 - Changes when accepted: [API-1](#api-1) (a third entry and its frozen
   list), [ARC-2](architecture.md#arc-2) (rule G covers three entries),
   [REL-1](release-and-distribution.md#rel-1) (three entries)
@@ -336,12 +339,40 @@ label dictionary, replay or visual export.
     - A destroy rejects every import that still waits. While an import
       runs, those rejections come after it has settled, so the call order
       holds.
-    - The client has one owner for two facts that its deliveries and its
-      methods read: that a delivery of its listeners is on the stack, and
-      that it is closed. Every listener set delivers through that owner.
-      The import queue closes with it in the same `destroy()`; the queue's
-      own closed state only serves its rule that nothing is handed out
-      afterwards.
+    - The client has one owner for the facts that its deliveries and its
+      methods read: that a delivery of its listeners or a method of the
+      client is on the stack, and that it is closed. Every listener set
+      delivers through that owner. The import queue closes with it in the
+      same `destroy()`; the queue's own closed state only serves its rule
+      that nothing is handed out afterwards.
+- A host may destroy the client from any of its listeners, also while the
+  user's input runs (a drag's start, a drop, an Escape) or inside a method
+  of the client that reaches the host's code:
+    - `destroy()` closes at once. It clears every listener set, so no
+      listener is called afterwards, also not a later one of the same
+      delivery, and it rejects every waiting import.
+    - It removes the canvas at once when no delivery and no method runs.
+      Otherwise it removes it in the next task, through the same task as
+      the import queue: diagram-js reads the drag again after the listeners
+      of its start and goes on with a drop after its change listeners, so a
+      canvas removed inside the listener throws from the user's input.
+      `importText` counts as such a method, and so does reading the
+      `freeArea` insets, because a fit that waited for a size runs outside
+      `importText` and goes on after the insets return.
+    - An `importText` during which the client was destroyed rejects, also
+      once it has drawn, and skips the fit. The contract puts that
+      rejection outside L7, because the instance is gone.
+    - A destroy from the `freeArea` insets leaves the running import to
+      resolve: the insets are no listener, so the contract's rejection does
+      not cover them, and the import has committed before the fit reads
+      them, so a rejection would break L7. The fit still runs on the canvas
+      that is removed after it.
+    - An error of a teardown in the next task goes to the client's error
+      reporter, because no host call is on the stack to throw to. A second
+      `destroy()` does nothing.
+    - A held drag ends through diagram-js's own cancel when the canvas is
+      removed; the host hears nothing of it, because the listeners are
+      already cleared.
     - `createCollaborativeModeler` supplies the task as a message task per
       client, not a timer, because browsers throttle chained timers in
       hidden tabs, and collaborative hosts still import there.
