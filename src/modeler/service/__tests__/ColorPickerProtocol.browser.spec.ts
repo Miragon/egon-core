@@ -192,7 +192,7 @@ describe("client-scoped color picker providers", () => {
         expect(secondPicker.pending[0].dispose).toHaveBeenCalledTimes(1);
     });
 
-    it("retains a request across failed import and disposes on promotion and destroy", async () => {
+    it("retains a request across a failed import and disposes it on an accepted import and on destroy", async () => {
         const picker = providerHarness();
         const diagram = await createTestDiagram({
             colorPicker: picker.provider,

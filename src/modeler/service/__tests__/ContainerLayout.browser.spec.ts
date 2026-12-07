@@ -7,6 +7,7 @@ import {
     type TestDiagram,
 } from "../../../__tests__/helpers/createTestDiagram";
 import { aStory } from "../../../__tests__/builders/aStory";
+import { windowErrors } from "../../../__tests__/helpers/windowErrors";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type { ViewportData } from "../../domain";
 
@@ -114,6 +115,16 @@ function expectShowable(viewport: ViewportData): void {
     expect(Number.isFinite(viewport.y)).toBe(true);
     expect(viewport.width).toBeGreaterThan(0);
     expect(viewport.height).toBeGreaterThan(0);
+}
+
+/**
+ * Resolves once the browser has rendered `count` frames, so every size
+ * report a `ResizeObserver` owed by then has been delivered.
+ */
+async function renderedFrames(count: number): Promise<void> {
+    for (let frame = 0; frame < count; frame++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
 }
 
 /** Hides every canvas, so content inside it measures as an empty box. */
@@ -261,6 +272,24 @@ describe("import and export while the container has no layout", () => {
             await expect(shownAgain).resolves.toEqual(VISIBLE_AT_SCALE_TWO);
         });
 
+        it("tells the host once the kept view is shown again, also when the view was read while hidden and the container is shown in the same task", async () => {
+            const { client, container, events } = await boot();
+            client.import(story("A"));
+            const setByHost = events.next("viewport.changed");
+            client.setViewport(VISIBLE_AT_SCALE_TWO);
+            await expect(setByHost).resolves.toEqual(VISIBLE_AT_SCALE_TWO);
+            // A first size report still pending would announce the container
+            // shown again by itself and hide the case.
+            await renderedFrames(2);
+
+            container.style.display = "none";
+            expect(client.getViewport()).toEqual(VISIBLE_AT_SCALE_TWO);
+            const shownAgain = events.next("viewport.changed");
+            container.style.display = "";
+
+            await expect(shownAgain).resolves.toEqual(VISIBLE_AT_SCALE_TWO);
+        });
+
         it("fits to screen while hidden once the container is shown, as it fits while shown", async () => {
             const reference = await boot();
             reference.client.import(spreadStory());
@@ -313,6 +342,23 @@ describe("import and export while the container has no layout", () => {
             const hiddenPng = await client.exportPNG();
             expect(hiddenPng.width).toBe(shownPng.width);
             expect(hiddenPng.height).toBe(shownPng.height);
+        });
+    });
+
+    describe("a container that changes size", () => {
+        it("lets no error reach the window when the client mounts or the container is resized", async () => {
+            const recorded = windowErrors();
+            try {
+                const { client, container } = await boot();
+                client.import(story("Resized"));
+                await renderedFrames(5);
+                container.style.width = "640px";
+                await renderedFrames(5);
+
+                expect(recorded.errors).toEqual([]);
+            } finally {
+                recorded.stop();
+            }
         });
     });
 

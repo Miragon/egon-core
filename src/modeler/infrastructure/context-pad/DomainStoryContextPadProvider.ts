@@ -118,6 +118,10 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
     ) {
         contextPad.registerProvider(this);
         popupMenu.registerProvider("ds-replace", replaceMenuProvider);
+        // diagram-js closes a popup menu only on diagram.destroy, but an
+        // import applied in place clears the canvas (ADR ARC-8): a menu left
+        // open would offer entries for an element that is gone.
+        eventBus.on("diagram.clear", () => popupMenu.close());
 
         // Below SelectionBehavior (500), whose selection opens the pad; at the
         // default priority this always sees a closed pad. bpmn-js uses 250 too.

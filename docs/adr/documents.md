@@ -110,7 +110,9 @@ A written file follows these element-level rules:
   2026-12-04 the parser validates the fields it knows and keeps every other
   field at every level, instead of rebuilding the envelope, `domainStory`,
   `scope`, `iconSet` and waypoints from the fields it knows, and waypoints
-  reach diagram-js with their unknown fields ([DOC-4](#doc-4))
+  reach diagram-js with their unknown fields ([DOC-4](#doc-4)); 2026-12-07
+  a rehearsed import is applied in place to the live session instead of
+  promoting the candidate ([ARC-8](architecture.md#arc-8))
 
 **Context.** Imported files are untrusted and sometimes damaged. Activity
 edges can point at missing elements, which would hand diagram-js connections
@@ -152,10 +154,17 @@ save.
   `{ removedConnectionIds }`. The payload holds ids, not internal objects, and
   arrives before `import()` returns ([API-2](public-api.md#api-2)). The
   internal `dst.import.repaired` bus event remains its source.
-- Build the imported story in a candidate session and promote it only when
-  every step succeeds ([ARC-6](architecture.md#arc-6)). A successful import
-  keeps the viewport and starts with empty undo/redo history. A second import
-  started while one is running is rejected. `import()` stays synchronous.
+- Build the imported story in a candidate session first
+  ([ARC-6](architecture.md#arc-6)), and apply it in place to the live
+  session only when every step succeeds ([ARC-8](architecture.md#arc-8)).
+  A document the candidate rejects leaves the live session untouched. A
+  successful import keeps the canvas element and the viewport, and starts
+  with empty undo/redo history without a `story.changed`. An import that
+  fails after the live canvas was cleared draws the previous story again,
+  with its version and dirty state but without its undo history, and is
+  rejected. A second import started while one is running is rejected.
+  `import()` stays synchronous, and an import requested while a command
+  runs is not rejected: it replaces the editor session as before.
 
 **Rejected alternatives.**
 
@@ -200,7 +209,9 @@ save.
   2026-12-04 the captured session is laid out off screen in the document, and
   an export whose drawing measures as an empty box while the story has
   elements rejects, because an export from a hidden or detached container
-  returned an image of only the padding
+  returned an image of only the padding; 2026-12-07 an import that fails
+  after it cleared the live canvas cancels a pending export only when its
+  last fallback replaces the editor session ([ARC-8](architecture.md#arc-8))
 
 **Context.** Hosts save on `story.changed`. An export that writes to the
 model, aligns it, or marks it dirty therefore causes a loop. A visual export
@@ -234,7 +245,9 @@ must work with negative coordinates.
   background by default, and returns bytes. A pending export is cancelled by
   the host's `AbortSignal`, by a successful import, or by `destroy()`. A
   cancelled export rejects with `AbortError` and releases every temporary
-  resource. A failed import does not cancel it.
+  resource. A failed import does not cancel it, unless it failed after it
+  cleared the live canvas and its last fallback replaced the editor session
+  ([ARC-8](architecture.md#arc-8)).
 
 **Rejected alternatives.**
 

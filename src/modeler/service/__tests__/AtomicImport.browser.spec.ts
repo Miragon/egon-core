@@ -135,15 +135,17 @@ describe("atomic document import", () => {
         diagrams.splice(0).forEach((diagram) => diagram.cleanup());
     });
 
-    it("keeps the complete active session after partial candidate rendering fails, then promotes a later import", async () => {
+    it("keeps the complete active session after partial candidate rendering fails, then applies a later import in place", async () => {
         const probe = lifecycleProbe();
         const diagram = await createTestDiagram({}, [probe.module]);
         diagrams.push(diagram);
 
         diagram.client.import(story({ title: "original" }));
+        // The rehearsal is let go, the live session stays (ADR ARC-8).
         expect(probe.records).toHaveLength(2);
-        expect(probe.records[0].destroyed).toBe(true);
-        const active = probe.records[1];
+        expect(probe.records[0].destroyed).toBe(false);
+        expect(probe.records[1].destroyed).toBe(true);
+        const active = probe.records[0];
         const root = active.canvas.getRootElement() as unknown as Shape;
         const liveShape = active.elementRegistry.get("shape_1") as Shape;
 
@@ -252,22 +254,22 @@ describe("atomic document import", () => {
         diagram.client.import(story({ title: "replacement" }));
         await diagram.events.flush();
 
-        const replacement = probe.records.at(-1)!;
-        expect(active.destroyed).toBe(true);
-        expect(replacement.destroyed).toBe(false);
+        expect(probe.records.at(-1)!.destroyed).toBe(true);
+        expect(active.destroyed).toBe(false);
+        expect(active.canvasContainer.isConnected).toBe(true);
         expect(diagram.client.export().domainStory.title).toBe("replacement");
         expect(diagram.client.getViewport()).toEqual(beforeViewport);
-        expect(replacement.commandStack.canUndo()).toBe(false);
-        expect(replacement.commandStack.canRedo()).toBe(false);
+        expect(active.commandStack.canUndo()).toBe(false);
+        expect(active.commandStack.canRedo()).toBe(false);
         expect(iconsChanged).toHaveBeenCalledTimes(1);
-        // The pending delivery from the obsolete session was cancelled.
+        // The delivery pending from the story before was dropped.
         expect(storyChanged).toHaveBeenCalledTimes(1);
 
-        replacement.eventBus.fire("commandStack.changed", {});
+        active.eventBus.fire("commandStack.changed", {});
         await diagram.events.flush();
         expect(storyChanged).toHaveBeenCalledTimes(2);
-        diagram.client.addIcon("actor", "AfterPromotion", ICON);
-        expect(diagram.client.hasIcon("actor", "AfterPromotion")).toBe(true);
+        diagram.client.addIcon("actor", "AfterImport", ICON);
+        expect(diagram.client.hasIcon("actor", "AfterImport")).toBe(true);
     });
 
     it("reports reentrant post-commit observers without turning a committed import into failure", () => {

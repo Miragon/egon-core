@@ -196,7 +196,7 @@ The object a **host** creates to put one editable **domain story** on a page.
 _Avoid_: instance, modeler
 
 **Editor session**:
-One complete editor state behind a **client**: the **domain story** being edited, its undo history and its **icon set**. A successful **import** replaces it as a whole; a failed one leaves it untouched.
+One complete editor state behind a **client**: the **domain story** being edited, its undo history and its **icon set**. A successful **import** begins it anew as a whole; a failed one keeps the **domain story** and its **icon set** as they were.
 
 **Import**:
 To replace the **domain story** in a **client** with the one in a given **story document**. The **icon set** of that **story document** becomes the **icon set** of the **client**; a **story document** without one gets the **icon set** the **host** chose last.

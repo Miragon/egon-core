@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { ModuleDeclaration } from "didi";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
+import type EventBus from "diagram-js/lib/core/EventBus";
 
 import {
     createCollaborativeModeler,
@@ -59,8 +60,8 @@ async function cinemaClient(options: CollaborativeClientOptions = {}): Promise<{
 }
 
 /**
- * Records the history of every editor session; an import's session is the
- * newest one.
+ * Records the history of every editor session that is not destroyed: between
+ * imports only the live one's.
  */
 function recordedHistories(): {
     module: ModuleDeclaration;
@@ -74,8 +75,17 @@ function recordedHistories(): {
                 "factory",
                 [
                     "commandStack",
-                    (commandStack: CommandStack) => {
+                    "eventBus",
+                    (commandStack: CommandStack, eventBus: EventBus) => {
                         commandStacks.push(commandStack);
+                        // An import lets its rehearsal go and keeps the
+                        // live session (ADR ARC-8).
+                        eventBus.on("diagram.destroy", () => {
+                            commandStacks.splice(
+                                commandStacks.indexOf(commandStack),
+                                1,
+                            );
+                        });
                         return {};
                     },
                 ],

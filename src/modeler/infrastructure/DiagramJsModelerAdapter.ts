@@ -11,7 +11,7 @@ import {
 import { postCommitErrorReporter } from "./postCommitErrorReporter";
 import type { FreeAreaInsets } from "../domain/model/FreeArea";
 import { ImportTransaction } from "../service/ImportTransaction";
-import { PromoteCandidate } from "../service/PromoteCandidate";
+import { InPlacePromotion } from "../service/InPlacePromotion";
 import { VisualExportService } from "../service/VisualExportService";
 
 import {
@@ -105,7 +105,10 @@ export class DiagramJsModelerAdapter
         );
         this.importTransaction = new ImportTransaction({
             sessions: this.sessions,
-            promotion: new PromoteCandidate(this.sessions),
+            promotion: new InPlacePromotion(
+                this.sessions,
+                postCommitErrorReporter,
+            ),
             pendingExports: this.visualExports,
             hostSubscriptions: {
                 sessionChanged: (session) =>

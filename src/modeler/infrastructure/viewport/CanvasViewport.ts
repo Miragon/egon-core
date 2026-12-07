@@ -30,6 +30,8 @@ export class CanvasViewport {
     static $inject = ["canvas", "eventBus"];
 
     private readonly keeper = new ViewportKeeper();
+    private readonly window: (Window & typeof globalThis) | null;
+    private pendingRecheck: number | undefined;
     private knownSize: CanvasSize | undefined;
     private showingRequested = false;
     private readFitInsets: (() => FreeAreaInsets | undefined) | undefined;
@@ -48,28 +50,32 @@ export class CanvasViewport {
         });
 
         const container = canvas.getContainer();
-        const Observer = container.ownerDocument.defaultView?.ResizeObserver;
-        if (Observer) {
-            const observer = new Observer(() => this.followSize());
-            observer.observe(container);
-            eventBus.on("diagram.destroy", () => observer.disconnect());
-        }
+        this.window = container.ownerDocument.defaultView;
+        const Observer = this.window?.ResizeObserver;
+        const observer = Observer && new Observer(() => this.followSize());
+        observer?.observe(container);
+        eventBus.on("diagram.destroy", () => {
+            observer?.disconnect();
+            if (this.pendingRecheck !== undefined) {
+                this.window?.cancelAnimationFrame(this.pendingRecheck);
+            }
+        });
     }
 
     /** `undefined` while the canvas has no size and keeps no view. */
     read(): ViewportData | undefined {
-        this.followSize();
+        this.followSizeOnRead();
         return this.keeper.current(this.measure());
     }
 
     /** What a host reads: never without an area (`ViewportKeeper`). */
     readForHost(): ViewportData {
-        this.followSize();
+        this.followSizeOnRead();
         return this.keeper.currentForHost(this.measure());
     }
 
     show(viewport: ViewportData): void {
-        this.followSize();
+        this.followSizeOnRead();
         this.apply(this.keeper.request(viewport));
     }
 
@@ -80,20 +86,41 @@ export class CanvasViewport {
      */
     fit(readInsets?: () => FreeAreaInsets | undefined): void {
         this.readFitInsets = readInsets;
-        this.followSize();
+        this.followSizeOnRead();
         this.apply(this.keeper.requestFit());
     }
 
-    /** diagram-js caches the viewbox until it hears of a resize. */
-    private followSize(): void {
+    /**
+     * A size change a read finds is checked once more in the next frame: the
+     * observer compares with the size it reported last, so a container
+     * hidden while a read found it hidden, and shown again before the next
+     * frame, would never be reported. Restarting the observer instead would
+     * make it report inside its own callback, which the browser announces as
+     * an error on the window.
+     */
+    private followSizeOnRead(): void {
+        if (!this.followSize() || this.pendingRecheck !== undefined) return;
+        this.pendingRecheck = this.window?.requestAnimationFrame(() => {
+            this.pendingRecheck = undefined;
+            this.followSize();
+        });
+    }
+
+    /**
+     * diagram-js caches the viewbox until it hears of a resize. `true` when
+     * the canvas changed size since it last heard of one.
+     */
+    private followSize(): boolean {
         const size = this.canvas.getSize();
         if (
-            !this.knownSize ||
-            size.width !== this.knownSize.width ||
-            size.height !== this.knownSize.height
+            this.knownSize &&
+            size.width === this.knownSize.width &&
+            size.height === this.knownSize.height
         ) {
-            this.canvas.resized();
+            return false;
         }
+        this.canvas.resized();
+        return true;
     }
 
     private canvasResized(): void {

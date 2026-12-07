@@ -206,7 +206,10 @@ For all other adapters:
 - Status: accepted
 - History: 2026-07-27 decided (ADR 0016); 2026-12-04 the dirty flag also
   counts an icon-set edit, which changes the story document without a
-  command ([ICO-6](icons.md#ico-6))
+  command ([ICO-6](icons.md#ico-6)); 2026-12-07 the dirty flag also stays
+  set for a story drawn again with its unsaved changes restored, and an
+  import applied in place begins the editor session anew without a new
+  session ([ARC-8](#arc-8))
 - Enforced by: architecture rule I; `RendererModelPurity.browser.spec.ts`
 
 **Context.** `DomainStoryRenderer` wrote to the model it painted. Some writes
@@ -243,8 +246,12 @@ previews ([EDT-2](editor-features.md#edt-2)), but never writes it.
       numbering. `popup/__tests__/ActivityNumbering.browser.spec.ts` covers this.
 - The dirty flag means "the undo stack is not empty, or the icon set was
   edited since the editor session began" ([ICO-6](icons.md#ico-6)), not
-  "differs from the last save". The icons a client is created with set up
-  its first editor session and do not count. That is coarser but honest. A
+  "differs from the last save". An import begins the editor session anew,
+  also when it is applied in place to the same canvas, and the flag starts
+  clean. A story that an import drew again after it failed in place keeps
+  the flag set when it had unsaved changes, although they are no longer on
+  the undo history ([ARC-8](#arc-8)). The icons a client is created with
+  set up its first editor session and do not count. That is coarser but honest. A
   host that needs a save marker needs a new API.
 - A repaint that needs new artwork
   ([ICO-4](icons.md#ico-4)) fires `elements.changed` without a command. It is a
@@ -290,7 +297,7 @@ instance anyway, so clients contaminated each other.
   `const o = {}` that is mutated later. Extend the patterns when a new shape
   appears.
 
-## <a id="arc-6"></a>ARC-6 — Editor sessions are the lifecycle unit and are replaced atomically
+## <a id="arc-6"></a>ARC-6 — Editor sessions are the lifecycle unit; whole-document work is built in a candidate first
 
 - Status: accepted
 - History: 2026-09-08 decided for imports (ADR 0024); 2026-09-11 reused for
@@ -315,7 +322,13 @@ instance anyway, so clients contaminated each other.
   rejection after a change, because [ARC-8](#arc-8)'s apply in place clears
   the live session inside the strategy; 2026-12-07 the rehearsal also tells
   the strategy whether the live session was held still, because
-  [ARC-8](#arc-8)'s apply in place may clear it only then
+  [ARC-8](#arc-8)'s apply in place may clear it only then; 2026-12-07
+  [ARC-8](#arc-8) accepted: its apply in place is the promotion strategy in
+  force for imports, so an import keeps the canvas element, the injector and
+  the live view, and the swap serves only the imports ARC-8 sends to it;
+  a size change a read of the view finds is checked again in the next
+  frame, because a canvas no longer gets a fresh resize observer with each
+  import
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -346,26 +359,36 @@ which `DiagramJsEditorSessions` implements over `EditorSessionOwner`, and
 reports errors after the swap through the `ErrorReporter` port. Visual
 export, `VisualExportService` in `modeler/service`, builds and destroys its
 candidate through the same port. Only after every step succeeds does a
-synchronous swap promote the candidate. The swap is a `PromotionStrategy`;
-`PromoteCandidate` is the one in force. Before it, a gesture the user holds
-is cancelled, and the label editor or activity popup the user had open is
-suspended without committing; `ImportDuringGesture.browser.spec.ts` pins
-what an `EgonClient` host sees of the cancel. After it:
+synchronous `PromotionStrategy` make the rehearsed document what the user
+sees. `InPlacePromotion` is the one in force: it applies the document in
+place to the live session, which keeps its canvas element, its injector and
+its view, and draws the previous document again when that fails
+([ARC-8](#arc-8)). `PromoteCandidate`, the swap, promotes the candidate
+instead; ARC-8 sends an import to it when the live session cannot be
+cleared, and its last fallback promotes a candidate built from the
+previous document the same way. Before the strategy runs, a gesture the
+user holds is cancelled, and the label editor or activity popup the user
+had open is suspended without committing;
+`ImportDuringGesture.browser.spec.ts` pins what an `EgonClient` host sees
+of the cancel. After it:
 
-1. Subscriptions move to the new event bus.
+1. Subscriptions follow the live event bus, which an import applied in
+   place keeps.
 2. Pending deliveries that no longer apply are cancelled.
 3. Public notifications are published.
 4. The suspended label editor or activity popup is reopened, uncommitted,
-   on the element with the same id in the new session, with the input the
+   on the element with the same id in the live session, with the input the
    user changed ([EDT-7](editor-features.md#edt-7)).
-5. The previous session is destroyed.
+5. The candidate is destroyed, and the previous session too when it is no
+   longer live.
 
 A failure in the rehearsal destroys only the candidate and touches neither
-the gesture nor the interaction. A swap that throws destroys the candidate
-too and reopens the interaction in the live session; the cancelled gesture
-does not come back. Session-scoped work (color-picker requests, replay,
-pending PNG exports) is invalidated by a successful swap or by destruction.
-A failed import does not invalidate it.
+the gesture nor the interaction. A strategy that throws before it changed
+anything destroys the candidate too and reopens the interaction in the
+live session; the cancelled gesture does not come back. Session-scoped work
+(color-picker requests, replay, pending PNG exports) is invalidated by a
+successful import or by destruction. A failed import does not invalidate
+it, except for what ARC-8's fallbacks stop.
 
 The import hands the live session's viewport to the candidate. Each
 session's view is owned by a `ViewportKeeper` (modeler domain), whose
@@ -378,7 +401,12 @@ when nobody navigated. A session that keeps no view, because its canvas never
 had a size and none was set, hands none on; a host that reads its view gets a
 placeholder the keeper decides. The swap calls `canvas.resized()` once the
 candidate's canvas is in the host's container, and a `ResizeObserver` reports
-when a hidden container is shown again.
+when a hidden container is shown again. The observer compares with the size
+it reported last, so a container that a read found hidden and that is shown
+again before the next frame would go unreported: a size change a read of
+the view finds is therefore checked again in the next frame. Restarting the
+observer instead would make it report inside its own callback, which the
+browser announces as an error on the window.
 
 `DiagramJsModelerAdapter` composes both services and calls them from
 `ModelerPort.import` and the visual exports, because their role ports
@@ -397,14 +425,18 @@ change the public surface.
 
 **Consequences.**
 
-- A failed import leaves the active editor and its subscriptions untouched.
+- An import whose rehearsal fails leaves the active editor and its
+  subscriptions untouched. What a failure after the rehearsal leaves,
+  [ARC-8](#arc-8) decides.
 - During import and visual export, the core briefly holds two complete
   sessions, roughly doubling peak memory and construction work. This is
   accepted in exchange for true atomicity.
-- `additionalModules` are session-scoped and may be constructed for attempts
-  that fail, so they must clean up on `diagram.destroy`. The core can roll
-  back only effects the session owns. Extensions manage their own external
-  effects.
+- `additionalModules` are session-scoped and are constructed for every
+  rehearsal and visual export, also for attempts that fail, so they must
+  clean up on `diagram.destroy`. An instance in the live session sees
+  `diagram.clear` on each import applied in place instead
+  ([ARC-8](#arc-8)). The core can roll back only effects the session owns.
+  Extensions manage their own external effects.
 - Errors in host observers or in cleanup of the old session happen after the
   swap. They are reported through browser error reporting (with a console
   fallback) and do not make a successful import look like a failure.
@@ -415,7 +447,7 @@ change the public surface.
 - A `ModelerPort` that a host passes to `EgonClient.create` does not run
   through `ImportTransaction`, and a new promotion strategy is wired in the
   diagram-js adapter.
-- The promotion strategy is where [ARC-8](#arc-8)'s apply in place plugs in.
+- [ARC-8](#arc-8)'s apply in place is the promotion strategy in force.
   The rehearsal hands it the document, because a prepared story is drawn
   only once, and whether the gesture was cancelled and the interaction
   suspended, because a session that was not held still must not be
@@ -441,8 +473,9 @@ change the public surface.
   only in a canvas of that size; handed back while a fit waits, it replaces
   the fit like any viewport set later.
 - The candidate is drawn outside the host's container, so host CSS scoped
-  under the container does not reach it until the swap. Label text was
-  already measured outside it, by diagram-js in the document body.
+  under the container does not reach it; an import applied in place draws
+  the story again inside the container. Label text was already measured
+  outside it, by diagram-js in the document body.
 - [ARC-8](#arc-8)'s apply in place keeps the live session and its kept view,
   so nothing is handed on; rehearsals and visual exports keep the staging
   element.
@@ -539,7 +572,7 @@ functions to objects that protect an invariant.
 
 ## <a id="arc-8"></a>ARC-8 — An import is rehearsed in a candidate session, then applied in place
 
-- Status: proposed
+- Status: accepted
 - History: 2026-12-02 decided for the collaborative-modeler contract
   ([API-4](public-api.md#api-4)); 2026-12-04 a suspended interaction is
   reopened after the import, as the swap already does
@@ -567,28 +600,30 @@ functions to objects that protect an invariant.
   preparing does not change, how long a restored dirty state lasts, that a
   session that imported no story document shows no version after a
   redraw, that the last fallback restores the version and the dirty state
-  too, and which failure an import rejects with when the fallbacks fail
-- Changes when accepted: [ARC-6](#arc-6) for imports (the apply in place
-  becomes the promotion strategy in force, and an import keeps the canvas
-  element, the injector and the live view), [ARC-4](#arc-4) and
-  [ICO-6](icons.md#ico-6) (the dirty flag also stays set for a story drawn
-  again with its unsaved changes restored, and an import applied in place
-  begins the editor session anew without a new session),
-  [DOC-2](documents.md#doc-2) for imports,
-  [DOC-3](documents.md#doc-3), [EDT-2](editor-features.md#edt-2) and
-  [EDT-4](editor-features.md#edt-4) (what invalidates session-scoped work),
-  [EDT-7](editor-features.md#edt-7) (the session live afterwards is the
-  same session, except where the canvas element is replaced), the
-  glossary's Editor session entry, and the `additionalModules` lifecycle in
-  `docs/Client.md`: an extension module of the live session sees
-  `diagram.clear` instead of `diagram.destroy` on each import applied in
-  place, and the canvas element keeps the focus across such an import. The
-  accepting commit describes that change, so that Release Please carries it
-  into `CHANGELOG.md`. Visual export keeps its candidate session.
+  too, and which failure an import rejects with when the fallbacks fail;
+  2026-12-07 accepted: every import, through `EgonClient` and through the
+  collaborative facade, is applied in place; a hand-tool pan goes on from
+  the view an import or the host left, because diagram-js's hand tool
+  would put the view from before back; the collaborative engine reports
+  the selection the clear empties once the import has drawn, as it did
+  after a promotion; a command whose `colorPicker.closed` listener imports
+  was verified to finish in the discarded session without an error; the
+  clear closes an open popup menu, because diagram-js closes one only on
+  `diagram.destroy`; [ARC-4](#arc-4), [ARC-6](#arc-6), [ICO-6](icons.md#ico-6),
+  [DOC-2](documents.md#doc-2), [DOC-3](documents.md#doc-3),
+  [EDT-2](editor-features.md#edt-2), [EDT-4](editor-features.md#edt-4),
+  [EDT-7](editor-features.md#edt-7), the glossary's Editor session entry
+  and `docs/Client.md` were edited to match
+- Enforced by: `InPlaceImport.browser.spec.ts` (through `EgonClient`),
+  `CollaborativeKeys.browser.spec.ts`,
+  `DiagramJsCollaborativeEngine.browser.spec.ts` and the conformance kit's
+  keys case (through the collaborative facade), `InPlacePromotion.spec.ts`
+  and `ImportTransaction.spec.ts` (the failure matrix),
+  `runningCommand.browser.spec.ts`, `PanAnchor.spec.ts`
 
-**Context.** [ARC-6](#arc-6) promotes a complete candidate session on every
-import, so every import replaces the canvas `<svg>`. Focus and selection
-on the canvas are lost, and an open label editor or activity popup has to be
+**Context.** [ARC-6](#arc-6) promoted a complete candidate session on every
+import, so every import replaced the canvas `<svg>`. Focus and selection
+on the canvas were lost, and an open label editor or activity popup had to be
 rebuilt in the new canvas ([EDT-7](editor-features.md#edt-7)). The collaborative-modeler contract does not state
 that the canvas element survives an import, but it assumes it: the canvas is
 mounted once, a host hands it focus with `focus()` on the canvas element, and
@@ -621,6 +656,8 @@ listener with the elements it started on.
 - The import clears the selection and selects nothing again afterwards. A
   host that watches the selection sees a selection that was not empty
   reported as empty exactly once, and nothing when it was empty already.
+  The collaborative client reports it once the import has drawn the story,
+  so a listener that reads the elements reads the imported ones.
 - Before the live canvas is cleared, an open label editor or activity popup
   is suspended without committing, and a running gesture is cancelled, and
   so is a held press that has not reached the drag threshold yet. The cancel
@@ -628,7 +665,14 @@ listener with the elements it started on.
   armed tool and a pan on the same dragging service, and both are spared. A
   running pan goes on from the current view, the one the import left or one
   the host sets after it, also when the hand tool runs it, which diagram-js
-  would otherwise move back to the view from before.
+  would otherwise move back to the view from before. A pan on the empty
+  canvas already moves by the pointer's way since its last move; a hand-tool
+  pan whose view something else moved starts again from the diagram point
+  that view shows under where the pointer last was.
+- The clear closes an open popup menu, such as the replace menu of the
+  context pad. It is no interaction ([EDT-7](editor-features.md#edt-7))
+  and is not carried across: its entries name an element the clear
+  removed, and diagram-js closes a popup menu only on `diagram.destroy`.
 - After the import, also one rejected after the clear, the suspended
   interaction is reopened with the input the user changed on the element
   with the same id, when that element still takes it
@@ -753,15 +797,25 @@ listener with the elements it started on.
   diagram-js that renames it makes every import take the swap, which is
   safe, and fails `runningCommand.browser.spec.ts`.
 - On that swap the running command finishes in the discarded session: its
-  effect does not reach the imported story. Whether it finishes there
-  without an error is not verified yet.
+  effect does not reach the imported story. For the color picker's case,
+  a command that removes the element of the open request, it finishes
+  there with no error thrown or reported, and the imported story starts
+  with an empty undo history (`InPlaceImport.browser.spec.ts`). Other
+  commands a listener could import from are not verified.
 - If building or promoting that last candidate throws too, the import
   rejects with that last failure, the failures of applying and of the
   redraw are reported, and the host has to destroy the client and create a
   new one.
 - The import without a command-stack event, the kept focus, the single
-  empty selection, the cancelled gestures, the kept pan from the current
-  view, the stopped replay, the restored version and dirty state after a
+  empty selection, the cancelled gestures, the closed popup menu, the kept
+  pan from the current view, the stopped replay, the restored version and dirty state after a
   redraw, and the swap inside a running command, with no error escaping the
-  command, are behaviour this repository has to build and test in the
-  browser tier; the swap gave the first one for free.
+  command, are behaviour the swap gave for free or did not need; this
+  repository pins each in the browser tier.
+- A hand-tool pan is re-anchored by changing the start point of the drag
+  diagram-js's dragging service holds. An update of diagram-js that
+  renames it brings back the jump to the view from before, which
+  `InPlaceImport.browser.spec.ts` catches.
+- The canvas no longer gets a fresh resize observer with each import, so a
+  size change a read of the view finds is checked again in the next frame
+  ([ARC-6](#arc-6)).

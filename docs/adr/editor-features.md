@@ -65,7 +65,10 @@ The core never aligns implicitly ([API-3](public-api.md#api-3)).
   ([API-1](public-api.md#api-1)); 2026-12-04 confirming runs one parent
   color command for all targets instead of one command per target, and none
   when nothing changes ([EDT-5](#edt-5)); colors compare by value, and the
-  request color converts back to the stored color
+  request color converts back to the stored color; 2026-12-07 a successful
+  import invalidates the request also when it keeps the editor session, and
+  so does an import that fails after it cleared the live canvas
+  ([ARC-8](architecture.md#arc-8))
 
 **Context.** Color picking first used document-level `openColorPicker`,
 `defaultColor`, and `pickedColor` events with no client identity. Two modelers
@@ -104,7 +107,9 @@ story dirty, add undo entries, and break [ARC-4](architecture.md#arc-4).
     - the selection or the context pad changes
     - a target element is replaced or deleted
     - any other command runs, including undo and redo
-    - a new editor session takes over
+    - an import succeeds, whether it is applied in place or replaces the
+      editor session, or fails after it cleared the live canvas
+      ([ARC-8](architecture.md#arc-8))
     - a newer request starts
     - the client is destroyed
 - Previews are kept in session-local state, keyed by element. The renderer
@@ -152,7 +157,9 @@ story dirty, add undo entries, and break [ARC-4](architecture.md#arc-4).
 - Clients cannot consume each other's results, even when element ids are
   identical.
 - Provider work is aborted and disposed whenever a request becomes invalid,
-  and before the client's ports are destroyed. A failed import keeps it alive.
+  and before the client's ports are destroyed. An import whose rehearsal
+  fails keeps it alive; one that fails after it cleared the live canvas has
+  closed it, and drawing the previous story again does not bring it back.
 - The earlier public events and response methods were removed without a
   compatibility bridge.
 - The renderer depends read-only on session-local preview state. This is an
@@ -200,7 +207,10 @@ label layout.
 ## <a id="edt-4"></a>EDT-4 — Replay is headless: domain traversal, host-owned timing
 
 - Status: accepted
-- History: 2026-09-11 decided (ADR 0034)
+- History: 2026-09-11 decided (ADR 0034); 2026-12-07 an import that fails
+  after it cleared the live canvas stops the replay too, and a replay ends
+  without a mark left on the story an import drew again in the same canvas
+  ([ARC-8](architecture.md#arc-8))
 
 **Context.** Upstream replay mixes Angular signals, snackbars, timers, and
 document-wide DOM queries with the story traversal. The core needs
@@ -225,7 +235,10 @@ on one page must not affect each other.
 - Starting a replay closes direct editing, the selection and context pad, and
   the color picker.
 - Any command or history change, a successful import, or `destroy()` stops the
-  replay. Model geometry and history are unchanged.
+  replay. So does an import that fails after it cleared the live canvas,
+  because the replay's steps name the elements the clear removed
+  ([ARC-8](architecture.md#arc-8)). Model geometry and history are
+  unchanged, and no element the import draws is left hidden or marked.
 
 **Rejected alternatives.**
 
@@ -354,7 +367,9 @@ pad, the Delete key or cut. To remove the members, the user selects them.
   session before it draws; 2026-12-07 a
   reveal of an element, which the contract's elements surface asks for, is a
   host's view change too, because diagram-js's own scroll to an element
-  would commit the label editor; a hidden canvas only selects
+  would commit the label editor; a hidden canvas only selects; 2026-12-07
+  the session live after an import is the same session in the same canvas,
+  except where [ARC-8](architecture.md#arc-8) replaces the canvas element
 - Enforced by: `OpenInteractions.browser.spec.ts`, `InteractionInput.spec.ts`,
   the contract's L1 and L5 interaction cases in
   `CollaborativeConformance.browser.spec.ts`, `ImportTransaction.spec.ts`,
@@ -365,7 +380,7 @@ as diagram-js's and bpmn-js's editors do. A host that restored the viewport
 after a remote re-import, or refitted the canvas when its chrome changed,
 therefore wrote the half-typed label into the story and fired
 `story.changed`. In a shared document that commit reaches every peer. An
-import swapped the editor session ([ARC-6](architecture.md#arc-6)) and
+import replaced the editor session ([ARC-6](architecture.md#arc-6)) and
 dropped the open label editor or activity popup with what the user had
 typed. The collaborative-modeler contract forbids the commit in both cases
 (laws L1 and L5) and recommends that the interaction stays open with its
@@ -394,9 +409,11 @@ input.
   scrolls away has left the edit. The activity popup has never reacted to
   the view.
 - An import whose rehearsal succeeded suspends the interaction before the
-  session changes, and reopens it on the element with the same id in the
-  session that is live afterwards, when that element still takes it, also
-  when the import is rejected after that. Nothing is committed into either
+  live session is cleared, and reopens it on the element with the same id
+  in the session that is live afterwards, when that element still takes it,
+  also when the import is rejected after that. That is the same session, in
+  the same canvas, unless the import took the swap or its last fallback
+  ([ARC-8](architecture.md#arc-8)). Nothing is committed into either
   story, and nothing lands on the new undo history. An import its rehearsal
   rejects leaves the interaction as it was.
 - Reopening carries only what the user changed. Each field remembers the

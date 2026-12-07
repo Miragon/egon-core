@@ -68,7 +68,7 @@ const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
                     detail: /^startGesture is undefined — that an import cancels a running gesture/,
                 },
             ],
-            reason: "the harness has no startGesture yet; ARC-8's gesture cancel is not built",
+            reason: "the harness has no startGesture yet",
         },
     "drop (recommended, 1.6): an import from the change listener of a drop waits until the drop has ended, and its Promise settles after the import":
         {
@@ -108,7 +108,7 @@ const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
                     detail: /^startPan is undefined — that a pan is no gesture/,
                 },
             ],
-            reason: "the harness has no startPan yet; ARC-6 swaps the canvas, ARC-8 keeps it",
+            reason: "the harness has no startPan yet",
         },
     "destroy from a listener (recommended, 1.6): a host may destroy the modeler from its listener at a drag's start, a drop, an Escape, a reveal() or an import, nothing throws, no listener is called afterwards and that import rejects, and a listener unsubscribed during a delivery is not called":
         {
@@ -124,15 +124,11 @@ const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
         {
             shortfalls: [
                 {
-                    kind: "advises",
-                    detail: /^keys left the canvas: Backspace on a host <button> next to the canvas stopped its propagation;/,
-                },
-                {
                     kind: "skips",
                     detail: /^the modeler exposes no elements surface \(optional\) — that Delete on the focused canvas removes a revealed element was not verified/,
                 },
             ],
-            reason: "keys leave the canvas: a key on a host control next to it has its propagation stopped",
+            reason: "no elements surface yet",
         },
     // Optional surfaces that this conformance level needs
     "interaction (when present, 1.5): active() follows every gesture to its drop and its cancel, never an armed tool, and onChange reports each change once":
@@ -226,8 +222,9 @@ const ROBOT_ICON =
 
 /**
  * Follows the injector of every editor session of one client. Outside an
- * import, the newest live session is the active one: an import destroys
- * either the session it replaced or its own rejected candidate.
+ * import, the newest live session is the active one: an import destroys its
+ * rehearsal, and the session it replaced when it took the swap or the last
+ * fallback (ADR ARC-8).
  */
 class EditorSessionProbe {
     private readonly liveInjectors: Injector[] = [];

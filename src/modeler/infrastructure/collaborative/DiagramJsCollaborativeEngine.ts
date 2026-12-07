@@ -63,6 +63,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     private readonly stopFollowingPromotions: () => void;
     private stopFollowingSession: () => void;
     private importing = false;
+    private selectionReportWaits = false;
     private readonly afterImport: (() => void)[] = [];
 
     constructor(container: HTMLElement, options: CollaborativeEngineOptions) {
@@ -94,8 +95,9 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         this.stopFollowingSession = this.followSession(
             sessionOwner.getActiveSession(),
         );
-        // An import replaces the session, and with it the command stack,
-        // the selection and the gesture tracker.
+        // An import that takes the swap or the last fallback replaces the
+        // session, and with it the command stack, the selection and the
+        // gesture tracker (ADR ARC-8).
         this.stopFollowingPromotions = sessionOwner.onPromotion(
             (previous, current) => {
                 this.stopFollowingStoryChanges(previous.eventBus);
@@ -202,6 +204,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         this.selectionListeners.clear();
         this.gestureListeners.clear();
         this.afterImport.length = 0;
+        this.selectionReportWaits = false;
         this.stopFollowingStoryChanges(
             this.modelerAdapter.getSessionOwner().getActiveSession().eventBus,
         );
@@ -224,7 +227,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     private followSession(session: EditorSession): () => void {
         const stopFollowingSelection = elementSnapshotsOf(
             session,
-        ).onSelectionChanged(this.deliverSelectionChanged);
+        ).onSelectionChanged(this.reportSelectionChanged);
         const stopFollowingGestures = gestureTrackerOf(
             session,
         ).onGestureChanged(this.deliverGestureChanged);
@@ -252,12 +255,10 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         this.stopFollowingSession = this.followSession(current);
         // The gesture ends first, as ADR ARC-8 cancels it before the clear
         // that empties the selection.
-        this.whenImportHasDrawn(() => {
-            if (gestureEnded) {
-                this.deliverGestureChanged(false);
-            }
-            this.deliverSelectionChanged();
-        });
+        if (gestureEnded) {
+            this.whenImportHasDrawn(() => this.deliverGestureChanged(false));
+        }
+        this.reportSelectionChanged();
     }
 
     private whenImportHasDrawn(run: () => void): void {
@@ -268,7 +269,22 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         }
     }
 
+    /**
+     * An import applied in place empties the selection while it clears the
+     * canvas (ADR ARC-8). The change is reported once the import has drawn
+     * the story, for the reasons a promotion reports it then.
+     */
+    private readonly reportSelectionChanged = (): void => {
+        if (!this.importing) {
+            this.deliverSelectionChanged();
+        } else if (!this.selectionReportWaits) {
+            this.selectionReportWaits = true;
+            this.afterImport.push(this.deliverSelectionChanged);
+        }
+    };
+
     private readonly deliverSelectionChanged = (): void => {
+        this.selectionReportWaits = false;
         [...this.selectionListeners].forEach((listener) => listener());
     };
 

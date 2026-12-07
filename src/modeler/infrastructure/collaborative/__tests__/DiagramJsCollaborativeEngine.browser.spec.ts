@@ -1,10 +1,14 @@
 import "diagram-js/assets/diagram-js.css";
 import "../../../../styles.scss";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ModuleDeclaration } from "didi";
+import type EventBus from "diagram-js/lib/core/EventBus";
+import type { Shape } from "diagram-js/lib/model/Types";
 
 import { DiagramJsCollaborativeEngine } from "../DiagramJsCollaborativeEngine";
 import { ClientLifecycle } from "../../../domain/model/ClientLifecycle";
+import { CollaborativeElements } from "../../../service/CollaborativeElements";
 import { CollaborativeGestureWatch } from "../../../service/CollaborativeGestureWatch";
 import {
     centreOf,
@@ -19,8 +23,8 @@ import filingAnInvoice from "./fixtures/filing-an-invoice.egn?raw";
 
 /**
  * The collaborative engine's elements and gestures are those of the session
- * the user sees, also after an import replaced it (ADR ARC-6), and a
- * gesture an import ends is reported as ended. Browser tier (ADR TST-2):
+ * the user sees, also after an import cleared and drew it again in place
+ * (ADR ARC-8), and a gesture an import ends is reported as ended. Browser tier (ADR TST-2):
  * every case imports into a real canvas and drives diagram-js's own pointer
  * handling with DOM events.
  */
@@ -38,7 +42,7 @@ afterEach(() => {
     mounted = [];
 });
 
-function mountEngine(): {
+function mountEngine(additionalModules: ModuleDeclaration[] = []): {
     engine: DiagramJsCollaborativeEngine;
     host: HTMLElement;
 } {
@@ -47,6 +51,7 @@ function mountEngine(): {
     document.body.appendChild(host);
     const engine = new DiagramJsCollaborativeEngine(host, {
         undoRedoKeys: true,
+        additionalModules,
     });
     mounted.push({ engine, host });
     return { engine, host };
@@ -129,7 +134,7 @@ describe("the elements of the collaborative engine", () => {
         expect(selectedIds(engine)).toEqual(["shape_3002"]);
     });
 
-    it("reports a selection change in the session an import put in place", () => {
+    it("reports a selection change after an import", () => {
         const { engine } = mountEngine();
         let calls = 0;
         engine.onSelectionChanged(() => {
@@ -145,7 +150,7 @@ describe("the elements of the collaborative engine", () => {
         expect(selectedIds(engine)).toEqual(["shape_3001"]);
     });
 
-    it("reports that an import replaced a selected session, once the import has drawn the story", () => {
+    it("reports that an import emptied the selection, once the import has drawn the story", () => {
         const { engine } = mountEngine();
         importText(engine, buyingACinemaTicket);
         engine.reveal("shape_1001");
@@ -167,7 +172,7 @@ describe("the elements of the collaborative engine", () => {
         ]);
     });
 
-    it("finishes an import whose report of the replaced selection destroys the engine", () => {
+    it("finishes an import whose report of the emptied selection destroys the engine", () => {
         const { engine, host } = mountEngine();
         importText(engine, buyingACinemaTicket);
         engine.reveal("shape_1001");
@@ -183,7 +188,7 @@ describe("the elements of the collaborative engine", () => {
         });
     });
 
-    it("runs an import that a listener starts from its report of the replaced selection", () => {
+    it("runs an import that a listener starts from its report of the emptied selection", () => {
         const { engine } = mountEngine();
         importText(engine, buyingACinemaTicket);
         engine.reveal("shape_1001");
@@ -210,6 +215,32 @@ describe("the elements of the collaborative engine", () => {
         ]);
     });
 
+    it.each([
+        ["a selection", "shape_1001", [[]]],
+        ["no selection", undefined, []],
+    ])(
+        "an import over %s reaches the selection listeners of a client as an empty selection once at most",
+        (_state, selected, expected) => {
+            const { engine } = mountEngine();
+            importText(engine, buyingACinemaTicket);
+            if (selected) engine.reveal(selected);
+            const elements = new CollaborativeElements(
+                new ClientLifecycle(),
+                (error) => {
+                    throw error;
+                },
+            );
+            elements.connect(engine);
+            const heard: string[][] = [];
+            elements.onSelection((ids) => heard.push(ids));
+
+            importText(engine, filingAnInvoice);
+
+            expect(heard).toEqual(expected);
+            expect(elements.selection()).toEqual([]);
+        },
+    );
+
     it("stops reporting selection changes to a listener once it unsubscribed", () => {
         const { engine } = mountEngine();
         importText(engine, buyingACinemaTicket);
@@ -222,6 +253,83 @@ describe("the elements of the collaborative engine", () => {
         engine.reveal("shape_1001");
 
         expect(calls).toBe(0);
+    });
+});
+
+/**
+ * Makes drawing fail in the first editor session, the live one, once armed:
+ * an import then cannot be applied in place nor the previous story drawn
+ * again, so a session built from it is promoted (ADR ARC-8).
+ */
+function failingLiveSession(): { module: ModuleDeclaration; arm(): void } {
+    let sessions = 0;
+    let armed = false;
+    function failDrawing(eventBus: EventBus): void {
+        const live = sessions === 0;
+        sessions += 1;
+        eventBus.on("shape.added", (event: { element: Shape }) => {
+            if (live && armed && !event.element.id.startsWith("__implicit")) {
+                throw new Error("injected live failure");
+            }
+        });
+    }
+    failDrawing.$inject = ["eventBus"];
+    return {
+        module: { __init__: [failDrawing] },
+        arm: () => {
+            armed = true;
+        },
+    };
+}
+
+describe("the story changes of the collaborative engine", () => {
+    it("reach its listeners after an import applied in place", () => {
+        const { engine } = mountEngine();
+        importText(engine, buyingACinemaTicket);
+        importText(engine, filingAnInvoice);
+        let changes = 0;
+        engine.onStoryChanged(() => {
+            changes += 1;
+        });
+
+        engine.extensionPorts.labels.renameLabels([
+            { category: "workObject", originalName: "Invoice", name: "Bill" },
+        ]);
+
+        expect(changes).toBe(1);
+    });
+
+    it("reach its listeners from the session the last fallback of a failed import promoted", () => {
+        const failure = failingLiveSession();
+        const { engine, host } = mountEngine([failure.module]);
+        importText(engine, filingAnInvoice);
+        const canvasBefore = host.querySelector(".djs-container");
+        failure.arm();
+        const reported = vi.fn();
+        vi.stubGlobal("reportError", reported);
+        try {
+            expect(() => importText(engine, buyingACinemaTicket)).toThrow(
+                "injected live failure",
+            );
+        } finally {
+            vi.unstubAllGlobals();
+        }
+        let changes = 0;
+        engine.onStoryChanged(() => {
+            changes += 1;
+        });
+
+        engine.extensionPorts.labels.renameLabels([
+            { category: "workObject", originalName: "Invoice", name: "Bill" },
+        ]);
+
+        expect(host.querySelector(".djs-container")).not.toBe(canvasBefore);
+        expect(elementIds(engine)).toEqual([
+            "connection_4001",
+            "shape_3001",
+            "shape_3002",
+        ]);
+        expect(changes).toBe(1);
     });
 });
 
@@ -265,7 +373,7 @@ describe("the gestures on the collaborative engine", () => {
         expect(watch.active()).toBe(false);
     });
 
-    it("an import ends a held move in the session it replaces, before it reports the emptied selection", () => {
+    it("an import ends a held move before it reports the emptied selection", () => {
         const { engine, host } = mountEngine();
         importText(engine, filingAnInvoice);
         engine.reveal("shape_3001");
@@ -285,7 +393,46 @@ describe("the gestures on the collaborative engine", () => {
         expect(engine.isGestureRunning()).toBe(false);
     });
 
-    it("follows the gestures of the session an import put in place", () => {
+    it("an import that could not cancel a held move reports the move as ended once the swap has drawn the story", () => {
+        let failCancelOnce = false;
+        function failingCancel(eventBus: EventBus): void {
+            eventBus.on("shape.move.cancel", () => {
+                if (failCancelOnce) {
+                    failCancelOnce = false;
+                    throw new Error("injected cancel failure");
+                }
+            });
+        }
+        failingCancel.$inject = ["eventBus"];
+        const { engine, host } = mountEngine([{ __init__: [failingCancel] }]);
+        importText(engine, filingAnInvoice);
+        const canvasBefore = host.querySelector(".djs-container");
+        const { watch, changes } = watchGesturesOf(engine);
+        holdMoveOf(host, "shape_3001");
+        const heard: string[] = [];
+        watch.onGestureChanged((running) =>
+            heard.push(`gesture ${running} over ${elementIds(engine).length}`),
+        );
+        failCancelOnce = true;
+        const reported = vi.fn();
+        vi.stubGlobal("reportError", reported);
+        try {
+            importText(engine, buyingACinemaTicket);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+
+        expect(host.querySelector(".djs-container")).not.toBe(canvasBefore);
+        expect(reported).toHaveBeenCalledWith(
+            expect.objectContaining({ message: "injected cancel failure" }),
+        );
+        expect(heard).toEqual(["gesture false over 8"]);
+        expect(changes).toEqual([true, false]);
+        expect(watch.active()).toBe(false);
+        expect(engine.isGestureRunning()).toBe(false);
+    });
+
+    it("follows the gestures after an import", () => {
         const { engine, host } = mountEngine();
         const { changes } = watchGesturesOf(engine);
         importText(engine, buyingACinemaTicket);

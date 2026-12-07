@@ -91,13 +91,15 @@ export async function createTestDiagram(
 }
 
 /**
- * Every editor session (the live one, import candidates, visual-export
- * renders) instantiates the probe. Candidates and export renders keep their
- * canvas under a `[data-egon-import-candidate]` staging host until a
- * promotion moves it into the container, and an export render lives there
- * while it rasterizes asynchronously. So the live session is the newest
- * undestroyed one whose canvas is outside any staging host: during a
- * promotion that is the promoted candidate, never the previous session.
+ * Every editor session (the live one, import rehearsals, visual-export
+ * renders) instantiates the probe. Rehearsals and export renders keep their
+ * canvas under a `[data-egon-import-candidate]` staging host, and an export
+ * render lives there while it rasterizes asynchronously. An import applied
+ * in place keeps the live session (ADR ARC-8); only one that takes the swap
+ * or the last fallback promotes a candidate into the container. So the live
+ * session is the newest undestroyed one whose canvas is outside any staging
+ * host: during a promotion that is the promoted candidate, never the
+ * previous session.
  */
 function trackLiveSessions(): {
     module: ModuleDeclaration;

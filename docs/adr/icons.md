@@ -320,7 +320,10 @@ make every consumer ship that artwork, including hosts with their own catalog.
   created with are no icon-set edit, and a replaced icon keeps its place in
   the order; [API-1](public-api.md#api-1),
   [API-2](public-api.md#api-2), [API-3](public-api.md#api-3),
-  [ICO-4](#ico-4) and [ARC-4](architecture.md#arc-4) were edited to match
+  [ICO-4](#ico-4) and [ARC-4](architecture.md#arc-4) were edited to match;
+  2026-12-07 an import applied in place begins the editor session anew
+  without a new session, and a story drawn again after an import failed in
+  place keeps the flag ([ARC-8](architecture.md#arc-8))
 - Enforced by: `IconSetEdits.browser.spec.ts` (through `EgonClient`),
   `createCollaborativeModeler.browser.spec.ts` and the conformance kit's L3
   case (through the collaborative facade), the domain specs of
@@ -362,8 +365,11 @@ requires a change event for every edit that changes the exported text
   ([ARC-7](architecture.md#arc-7)).
 - An icon-set edit sets the editor session's dirty flag. The flag stays set
   when undo later takes back every command, because the edit is not on the
-  undo history; only the next import, which starts a new editor session,
-  clears it. The domain object `DirtyFlag` owns this rule.
+  undo history; only the next import, which begins the editor session anew,
+  clears it, also when it is applied in place to the same canvas
+  ([ARC-8](architecture.md#arc-8)). An import that fails in place and draws
+  the previous story again restores the flag it had. The domain object
+  `DirtyFlag` owns this rule.
 - The icons a client is created with (`defaultIcons`) are part of setting up
   its first editor session, not an icon-set edit: the new client starts
   clean, and no story change follows. Every later `loadIcons`, `addIcon`,
@@ -407,7 +413,10 @@ requires a change event for every edit that changes the exported text
   story document without an icon set gets the icon set the host chose last;
   [ICO-3](#ico-3), [ICO-4](#ico-4), [ICO-5](#ico-5),
   [ARC-6](architecture.md#arc-6), [ARC-7](architecture.md#arc-7) and the
-  glossary's Import and Icon catalog entries were edited to match
+  glossary's Import and Icon catalog entries were edited to match;
+  2026-12-07 an import hands the host's registrations to the editor session
+  it begins anew, also when it is applied in place
+  ([ARC-8](architecture.md#arc-8))
 - Enforced by: `IconReferenceResolution.browser.spec.ts` (story export,
   visual export and import), the `EditorSessionPort` contract, and the domain
   specs of `IconCatalog` and `HostIconRegistrations`
@@ -457,8 +466,9 @@ back to its default icon set in that case.
 - The catalog has to know which artwork the host registered and which a
   document brought, and the client has to remember the icon set the host
   chose last. The domain object `IconCatalog` keeps both apart, and an import
-  hands only the host's registrations to the new editor session
-  ([ARC-6](architecture.md#arc-6)).
+  hands only the host's registrations to the editor session it begins anew,
+  a promoted candidate ([ARC-6](architecture.md#arc-6)) or the live session
+  it is applied to in place ([ARC-8](architecture.md#arc-8)).
 - `getIconConfiguration().catalog` no longer lists the artwork of story
   documents imported earlier.
 - Icon-set edits made in story A (`addIcon`, `removeIcon`, `setIconOrder`)

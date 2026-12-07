@@ -39,7 +39,10 @@ interface Session {
     eventBus: EventBus;
 }
 
-/** Follows every editor session; the newest is the live one. */
+/**
+ * Follows every editor session that is not destroyed. Between imports that
+ * is only the live one, since an import lets its rehearsal go (ADR ARC-8).
+ */
 function sessionProbe(): { module: ModuleDeclaration; live(): Session } {
     const sessions: Session[] = [];
     return {
@@ -56,7 +59,11 @@ function sessionProbe(): { module: ModuleDeclaration; live(): Session } {
                         elementRegistry: ElementRegistry,
                         eventBus: EventBus,
                     ) => {
-                        sessions.push({ canvas, elementRegistry, eventBus });
+                        const session = { canvas, elementRegistry, eventBus };
+                        sessions.push(session);
+                        eventBus.on("diagram.destroy", () => {
+                            sessions.splice(sessions.indexOf(session), 1);
+                        });
                         return {};
                     },
                 ],

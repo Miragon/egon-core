@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Injector } from "didi";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
+import type EventBus from "diagram-js/lib/core/EventBus";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type Modeling from "diagram-js/lib/features/modeling/Modeling";
 import type { Element as CanvasElement } from "diagram-js/lib/model/Types";
@@ -29,7 +30,11 @@ import filingAnInvoice from "./fixtures/filing-an-invoice.egn?raw";
 interface Mounted {
     readonly modeler: CollaborativeModeler;
     readonly host: HTMLElement;
-    /** The injector of every editor session, the active one last. */
+    /**
+     * The injectors of the editor sessions that are not destroyed: between
+     * imports only the live one, since an import lets its rehearsal go
+     * (ADR ARC-8).
+     */
     readonly sessions: Injector[];
 }
 
@@ -40,23 +45,16 @@ function mountClient(
     size: { width: number; height: number } = { width: 800, height: 600 },
 ): Mounted {
     const sessions: Injector[] = [];
+    function recordSession(injector: Injector, eventBus: EventBus): void {
+        sessions.push(injector);
+        eventBus.on("diagram.destroy", () => {
+            sessions.splice(sessions.indexOf(injector), 1);
+        });
+    }
+    recordSession.$inject = ["injector", "eventBus"];
     const modeler = createCollaborativeModeler({
         ...options,
-        additionalModules: [
-            {
-                __init__: ["sessionProbe"],
-                sessionProbe: [
-                    "factory",
-                    [
-                        "injector",
-                        (injector: Injector) => {
-                            sessions.push(injector);
-                            return {};
-                        },
-                    ],
-                ],
-            },
-        ],
+        additionalModules: [{ __init__: [recordSession] }],
     });
     const host = attachedHost(size.width, size.height);
     modeler.attachTo(host);
@@ -73,8 +71,10 @@ afterEach(() => {
 });
 
 function activeSession(client: Mounted): Injector {
-    const session = client.sessions.at(-1);
-    if (!session) throw new Error("no editor session");
+    const [session, ...others] = client.sessions;
+    if (!session || others.length > 0) {
+        throw new Error("no single live editor session");
+    }
     return session;
 }
 
@@ -241,14 +241,21 @@ describe("undoRedoKeys", () => {
         expect(elementIds(client)).toEqual([]);
     });
 
-    it("when false, the keys stay unbound after a later import", async () => {
+    it("when false, the keys stay unbound after a later import, on the canvas the host found before it", async () => {
         const client = mountClient({ undoRedoKeys: false });
         await client.modeler.importText(filingAnInvoice);
+        const canvasFoundBefore = canvasElement(client);
         await client.modeler.importText(buyingACinemaTicket);
-        removeEverythingByKeys(client);
+        // The bound keys act on that canvas, so a dead canvas would leave
+        // the imported story in place.
+        canvasFoundBefore.focus();
+        press(canvasFoundBefore, { key: "a", code: "KeyA", ctrlKey: true });
+        press(canvasFoundBefore, { key: "Delete", code: "Delete" });
+        expect(elementIds(client)).toEqual([]);
 
-        const event = press(canvasElement(client), UNDO_KEYS[0]![1]);
+        const event = press(canvasFoundBefore, UNDO_KEYS[0]![1]);
 
+        expect(canvasElement(client)).toBe(canvasFoundBefore);
         expect(elementIds(client)).toEqual([]);
         expect(event.defaultPrevented).toBe(false);
     });
