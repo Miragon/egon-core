@@ -2,6 +2,7 @@ import { assign } from "min-dash";
 import { DomainStoryModeling } from "../modeling/DomainStoryModeling";
 import { Shape } from "diagram-js/lib/model/Types";
 import { replacementElementRecord } from "../../../story/domain/unknownFields";
+import { fieldsAChangeOfTypeKeeps } from "../../../story/domain/replacementPolicy";
 
 export class DomainStoryReplace {
     static $inject: string[] = ["modeling"];
@@ -35,10 +36,10 @@ export class DomainStoryReplace {
         assign(newShapeData, {
             name: oldShape.businessObject.name,
             businessObject: replacementElementRecord(
-                {
-                    type: newShapeData["type"],
-                    name: oldShape.businessObject.name || "",
-                },
+                fieldsAChangeOfTypeKeeps(
+                    newShapeData["type"],
+                    oldShape.businessObject,
+                ),
                 oldShape.businessObject,
             ),
         });

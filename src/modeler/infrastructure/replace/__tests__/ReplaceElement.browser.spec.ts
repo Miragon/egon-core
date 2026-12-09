@@ -177,6 +177,25 @@ describe("replace element (browser)", () => {
             expect(outgoing.businessObject.source).not.toBe(replacedId);
             expect(incoming.businessObject.target).not.toBe(replacedId);
         });
+
+        it("keeps the color, and undo brings back the colored original", () => {
+            modeler = createTestModeler();
+            const actor = addActor(modeler, {
+                point: { x: 200, y: 200 },
+                name: "Alice",
+                pickedColor: "#ff0000",
+            });
+
+            triggerReplaceEntry(actor, "replace-with-actor-group");
+
+            expect(
+                onlyElementOfType(ACTOR_GROUP).businessObject.pickedColor,
+            ).toBe("#ff0000");
+            modeler.commandStack.undo();
+            expect(
+                onlyElementOfType(ACTOR_PERSON).businessObject.pickedColor,
+            ).toBe("#ff0000");
+        });
     });
 
     describe("replacing a work object", () => {

@@ -1,8 +1,14 @@
 import EventBus from "diagram-js/lib/core/EventBus";
 import CommandHandler from "diagram-js/lib/command/CommandHandler";
 import { CommandContext } from "diagram-js/lib/command/CommandStack";
-import { Element, ElementLike } from "diagram-js/lib/model/Types";
-import { isAnnotation } from "../../../../story/domain/elementPredicates";
+import { Connection, Element, ElementLike } from "diagram-js/lib/model/Types";
+import { colorIncludesIncomingConnection } from "../../../../story/domain/color";
+
+/** A connection the recolor reaches, with the color to bring back on undo. */
+interface RecoloredConnection {
+    readonly connection: Connection;
+    readonly oldColor: string | undefined;
+}
 
 export class ElementColorChangeHandler implements CommandHandler {
     static $inject: string[] = ["eventBus"];
@@ -12,24 +18,28 @@ export class ElementColorChangeHandler implements CommandHandler {
     preExecute(context: CommandContext) {
         context.oldColor = context.businessObject.pickedColor;
 
-        if (isAnnotation(context.businessObject)) {
-            const connection = context.element.incoming[0];
-            context.annotationConnection = connection;
-            context.oldAnnotationConnectionColor =
-                connection?.businessObject.pickedColor;
-        }
+        const connections: Connection[] = colorIncludesIncomingConnection(
+            context.businessObject.type,
+        )
+            ? context.element.incoming
+            : [];
+        context.recoloredConnections = connections.map(
+            (connection): RecoloredConnection => ({
+                connection,
+                oldColor: connection.businessObject.pickedColor,
+            }),
+        );
     }
 
     execute(context: CommandContext): ElementLike[] {
         const semantic = context.businessObject;
         const element: Element = context.element;
 
-        if (context.annotationConnection) {
-            context.annotationConnection.businessObject.pickedColor =
-                context.newColor;
-            this.eventBus.fire("element.changed", {
-                element: context.annotationConnection,
-            });
+        for (const {
+            connection,
+        } of context.recoloredConnections as RecoloredConnection[]) {
+            connection.businessObject.pickedColor = context.newColor;
+            this.eventBus.fire("element.changed", { element: connection });
         }
 
         semantic.pickedColor = context.newColor;
@@ -48,12 +58,12 @@ export class ElementColorChangeHandler implements CommandHandler {
         const semantic = context.businessObject;
         const element: Element = context.element;
 
-        if (context.annotationConnection) {
-            context.annotationConnection.businessObject.pickedColor =
-                context.oldAnnotationConnectionColor;
-            this.eventBus.fire("element.changed", {
-                element: context.annotationConnection,
-            });
+        for (const {
+            connection,
+            oldColor,
+        } of context.recoloredConnections as RecoloredConnection[]) {
+            connection.businessObject.pickedColor = oldColor;
+            this.eventBus.fire("element.changed", { element: connection });
         }
 
         semantic.pickedColor = context.oldColor;

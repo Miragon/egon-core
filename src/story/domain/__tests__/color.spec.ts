@@ -176,12 +176,50 @@ describe("decideRecoloring", () => {
                         id: "note",
                         type: ElementTypes.TEXTANNOTATION,
                         color: "#8844cc",
-                        incomingConnection: { color: "#112233" },
+                        incomingConnections: [{ color: "#112233" }],
                     },
                 ],
                 "#8844cc",
             ),
         ).toEqual([{ id: "note", color: "#8844cc" }]);
+    });
+
+    it("recolors an annotation whose second link alone shows another color", () => {
+        expect(
+            decideRecoloring(
+                [
+                    {
+                        id: "note",
+                        type: ElementTypes.TEXTANNOTATION,
+                        color: "#8844cc",
+                        incomingConnections: [
+                            { color: "#8844cc" },
+                            { color: "#112233" },
+                        ],
+                    },
+                ],
+                "#8844cc",
+            ),
+        ).toEqual([{ id: "note", color: "#8844cc" }]);
+    });
+
+    it("leaves out an annotation that shows the picked color with all its links", () => {
+        expect(
+            decideRecoloring(
+                [
+                    {
+                        id: "note",
+                        type: ElementTypes.TEXTANNOTATION,
+                        color: "#8844cc",
+                        incomingConnections: [
+                            { color: "#8844cc" },
+                            { color: "#8844CC" },
+                        ],
+                    },
+                ],
+                "#8844cc",
+            ),
+        ).toEqual([]);
     });
 
     it("leaves out an annotation that shows the picked color with its link", () => {
@@ -192,7 +230,7 @@ describe("decideRecoloring", () => {
                         id: "note",
                         type: ElementTypes.TEXTANNOTATION,
                         color: "#8844cc",
-                        incomingConnection: { color: "#8844cc" },
+                        incomingConnections: [{ color: "#8844cc" }],
                     },
                     {
                         id: "loose note",
@@ -213,7 +251,7 @@ describe("decideRecoloring", () => {
                         id: "invoice",
                         type: `${ElementTypes.WORKOBJECT}Document`,
                         color: "#8844cc",
-                        incomingConnection: { color: "#112233" },
+                        incomingConnections: [{ color: "#112233" }],
                     },
                 ],
                 "#8844cc",
