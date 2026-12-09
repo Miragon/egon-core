@@ -49,7 +49,8 @@ application present, and its output must work with any bundler.
 ## <a id="eng-2"></a>ENG-2 — Format with Prettier, configured to the existing style
 
 - Status: accepted
-- History: 2026-07-21 decided (ADR 0006)
+- History: 2026-07-21 decided (ADR 0006); 2026-12-09 the files Release
+  Please writes left out, because its release PR failed the format check
 
 **Context.** `eslint-config-prettier` was installed, but no formatter was set
 up, and CI needed a format check. The code already had a de facto style:
@@ -61,6 +62,10 @@ only deviation from Prettier's defaults. `printWidth: 80`, `semi`,
 though they are defaults. `yarn format` rewrites files, and
 `yarn format:check` runs in CI on every PR. There is no pre-commit hook; CI is
 the backstop.
+`.prettierignore` leaves out `CHANGELOG.md` and
+`.release-please-manifest.json`. Release Please writes both, nobody edits them
+by hand ([REL-2](release-and-distribution.md#rel-2)), and a formatting commit
+on the release PR is lost whenever Release Please rewrites that PR.
 
 **Rejected alternatives.**
 
