@@ -30,7 +30,7 @@ export function isDefaultColor(color?: string | null): boolean {
     return DEFAULT_COLOR_LITERALS.includes(color.trim().toLowerCase());
 }
 
-/** Annotation recoloring includes its incoming dashed connector. */
+/** Annotation recoloring includes every annotation link that reaches it. */
 export function colorIncludesIncomingConnection(type: string): boolean {
     return type === ElementTypes.TEXTANNOTATION;
 }
@@ -40,8 +40,10 @@ export interface RecolorTarget {
     readonly id: string;
     readonly type: string;
     readonly color?: string | null;
-    /** Present when the element has an incoming connection. */
-    readonly incomingConnection?: { readonly color?: string | null };
+    /** The connections that reach the element; an annotation has one per annotation link. */
+    readonly incomingConnections?: readonly {
+        readonly color?: string | null;
+    }[];
 }
 
 /** The color one element gets from a recolor. */
@@ -86,12 +88,14 @@ export function decideRecoloring(
 ): Recoloring[] {
     return targets.flatMap((target) => {
         const color = colorToStore(target.color, picked);
-        const connection = colorIncludesIncomingConnection(target.type)
-            ? target.incomingConnection
-            : undefined;
+        const connections = colorIncludesIncomingConnection(target.type)
+            ? (target.incomingConnections ?? [])
+            : [];
         const unchanged =
             isSameColor(target.color, color) &&
-            (connection === undefined || isSameColor(connection.color, color));
+            connections.every((connection) =>
+                isSameColor(connection.color, color),
+            );
         return unchanged ? [] : [{ id: target.id, color }];
     });
 }

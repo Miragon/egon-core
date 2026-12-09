@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { ElementTypes } from "../elementTypes";
-import { isReplacementEligible } from "../replacementPolicy";
+import {
+    fieldsAChangeOfTypeKeeps,
+    isReplacementEligible,
+} from "../replacementPolicy";
 
 describe("isReplacementEligible", () => {
     it.each([
@@ -55,4 +58,26 @@ describe("isReplacementEligible", () => {
             ).toBe(true);
         },
     );
+});
+
+describe("fieldsAChangeOfTypeKeeps", () => {
+    it("keeps the label and the color under the new type", () => {
+        expect(
+            fieldsAChangeOfTypeKeeps("domainStory:actorGroup", {
+                name: "Alice",
+                pickedColor: "#ff0000",
+            }),
+        ).toEqual({
+            type: "domainStory:actorGroup",
+            name: "Alice",
+            pickedColor: "#ff0000",
+        });
+    });
+
+    it("gives an element without a label an empty label and no color", () => {
+        expect(fieldsAChangeOfTypeKeeps("domainStory:actorGroup", {})).toEqual({
+            type: "domainStory:actorGroup",
+            name: "",
+        });
+    });
 });

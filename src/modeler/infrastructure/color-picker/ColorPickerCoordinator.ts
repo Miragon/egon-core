@@ -109,8 +109,9 @@ export class ColorPickerCoordinator {
             const previewColor = this.convertForElement(element, color);
             entries.push([element, previewColor]);
             if (colorIncludesIncomingConnection(element.businessObject.type)) {
-                const connector = element.incoming?.[0];
-                if (connector) entries.push([connector, previewColor]);
+                for (const connection of element.incoming ?? []) {
+                    entries.push([connection, previewColor]);
+                }
             }
         });
         this.repaint(this.previewState.replace(entries));
@@ -187,18 +188,13 @@ export class ColorPickerCoordinator {
     }
 
     private recolorTarget(element: Element): RecolorTarget {
-        const incoming = element.incoming?.[0];
         return {
             id: element.id,
             type: element.businessObject.type,
             color: element.businessObject.pickedColor,
-            ...(incoming
-                ? {
-                      incomingConnection: {
-                          color: incoming.businessObject?.pickedColor,
-                      },
-                  }
-                : {}),
+            incomingConnections: (element.incoming ?? []).map((connection) => ({
+                color: connection.businessObject?.pickedColor,
+            })),
         };
     }
 

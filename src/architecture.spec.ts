@@ -423,7 +423,6 @@ const INFRASTRUCTURE_PREDICATE_IMPORT_ALLOWLIST: readonly string[] = [
     "src/modeler/infrastructure/replace/DomainStoryReplaceMenuProvider.ts",
     "src/modeler/infrastructure/rules/DomainStoryRules.ts",
     "src/modeler/infrastructure/update-handler/handler/activityUpdateHandler.ts",
-    "src/modeler/infrastructure/update-handler/handler/elementUpdateHandler.ts",
     "src/modeler/infrastructure/updater/DomainStoryUpdater.ts",
 ];
 
