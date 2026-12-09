@@ -6,6 +6,7 @@ import HandToolModule from "diagram-js/lib/features/hand-tool";
 import DirectEditingModule from "diagram-js-direct-editing";
 
 import DomainStoryModeling from "../modeling";
+import DomainStoryPopup from "../popup";
 import { DomainStoryEditorActions } from "./DomainStoryEditorActions";
 
 export default {
@@ -20,6 +21,7 @@ export default {
         HandToolModule,
         DirectEditingModule,
         DomainStoryModeling,
+        DomainStoryPopup,
     ],
     __init__: ["domainStoryEditorActions"],
     domainStoryEditorActions: ["type", DomainStoryEditorActions],

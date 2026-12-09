@@ -8,6 +8,7 @@ import { ElementRegistryService } from "../../service/ElementRegistryService";
 import { changesActivity } from "../../../story/domain/activityEdit";
 import Canvas from "diagram-js/lib/core/Canvas";
 import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
+import type { ElementLike } from "diagram-js/lib/model/Types";
 import type {
     ActivityPopupFocus,
     SuspendedActivityPopup,
@@ -51,10 +52,7 @@ export class DomainStoryPopupService {
         private readonly elementRegistry: ElementRegistry,
     ) {
         this.eventBus.on("element.dblclick", (event: any) => {
-            const { element } = event;
-            if (isActivity(element)) {
-                this.open(element);
-            }
+            this.openIfActivity(event.element);
         });
         this.eventBus.on("diagram.destroy", this.destroy);
     }
@@ -114,6 +112,15 @@ export class DomainStoryPopupService {
                 ? { field: "label" as const, selection: undefined }
                 : focus;
         this.show(activity, reopened, keptFocus, false);
+    }
+
+    /** Reports whether `element` is an activity, which the popup then edits. */
+    openIfActivity(element: ElementLike): boolean {
+        if (!isActivity(element)) {
+            return false;
+        }
+        this.open(element as ActivityCanvasObject);
+        return true;
     }
 
     open(element: ActivityCanvasObject) {

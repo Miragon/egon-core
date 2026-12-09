@@ -4,6 +4,7 @@ import "../../../../styles.scss";
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
+import type { DirectEditing } from "diagram-js-direct-editing";
 
 import { aStory } from "../../../../__tests__/builders/aStory";
 import {
@@ -137,6 +138,29 @@ describe("activity popup (browser)", () => {
 
             expect(client.getReplayState().active).toBe(true);
             expect(activity("activity_writes").name).toBe("writes");
+        });
+    });
+
+    describe("the E key", () => {
+        it("opens the popup on a selected activity, not the label editor", async () => {
+            await showStory();
+            await userEvent.click(hitArea("activity_writes"), {
+                force: true,
+            } as never);
+
+            await userEvent.keyboard("e");
+
+            expect(
+                diagram!.services
+                    .get<DirectEditing>("directEditing")
+                    .isActive(),
+            ).toBe(false);
+            expect(popup()).not.toBeNull();
+            expect(popupInput("label").value).toBe("writes");
+            expect(popupInput("index").value).toBe("1");
+            await expect
+                .poll(() => document.activeElement)
+                .toBe(popupInput("label"));
         });
     });
 });

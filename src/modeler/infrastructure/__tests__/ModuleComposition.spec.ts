@@ -60,6 +60,7 @@ describe("standalone module composition", () => {
         expect(diagram.get("spaceTool")).toBeDefined();
         expect(diagram.get("lassoTool")).toBeDefined();
         expect(diagram.get("directEditing")).toBeDefined();
+        expect(diagram.get("domainStoryNumberingUi")).toBeDefined();
     });
 
     it("boots context-pad alone and resolves the numbering registry", () => {
