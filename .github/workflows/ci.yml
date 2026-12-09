@@ -43,11 +43,11 @@ jobs:
     test:
         runs-on: ubuntu-latest
         # actions: read lets a PR fetch main's coverage baseline artifact;
-        # pull-requests: write lets the coverage action post/update its comment.
+        # pull-requests: read lets the coverage report list the PR's changed files.
         permissions:
             contents: read
             actions: read
-            pull-requests: write
+            pull-requests: read
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: ./.github/actions/setup
@@ -55,8 +55,8 @@ jobs:
             # pinned via the exact-pinned playwright dependency.
             - run: yarn playwright install --with-deps chromium
             - run: yarn test:coverage
-            # Every green main push publishes the baseline that PR comments
-            # compare against.
+            # Every green main push publishes the baseline that PR coverage
+            # reports compare against.
             - name: Upload coverage baseline
               if: github.event_name == 'push' && github.ref == 'refs/heads/main'
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -65,7 +65,7 @@ jobs:
                   path: coverage/coverage-summary.json
                   retention-days: 90
             # The newest successful main run is the baseline. A missing baseline
-            # only drops the deltas from the comment, so it never fails the job.
+            # only drops the deltas from the report, so it never fails the job.
             - name: Download coverage baseline
               id: baseline
               if: always() && github.event_name == 'pull_request'
@@ -80,15 +80,19 @@ jobs:
                   gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
                     --name coverage-summary-main --dir coverage-main
                   echo "summary=coverage-main/coverage-summary.json" >> "$GITHUB_OUTPUT"
+            # The report goes to the job summary only: a PR comment on every
+            # push buried the conversation. The gate is the threshold check in
+            # yarn test:coverage above, not this report.
             # if: always() so a failing test run still reports coverage;
-            # continue-on-error so read-only fork tokens can't fail the job.
+            # continue-on-error so a reporting hiccup can't fail the job.
             # The action reads only the first threshold in vite.config.mts, so
             # its targets are the domain's; the per-layer gate is vitest's.
-            - name: Report coverage on the PR
+            - name: Report coverage in the job summary
               if: always() && github.event_name == 'pull_request'
               continue-on-error: true
               uses: davelosert/vitest-coverage-report-action@8f86cfb56ed6d5613ea8cdc5259f207fbfd51ece # v2.13.1
               with:
+                  comment-on: none
                   json-summary-compare-path: ${{ steps.baseline.outputs.summary }}
                   file-coverage-mode: changes
 

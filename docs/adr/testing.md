@@ -16,7 +16,9 @@ published package is validated.
   test, and the shared harness gains the story builder, held to domain
   purity by the builder-purity rule, and the port fakes, because domain
   specs must run without a DOM and every tier should build stories and
-  replace ports through one harness instead of per-spec copies
+  replace ports through one harness instead of per-spec copies;
+  2026-12-09 the coverage report moves from a PR comment to the CI job
+  summary, because a comment on every push buried the PR conversation
 - Enforced by: `coverage.thresholds` in `vite.config.mts`, checked by the CI
   `test` job; the builder-purity rule in `src/architecture.spec.ts`
 
@@ -77,8 +79,10 @@ empty, so test helpers and fixtures counted as production code.
       `autoUpdate` never runs in CI.
     - Lowering a threshold, or excluding production files, requires changing
       this decision.
-    - The PR comment shows the delta against the newest green `main` run,
-      which uploads its coverage summary as an artifact.
+    - The CI job summary of a PR shows the coverage and its delta against
+      the newest green `main` run, which uploads its coverage summary as an
+      artifact. There is no PR comment. A layer below its threshold fails
+      the `test` job.
 - Vitest, its browser provider, and its coverage packages are pinned to the
   same version.
 
