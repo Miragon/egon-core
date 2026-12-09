@@ -197,7 +197,8 @@ export class DomainStoryPopupService {
         }, 0);
     }
 
-    private close() {
+    /** Closes the open popup without confirming it. */
+    close() {
         if (this.outsideClickRegistrationTimer !== null) {
             clearTimeout(this.outsideClickRegistrationTimer);
             this.outsideClickRegistrationTimer = null;

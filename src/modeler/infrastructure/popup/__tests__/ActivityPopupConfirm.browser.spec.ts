@@ -112,4 +112,31 @@ describe("activity popup (browser)", () => {
             expect(activity("activity_files").number).toBe(3);
         });
     });
+
+    describe("a replay start", () => {
+        it("closes the popup without committing what was typed", async () => {
+            const { client } = await showStory();
+            await openPopup("activity_writes");
+            await userEvent.type(popupInput("label"), " down");
+
+            client.startReplay();
+
+            expect(popup()).toBeNull();
+            expect(activity("activity_writes").name).toBe("writes");
+        });
+
+        it("keeps the replay running when the user clicks the canvas next", async () => {
+            const { client, container } = await showStory();
+            await openPopup("activity_writes");
+            await userEvent.type(popupInput("label"), " down");
+            client.startReplay();
+
+            await userEvent.click(container, {
+                position: { x: 5, y: 5 },
+            } as never);
+
+            expect(client.getReplayState().active).toBe(true);
+            expect(activity("activity_writes").name).toBe("writes");
+        });
+    });
 });

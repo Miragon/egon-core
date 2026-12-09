@@ -31,6 +31,7 @@ export interface ReplaySessionServices {
     readonly contextPad?: { close?(): void } | null;
     readonly selection?: { select?(elements: ElementLike[]): void } | null;
     readonly colorPicker?: ColorPickerCoordinator | null;
+    readonly activityPopup?: { close(): void } | null;
 }
 
 /** Resolves what a replay needs from one editor session's injector. */
@@ -49,6 +50,7 @@ export function replaySessionServices(diagram: Diagram): ReplaySessionServices {
             "domainStoryColorPickerCoordinator",
             false,
         ),
+        activityPopup: diagram.get("domainStoryNumberingUi", false),
     };
 }
 
@@ -207,12 +209,20 @@ export class ReplayController {
     }
 
     private closeTransientUi(): void {
-        const { directEditing, contextPad, selection, colorPicker } =
-            this.services;
+        const {
+            directEditing,
+            contextPad,
+            selection,
+            colorPicker,
+            activityPopup,
+        } = this.services;
         if (directEditing?.isActive?.()) directEditing.cancel();
         contextPad?.close?.();
         selection?.select?.([]);
         colorPicker?.cancelActive();
+        // Its next outside click would commit it, and that command would
+        // end the replay just started.
+        activityPopup?.close();
     }
 
     private elements(): ElementLike[] {

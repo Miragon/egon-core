@@ -210,7 +210,9 @@ label layout.
 - History: 2026-09-11 decided (ADR 0034); 2026-12-07 an import that fails
   after it cleared the live canvas stops the replay too, and a replay ends
   without a mark left on the story an import drew again in the same canvas
-  ([ARC-8](architecture.md#arc-8))
+  ([ARC-8](architecture.md#arc-8)); 2026-12-09 starting a replay also
+  closes the activity popup, whose next outside click otherwise committed it
+  and ended the replay
 
 **Context.** Upstream replay mixes Angular signals, snackbars, timers, and
 document-wide DOM queries with the story traversal. The core needs
@@ -232,8 +234,9 @@ on one page must not affect each other.
 - The public controls are start, stop, next, previous, seek, and toggle
   groups. They are synchronous and return the new state. `replay.changed`
   publishes a detached copy of the state.
-- Starting a replay closes direct editing, the selection and context pad, and
-  the color picker.
+- Starting a replay closes direct editing, the selection and context pad,
+  the color picker, and the activity popup. What the user typed into the
+  label editor or the activity popup is discarded, not committed.
 - Any command or history change, a successful import, or `destroy()` stops the
   replay. So does an import that fails after it cleared the live canvas,
   because the replay's steps name the elements the clear removed
