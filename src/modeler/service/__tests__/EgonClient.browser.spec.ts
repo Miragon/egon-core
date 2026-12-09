@@ -670,6 +670,41 @@ describe("EgonClient on real adapters (browser)", () => {
             expect(client.hasIcon("actor", "constructor")).toBe(false);
         });
 
+        it.each([
+            [
+                "addIcon",
+                (client: EgonClient) =>
+                    client.addIcon(
+                        "actors" as never,
+                        "Pilot",
+                        TEST_ACTOR_ICONS[TEST_ICON_NAMES.person]!,
+                    ),
+            ],
+            [
+                "removeIcon",
+                (client: EgonClient) =>
+                    client.removeIcon("workObjects" as never, "Document"),
+            ],
+            [
+                "hasIcon",
+                (client: EgonClient) =>
+                    client.hasIcon("workObjects" as never, "Document"),
+            ],
+        ])(
+            "%s rejects an unknown icon category and leaves the icon set as it was",
+            async (_method, call) => {
+                diagram = await createTestDiagram({ defaultIcons });
+                const { client } = diagram;
+                const before = client.getIconConfiguration();
+
+                expect(() => call(client)).toThrow(TypeError);
+                expect(() => call(client)).toThrow(
+                    /^Unknown icon category: (actors|workObjects)$/,
+                );
+                expect(client.getIconConfiguration()).toEqual(before);
+            },
+        );
+
         it("loadIcons publishes the set to getIcons/hasIcon and fires icons.changed", async () => {
             diagram = await createTestDiagram();
             // A fresh canvas has no icon set: the export configuration is built

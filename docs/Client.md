@@ -464,6 +464,9 @@ setIconOrder(category: IconCategory, names: readonly string[]): void
 ```
 
 `loadIcons` replaces the selected icon set; omitted categories become empty.
+`addIcon`, `removeIcon`, `hasIcon` and `setIconOrder` take the icon category
+`"actor"` or `"workObject"`; any other value throws
+`TypeError("Unknown icon category: …")` before anything changes.
 `addIcon` adds one actor or work-object icon to that selection. Replacing the
 artwork of an icon that is already selected keeps it in its place in the
 order.

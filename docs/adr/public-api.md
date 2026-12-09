@@ -217,7 +217,9 @@ problems followed:
   replay primitives (ADRs 0030–0034); 2026-12-04 a host's view change never
   commits what the user has open ([EDT-7](editor-features.md#edt-7)); 2026-12-04 icon-set edits change the
   story document and fire `story.changed` without an undo step
-  ([ICO-6](icons.md#ico-6))
+  ([ICO-6](icons.md#ico-6)); 2026-12-09 an unknown icon category is
+  rejected by every icon method, because `addIcon("actors", …)` added a
+  work object without an error
 
 **Context.** The documented save pattern is
 `on("story.changed", () => export())`, so a hidden model write on a read path
@@ -237,6 +239,13 @@ inside the core would collide with the host's.
   `fitToScreen()`) is no story change. It never commits the label editor or
   the activity popup the user has open, and leaves it open with its input
   ([EDT-7](editor-features.md#edt-7)).
+- A method that takes one of a closed set of names throws a `TypeError`
+  for any other value before it changes anything, so JavaScript hosts get
+  the protection TypeScript hosts have: an event name ([API-2](#api-2)),
+  an icon category (`addIcon`, `removeIcon`, `hasIcon`, `setIconOrder`:
+  `TypeError("Unknown icon category: …")`) and a label category
+  (`renameLabels`). A misspelled value never falls through to another
+  category.
 - Icon-set edits (`loadIcons`, `addIcon`, `removeIcon`, `setIconOrder`) are
   explicit calls too. One that changes the story document fires
   `story.changed` and marks the story dirty, but it adds no undo step: undo

@@ -137,8 +137,12 @@ export class DiagramJsIconAdapter implements IconPort {
     }
 
     hasIcon(category: IconCategory, name: string): boolean {
+        const elementType = this.toElementType(category);
         const icons = this.getIcons();
-        const iconMap = category === "actor" ? icons.actors : icons.workObjects;
+        const iconMap =
+            elementType === ElementTypes.ACTOR
+                ? icons.actors
+                : icons.workObjects;
         return hasRecordEntry(iconMap, name);
     }
 
@@ -193,10 +197,14 @@ export class DiagramJsIconAdapter implements IconPort {
         this.stopFollowingRenewals?.();
     }
 
+    /**
+     * JavaScript hosts can pass any string, and a misspelled category must
+     * not fall through to work objects (ADR API-3).
+     */
     private toElementType(category: IconCategory): ElementTypes {
-        return category === "actor"
-            ? ElementTypes.ACTOR
-            : ElementTypes.WORKOBJECT;
+        if (category === "actor") return ElementTypes.ACTOR;
+        if (category === "workObject") return ElementTypes.WORKOBJECT;
+        throw new TypeError(`Unknown icon category: ${String(category)}`);
     }
 
     private addIconToCss(
