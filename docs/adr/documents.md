@@ -112,7 +112,11 @@ A written file follows these element-level rules:
   `scope`, `iconSet` and waypoints from the fields it knows, and waypoints
   reach diagram-js with their unknown fields ([DOC-4](#doc-4)); 2026-12-07
   a rehearsed import is applied in place to the live session instead of
-  promoting the candidate ([ARC-8](architecture.md#arc-8))
+  promoting the candidate ([ARC-8](architecture.md#arc-8)); 2026-12-09
+  import takes the sequence number off every activity that does not start at
+  an actor, silently, because earlier versions saved one on a reversed
+  activity between two work objects and a later reconnect onto an actor
+  turned it into a duplicate
 
 **Context.** Imported files are untrusted and sometimes damaged. Activity
 edges can point at missing elements, which would hand diagram-js connections
@@ -137,7 +141,9 @@ save.
     - drop every connection whose source or target is not a shape in the
       file (`pruneUnreferencedConnections`)
     - sanitize icon content ([ICO-2](icons.md#ico-2))
-    - fill in missing numbers of activities that start at an actor, once
+    - fill in missing sequence numbers of activities that start at an actor,
+      once, and set the sequence number of every other activity to `null`
+      ([DOC-1](#doc-1))
     - in a file of version 0.5 or older, or without a version, rename the
       work-object types `workObject` to `workObjectDocument` and
       `workObjectBubble` to `workObjectConversation`
@@ -174,6 +180,10 @@ save.
   repairs:** this makes internal names a contract with no compiler support.
 - **Return the repair from `import()`:** this changes the signature, a breaking
   change, for data that is empty in the common case.
+- **Keep a saved sequence number on an unnumbered activity:** a reconnect onto
+  an actor keeps an existing sequence number so that it never changes the
+  sequence number of a numbered activity, and would turn the hidden number
+  into a second numbered activity with that sequence number.
 
 **Consequences.**
 
@@ -185,7 +195,10 @@ save.
   `removedConnectionIds` is a breaking change.
 - Sanitization repairs are silent by design ([ICO-2](icons.md#ico-2)). Of
   the structural repairs, only dropped connections are reported. A group
-  member that falls back to the root is not.
+  member that falls back to the root is not. Neither is a sequence number
+  taken off an unnumbered activity: the editor never drew or replayed it, so
+  the user loses nothing they could see, and keeping it would only let a
+  later reconnect onto an actor bring it back as a duplicate.
 - Import keeps the geometry a file states. It does not correct drift that an
   older editor wrote into the file, such as an activity start point that
   earlier renders moved.
