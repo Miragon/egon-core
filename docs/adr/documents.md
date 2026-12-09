@@ -224,7 +224,9 @@ save.
   empty field, which the popup reads as 0, still asks for the next free
   number. Renumbering raises the largest number by at most one, and only
   when the numbers from the edited one up to it leave no gap, so a story
-  numbered up to 9999 can get 10000, which the next import replaces.
+  numbered up to 9999 can get 10000, through renumbering or a new activity.
+  The next import moves it to the lowest free number, which stays 10000 only
+  when 1 to 9999 are all taken.
 - Import keeps the geometry a file states. It does not correct drift that an
   older editor wrote into the file, such as an activity start point that
   earlier renders moved.

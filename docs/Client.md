@@ -165,7 +165,7 @@ untrusted at runtime, even when a caller has typed the value as
 `DomainStoryDocument`. It accepts the current EGN v4 envelope and the supported
 legacy `domain`/`dst` and bare-array formats. Historical type/icon spelling,
 BPMN leftovers, annotation heights, missing or invalid sequence numbers of
-activities that start at an actor (anything but a whole number from 1 to
+activities that start at an actor (zero, negative, fractional or above
 9999), sequence numbers saved on activities that do not, dangling edges, and
 invalid group parents are repaired on import. Only connections that were
 removed for a missing end are reported, through `import.repaired`; every
