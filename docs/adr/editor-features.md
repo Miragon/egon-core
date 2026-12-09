@@ -234,7 +234,7 @@ on one page must not affect each other.
 - The public controls are start, stop, next, previous, seek, and toggle
   groups. They are synchronous and return the new state. `replay.changed`
   publishes a detached copy of the state.
-- Starting a replay closes direct editing, the selection and context pad,
+- Starting a replay closes the label editor, the selection and context pad,
   the color picker, and the activity popup. What the user typed into the
   label editor or the activity popup is discarded, not committed.
 - Any command or history change, a successful import, or `destroy()` stops the
