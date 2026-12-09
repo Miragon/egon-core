@@ -652,6 +652,24 @@ describe("EgonClient on real adapters (browser)", () => {
             });
         });
 
+        it("knows an icon named __proto__ that the host added, and none named after an inherited property", async () => {
+            diagram = await createTestDiagram();
+            const { client } = diagram;
+            expect(client.hasIcon("actor", "toString")).toBe(false);
+
+            client.addIcon(
+                "actor",
+                "__proto__",
+                TEST_ACTOR_ICONS[TEST_ICON_NAMES.person]!,
+            );
+
+            expect(client.hasIcon("actor", "__proto__")).toBe(true);
+            expect(Object.keys(client.getIcons().actors)).toEqual([
+                "__proto__",
+            ]);
+            expect(client.hasIcon("actor", "constructor")).toBe(false);
+        });
+
         it("loadIcons publishes the set to getIcons/hasIcon and fires icons.changed", async () => {
             diagram = await createTestDiagram();
             // A fresh canvas has no icon set: the export configuration is built

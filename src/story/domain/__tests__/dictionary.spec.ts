@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Dictionary, Entry } from "../dictionary";
+import { Dictionary, Entry, hasRecordEntry } from "../dictionary";
 
 describe("Dictionary", () => {
     it("starts empty", () => {
@@ -157,6 +157,23 @@ describe("Dictionary", () => {
         expect(restored.get("workObject")).toBe("<w/>");
     });
 
+    it("keeps an entry named __proto__ as an own key of the record", () => {
+        const dictionary = new Dictionary<string>();
+        dictionary.set("__proto__", "<p/>");
+        dictionary.set("actor", "<a/>");
+
+        const record = dictionary.toRecord();
+
+        expect(Object.keys(record)).toEqual(["__proto__", "actor"]);
+        expect(Object.getOwnPropertyDescriptor(record, "__proto__")).toEqual({
+            value: "<p/>",
+            writable: true,
+            enumerable: true,
+            configurable: true,
+        });
+        expect(Object.getPrototypeOf(record)).toBe(Object.prototype);
+    });
+
     it("skips null/undefined values in fromRecord()", () => {
         const record: Record<string, string | null | undefined> = {
             actor: "<svg/>",
@@ -169,5 +186,24 @@ describe("Dictionary", () => {
         expect(dictionary.keysArray()).toEqual(["actor"]);
         expect(dictionary.has("missingIcon")).toBe(false);
         expect(dictionary.has("undefinedIcon")).toBe(false);
+    });
+});
+
+describe("hasRecordEntry", () => {
+    it.each(["toString", "constructor", "hasOwnProperty", "__proto__"])(
+        "finds no entry named %s in an empty record",
+        (key) => {
+            expect(hasRecordEntry({}, key)).toBe(false);
+        },
+    );
+
+    it("finds an own entry, also one named __proto__", () => {
+        const record = new Dictionary<string>();
+        record.set("Person", "<person/>");
+        record.set("__proto__", "<p/>");
+
+        expect(hasRecordEntry(record.toRecord(), "Person")).toBe(true);
+        expect(hasRecordEntry(record.toRecord(), "__proto__")).toBe(true);
+        expect(hasRecordEntry(record.toRecord(), "Robot")).toBe(false);
     });
 });

@@ -214,6 +214,24 @@ describe("IconSetImportExportService story export", () => {
         });
     });
 
+    it.each(["toString", "constructor", "__proto__"])(
+        "exports the artwork of a used icon named %s that left the selection",
+        (name) => {
+            load(iconSet({ [name]: "<inherited/>" }, {}, "first"));
+            load(iconSet({ Robot: "<robot/>" }, {}, "replacement"));
+
+            const exported = service.getConfigurationForStoryExport({
+                actors: [name],
+                workObjects: [],
+            });
+
+            expect(Object.keys(exported!.actors)).toEqual(["Robot", name]);
+            expect(
+                Object.getOwnPropertyDescriptor(exported!.actors, name)?.value,
+            ).toBe("<inherited/>");
+        },
+    );
+
     it("retains dotted live names after an empty replacement", () => {
         load(iconSet({ "person.v2": "<person/>" }, {}, "dotted"));
         load(iconSet({}, {}, "empty-selection"));

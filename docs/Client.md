@@ -495,7 +495,9 @@ An icon-set edit adds no undo step: undo and redo pass it by. A host that
 wants to take one back applies the earlier icon set again, for example from a
 `getIconConfiguration()` snapshot taken before.
 
-Icon names are preserved verbatim. Icon markup is treated as untrusted input and
+Icon names are preserved verbatim, also names such as `__proto__` or
+`toString` that every JavaScript object inherits: `hasIcon` reports only icons
+of the icon set, and the icon maps keep such a name as their own key. Icon markup is treated as untrusted input and
 may be normalized when stored or exported. Static SVG artwork is supported,
 including shapes, text, transforms, gradients, clipping, masks, presentation
 attributes and a restricted set of inline presentation styles. Scripts, event
