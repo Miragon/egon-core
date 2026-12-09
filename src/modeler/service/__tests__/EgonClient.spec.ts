@@ -648,5 +648,83 @@ describe("EgonClient", () => {
             expect(() => client.destroy()).not.toThrow();
             expect(modelerPort.destroyed).toBe(true);
         });
+
+        const SYNCHRONOUS_CALLS: [string, (client: EgonClient) => unknown][] = [
+            ["import", (client) => client.import(BILLING)],
+            ["export", (client) => client.export()],
+            ["on", (client) => client.on("story.changed", () => {})],
+            ["off", (client) => client.off("story.changed", () => {})],
+            ["getViewport", (client) => client.getViewport()],
+            ["setViewport", (client) => client.setViewport(VIEWPORT)],
+            ["alignToOrigin", (client) => client.alignToOrigin()],
+            ["fitToScreen", (client) => client.fitToScreen()],
+            ["loadIcons", (client) => client.loadIcons({ actors: {} })],
+            ["addIcon", (client) => client.addIcon("actor", "Pilot", "<svg/>")],
+            ["removeIcon", (client) => client.removeIcon("actor", "Pilot")],
+            ["getIcons", (client) => client.getIcons()],
+            ["hasIcon", (client) => client.hasIcon("actor", "Pilot")],
+            ["getIconConfiguration", (client) => client.getIconConfiguration()],
+            ["setIconOrder", (client) => client.setIconOrder("actor", [])],
+            ["getLabelDictionary", (client) => client.getLabelDictionary()],
+            [
+                "renameLabels",
+                (client) =>
+                    client.renameLabels([
+                        {
+                            category: "activity",
+                            originalName: "sends",
+                            name: "mails",
+                        },
+                    ]),
+            ],
+            ["getReplayState", (client) => client.getReplayState()],
+            ["startReplay", (client) => client.startReplay()],
+            ["stopReplay", (client) => client.stopReplay()],
+            ["nextReplayStep", (client) => client.nextReplayStep()],
+            ["previousReplayStep", (client) => client.previousReplayStep()],
+            ["seekReplayStep", (client) => client.seekReplayStep(0)],
+            [
+                "setReplayShowGroups",
+                (client) => client.setReplayShowGroups(true),
+            ],
+        ];
+
+        it.each(SYNCHRONOUS_CALLS)(
+            "throws from %s once destroyed",
+            async (_method, call) => {
+                const { client } = await createClient();
+                client.destroy();
+
+                expect(() => call(client)).toThrow(
+                    new Error("EgonClient has been destroyed"),
+                );
+            },
+        );
+
+        it.each([
+            ["exportSVG", (client: EgonClient) => client.exportSVG()],
+            ["exportPNG", (client: EgonClient) => client.exportPNG()],
+        ])("rejects %s once destroyed", async (_method, call) => {
+            const { client } = await createClient();
+            client.destroy();
+
+            await expect(call(client)).rejects.toThrow(
+                new Error("EgonClient has been destroyed"),
+            );
+        });
+
+        it("leaves the destroyed ports untouched by a later call", async () => {
+            const { client, modelerPort, iconPort } = await createClient();
+            client.import(BILLING);
+            const exported = modelerPort.export();
+            const icons = iconPort.getIcons();
+            client.destroy();
+
+            expect(() => client.import(aStory().toDocument({}))).toThrow();
+            expect(() => client.loadIcons({ actors: {} })).toThrow();
+
+            expect(modelerPort.export()).toEqual(exported);
+            expect(iconPort.getIcons()).toEqual(icons);
+        });
     });
 });

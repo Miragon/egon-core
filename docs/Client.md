@@ -623,6 +623,14 @@ Tears down the modeler and releases its resources. Call it before removing the
 container from the DOM. Destruction is idempotent and cancels pending PNG
 exports without delivering later host events.
 
+A destroyed client stays destroyed. Every other method throws
+`Error("EgonClient has been destroyed")` before it does anything, also the
+reads (`export`, `getIcons`, `getViewport`, …) and `on` and `off`;
+`exportSVG` and `exportPNG` reject with that error instead. `destroy()` itself
+may be called again and does nothing. `destroy()` already removes every
+subscription, so a host that also calls `off` in its teardown calls it before
+`destroy()` ([ADR API-5](adr/public-api.md#api-5)).
+
 ## Advanced integration
 
 The raw plugin is intentionally not public. Pass diagram-js modules through

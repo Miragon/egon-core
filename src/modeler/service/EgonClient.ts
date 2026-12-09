@@ -236,18 +236,24 @@ export class EgonClient {
      * structurally invalid input is rejected atomically.
      */
     import(document: DomainStoryDocument): void {
+        this.assertAlive();
         this.modelerPort.import(document);
     }
 
     export(): DomainStoryDocument {
+        this.assertAlive();
         return this.modelerPort.export();
     }
 
     exportSVG(options?: SvgExportOptions): Promise<SvgExportResult> {
+        // Rejects rather than throws: a host awaiting the export handles
+        // every failure in one place.
+        if (this.destroyed) return Promise.reject(destroyedError());
         return this.modelerPort.exportSVG(options);
     }
 
     exportPNG(options: PngExportOptions = {}): Promise<PngExportResult> {
+        if (this.destroyed) return Promise.reject(destroyedError());
         return this.modelerPort.exportPNG(pngExportRequest(options));
     }
 
@@ -258,6 +264,7 @@ export class EgonClient {
      * {@link off} removes it. Throws a `TypeError` for an unknown event.
      */
     on<E extends EgonEventName>(event: E, callback: EgonEventMap[E]): void {
+        this.assertAlive();
         this.routeOf(event).subscribe(callback);
     }
 
@@ -266,6 +273,7 @@ export class EgonClient {
      * are ignored; throws a `TypeError` for an unknown event.
      */
     off<E extends EgonEventName>(event: E, callback: EgonEventMap[E]): void {
+        this.assertAlive();
         this.routeOf(event).unsubscribe(callback);
     }
 
@@ -286,10 +294,12 @@ export class EgonClient {
 
     /** Returns a fresh object containing exactly `{ x, y, width, height }`. */
     getViewport(): ViewportData {
+        this.assertAlive();
         return this.modelerPort.getViewport();
     }
 
     setViewport(viewport: ViewportData): void {
+        this.assertAlive();
         this.modelerPort.setViewport(viewport);
     }
 
@@ -299,6 +309,7 @@ export class EgonClient {
      * before a save or export, not on every edit.
      */
     alignToOrigin(): void {
+        this.assertAlive();
         this.modelerPort.alignToOrigin();
     }
 
@@ -307,6 +318,7 @@ export class EgonClient {
      * May fire `story.changed` because it aligns.
      */
     fitToScreen(): void {
+        this.assertAlive();
         this.modelerPort.fitToScreen();
     }
 
@@ -319,6 +331,7 @@ export class EgonClient {
      * without an undo step (ADR ICO-6).
      */
     loadIcons(icons: Partial<IconSetData>): void {
+        this.assertAlive();
         this.iconPort.loadIcons(icons);
     }
 
@@ -330,6 +343,7 @@ export class EgonClient {
      * an undo step (ADR ICO-6).
      */
     addIcon(category: IconCategory, name: string, svg: string): void {
+        this.assertAlive();
         this.iconPort.addIcon(category, name, svg);
     }
 
@@ -338,18 +352,22 @@ export class EgonClient {
      * without an undo step (ADR ICO-6).
      */
     removeIcon(category: IconCategory, name: string): void {
+        this.assertAlive();
         this.iconPort.removeIcon(category, name);
     }
 
     getIcons(): IconSet {
+        this.assertAlive();
         return this.iconPort.getIcons();
     }
 
     hasIcon(category: IconCategory, name: string): boolean {
+        this.assertAlive();
         return this.iconPort.hasIcon(category, name);
     }
 
     getIconConfiguration(): IconConfiguration {
+        this.assertAlive();
         return this.iconPort.getIconConfiguration();
     }
 
@@ -359,52 +377,65 @@ export class EgonClient {
      * an undo step (ADR ICO-6).
      */
     setIconOrder(category: IconCategory, names: readonly string[]): void {
+        this.assertAlive();
         this.iconPort.setIconOrder(category, names);
     }
 
     // --- Label Dictionary ---
 
     getLabelDictionary(): LabelDictionary {
+        this.assertAlive();
         return this.modelerPort.getLabelDictionary();
     }
 
     renameLabels(changes: LabelRenameBatch): readonly string[] {
+        this.assertAlive();
         return this.modelerPort.renameLabels(changes);
     }
 
     // --- Headless Replay ---
 
     getReplayState(): ReplayState {
+        this.assertAlive();
         return this.modelerPort.getReplayState();
     }
 
     startReplay(options?: ReplayStartOptions): ReplayState {
+        this.assertAlive();
         return this.modelerPort.startReplay(options);
     }
 
     stopReplay(): ReplayState {
+        this.assertAlive();
         return this.modelerPort.stopReplay();
     }
 
     nextReplayStep(): ReplayState {
+        this.assertAlive();
         return this.modelerPort.nextReplayStep();
     }
 
     previousReplayStep(): ReplayState {
+        this.assertAlive();
         return this.modelerPort.previousReplayStep();
     }
 
     seekReplayStep(index: number): ReplayState {
+        this.assertAlive();
         return this.modelerPort.seekReplayStep(index);
     }
 
     setReplayShowGroups(value: boolean): ReplayState {
+        this.assertAlive();
         return this.modelerPort.setReplayShowGroups(value);
     }
 
     // --- Lifecycle ---
 
-    /** Destroy the client and release its resources. Idempotent. */
+    /**
+     * Destroy the client and release its resources. Idempotent; every other
+     * method throws afterwards, and the visual exports reject.
+     */
     destroy(): void {
         if (this.destroyed) return;
         this.destroyed = true;
@@ -413,6 +444,18 @@ export class EgonClient {
         safelyDestroy(this.iconPort);
         safelyDestroy(this.modelerPort);
     }
+
+    /**
+     * The ports are torn down, so a later call would fail with whatever
+     * error the dead canvas happens to raise, or act on it silently.
+     */
+    private assertAlive(): void {
+        if (this.destroyed) throw destroyedError();
+    }
+}
+
+function destroyedError(): Error {
+    return new Error("EgonClient has been destroyed");
 }
 
 function safelyDestroy(resource: { destroy(): void } | undefined): void {

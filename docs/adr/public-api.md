@@ -297,7 +297,9 @@ inside the core would collide with the host's.
   level, because the entry was built; 2026-12-07 accepted, because the
   conformance kit's allowlist holds only the read-only viewer and the
   appearance surface; [API-1](#api-1), [ARC-2](architecture.md#arc-2) and
-  [REL-1](release-and-distribution.md#rel-1) name three entries
+  [REL-1](release-and-distribution.md#rel-1) name three entries;
+  2026-12-09 `EgonClient` after `destroy()` refers to [API-5](#api-5),
+  because it now refuses every call as the facade does
 - Enforced by: the conformance kit in
   `CollaborativeConformance.browser.spec.ts`; architecture rule G (the
   entry's frozen lists, and only this entry reaches `@miragon/modeler-api`);
@@ -380,9 +382,8 @@ label dictionary, replay or visual export.
     - Before the client is attached and once it is destroyed, also by a
       listener while the canvas waits for its teardown, every method throws
       and changes nothing; the two visual exports reject instead, as they
-      return a Promise. `EgonClient` decides this only for its visual
-      exports, which reject after `destroy()`; its other methods then act
-      on the disposed editor session. The facade's own `exportText` and
+      return a Promise. `EgonClient` follows the same rule after
+      `destroy()` ([API-5](#api-5)). The facade's own `exportText` and
       `setViewState` throw after `destroy()`, and the extensions follow
       them.
 - The client offers the contract's optional `elements` surface, with
@@ -613,3 +614,56 @@ label dictionary, replay or visual export.
   this package stays GPL-3.0-or-later ([FND-2](foundations.md#fnd-2)).
 - A contract major that turns recommendations into laws needs little new
   work.
+
+## <a id="api-5"></a>API-5 — A destroyed client refuses every call but `destroy()`
+
+- Status: accepted
+- History: 2026-12-09 decided, because a call after `destroy()` reached the
+  torn-down ports and failed with unrelated DOM errors or changed the dead
+  editor session silently
+- Enforced by: `EgonClient`'s lifecycle specs, one case per public method
+
+**Context.** `destroy()` tears down the editor session and both ports, but
+the client object stays in the host's hands. Before this decision a later
+call reached the torn-down ports: `import()` failed with a DOM
+`NotFoundError`, `setViewport()` and `startReplay()` with unrelated
+`TypeError`s, and `renameLabels()`, `loadIcons()`, `addIcon()` and `on()`
+acted on the dead command stack or injector without any error. Only the
+visual exports rejected, with `Error("EgonClient has been destroyed")`.
+
+**Decision.**
+
+- After `destroy()`, every public method of `EgonClient` except `destroy()`
+  throws `Error("EgonClient has been destroyed")` before it reaches a port,
+  and changes nothing. That holds for reads (`export()`, `getIcons()`,
+  `getViewport()`, …), edits, replay controls, and `on()` and `off()`.
+- `exportSVG()` and `exportPNG()` return a Promise, so they reject with the
+  same error instead of throwing.
+- `destroy()` stays idempotent: a second call does nothing and never
+  throws.
+- The collaborative facade keeps its own rules for the time before attach
+  and after destroy ([API-4](#api-4)); its engine reaches the adapters, not
+  `EgonClient`.
+
+**Rejected alternatives.**
+
+- **Ignore calls after `destroy()`:** a getter would have to invent a
+  return value, and a host bug, such as a timer that outlives its client,
+  would stay invisible.
+- **Leave it to the ports:** the error a host sees would depend on which
+  diagram-js service the call reaches first, and some calls would succeed
+  on the dead session.
+- **Let `off()` pass after `destroy()`:** a host that unsubscribes in its
+  own teardown after destroying the client would not need to order the two
+  calls. Rejected for one rule without exceptions; `destroy()` already
+  clears every subscription, so a host has no reason to call `off()`
+  afterwards.
+
+**Consequences.**
+
+- A host that calls the client after destroying it gets one clear error,
+  whatever the call.
+- A host whose teardown calls `off()` after `destroy()` must call `off()`
+  first or drop the call.
+- A host test double behind `ports` need not handle calls after its
+  `destroy()`: the client never makes them.

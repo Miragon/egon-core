@@ -1067,6 +1067,18 @@ describe("EgonClient on real adapters (browser)", () => {
             expect(viewportChanged).not.toHaveBeenCalled();
         });
 
+        it("rejects a later import with the destroyed-client error and draws nothing into the container", async () => {
+            diagram = await createTestDiagram();
+            const { client, container } = diagram;
+            diagram = ownDestroy(diagram);
+            client.destroy();
+
+            expect(() => client.import(storyAt({ x: 0, y: 0 }))).toThrow(
+                new Error("EgonClient has been destroyed"),
+            );
+            expect(container.children.length).toBe(0);
+        });
+
         it("cancels a story callback that was in flight at destroy() time", async () => {
             diagram = await createTestDiagram();
             const { client } = diagram;
