@@ -54,7 +54,7 @@ describe("DomainStoryCopyPaste", () => {
         expect(descriptor.businessObject.type).toBe(ElementTypes.ACTIVITY);
     });
 
-    it("copies name and type, and nothing else", () => {
+    it("copies type, label and color, and nothing else", () => {
         // A pasted element is new and must not inherit id, number or geometry.
         const type = ElementTypes.ACTIVITY;
 
@@ -65,11 +65,27 @@ describe("DomainStoryCopyPaste", () => {
                 type,
                 number: 7,
                 name: "orders",
+                pickedColor: "#ff0000",
             },
         });
 
         expect(Object.keys(descriptor.businessObject).sort()).toEqual([
             "name",
+            "pickedColor",
+            "type",
+        ]);
+    });
+
+    it("leaves no copy bookkeeping on the descriptor the shape is made from", () => {
+        const type = ElementTypes.ACTIVITY;
+
+        const descriptor = copyThenPaste({
+            type,
+            businessObject: { id: "connection_1", type, name: "orders" },
+        });
+
+        expect(Object.keys(descriptor).sort()).toEqual([
+            "businessObject",
             "type",
         ]);
     });

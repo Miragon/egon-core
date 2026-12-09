@@ -1,10 +1,18 @@
-import { forEach, isArray, isUndefined } from "min-dash";
+import { forEach, isArray } from "min-dash";
 import EventBus from "diagram-js/lib/core/EventBus";
 import { DomainStoryPropertyCopy } from "./DomainStoryPropertyCopy";
 import { getBusinessObject } from "../../../shared/infrastructure/util";
 import { isLabel } from "diagram-js/lib/util/ModelUtil";
+import { fieldsAPasteKeeps } from "../../../story/domain/copiedElement";
 
 const LOW_PRIORITY = 750;
+
+/**
+ * The descriptor key that carries what a paste keeps from copy to paste. Every
+ * paste gets its own shallow copy of the descriptor, so deleting the key there
+ * keeps it in the clipboard for the next paste and off the created shape.
+ */
+const KEPT_BY_PASTE = "fieldsAPasteKeeps";
 
 export class DomainStoryCopyPaste {
     static $inject: string[] = ["domainStoryPropertyCopy", "eventBus"];
@@ -25,7 +33,9 @@ export class DomainStoryCopyPaste {
 
                 descriptor.type = element.type;
 
-                copyProperties(businessObject, descriptor, "name");
+                // Taken now, so a later edit of the original does not reach
+                // the paste.
+                descriptor[KEPT_BY_PASTE] = fieldsAPasteKeeps(businessObject);
 
                 if (isLabel(descriptor)) {
                     return descriptor;
@@ -58,23 +68,14 @@ export class DomainStoryCopyPaste {
             // set `type` itself; the renderer must not patch it in (ADR ARC-4).
             newBusinessObject["type"] = descriptor.type;
 
-            copyProperties(descriptor, newBusinessObject, ["name"]);
+            // Written before diagram-js runs the paste's create command, so
+            // the command, its change event and undo all include them
+            // (ADR ARC-7).
+            Object.assign(newBusinessObject, descriptor[KEPT_BY_PASTE]);
 
-            removeProperties(descriptor, "oldBusinessObject");
+            removeProperties(descriptor, ["oldBusinessObject", KEPT_BY_PASTE]);
         });
     }
-}
-
-function copyProperties(source: any, target: any, properties: any) {
-    if (!isArray(properties)) {
-        properties = [properties];
-    }
-
-    forEach(properties, function (property: any) {
-        if (!isUndefined(source[property])) {
-            target[property] = source[property];
-        }
-    });
 }
 
 function removeProperties(element: any, properties: any) {

@@ -414,7 +414,6 @@ const MODULE_STATE_ALLOWLIST: readonly string[] = [];
  */
 const INFRASTRUCTURE_PREDICATE_IMPORT_ALLOWLIST: readonly string[] = [
     "src/modeler/infrastructure/context-pad/DomainStoryContextPadProvider.ts",
-    "src/modeler/infrastructure/copy-paste/DomainStoryPasteRestore.ts",
     "src/modeler/infrastructure/labeling/DomainStoryLabelEditingPreview.ts",
     "src/modeler/infrastructure/labeling/DomainStoryLabelEditingProvider.ts",
     "src/modeler/infrastructure/popup/DomainStoryActivityNumbering.ts",
