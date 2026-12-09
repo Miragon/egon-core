@@ -781,5 +781,51 @@ describe("an import applied in place", () => {
             expect(canvasElement(diagram)).not.toBe(svg);
             expect(commandStackOf(diagram).canUndo()).toBe(false);
         });
+
+        /** Replaces the canvas through a swap the import takes inside a command. */
+        async function replaceCanvasInsideCommand(
+            focus: (svg: SVGSVGElement) => void,
+        ): Promise<{ diagram: TestDiagram; previous: SVGSVGElement }> {
+            const host: { diagram?: TestDiagram } = {};
+            const picker = pickerHarness(() =>
+                host.diagram!.client.import(story("after", "second")),
+            );
+            const diagram = await mount({ colorPicker: picker.provider });
+            host.diagram = diagram;
+            diagram.client.import(groupStory("before"));
+            const previous = canvasElement(diagram);
+            const group = diagram.services
+                .get<ElementRegistry>("elementRegistry")
+                .get("group_scope") as Shape;
+            openPickerOn(diagram, "group_scope");
+            focus(previous);
+
+            diagram.services
+                .get<DomainStoryModeling>("modeling")
+                .removeShape(group);
+
+            expect(canvasElement(diagram)).not.toBe(previous);
+            return { diagram, previous };
+        }
+
+        it("hands the focus to the new canvas when the replaced one had it", async () => {
+            const { diagram } = await replaceCanvasInsideCommand((svg) =>
+                svg.focus(),
+            );
+
+            expect(document.activeElement).toBe(canvasElement(diagram));
+        });
+
+        it("leaves the focus where the host put it when the replaced canvas did not have it", async () => {
+            const field = document.createElement("input");
+            document.body.appendChild(field);
+            try {
+                await replaceCanvasInsideCommand(() => field.focus());
+
+                expect(document.activeElement).toBe(field);
+            } finally {
+                field.remove();
+            }
+        });
     });
 });

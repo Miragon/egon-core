@@ -212,8 +212,11 @@ its focus and its keys stay:
   also be reset on `diagram.clear`. The module is still constructed for each
   rehearsal and [visual export](#static-image-export), and destroyed with it.
 
-In these rare cases the canvas element is still replaced, its focus is lost
-and the extension modules of the shown story see `diagram.destroy`:
+In these rare cases the canvas element is still replaced and the extension
+modules of the shown story see `diagram.destroy`. A host's reference to the
+canvas element then points to the removed one. If the replaced canvas had the
+focus, the new canvas element takes it over, without scrolling the page, so
+the user's keys still act on the canvas:
 
 - an import requested while the editor runs a command, for example from a
   color-picker provider's `dispose()` that the deletion of the element it
