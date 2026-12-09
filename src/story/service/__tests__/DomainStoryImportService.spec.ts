@@ -667,6 +667,35 @@ describe("DomainStoryImportService repair signalling", () => {
     });
 });
 
+describe("DomainStoryImportService invalid sequence numbers (ADR DOC-2)", () => {
+    const numbered = (id: string, number: number) => ({
+        ...activity(id, "shape_actor", "shape_document"),
+        number,
+    });
+
+    it("repairs a huge or fractional sequence number instead of rejecting the file", () => {
+        const harness = makeHarness();
+
+        const prepared = harness.service.prepare(
+            storyFile([
+                actor("shape_actor"),
+                workObject("shape_document"),
+                numbered("connection_1", 1),
+                numbered("connection_2", 4294967294),
+                numbered("connection_3", 2.5),
+            ]),
+        );
+
+        expect(
+            prepared.connections.map(
+                (connection) =>
+                    (connection.businessObject as { number?: number }).number,
+            ),
+        ).toEqual([1, 2, 3]);
+        expect(prepared.removedConnections).toEqual([]);
+    });
+});
+
 describe("DomainStoryImportService repeated imports", () => {
     // The second story names a `parent` group it does not contain; the shape
     // must land at top level, not on a group left from the first import.

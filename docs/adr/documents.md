@@ -114,9 +114,13 @@ A written file follows these element-level rules:
   a rehearsed import is applied in place to the live session instead of
   promoting the candidate ([ARC-8](architecture.md#arc-8)); 2026-12-09
   import takes the sequence number off every activity that does not start at
-  an actor, silently, because earlier versions saved one on a reversed
-  activity between two work objects and a later reconnect onto an actor
-  turned it into a duplicate
+  an actor, because earlier versions saved one on a reversed activity between
+  two work objects and a later reconnect onto an actor turned it into a
+  duplicate, and a sequence number is a whole number from 1 to 9999: import
+  replaces one outside that range on an activity that starts at an actor like
+  a missing one, and the activity popup clamps a typed number into it,
+  because a huge number froze the editor on the next renumbering; neither
+  repair is reported
 
 **Context.** Imported files are untrusted and sometimes damaged. Activity
 edges can point at missing elements, which would hand diagram-js connections
@@ -141,9 +145,12 @@ save.
     - drop every connection whose source or target is not a shape in the
       file (`pruneUnreferencedConnections`)
     - sanitize icon content ([ICO-2](icons.md#ico-2))
-    - fill in missing sequence numbers of activities that start at an actor,
-      once, and set the sequence number of every other activity to `null`
-      ([DOC-1](#doc-1))
+    - give every activity that starts at an actor and has no valid sequence
+      number the lowest free one, once. A valid sequence number is a whole
+      number from 1 to 9999 (`isSequenceNumber`); a missing, zero, negative,
+      fractional or larger number is replaced. Set the sequence number of
+      every other activity to `null` ([DOC-1](#doc-1)), whatever it was. The
+      parser still rejects a `number` that is not a finite number
     - in a file of version 0.5 or older, or without a version, rename the
       work-object types `workObject` to `workObjectDocument` and
       `workObjectBubble` to `workObjectConversation`
@@ -184,6 +191,14 @@ save.
   an actor keeps an existing sequence number so that it never changes the
   sequence number of a numbered activity, and would turn the hidden number
   into a second numbered activity with that sequence number.
+- **Reject a file with an invalid sequence number:** the activity popup the
+  core inherited never validated the number, so existing files can hold one,
+  and reading them is promised ([FND-3](foundations.md#fnd-3)).
+- **Repair sequence numbers in the parser:** the text merge validates through
+  the same parser and never repairs ([DOC-7](#doc-7)).
+- **No upper bound, only positive safe integers:** the editor keeps the
+  parallel-activities allowance in an array indexed by sequence number, so a
+  number in the billions still costs time and memory where it is copied.
 
 **Consequences.**
 
@@ -195,10 +210,21 @@ save.
   `removedConnectionIds` is a breaking change.
 - Sanitization repairs are silent by design ([ICO-2](icons.md#ico-2)). Of
   the structural repairs, only dropped connections are reported. A group
-  member that falls back to the root is not. Neither is a sequence number
-  taken off an unnumbered activity: the editor never drew or replayed it, so
-  the user loses nothing they could see, and keeping it would only let a
-  later reconnect onto an actor bring it back as a duplicate.
+  member that falls back to the root is not, and neither is a sequence
+  number that import replaces or takes off. A replaced sequence number leaves
+  the activity in place, showing its new number. Because the lowest free
+  numbers fill the gaps, a replaced number usually keeps the activity's place
+  in the sequence (1, 2.5, 3 becomes 1, 2, 3), but not always (a negative
+  number among 1 and 2 becomes 3). A sequence number taken off an unnumbered
+  activity was never drawn or replayed, so the user loses nothing they could
+  see, and keeping it would only let a later reconnect onto an actor bring it
+  back as a duplicate.
+- The activity popup clamps a typed number into the same range: it rounds a
+  fraction and moves a number below 1 to 1 and one above 9999 to 9999. An
+  empty field, which the popup reads as 0, still asks for the next free
+  number. Renumbering raises the largest number by at most one, and only
+  when the numbers from the edited one up to it leave no gap, so a story
+  numbered up to 9999 can get 10000, which the next import replaces.
 - Import keeps the geometry a file states. It does not correct drift that an
   older editor wrote into the file, such as an activity start point that
   earlier renders moved.

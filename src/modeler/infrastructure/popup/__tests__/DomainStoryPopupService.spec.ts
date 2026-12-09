@@ -363,6 +363,57 @@ describe("DomainStoryPopupService", () => {
             );
         });
 
+        it.each([
+            { typed: "-1", expected: 1, why: "below 1 is clamped to 1" },
+            { typed: "2.5", expected: 3, why: "a fraction is rounded" },
+            {
+                typed: "4294967294",
+                expected: 9999,
+                why: "clamped to the bound",
+            },
+        ])(
+            "submits $expected for a typed $typed ($why)",
+            async ({ typed, expected }) => {
+                const { commandStack, container, listeners } = makeSut();
+                const element = makeActivity({
+                    id: "activity_1",
+                    name: "old",
+                    number: 5,
+                    multipleNumberAllowed: false,
+                });
+                const popup = await openPopup(listeners, container, element);
+
+                await setInputValue(inputNamed(popup, "index"), typed);
+                clickUpdate(popup);
+
+                expect(commandStack.execute).toHaveBeenCalledWith(
+                    "activity.changed",
+                    expect.objectContaining({ newNumber: expected }),
+                );
+            },
+        );
+
+        it("submits a clamped sequence number on an outside click too", async () => {
+            const { commandStack, container, listeners } = makeSut();
+            const element = makeActivity({
+                id: "activity_1",
+                name: "old",
+                number: 3,
+                multipleNumberAllowed: false,
+            });
+            const popup = await openPopup(listeners, container, element);
+
+            await setInputValue(inputNamed(popup, "index"), "-1");
+            document.body.dispatchEvent(
+                new MouseEvent("click", { bubbles: true }),
+            );
+
+            expect(commandStack.execute).toHaveBeenCalledWith(
+                "activity.changed",
+                expect.objectContaining({ newNumber: 1 }),
+            );
+        });
+
         // An unchecked box would clear the allowance on a plain re-save.
         it("opens an already-multiple activity checked and submits true", async () => {
             const { commandStack, container, listeners } = makeSut();

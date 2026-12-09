@@ -18,8 +18,8 @@ export interface NumberAssignment {
 
 /**
  * Carries the id so the cascade can exclude the edited activity. `number` is
- * assumed positive; only the caller can tell a cleared input field from a
- * number.
+ * assumed to pass `isSequenceNumber`; only the caller can tell a cleared input
+ * field from a number.
  */
 export interface ActivityNumberEdit {
     id: string;
@@ -88,23 +88,23 @@ export function renumberOnNumberEdit(
         return { assignments, multipleAllowedUpdates };
     }
 
-    const activitiesByNumber: NumberedActivity[][] = [];
+    // Keyed by the occupied numbers alone, so the cost follows the number of
+    // activities, never the size of the largest number.
+    const activitiesByNumber = new Map<number, NumberedActivity[]>();
     activities.forEach((activity) => {
-        if (activity.number && activity.id !== edit.id) {
-            (activitiesByNumber[activity.number] ??= []).push(activity);
+        const number = activity.number ?? 0;
+        if (number >= edit.number && activity.id !== edit.id) {
+            const group = activitiesByNumber.get(number) ?? [];
+            group.push(activity);
+            activitiesByNumber.set(number, group);
         }
     });
+    const occupied = [...activitiesByNumber].sort(
+        ([numberA], [numberB]) => numberA - numberB,
+    );
 
     let nextNumber = edit.number;
-    for (
-        let currentNumber = edit.number;
-        currentNumber < activitiesByNumber.length;
-        currentNumber++
-    ) {
-        const group = activitiesByNumber[currentNumber];
-        if (!group) {
-            continue;
-        }
+    for (const [currentNumber, group] of occupied) {
         nextNumber++;
         multipleAllowedUpdates.push({
             number: nextNumber,

@@ -9,6 +9,7 @@ import {
     isWorkObject,
 } from "./elementPredicates";
 import { nextAvailableActivityNumber } from "./activityNumbering";
+import { isSequenceNumber } from "./sequenceNumber";
 import { BPMN_PROPERTIES } from "./unknownFields";
 
 /**
@@ -145,12 +146,14 @@ export function useLegacyAnnotationNumberAsHeight(
 }
 
 /**
- * Gives every actor-sourced activity without a number the lowest free one.
- * Older or hand-edited files may lack numbers, and import runs no command that
- * would mint them. Existing numbers are reserved first, so only gaps are
- * filled. Every other activity loses its number: it is never drawn or
- * replayed, but a reconnect onto an actor would keep it as a duplicate
- * sequence number. Mutates in place, see {@link renameLegacyWorkObjectTypes}.
+ * Gives every activity that starts at an actor and has no valid sequence
+ * number the lowest free one. Older or hand-edited files may lack numbers, or
+ * carry one the editor cannot hold (zero, negative, fractional or beyond the
+ * bound), and import runs no command that would mint them. Valid numbers are
+ * reserved first, so only gaps are filled. Every other activity loses its
+ * number, valid or not: it is never drawn or replayed, but a reconnect onto
+ * an actor would keep it as a duplicate sequence number. Mutates in place,
+ * see {@link renameLegacyWorkObjectTypes}.
  */
 export function numberActivitiesFromActors(
     elements: BusinessObject[],
@@ -174,7 +177,7 @@ export function numberActivitiesFromActors(
             }
             continue;
         }
-        if (activity.number == null) {
+        if (!isSequenceNumber(activity.number)) {
             stepsWithoutNumber.push(activity);
         } else {
             usedNumbers.push(activity.number);
