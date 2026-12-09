@@ -760,7 +760,10 @@ describe("architecture", () => {
         });
 
         // G1–G3 for the collaborative entry: its specifiers, runtime values
-        // and type names are frozen like the main entry's.
+        // and type names are frozen like the main entry's. Importing the
+        // entry transforms the facade's whole module graph, which overran
+        // the per-test default under coverage on a loaded CI runner, so it
+        // gets the same timeout as the graph build.
         it("keeps the collaborative entry exactly frozen", async () => {
             const specifiers = [
                 ...new Set(importedModules(readSource("src/collaborative.ts"))),
@@ -779,7 +782,7 @@ describe("architecture", () => {
                 ...FROZEN_COLLABORATIVE_TYPE_EXPORTS,
             ]);
             expect(starExports("src/collaborative.ts")).toEqual([]);
-        });
+        }, 60_000);
 
         // Every EgonClient host would otherwise pull in the contract
         // package (ADR API-4); the icons entry is data only anyway.
