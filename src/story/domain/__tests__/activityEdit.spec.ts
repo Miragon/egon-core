@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { changesActivity } from "../activityEdit";
+import { changesActivity, changesNumbering } from "../activityEdit";
 
 describe("changesActivity", () => {
     const numbered = {
@@ -79,5 +79,77 @@ describe("changesActivity", () => {
                 },
             ),
         ).toBe(true);
+    });
+});
+
+describe("changesNumbering", () => {
+    const numbered = {
+        label: "writes",
+        number: 1,
+        multipleNumberAllowed: false,
+    };
+
+    it("leaves the numbering when only the label changes", () => {
+        expect(
+            changesNumbering(numbered, {
+                label: "signs",
+                sequenceNumber: 1,
+                allowsParallelActivities: false,
+            }),
+        ).toBe(false);
+    });
+
+    it.each([
+        [
+            "the sequence number changes",
+            numbered,
+            {
+                label: "writes",
+                sequenceNumber: 2,
+                allowsParallelActivities: false,
+            },
+        ],
+        [
+            "parallel activities become allowed",
+            numbered,
+            {
+                label: "writes",
+                sequenceNumber: 1,
+                allowsParallelActivities: true,
+            },
+        ],
+        [
+            "parallel activities stop being allowed",
+            { ...numbered, multipleNumberAllowed: true },
+            {
+                label: "writes",
+                sequenceNumber: 1,
+                allowsParallelActivities: false,
+            },
+        ],
+        [
+            "an unnumbered activity gets a sequence number",
+            { label: "writes", number: null },
+            {
+                label: "writes",
+                sequenceNumber: 1,
+                allowsParallelActivities: false,
+            },
+        ],
+    ])("changes the numbering when %s", (_name, current, edit) => {
+        expect(changesNumbering(current, edit)).toBe(true);
+    });
+
+    it("reads a missing allowance for parallel activities as not allowed", () => {
+        expect(
+            changesNumbering(
+                { number: 1, multipleNumberAllowed: null },
+                {
+                    label: "",
+                    sequenceNumber: 1,
+                    allowsParallelActivities: false,
+                },
+            ),
+        ).toBe(false);
     });
 });

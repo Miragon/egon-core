@@ -1,0 +1,115 @@
+import "diagram-js/assets/diagram-js.css";
+import "../../../../styles.scss";
+
+import { afterEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
+import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
+
+import { aStory } from "../../../../__tests__/builders/aStory";
+import {
+    createTestDiagram,
+    type TestDiagram,
+} from "../../../../__tests__/helpers/createTestDiagram";
+import {
+    TEST_ICON_NAMES,
+    TEST_ICON_SET,
+} from "../../../../__tests__/helpers/testIconSet";
+
+/** Two sentences whose sequence numbers leave a gap: 1 and 3. */
+function storyWithAGap() {
+    return aStory()
+        .actor("actor_alice", { icon: TEST_ICON_NAMES.person, label: "Alice" })
+        .workObject("work_invoice", {
+            icon: TEST_ICON_NAMES.document,
+            label: "Invoice",
+            at: { x: 300, y: 0 },
+        })
+        .actor("actor_bob", {
+            icon: TEST_ICON_NAMES.person,
+            label: "Bob",
+            at: { x: 0, y: 250 },
+        })
+        .workObject("work_receipt", {
+            icon: TEST_ICON_NAMES.document,
+            label: "Receipt",
+            at: { x: 300, y: 250 },
+        })
+        .activity("actor_alice", "work_invoice", {
+            id: "activity_writes",
+            label: "writes",
+            number: 1,
+        })
+        .activity("actor_bob", "work_receipt", {
+            id: "activity_files",
+            label: "files",
+            number: 3,
+        })
+        .toDocument(TEST_ICON_SET);
+}
+
+/**
+ * How the activity popup is confirmed, discarded and opened, driven with real
+ * pointer and keyboard input. Browser tier: every case imports a story into a
+ * real canvas (ADR TST-2).
+ */
+describe("activity popup (browser)", () => {
+    let diagram: TestDiagram | undefined;
+
+    afterEach(async () => {
+        await userEvent.cleanup();
+        diagram?.cleanup();
+        diagram = undefined;
+    });
+
+    async function showStory(): Promise<TestDiagram> {
+        diagram = await createTestDiagram();
+        diagram.client.import(storyWithAGap());
+        return diagram;
+    }
+
+    function activity(id: string) {
+        return diagram!.services
+            .get<ElementRegistry>("elementRegistry")
+            .get(id)!.businessObject;
+    }
+
+    function hitArea(id: string): Element {
+        return diagram!.container.querySelector(
+            `[data-element-id="${id}"] .djs-hit`,
+        )!;
+    }
+
+    function popup(): HTMLElement | null {
+        return diagram!.container.querySelector<HTMLElement>(
+            "[data-numbering-popup]",
+        );
+    }
+
+    function popupInput(name: string): HTMLInputElement {
+        return popup()!.querySelector<HTMLInputElement>(
+            `input[name="${name}"]`,
+        )!;
+    }
+
+    async function openPopup(id: string): Promise<void> {
+        await userEvent.dblClick(hitArea(id), { force: true } as never);
+        await expect
+            .poll(() => document.activeElement)
+            .toBe(popupInput("label"));
+    }
+
+    describe("a label-only change", () => {
+        it("keeps the sequence numbers of the other activities", async () => {
+            await showStory();
+            await openPopup("activity_writes");
+
+            await userEvent.type(popupInput("label"), " down");
+            await userEvent.click(
+                popup()!.querySelector<HTMLElement>("button")!,
+            );
+
+            expect(activity("activity_writes").name).toBe("writes down");
+            expect(activity("activity_files").number).toBe(3);
+        });
+    });
+});
