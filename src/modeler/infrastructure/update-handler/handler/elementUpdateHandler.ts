@@ -21,7 +21,7 @@ export class ElementColorChangeHandler implements CommandHandler {
         const connections: Connection[] = colorIncludesIncomingConnection(
             context.businessObject.type,
         )
-            ? (context.element.incoming ?? [])
+            ? context.element.incoming
             : [];
         context.recoloredConnections = connections.map(
             (connection): RecoloredConnection => ({

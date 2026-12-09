@@ -109,7 +109,7 @@ export class ColorPickerCoordinator {
             const previewColor = this.convertForElement(element, color);
             entries.push([element, previewColor]);
             if (colorIncludesIncomingConnection(element.businessObject.type)) {
-                for (const connection of element.incoming ?? []) {
+                for (const connection of element.incoming) {
                     entries.push([connection, previewColor]);
                 }
             }
@@ -192,8 +192,8 @@ export class ColorPickerCoordinator {
             id: element.id,
             type: element.businessObject.type,
             color: element.businessObject.pickedColor,
-            incomingConnections: (element.incoming ?? []).map((connection) => ({
-                color: connection.businessObject?.pickedColor,
+            incomingConnections: element.incoming.map((connection) => ({
+                color: connection.businessObject.pickedColor,
             })),
         };
     }
