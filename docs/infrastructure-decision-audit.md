@@ -109,15 +109,13 @@ File:
 
 ## Paste restore
 
-File: `src/modeler/infrastructure/copy-paste/DomainStoryPasteRestore.ts`.
-
-| Location / condition                                            | Classification                      | Rationale                                                                                                | Disposition                                      |
-| --------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `isPasteInteraction`: `createElementsBehavior === false`        | Framework translation               | Recognizes diagram-js' paste marker on a create interaction.                                             | Keep.                                            |
-| cancel/rejected listener: interaction is a paste                | Framework lifecycle                 | Clears paste-only state without discarding a stash during an unrelated aborted drag.                     | Keep; paste lifecycle belongs in infrastructure. |
-| `pasteElement`: descriptor is annotation; missing text fallback | Framework translation/type dispatch | Stashes the semantic field diagram-js fails to copy and normalizes absent text to the renderer contract. | Keep.                                            |
-| `createEnd`: no color stash                                     | Framework lifecycle                 | Prevents ordinary palette creation from consuming paste state.                                           | Keep.                                            |
-| `createEnd`: created element is annotation                      | Framework translation/type dispatch | Restores annotation text in FIFO order while all elements restore color by paste index.                  | Keep.                                            |
+The file `src/modeler/infrastructure/copy-paste/DomainStoryPasteRestore.ts`
+was removed on 2026-12-09. Which fields a paste keeps (the label, the color
+and an annotation's text, empty when the annotation has none) is the domain
+decision `fieldsAPasteKeeps` in `src/story/domain/copiedElement.ts`.
+`DomainStoryCopyPaste` takes it when copying and writes it into the pasted
+business object before diagram-js runs the paste's create command, so no
+paste state outlives a paste and no write happens outside the command.
 
 ## Remaining boundary
 

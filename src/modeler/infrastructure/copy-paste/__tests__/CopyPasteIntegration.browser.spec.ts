@@ -16,12 +16,11 @@ import {
 import { ElementTypes } from "../../../../story/domain/elementTypes";
 
 /**
- * Copy-paste through a real interaction, proving the event ordering the
- * synthetic `DomainStoryPasteRestore.spec.ts` cannot.
+ * Copy-paste through a real interaction: the drag a user runs, from the
+ * paste to the drop.
  *
  * Browser tier (ADR TST-2): `canvas.addShape` needs
- * `SVGSVGElement.createSVGTransform`, absent in jsdom. A real drag because
- * `copyPaste.paste({ element, point })` never fires `create.end`.
+ * `SVGSVGElement.createSVGTransform`, absent in jsdom.
  */
 describe("copy-paste integration (browser)", () => {
     let modeler: TestModeler | undefined;
