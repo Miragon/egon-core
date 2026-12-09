@@ -461,3 +461,52 @@ input.
 - An interaction on an element whose id an import reuses for another element
   reopens there if that element takes it. This is accepted, because ids are
   stable across re-imports of one document.
+
+## <a id="edt-8"></a>EDT-8 — The activity popup edits an activity; only a numbering change renumbers
+
+- Status: accepted
+- History: 2026-12-09 decided and accepted, when the popup stole the focus
+  from the sequence number field, a label-only edit renumbered other
+  activities, a replay left the popup open, and `E` opened the label editor
+  on an activity
+- Enforced by: `ActivityPopupConfirm.browser.spec.ts`,
+  `ActivityPopupFocus.browser.spec.ts`, `activityEdit.spec.ts`
+
+**Context.** The activity popup is the only place where the user sets the
+sequence number of an activity and whether parallel activities may share
+it. The label editor has no box for an activity. Confirming the popup ran
+the renumbering cascade whenever the activity had a sequence number, and
+that cascade also closes gaps above the number, so a new label on one
+activity could change the sequence numbers of others.
+
+**Decision.**
+
+- An activity is edited in the activity popup, opened by a double-click or
+  by `E` on the selected activity. Every other element keeps the label
+  editor.
+- The popup puts the focus into the label field once, when it opens. After
+  that, the focus stays where the user puts it.
+- Update, Enter in one of its fields, and a click outside confirm it.
+  Cancel and Escape discard it, and so does a replay start
+  ([EDT-4](#edt-4)). A host's view change or an import suspends it
+  ([EDT-7](#edt-7)).
+- Confirming it changes other activities only when the sequence number or
+  the allowance for parallel activities changed
+  (`story/domain/activityEdit.ts`). A label-only edit renumbers nothing,
+  not even across a gap, and an unchanged confirmation runs no command
+  ([EDT-5](#edt-5)).
+
+**Rejected alternatives.**
+
+- **Close gaps on every confirmation:** the user would see sequence numbers
+  they never touched change after editing a label, and a gap the user left
+  on purpose would vanish.
+
+**Consequences.**
+
+- A gap in the numbering stays until the user sets a sequence number below
+  it, or a new activity takes the free number; replay plays it as it is
+  ([EDT-4](#edt-4)).
+- Turning the allowance for parallel activities off on a shared sequence
+  number still moves the other activities that share it to the next
+  sequence number, and the activities after them along.

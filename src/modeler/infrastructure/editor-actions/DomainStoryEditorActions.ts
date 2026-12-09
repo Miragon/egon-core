@@ -76,7 +76,10 @@ export class DomainStoryEditorActions {
         };
     }
 
-    /** An activity is edited in the activity popup, as on a double-click. */
+    /**
+     * An activity is edited in the activity popup, as on a double-click
+     * (ADR EDT-8).
+     */
     private activateDirectEditing(): () => void {
         return () => {
             const [selected] = this.selection.get();

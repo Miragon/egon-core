@@ -32,7 +32,7 @@ export function changesActivity(
 /**
  * Whether confirming `edit` changes the sequence number or the allowance for
  * parallel activities. Only such an edit may move other activities: a
- * label-only edit renumbers nothing, not even across a gap.
+ * label-only edit renumbers nothing, not even across a gap (ADR EDT-8).
  */
 export function changesNumbering(
     current: ActivityState,
