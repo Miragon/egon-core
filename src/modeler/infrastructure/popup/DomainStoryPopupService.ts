@@ -204,8 +204,15 @@ export class DomainStoryPopupService {
         }, 0);
     }
 
-    /** Closes the open popup without confirming it. */
+    /**
+     * Closes the open popup without confirming it. A popup that held the
+     * focus hands it back to the canvas, where diagram-js listens for its
+     * keyboard shortcuts (ADR EDT-8).
+     */
     close() {
+        const heldFocus =
+            this.popupElement?.contains(document.activeElement) ?? false;
+
         if (this.outsideClickRegistrationTimer !== null) {
             clearTimeout(this.outsideClickRegistrationTimer);
             this.outsideClickRegistrationTimer = null;
@@ -223,6 +230,12 @@ export class DomainStoryPopupService {
         this.openActivity = null;
         this.openedWith = null;
         this.currentUpdateCallback = null;
+
+        if (heldFocus) {
+            // Debounced, and only while the body has the focus, so a
+            // popup reopened at once or a click elsewhere keeps it.
+            this.canvas.restoreFocus();
+        }
     }
 
     private destroy = () => {

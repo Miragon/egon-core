@@ -4,6 +4,7 @@ import "../../../../styles.scss";
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
+import type Canvas from "diagram-js/lib/core/Canvas";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { DirectEditing } from "diagram-js-direct-editing";
 
@@ -98,6 +99,16 @@ describe("activity popup (browser)", () => {
         await expect
             .poll(() => document.activeElement)
             .toBe(popupInput("label"));
+    }
+
+    async function select(id: string): Promise<void> {
+        await userEvent.click(hitArea(id), { force: true } as never);
+    }
+
+    function button(text: string): HTMLElement {
+        return Array.from(popup()!.querySelectorAll("button")).find(
+            (candidate) => candidate.textContent?.trim() === text,
+        )!;
     }
 
     function canUndo(): boolean {
@@ -236,5 +247,34 @@ describe("activity popup (browser)", () => {
                 .poll(() => document.activeElement)
                 .toBe(popupInput("label"));
         });
+
+        it.each([
+            ["Enter in the label field", () => userEvent.keyboard("{Enter}")],
+            ["Escape", () => userEvent.keyboard("{Escape}")],
+            ["the Update button", () => userEvent.click(button("Update"))],
+            ["the Cancel button", () => userEvent.click(button("Cancel"))],
+        ])(
+            "reaches the canvas again after the popup closes with %s",
+            async (_name, closePopup) => {
+                await showStory();
+                await select("activity_writes");
+                await userEvent.keyboard("e");
+                await expect
+                    .poll(() => document.activeElement)
+                    .toBe(popupInput("label"));
+                await userEvent.type(popupInput("label"), " down");
+
+                await closePopup();
+
+                expect(popup()).toBeNull();
+                await expect
+                    .poll(() =>
+                        diagram!.services.get<Canvas>("canvas").isFocused(),
+                    )
+                    .toBe(true);
+                await userEvent.keyboard("e");
+                expect(popup()).not.toBeNull();
+            },
+        );
     });
 });

@@ -485,7 +485,9 @@ activity could change the sequence numbers of others.
   by `E` on the selected activity. Every other element keeps the label
   editor.
 - The popup puts the focus into the label field once, when it opens. After
-  that, the focus stays where the user puts it.
+  that, the focus stays where the user puts it. When it closes while it
+  holds the focus, it hands the focus back to the canvas, as the label
+  editor does, so the keyboard shortcuts work again at once.
 - Update, Enter in one of its fields, and a click outside confirm it.
   Cancel and Escape discard it, and so does a replay start
   ([EDT-4](#edt-4)). A host's view change or an import suspends it
