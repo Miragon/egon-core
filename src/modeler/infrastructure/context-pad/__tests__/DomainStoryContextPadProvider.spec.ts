@@ -361,17 +361,19 @@ describe("DomainStoryContextPadProvider change direction", () => {
             type: ElementTypes.ACTIVITY,
             businessObject: { id: "Activity_1", number: null },
             source: { type: ElementTypes.WORKOBJECT + "Document" },
+            target: { type: ElementTypes.ACTOR + "Person" },
             waypoints: [],
         } as any;
     }
 
-    /** An actor-sourced activity: after the swap it becomes a response. */
+    /** An actor-sourced activity: after the swap it starts at a work object. */
     function actorSourcedActivity() {
         return {
             id: "Activity_2",
             type: ElementTypes.ACTIVITY,
             businessObject: { id: "Activity_2", number: 7 },
             source: { type: ElementTypes.ACTOR + "Person" },
+            target: { type: ElementTypes.WORKOBJECT + "Document" },
             waypoints: [],
         } as any;
     }

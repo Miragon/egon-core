@@ -427,23 +427,62 @@ describe("activity numbering (browser)", () => {
                 ["changeDirection"].action.click({}, activity);
         }
 
-        it("undo restores the unnumbered state of a work-object-sourced activity", () => {
+        it("keeps an activity between two work objects unnumbered", () => {
+            const modeler = boot();
+            const { actor, workObjects } = addStoryCast(modeler, 2);
+            connect(modeler, actor, workObjects[0]);
+            const activity = connect(modeler, workObjects[0], workObjects[1])!;
+
+            changeDirectionThroughContextPad(modeler, activity);
+
+            expect(activity.source).toBe(workObjects[1]);
+            expect(numberOf(activity)).toBeNull();
+
+            // A reconnect onto an actor keeps an existing sequence number, so a
+            // number hidden on the reversed activity would surface there as a
+            // second numbered activity with sequence number 2.
+            const nextActivity = connect(modeler, actor, workObjects[1])!;
+            expect(numberOf(nextActivity)).toBe(2);
+
+            modeler.modeling.reconnectStart(activity, actor, {
+                x: actor.x + 37,
+                y: actor.y + 37,
+            });
+
+            expect(activity.source).toBe(actor);
+            expect(numberOf(activity)).toBe(3);
+        });
+
+        it("undo restores the unnumbered state of an activity reversed to start at an actor", () => {
             const modeler = boot();
             const { actor, workObjects } = addStoryCast(modeler, 2);
             // Occupy 1, so the number the swap mints is visibly a fresh one.
             connect(modeler, actor, workObjects[0]);
-            const response = connect(modeler, workObjects[0], workObjects[1])!;
-            expect(numberOf(response)).toBeNull();
+            const activity = connect(modeler, workObjects[1], actor)!;
+            expect(numberOf(activity)).toBeNull();
 
-            changeDirectionThroughContextPad(modeler, response);
+            changeDirectionThroughContextPad(modeler, activity);
 
-            expect(numberOf(response)).toBe(2);
+            expect(activity.source).toBe(actor);
+            expect(numberOf(activity)).toBe(2);
 
             modeler.commandStack.undo();
 
             // A write before the command would make preExecute snapshot 2 as the
             // "old" number, and undo would keep it.
-            expect(numberOf(response)).toBeNull();
+            expect(numberOf(activity)).toBeNull();
+        });
+
+        it("clears the number of an activity reversed to start at a work object", () => {
+            const modeler = boot();
+            const { actor, workObjects } = addStoryCast(modeler, 1);
+            const activity = connect(modeler, actor, workObjects[0])!;
+            expect(numberOf(activity)).toBe(1);
+
+            changeDirectionThroughContextPad(modeler, activity);
+
+            expect(activity.source).toBe(workObjects[0]);
+            expect(numberOf(activity)).toBeNull();
         });
     });
 

@@ -416,8 +416,8 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
      */
     private changeDirection(element: Connection) {
         const businessObject = element.businessObject;
-        const source = element.source;
-        const numberingDecision = numberingOnDirectionChange(source);
+        // The target becomes the source once the command swaps the ends.
+        const numberingDecision = numberingOnDirectionChange(element.target);
         const newNumber =
             numberingDecision === "clear"
                 ? null

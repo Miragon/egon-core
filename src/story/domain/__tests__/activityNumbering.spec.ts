@@ -12,9 +12,9 @@ import { aStory } from "../../../__tests__/builders/aStory";
 import type { ElementGraph } from "../../../__tests__/builders/elementGraph";
 
 describe("numberingOnDirectionChange", () => {
-    it("clears the number when the current source is an actor", () => {
+    it("generates a number when the new source is an actor", () => {
         expect(numberingOnDirectionChange({ type: ElementTypes.ACTOR })).toBe(
-            "clear",
+            "generate",
         );
     });
 
@@ -23,7 +23,7 @@ describe("numberingOnDirectionChange", () => {
             numberingOnDirectionChange({
                 type: ElementTypes.ACTOR + "SalesPerson",
             }),
-        ).toBe("clear");
+        ).toBe("generate");
     });
 
     it.each([
@@ -32,8 +32,8 @@ describe("numberingOnDirectionChange", () => {
         {},
         null,
         undefined,
-    ])("generates a number for the non-actor source $type", (source) => {
-        expect(numberingOnDirectionChange(source)).toBe("generate");
+    ])("clears the number when the new source is $type", (source) => {
+        expect(numberingOnDirectionChange(source)).toBe("clear");
     });
 });
 
