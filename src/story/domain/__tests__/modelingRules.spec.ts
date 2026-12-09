@@ -30,43 +30,47 @@ const ELEMENTS = {
     annotation: { type: ElementTypes.TEXTANNOTATION, id: "annotation-1" },
     secondAnnotation: { type: ElementTypes.TEXTANNOTATION, id: "annotation-2" },
     group: { type: ElementTypes.GROUP, id: "group-1" },
+    secondGroup: { type: ElementTypes.GROUP, id: "group-2" },
     background: { id: "__implicitroot" },
 };
 
 describe("modelingRules", () => {
     describe("judgeConnection", () => {
+        const ACTIVITY = allowedAs(ElementTypes.ACTIVITY);
+        const ANNOTATION_LINK = allowedAs(ElementTypes.CONNECTION);
+
+        // Every pair of shape element types, so a guard checked on one end only
+        // (a group allowed as a source but not as a target) cannot pass.
         const cases: [
             keyof typeof ELEMENTS,
             keyof typeof ELEMENTS,
             RuleVerdict,
         ][] = [
-            ["background", "workObject", DENIED],
-            ["workObject", "background", DENIED],
-            ["workObject", "group", DENIED],
-            // A group *source* is allowed: a pinned quirk.
-            ["group", "workObject", allowedAs(ElementTypes.ACTIVITY)],
-            ["group", "annotation", allowedAs(ElementTypes.CONNECTION)],
             ["actor", "secondActor", DENIED],
-            ["activity", "workObject", DENIED],
-            ["workObject", "activity", DENIED],
-            ["connection", "workObject", DENIED],
-            ["workObject", "connection", DENIED],
-            ["actor", "annotation", allowedAs(ElementTypes.CONNECTION)],
-            ["workObject", "annotation", allowedAs(ElementTypes.CONNECTION)],
-            [
-                "annotation",
-                "secondAnnotation",
-                allowedAs(ElementTypes.CONNECTION),
-            ],
+            ["actor", "workObject", ACTIVITY],
+            ["actor", "annotation", ANNOTATION_LINK],
+            ["actor", "group", DENIED],
+            ["workObject", "actor", ACTIVITY],
+            ["workObject", "secondWorkObject", ACTIVITY],
+            ["workObject", "annotation", ANNOTATION_LINK],
+            ["workObject", "group", DENIED],
             ["annotation", "actor", DENIED],
             ["annotation", "workObject", DENIED],
-            ["actor", "workObject", allowedAs(ElementTypes.ACTIVITY)],
-            ["workObject", "actor", allowedAs(ElementTypes.ACTIVITY)],
-            [
-                "workObject",
-                "secondWorkObject",
-                allowedAs(ElementTypes.ACTIVITY),
-            ],
+            ["annotation", "secondAnnotation", ANNOTATION_LINK],
+            ["annotation", "group", DENIED],
+            ["group", "actor", DENIED],
+            ["group", "workObject", DENIED],
+            ["group", "annotation", ANNOTATION_LINK],
+            ["group", "secondGroup", DENIED],
+            ["background", "workObject", DENIED],
+            ["workObject", "background", DENIED],
+            ["group", "background", DENIED],
+            ["activity", "workObject", DENIED],
+            ["workObject", "activity", DENIED],
+            ["group", "activity", DENIED],
+            ["connection", "workObject", DENIED],
+            ["workObject", "connection", DENIED],
+            ["group", "connection", DENIED],
         ];
 
         it.each(cases)("%s → %s", (source, target, expected) => {
@@ -95,112 +99,154 @@ describe("modelingRules", () => {
         });
     });
 
+    /**
+     * Each connection kind against every pair of shape element types. Pairs
+     * the grammar denies anyway are listed too, because `BendpointMove` retries
+     * a denied reconnect with the ends swapped and both orientations must hold.
+     */
+    type ReconnectCase = [
+        "activity" | "connection",
+        keyof typeof ELEMENTS,
+        keyof typeof ELEMENTS,
+    ];
+    const RECONNECT_PAIRS: ReconnectCase[] = (
+        ["activity", "connection"] as const
+    ).flatMap((connection) =>
+        (
+            [
+                ["actor", "secondActor"],
+                ["actor", "workObject"],
+                ["actor", "annotation"],
+                ["actor", "group"],
+                ["workObject", "actor"],
+                ["workObject", "secondWorkObject"],
+                ["workObject", "annotation"],
+                ["workObject", "group"],
+                ["annotation", "actor"],
+                ["annotation", "workObject"],
+                ["annotation", "secondAnnotation"],
+                ["annotation", "group"],
+                ["group", "actor"],
+                ["group", "workObject"],
+                ["group", "annotation"],
+                ["group", "secondGroup"],
+            ] as [keyof typeof ELEMENTS, keyof typeof ELEMENTS][]
+        ).map(([source, target]): ReconnectCase => [
+            connection,
+            source,
+            target,
+        ]),
+    );
+
     describe("isForbiddenAnnotationEdge", () => {
-        it("denies an activity landing on an annotation", () => {
+        // An activity never touches an annotation; an annotation link runs from
+        // the annotated element to its annotation, never out of one.
+        const forbidden: Record<string, boolean> = {
+            "activity actor → secondActor": false,
+            "activity actor → workObject": false,
+            "activity actor → annotation": true,
+            "activity actor → group": false,
+            "activity workObject → actor": false,
+            "activity workObject → secondWorkObject": false,
+            "activity workObject → annotation": true,
+            "activity workObject → group": false,
+            "activity annotation → actor": true,
+            "activity annotation → workObject": true,
+            "activity annotation → secondAnnotation": true,
+            "activity annotation → group": true,
+            "activity group → actor": false,
+            "activity group → workObject": false,
+            "activity group → annotation": true,
+            "activity group → secondGroup": false,
+            "connection actor → secondActor": true,
+            "connection actor → workObject": true,
+            "connection actor → annotation": false,
+            "connection actor → group": true,
+            "connection workObject → actor": true,
+            "connection workObject → secondWorkObject": true,
+            "connection workObject → annotation": false,
+            "connection workObject → group": true,
+            "connection annotation → actor": true,
+            "connection annotation → workObject": true,
+            "connection annotation → secondAnnotation": true,
+            "connection annotation → group": true,
+            "connection group → actor": true,
+            "connection group → workObject": true,
+            "connection group → annotation": false,
+            "connection group → secondGroup": true,
+        };
+
+        it.each(RECONNECT_PAIRS)("%s %s → %s", (connection, source, target) => {
             expect(
                 isForbiddenAnnotationEdge(
-                    ELEMENTS.actor,
-                    ELEMENTS.annotation,
-                    ELEMENTS.activity,
+                    ELEMENTS[source],
+                    ELEMENTS[target],
+                    ELEMENTS[connection],
                 ),
-            ).toBe(true);
+            ).toBe(forbidden[`${connection} ${source} → ${target}`]);
         });
 
-        // An annotation is only ever an edge target, so the swapped orientation
-        // `BendpointMove` retries must be denied too.
-        it("denies an activity touching an annotation at its source", () => {
+        it("forbids nothing for an element that is no connection", () => {
             expect(
                 isForbiddenAnnotationEdge(
                     ELEMENTS.annotation,
-                    ELEMENTS.actor,
-                    ELEMENTS.activity,
-                ),
-            ).toBe(true);
-        });
-
-        it("denies an annotation connection between two annotations", () => {
-            expect(
-                isForbiddenAnnotationEdge(
-                    ELEMENTS.annotation,
-                    ELEMENTS.annotation,
-                    ELEMENTS.connection,
-                ),
-            ).toBe(true);
-        });
-
-        it("denies an annotation connection from an actor/work object to a non-annotation", () => {
-            expect(
-                isForbiddenAnnotationEdge(
                     ELEMENTS.actor,
                     ELEMENTS.workObject,
-                    ELEMENTS.connection,
-                ),
-            ).toBe(true);
-            expect(
-                isForbiddenAnnotationEdge(
-                    ELEMENTS.workObject,
-                    ELEMENTS.actor,
-                    ELEMENTS.connection,
-                ),
-            ).toBe(true);
-        });
-
-        it("allows an annotation connection onto an annotation target", () => {
-            expect(
-                isForbiddenAnnotationEdge(
-                    ELEMENTS.actor,
-                    ELEMENTS.annotation,
-                    ELEMENTS.connection,
-                ),
-            ).toBe(false);
-        });
-
-        it("allows a non-annotation activity connection", () => {
-            expect(
-                isForbiddenAnnotationEdge(
-                    ELEMENTS.actor,
-                    ELEMENTS.workObject,
-                    ELEMENTS.activity,
                 ),
             ).toBe(false);
         });
     });
 
     describe("judgeReconnect", () => {
-        // Must be `denied`, never `noOpinion`: a deferral reaches diagram-js as
-        // allowed.
-        it("denies a forbidden annotation edge in both orientations", () => {
-            expect(
-                judgeReconnect(
-                    ELEMENTS.actor,
-                    ELEMENTS.annotation,
-                    ELEMENTS.activity,
-                ),
-            ).toEqual(DENIED);
-            expect(
-                judgeReconnect(
-                    ELEMENTS.annotation,
-                    ELEMENTS.actor,
-                    ELEMENTS.activity,
-                ),
-            ).toEqual(DENIED);
-        });
+        const ACTIVITY = allowedAs(ElementTypes.ACTIVITY);
+        const ANNOTATION_LINK = allowedAs(ElementTypes.CONNECTION);
 
-        it("falls through to the connection grammar otherwise", () => {
+        // Must be `denied`, never `noOpinion`: a deferral reaches diagram-js as
+        // allowed. A group is never the source of an activity or of an
+        // annotation link that does not end at an annotation.
+        const verdicts: Record<string, RuleVerdict> = {
+            "activity actor → secondActor": DENIED,
+            "activity actor → workObject": ACTIVITY,
+            "activity actor → annotation": DENIED,
+            "activity actor → group": DENIED,
+            "activity workObject → actor": ACTIVITY,
+            "activity workObject → secondWorkObject": ACTIVITY,
+            "activity workObject → annotation": DENIED,
+            "activity workObject → group": DENIED,
+            "activity annotation → actor": DENIED,
+            "activity annotation → workObject": DENIED,
+            "activity annotation → secondAnnotation": DENIED,
+            "activity annotation → group": DENIED,
+            "activity group → actor": DENIED,
+            "activity group → workObject": DENIED,
+            "activity group → annotation": DENIED,
+            "activity group → secondGroup": DENIED,
+            "connection actor → secondActor": DENIED,
+            "connection actor → workObject": DENIED,
+            "connection actor → annotation": ANNOTATION_LINK,
+            "connection actor → group": DENIED,
+            "connection workObject → actor": DENIED,
+            "connection workObject → secondWorkObject": DENIED,
+            "connection workObject → annotation": ANNOTATION_LINK,
+            "connection workObject → group": DENIED,
+            "connection annotation → actor": DENIED,
+            "connection annotation → workObject": DENIED,
+            "connection annotation → secondAnnotation": DENIED,
+            "connection annotation → group": DENIED,
+            "connection group → actor": DENIED,
+            "connection group → workObject": DENIED,
+            "connection group → annotation": ANNOTATION_LINK,
+            "connection group → secondGroup": DENIED,
+        };
+
+        it.each(RECONNECT_PAIRS)("%s %s → %s", (connection, source, target) => {
             expect(
                 judgeReconnect(
-                    ELEMENTS.actor,
-                    ELEMENTS.workObject,
-                    ELEMENTS.activity,
+                    ELEMENTS[source],
+                    ELEMENTS[target],
+                    ELEMENTS[connection],
                 ),
-            ).toEqual(allowedAs(ElementTypes.ACTIVITY));
-            expect(
-                judgeReconnect(
-                    ELEMENTS.actor,
-                    ELEMENTS.secondActor,
-                    ELEMENTS.activity,
-                ),
-            ).toEqual(DENIED);
+            ).toEqual(verdicts[`${connection} ${source} → ${target}`]);
         });
     });
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import type { Shape } from "diagram-js/lib/model/Types";
+import type { Connection, Shape } from "diagram-js/lib/model/Types";
 import type { Point } from "diagram-js/lib/util/Types";
 import type BendpointMove from "diagram-js/lib/features/bendpoints/BendpointMove";
 import type Dragging from "diagram-js/lib/features/dragging/Dragging";
@@ -12,6 +12,7 @@ import { canvasEvent } from "../../../__tests__/helpers/canvasEvent";
 import {
     addActor,
     addAnnotation,
+    addGroup,
     addWorkObject,
     connect,
 } from "../../../__tests__/helpers/storyBuilder";
@@ -19,7 +20,7 @@ import { ElementTypes } from "../../../story/domain/elementTypes";
 import { isForbiddenAnnotationEdge } from "../../../story/domain/modelingRules";
 
 /**
- * Activities and annotation connections through a real commandStack.
+ * Activities and annotation links through a real commandStack.
  * `DomainStoryRules.spec.ts` checks the verdicts; this checks that modeling and
  * the updater honour them (endpoint ids, cropping, reconnect undo).
  *
@@ -168,42 +169,102 @@ describe("activity connections (browser)", () => {
          */
         it("refuses a bendpoint drag of an activity's end onto an annotation", () => {
             modeler = createTestModeler();
-            modeler.get<Dragging>("dragging").setOptions({ manual: true });
-
             const { actor, workObject } = addHorizontalPair(modeler);
             const annotation = addAnnotation(modeler, {
                 point: { x: 450, y: 450 },
             });
             const activity = connect(modeler, actor, workObject)!;
 
-            const bendpointMove = modeler.get<BendpointMove>("bendpointMove");
-            const dragging = modeler.get<Dragging>("dragging");
-            const waypoints = activity.waypoints;
-            const target = {
-                x: annotation.x + annotation.width / 2,
-                y: annotation.y + annotation.height / 2,
-            };
-
-            // The target-end bendpoint is the last waypoint ⇒ RECONNECT_END.
-            bendpointMove.start(
-                canvasEvent(modeler.canvas, waypoints[waypoints.length - 1]),
-                activity,
-                waypoints.length - 1,
-                undefined,
-            );
-            dragging.hover({
-                element: annotation,
-                gfx: modeler.canvas.getGraphics(annotation),
-            } as never);
-            (dragging.move as (event: unknown) => void)(
-                canvasEvent(modeler.canvas, target),
-            );
-            (dragging.end as () => void)();
+            dragEndpointOnto(modeler, activity, "end", annotation);
 
             expect(activity.source).toBe(actor);
             expect(activity.target).toBe(workObject);
             expect(annotation.incoming).toHaveLength(0);
             expect(annotation.outgoing).toHaveLength(0);
+        });
+
+        /**
+         * A group is never the source of an activity. The end drop is denied
+         * as `actor → group`, so only a group-source guard stops the swap
+         * retry from landing `group → actor`; the start drop asks
+         * `group → work object` directly.
+         */
+        it.each(["start", "end"] as const)(
+            "refuses a bendpoint drag of an activity's %s onto a group",
+            (end) => {
+                modeler = createTestModeler();
+                const { actor, workObject } = addHorizontalPair(modeler);
+                const group = addGroup(modeler, {
+                    point: { x: 300, y: 500 },
+                    width: 300,
+                    height: 200,
+                });
+                const activity = connect(modeler, actor, workObject)!;
+
+                dragEndpointOnto(modeler, activity, end, group);
+
+                expect(activity.source).toBe(actor);
+                expect(activity.target).toBe(workObject);
+                expect(group.incoming).toHaveLength(0);
+                expect(group.outgoing).toHaveLength(0);
+            },
+        );
+
+        it("refuses a bendpoint drag of an annotation link's annotation end onto a group", () => {
+            modeler = createTestModeler();
+            const workObject = addWorkObject(modeler, {
+                point: { x: 150, y: 200 },
+            });
+            const annotation = addAnnotation(modeler, {
+                point: { x: 450, y: 200 },
+            });
+            const group = addGroup(modeler, {
+                point: { x: 300, y: 500 },
+                width: 300,
+                height: 200,
+            });
+            const annotationLink = connect(
+                modeler,
+                workObject,
+                annotation,
+                ElementTypes.CONNECTION,
+            )!;
+
+            dragEndpointOnto(modeler, annotationLink, "end", group);
+
+            expect(annotationLink.source).toBe(workObject);
+            expect(annotationLink.target).toBe(annotation);
+            expect(annotationLink["type"]).toBe(ElementTypes.CONNECTION);
+            expect(group.outgoing).toHaveLength(0);
+        });
+
+        // The counterpart of the refusals above: the drag reaches the rules, and
+        // a group may still be annotated.
+        it("moves an annotation link's start onto a group", () => {
+            modeler = createTestModeler();
+            const workObject = addWorkObject(modeler, {
+                point: { x: 150, y: 200 },
+            });
+            const annotation = addAnnotation(modeler, {
+                point: { x: 450, y: 200 },
+            });
+            const group = addGroup(modeler, {
+                point: { x: 300, y: 500 },
+                width: 300,
+                height: 200,
+            });
+            const annotationLink = connect(
+                modeler,
+                workObject,
+                annotation,
+                ElementTypes.CONNECTION,
+            )!;
+
+            dragEndpointOnto(modeler, annotationLink, "start", group);
+
+            expect(annotationLink.source).toBe(group);
+            expect(annotationLink.target).toBe(annotation);
+            expect(annotationLink.businessObject.source).toBe(group.id);
         });
 
         it("moves the target and has the businessObject follow; undo restores it", () => {
@@ -314,6 +375,42 @@ describe("activity connections (browser)", () => {
         });
     });
 });
+
+/**
+ * Drives the real `BendpointMove` drag, swap retry included, and drops one end
+ * of the connection on the shape's centre. The first waypoint is the start
+ * bendpoint (RECONNECT_START), the last one the end bendpoint (RECONNECT_END).
+ */
+function dragEndpointOnto(
+    current: TestModeler,
+    connection: Connection,
+    end: "start" | "end",
+    shape: Shape,
+): void {
+    const dragging = current.get<Dragging>("dragging");
+    dragging.setOptions({ manual: true });
+    const bendpointMove = current.get<BendpointMove>("bendpointMove");
+    const waypoints = connection.waypoints;
+    const index = end === "start" ? 0 : waypoints.length - 1;
+
+    bendpointMove.start(
+        canvasEvent(current.canvas, waypoints[index]),
+        connection,
+        index,
+        undefined,
+    );
+    dragging.hover({
+        element: shape,
+        gfx: current.canvas.getGraphics(shape),
+    } as never);
+    (dragging.move as (event: unknown) => void)(
+        canvasEvent(current.canvas, {
+            x: shape.x + shape.width / 2,
+            y: shape.y + shape.height / 2,
+        }),
+    );
+    (dragging.end as () => void)();
+}
 
 /** `Rules.allowed` is typed `boolean | null`; connection rules return a type. */
 function typedVerdict(verdict: unknown): { type: ElementTypes } {
