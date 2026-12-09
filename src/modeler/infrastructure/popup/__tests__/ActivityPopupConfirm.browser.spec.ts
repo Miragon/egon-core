@@ -51,6 +51,58 @@ function storyWithAGap() {
 }
 
 /**
+ * Two activities that share sequence number 2, which allows parallel
+ * activities, and one after them at 3.
+ */
+function storyWithParallelActivities() {
+    return aStory()
+        .actor("actor_alice", { icon: TEST_ICON_NAMES.person, label: "Alice" })
+        .workObject("work_invoice", {
+            icon: TEST_ICON_NAMES.document,
+            label: "Invoice",
+            at: { x: 300, y: 0 },
+        })
+        .actor("actor_bob", {
+            icon: TEST_ICON_NAMES.person,
+            label: "Bob",
+            at: { x: 0, y: 250 },
+        })
+        .workObject("work_receipt", {
+            icon: TEST_ICON_NAMES.document,
+            label: "Receipt",
+            at: { x: 300, y: 250 },
+        })
+        .actor("actor_carol", {
+            icon: TEST_ICON_NAMES.person,
+            label: "Carol",
+            at: { x: 0, y: 500 },
+        })
+        .workObject("work_payment", {
+            icon: TEST_ICON_NAMES.document,
+            label: "Payment",
+            at: { x: 300, y: 500 },
+        })
+        .activity("actor_alice", "work_invoice", {
+            id: "activity_writes",
+            label: "writes",
+            number: 2,
+            multipleNumberAllowed: true,
+        })
+        .activity("actor_bob", "work_receipt", {
+            id: "activity_files",
+            label: "files",
+            number: 2,
+            multipleNumberAllowed: true,
+        })
+        .activity("actor_carol", "work_payment", {
+            id: "activity_pays",
+            label: "pays",
+            number: 3,
+        })
+        .toDocument(TEST_ICON_SET);
+}
+
+/**
  * How the activity popup is confirmed, discarded and opened, driven with real
  * pointer and keyboard input. Browser tier: every case imports a story into a
  * real canvas (ADR TST-2).
@@ -64,9 +116,9 @@ describe("activity popup (browser)", () => {
         diagram = undefined;
     });
 
-    async function showStory(): Promise<TestDiagram> {
+    async function showStory(story = storyWithAGap()): Promise<TestDiagram> {
         diagram = await createTestDiagram();
-        diagram.client.import(storyWithAGap());
+        diagram.client.import(story);
         return diagram;
     }
 
@@ -105,6 +157,10 @@ describe("activity popup (browser)", () => {
         await userEvent.click(hitArea(id), { force: true } as never);
     }
 
+    function directEditingIsActive(): boolean {
+        return diagram!.services.get<DirectEditing>("directEditing").isActive();
+    }
+
     function button(text: string): HTMLElement {
         return Array.from(popup()!.querySelectorAll("button")).find(
             (candidate) => candidate.textContent?.trim() === text,
@@ -127,6 +183,23 @@ describe("activity popup (browser)", () => {
 
             expect(activity("activity_writes").name).toBe("writes down");
             expect(activity("activity_files").number).toBe(3);
+        });
+    });
+
+    describe("an allowance-only change", () => {
+        it("moves the other activities on when parallel activities stop being allowed", async () => {
+            await showStory(storyWithParallelActivities());
+            await openPopup("activity_writes");
+
+            await userEvent.click(popupInput("multiple"));
+            await userEvent.keyboard("{Enter}");
+
+            expect(activity("activity_writes").number).toBe(2);
+            expect(activity("activity_writes").multipleNumberAllowed).toBe(
+                false,
+            );
+            expect(activity("activity_files").number).toBe(3);
+            expect(activity("activity_pays").number).toBe(4);
         });
     });
 
@@ -246,6 +319,16 @@ describe("activity popup (browser)", () => {
             await expect
                 .poll(() => document.activeElement)
                 .toBe(popupInput("label"));
+        });
+
+        it("opens the label editor on a selected actor, not the popup", async () => {
+            await showStory();
+            await select("actor_alice");
+
+            await userEvent.keyboard("e");
+
+            expect(directEditingIsActive()).toBe(true);
+            expect(popup()).toBeNull();
         });
 
         it.each([
