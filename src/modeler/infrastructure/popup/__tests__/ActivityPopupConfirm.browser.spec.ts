@@ -3,6 +3,7 @@ import "../../../../styles.scss";
 
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
+import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { DirectEditing } from "diagram-js-direct-editing";
 
@@ -99,6 +100,10 @@ describe("activity popup (browser)", () => {
             .toBe(popupInput("label"));
     }
 
+    function canUndo(): boolean {
+        return diagram!.services.get<CommandStack>("commandStack").canUndo();
+    }
+
     describe("a label-only change", () => {
         it("keeps the sequence numbers of the other activities", async () => {
             await showStory();
@@ -111,6 +116,75 @@ describe("activity popup (browser)", () => {
 
             expect(activity("activity_writes").name).toBe("writes down");
             expect(activity("activity_files").number).toBe(3);
+        });
+    });
+
+    describe("the keyboard", () => {
+        it("confirms with Enter the sequence number typed into its field", async () => {
+            await showStory();
+            await openPopup("activity_writes");
+            await userEvent.clear(popupInput("index"));
+
+            await userEvent.type(popupInput("index"), "12{Enter}");
+
+            expect(popup()).toBeNull();
+            expect(activity("activity_writes").number).toBe(12);
+            expect(activity("activity_writes").name).toBe("writes");
+        });
+
+        it("confirms with Enter the label typed into its field", async () => {
+            await showStory();
+            await openPopup("activity_writes");
+
+            await userEvent.type(popupInput("label"), " down{Enter}");
+
+            expect(popup()).toBeNull();
+            expect(activity("activity_writes").name).toBe("writes down");
+        });
+
+        it("leaves Enter on the Cancel button to that button", async () => {
+            await showStory();
+            await openPopup("activity_writes");
+            await userEvent.type(popupInput("label"), " down");
+            const cancel = Array.from(popup()!.querySelectorAll("button")).find(
+                (button) => button.textContent?.trim() === "Cancel",
+            )!;
+            cancel.focus();
+
+            await userEvent.keyboard("{Enter}");
+
+            expect(popup()).toBeNull();
+            expect(activity("activity_writes").name).toBe("writes");
+        });
+
+        it("discards with Escape what was typed", async () => {
+            const { events } = await showStory();
+            await openPopup("activity_writes");
+            await userEvent.type(popupInput("label"), " down");
+
+            await events.none("story.changed", () =>
+                userEvent.keyboard("{Escape}"),
+            );
+
+            expect(popup()).toBeNull();
+            expect(activity("activity_writes").name).toBe("writes");
+            expect(canUndo()).toBe(false);
+        });
+    });
+
+    describe("a click outside", () => {
+        it("adds no undo step and tells the host nothing when nothing changed", async () => {
+            const { container, events } = await showStory();
+            await openPopup("activity_writes");
+
+            await events.none("story.changed", () =>
+                userEvent.click(container, {
+                    position: { x: 5, y: 5 },
+                } as never),
+            );
+
+            expect(popup()).toBeNull();
+            expect(canUndo()).toBe(false);
         });
     });
 

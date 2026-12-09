@@ -38,6 +38,20 @@ export default function PopupMenu(props: PopupProps) {
         onUpdate(label, index, isMultiple);
     };
 
+    // A focused button acts on Enter itself, so Cancel never confirms.
+    const handleKeyDown = (event: KeyboardEvent) => {
+        if (
+            event.key === "Enter" &&
+            !(event.target instanceof HTMLButtonElement)
+        ) {
+            event.preventDefault();
+            handleUpdate();
+        } else if (event.key === "Escape") {
+            event.preventDefault();
+            onCancel();
+        }
+    };
+
     const handleMultipleChange = (event: any) => {
         setIsMultiple(event.target.checked);
     };
@@ -64,6 +78,7 @@ export default function PopupMenu(props: PopupProps) {
 
     return html`
         <div
+            onKeyDown=${handleKeyDown}
             style="z-index: 9999; 
             position: absolute; 
             top: ${y}px; 
