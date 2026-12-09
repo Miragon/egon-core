@@ -9,8 +9,8 @@ import { passThroughIconSanitizer } from "../../../__tests__/helpers/passThrough
 
 /**
  * No canvas: the service only reads `ElementRegistryService`, so a stub is
- * enough. `IconDictionaryService` is real because the `data:image/svg+xml,`
- * prefixing depends on its ""-on-miss contract.
+ * enough. `IconDictionaryService` is real because turning artwork into a
+ * `data:image/svg+xml,` URL depends on its ""-on-miss contract.
  */
 
 /** The style-sheet port is irrelevant here; icons are only ever read back. */
@@ -109,7 +109,7 @@ describe("LabelDictionaryService", () => {
                 {
                     name: "invoice",
                     originalName: "invoice",
-                    icon: "data:image/svg+xml,<svg/>",
+                    icon: "data:image/svg+xml,%3Csvg%2F%3E",
                 },
             ]);
         });
@@ -122,7 +122,7 @@ describe("LabelDictionaryService", () => {
             ]);
         });
 
-        it("prefixes raw SVG source but leaves a data URL untouched", () => {
+        it("turns raw SVG artwork into a data URL but leaves a data URL untouched", () => {
             const { service, iconDictionaryService } = makeSut([
                 workObject("Raw", "raw"),
                 workObject("Encoded", "encoded"),
@@ -138,8 +138,22 @@ describe("LabelDictionaryService", () => {
                     .getDictionary()
                     .workObjects.map((entry) => [entry.name, entry.icon]),
             );
-            expect(icons["raw"]).toBe("data:image/svg+xml,<svg/>");
+            expect(icons["raw"]).toBe("data:image/svg+xml,%3Csvg%2F%3E");
             expect(icons["encoded"]).toBe("data:image/png;base64,AAA");
+        });
+
+        it("percent-encodes raw SVG artwork, so a # in a color stays in the picture instead of starting a URL fragment", () => {
+            const { service, iconDictionaryService } = makeSut([
+                workObject("Red", "alert"),
+            ]);
+            iconDictionaryService.addIMGToIconDictionary(
+                '<svg fill="#ff0000"/>',
+                "Red",
+            );
+
+            expect(service.getDictionary().workObjects[0]!.icon).toBe(
+                "data:image/svg+xml,%3Csvg%20fill%3D%22%23ff0000%22%2F%3E",
+            );
         });
 
         it("sorts case-insensitively", () => {

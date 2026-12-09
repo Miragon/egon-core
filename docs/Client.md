@@ -565,7 +565,10 @@ renameLabels(changes: readonly LabelRename[]): readonly string[]
 The dictionary is a detached current snapshot with `activities` and
 `workObjects` arrays. Entries are deduplicated by exact label text and sorted
 case-insensitively. A work-object entry may include representative `icon`
-artwork; missing artwork never hides the label.
+artwork as a data URL that an `<img>` can load: SVG artwork is
+percent-encoded, so a `#` in it, as in `fill="#ff0000"`, stays part of the
+picture; image artwork keeps its own data URL. Missing artwork never hides the
+label.
 
 Each rename is `{ category: "activity" | "workObject", originalName, name }`.
 All matches are resolved before changes begin, so swaps and chains are
