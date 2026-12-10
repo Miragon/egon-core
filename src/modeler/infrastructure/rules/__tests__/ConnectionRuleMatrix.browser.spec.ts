@@ -235,8 +235,9 @@ function connectEntry(session: Session): HTMLElement | null {
 }
 
 function describeEndpoints({ type, source, target }: Endpoints): string {
-    const kind = type === ACTIVITY ? "an activity" : "an annotation link";
-    return `${kind} ${source} → ${target}`;
+    const elementType =
+        type === ACTIVITY ? "an activity" : "an annotation link";
+    return `${elementType} ${source} → ${target}`;
 }
 
 interface ReconnectCase {
