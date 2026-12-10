@@ -50,6 +50,7 @@ describe("DomainStoryPopupService", () => {
         const canvas = {
             viewbox: () => ({ x: 0, y: 0, scale: 1 }),
             getContainer: () => container,
+            restoreFocus: () => {},
         } as unknown as Canvas;
         const elementRegistryService = {
             getActivityFromActorById: () =>

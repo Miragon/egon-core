@@ -8,6 +8,7 @@ import { ElementRegistryService } from "../../service/ElementRegistryService";
 import { changesActivity } from "../../../story/domain/activityEdit";
 import Canvas from "diagram-js/lib/core/Canvas";
 import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
+import type { ElementLike } from "diagram-js/lib/model/Types";
 import type {
     ActivityPopupFocus,
     SuspendedActivityPopup,
@@ -51,10 +52,7 @@ export class DomainStoryPopupService {
         private readonly elementRegistry: ElementRegistry,
     ) {
         this.eventBus.on("element.dblclick", (event: any) => {
-            const { element } = event;
-            if (isActivity(element)) {
-                this.open(element);
-            }
+            this.openIfActivity(event.element);
         });
         this.eventBus.on("diagram.destroy", this.destroy);
     }
@@ -114,6 +112,15 @@ export class DomainStoryPopupService {
                 ? { field: "label" as const, selection: undefined }
                 : focus;
         this.show(activity, reopened, keptFocus, false);
+    }
+
+    /** Reports whether `element` is an activity, which the popup then edits. */
+    openIfActivity(element: ElementLike): boolean {
+        if (!isActivity(element)) {
+            return false;
+        }
+        this.open(element as ActivityCanvasObject);
+        return true;
     }
 
     open(element: ActivityCanvasObject) {
@@ -197,7 +204,15 @@ export class DomainStoryPopupService {
         }, 0);
     }
 
-    private close() {
+    /**
+     * Closes the open popup without confirming it. A popup that held the
+     * focus hands it back to the canvas, where diagram-js listens for its
+     * keyboard shortcuts (ADR EDT-8).
+     */
+    close() {
+        const heldFocus =
+            this.popupElement?.contains(document.activeElement) ?? false;
+
         if (this.outsideClickRegistrationTimer !== null) {
             clearTimeout(this.outsideClickRegistrationTimer);
             this.outsideClickRegistrationTimer = null;
@@ -215,6 +230,12 @@ export class DomainStoryPopupService {
         this.openActivity = null;
         this.openedWith = null;
         this.currentUpdateCallback = null;
+
+        if (heldFocus) {
+            // Debounced, and only while the body has the focus, so a
+            // popup reopened at once or a click elsewhere keeps it.
+            this.canvas.restoreFocus();
+        }
     }
 
     private destroy = () => {

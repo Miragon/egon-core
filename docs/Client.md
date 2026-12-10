@@ -602,8 +602,10 @@ interface ReplayState {
 ```
 
 Starting shows the first step. Empty/non-replayable stories remain inactive;
-navigation clamps at both ends. Starting closes transient direct editing,
-selection/context-pad, and color-picker UI. A successful import, any
+navigation clamps at both ends. Starting closes the label editor, the
+activity popup, the selection and context pad, and the color picker; what the
+user typed into the label editor or the activity popup is discarded, not
+committed. A successful import, any
 modeling/undo/redo command, or destruction stops replay and restores normal
 presentation without changing geometry or history. Failed imports preserve it.
 

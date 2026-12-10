@@ -6,6 +6,7 @@ import Selection from "diagram-js/lib/features/selection/Selection";
 import LassoTool from "diagram-js/lib/features/lasso-tool/LassoTool";
 import HandTool from "diagram-js/lib/features/hand-tool/HandTool";
 import { DirectEditing } from "diagram-js-direct-editing";
+import { DomainStoryPopupService } from "../popup/DomainStoryPopupService";
 
 export class DomainStoryEditorActions {
     static $inject: string[] = [
@@ -17,6 +18,7 @@ export class DomainStoryEditorActions {
         "lassoTool",
         "handTool",
         "directEditing",
+        "domainStoryNumberingUi",
     ];
 
     constructor(
@@ -28,6 +30,7 @@ export class DomainStoryEditorActions {
         private readonly lassoTool: LassoTool,
         private readonly handTool: HandTool,
         private readonly directEditing: DirectEditing,
+        private readonly activityPopup: DomainStoryPopupService,
     ) {
         const actions = {
             selectElements: this.selectAll(),
@@ -73,12 +76,16 @@ export class DomainStoryEditorActions {
         };
     }
 
+    /**
+     * An activity is edited in the activity popup, as on a double-click
+     * (ADR EDT-8).
+     */
     private activateDirectEditing(): () => void {
         return () => {
-            const currentSelection = this.selection.get();
+            const [selected] = this.selection.get();
 
-            if (currentSelection.length) {
-                this.directEditing.activate(currentSelection[0]);
+            if (selected && !this.activityPopup.openIfActivity(selected)) {
+                this.directEditing.activate(selected);
             }
         };
     }

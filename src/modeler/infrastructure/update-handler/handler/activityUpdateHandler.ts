@@ -7,6 +7,7 @@ import { ElementRegistryService } from "../../../service/ElementRegistryService"
 import { ActivityCanvasObject } from "../../../../story/domain/canvasObject";
 import { restoredNumberAssignments } from "../../../../story/domain/activityNumbering";
 import { isActor } from "../../../../story/domain/elementPredicates";
+import { changesNumbering } from "../../../../story/domain/activityEdit";
 import {
     LiveWaypoint,
     waypointRecord,
@@ -74,7 +75,23 @@ export class ActivityChangedHandler implements CommandHandler {
                 this.numberingRegistry.generateAutomaticNumber();
         }
 
-        if (context.newNumber) {
+        // Compares with the `preExecute` snapshot, which redo keeps, because
+        // the cascade compacts gaps above the number even when it stays.
+        if (
+            context.newNumber &&
+            changesNumbering(
+                {
+                    number: context.oldNumber,
+                    multipleNumberAllowed: context.oldMultipleNumberAllowed,
+                },
+                {
+                    label: context.newLabel,
+                    sequenceNumber: context.newNumber,
+                    allowsParallelActivities:
+                        businessObject.multipleNumberAllowed,
+                },
+            )
+        ) {
             this.numberingRegistry.updateExistingNumbersAtEditing(activities, {
                 id: businessObject.id,
                 number: context.newNumber,

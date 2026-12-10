@@ -210,7 +210,9 @@ label layout.
 - History: 2026-09-11 decided (ADR 0034); 2026-12-07 an import that fails
   after it cleared the live canvas stops the replay too, and a replay ends
   without a mark left on the story an import drew again in the same canvas
-  ([ARC-8](architecture.md#arc-8))
+  ([ARC-8](architecture.md#arc-8)); 2026-12-09 starting a replay also
+  closes the activity popup, whose next outside click otherwise committed it
+  and ended the replay
 
 **Context.** Upstream replay mixes Angular signals, snackbars, timers, and
 document-wide DOM queries with the story traversal. The core needs
@@ -232,8 +234,9 @@ on one page must not affect each other.
 - The public controls are start, stop, next, previous, seek, and toggle
   groups. They are synchronous and return the new state. `replay.changed`
   publishes a detached copy of the state.
-- Starting a replay closes direct editing, the selection and context pad, and
-  the color picker.
+- Starting a replay closes the label editor, the selection and context pad,
+  the color picker, and the activity popup. What the user typed into the
+  label editor or the activity popup is discarded, not committed.
 - Any command or history change, a successful import, or `destroy()` stops the
   replay. So does an import that fails after it cleared the live canvas,
   because the replay's steps name the elements the clear removed
@@ -458,3 +461,54 @@ input.
 - An interaction on an element whose id an import reuses for another element
   reopens there if that element takes it. This is accepted, because ids are
   stable across re-imports of one document.
+
+## <a id="edt-8"></a>EDT-8 — The activity popup edits an activity; only a numbering change renumbers
+
+- Status: accepted
+- History: 2026-12-09 decided and accepted, when the popup stole the focus
+  from the sequence number field, a label-only edit renumbered other
+  activities, a replay left the popup open, and `E` opened the label editor
+  on an activity
+- Enforced by: `ActivityPopupConfirm.browser.spec.ts`,
+  `ActivityPopupFocus.browser.spec.ts`, `activityEdit.spec.ts`
+
+**Context.** The activity popup is the only place where the user sets the
+sequence number of an activity and whether parallel activities may share
+it. The label editor has no box for an activity. Confirming the popup ran
+the renumbering cascade whenever the activity had a sequence number, and
+that cascade also closes gaps above the number, so a new label on one
+activity could change the sequence numbers of others.
+
+**Decision.**
+
+- An activity is edited in the activity popup, opened by a double-click or
+  by `E` on the selected activity. Every other element keeps the label
+  editor.
+- The popup puts the focus into the label field once, when it opens. After
+  that, the focus stays where the user puts it. When it closes while it
+  holds the focus, it hands the focus back to the canvas, as the label
+  editor does, so the keyboard shortcuts work again at once.
+- Update, Enter in one of its fields, and a click outside confirm it.
+  Cancel and Escape discard it, and so does a replay start
+  ([EDT-4](#edt-4)). A host's view change or an import suspends it
+  ([EDT-7](#edt-7)).
+- Confirming it changes other activities only when the sequence number or
+  the allowance for parallel activities changed
+  (`story/domain/activityEdit.ts`). A label-only edit renumbers nothing,
+  not even across a gap, and an unchanged confirmation runs no command
+  ([EDT-5](#edt-5)).
+
+**Rejected alternatives.**
+
+- **Close gaps on every confirmation:** the user would see sequence numbers
+  they never touched change after editing a label, and a gap the user left
+  on purpose would vanish.
+
+**Consequences.**
+
+- A gap in the numbering stays until the user sets a sequence number below
+  it, or a new activity takes the free number; replay plays it as it is
+  ([EDT-4](#edt-4)).
+- Turning the allowance for parallel activities off on a shared sequence
+  number still moves the other activities that share it to the next
+  sequence number, and the activities after them along.
