@@ -3,7 +3,9 @@ import "../../../../styles.scss";
 
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
+import type Canvas from "diagram-js/lib/core/Canvas";
 import type EventBus from "diagram-js/lib/core/EventBus";
+import type { Rect } from "diagram-js/lib/util/Types";
 
 import {
     createTestDiagram,
@@ -26,6 +28,11 @@ import { importFixture } from "../../../../__tests__/helpers/importFixture";
 
 const TYPED = "Moviegoer at noon";
 const HOST_VIEW = { x: 120, y: 80, width: 640, height: 480 };
+/**
+ * Zoomed in on the moviegoer of the story aligned to the origin, so the
+ * cashier lies outside the view.
+ */
+const ON_THE_ALIGNED_MOVIEGOER = { x: 100, y: 25, width: 400, height: 300 };
 
 interface Outcome {
     /** The text in the open label editor, `null` when none is open. */
@@ -117,6 +124,23 @@ async function openActivityPopup(story: Story, typed: string): Promise<void> {
     await userEvent.fill(popupLabelField(diagram), typed);
 }
 
+/** The box around every element of the story, in canvas coordinates. */
+function storyBounds(diagram: TestDiagram): Rect {
+    const { x, y, width, height } = diagram.services
+        .get<Canvas>("canvas")
+        .viewbox().inner;
+    return { x, y, width, height };
+}
+
+function shows(view: Rect, box: Rect): boolean {
+    return (
+        box.x >= view.x &&
+        box.y >= view.y &&
+        box.x + box.width <= view.x + view.width &&
+        box.y + box.height <= view.y + view.height
+    );
+}
+
 /**
  * Resolves once the browser has rendered `count` frames, so a focus the
  * browser takes from an element it no longer renders has been taken.
@@ -136,13 +160,23 @@ describe("an interaction the user has open while the host's container has no siz
         diagram = undefined;
     });
 
-    /** The cinema story in an 800 × 600 container that has reported its size. */
-    async function cinemaStory({ aligned = false } = {}): Promise<Story> {
+    /**
+     * The cinema story in an 800 × 600 container that has reported its size,
+     * aligned to the origin when `aligned` is set, and showing `view` when
+     * one is given.
+     */
+    async function cinemaStory({
+        aligned = false,
+        view,
+    }: { aligned?: boolean; view?: Rect } = {}): Promise<Story> {
         const created = await createTestDiagram();
         diagram = created;
         created.client.import(importFixture("egn_cinema_story.egn.json"));
         if (aligned) {
             created.client.alignToOrigin();
+        }
+        if (view) {
+            created.client.setViewport(view);
         }
         await renderedFrames(2);
         await created.events.flush();
@@ -231,7 +265,16 @@ describe("an interaction the user has open while the host's container has no siz
         });
 
         it("stays open when the fit a host asked for while the container had no size runs", async () => {
-            const story = await cinemaStory({ aligned: true });
+            // Aligned already, so the align that comes with the fit leaves
+            // the story as it is and changes nothing but the view.
+            const story = await cinemaStory({
+                aligned: true,
+                view: ON_THE_ALIGNED_MOVIEGOER,
+            });
+            const wholeStory = storyBounds(story.diagram);
+            expect(shows(story.diagram.client.getViewport(), wholeStory)).toBe(
+                false,
+            );
             await openLabelEditor(story);
             await collapseWithLabelEditor(story);
             story.diagram.client.fitToScreen();
@@ -239,6 +282,9 @@ describe("an interaction the user has open while the host's container has no siz
 
             await expand(story);
 
+            expect(shows(story.diagram.client.getViewport(), wholeStory)).toBe(
+                true,
+            );
             expect(await story.outcome()).toEqual(UNCOMMITTED);
         });
 
