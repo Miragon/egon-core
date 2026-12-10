@@ -7,7 +7,10 @@ export default defineConfig({
     testDir: "./demo/__tests__",
     fullyParallel: false,
     workers: 1,
+    // In CI a journey that passes only on its retry fails the run. The retry
+    // stays so the report tells a flaky journey from a broken one (ADR TST-3).
     retries: process.env["CI"] ? 1 : 0,
+    failOnFlakyTests: Boolean(process.env["CI"]),
     outputDir: process.env["EGON_PLAYWRIGHT_OUTPUT_DIR"] ?? "test-results",
     reporter:
         process.env["CI"] || htmlOutput

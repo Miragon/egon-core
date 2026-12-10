@@ -9,6 +9,9 @@ export type ExportedElement = {
     source?: string;
     target?: string;
     pickedColor?: string;
+    parent?: string;
+    x?: number;
+    y?: number;
 };
 
 export type ExportedStory = {
@@ -19,6 +22,9 @@ export type ExportedStory = {
     };
     domainStory: { businessObjects: ExportedElement[] };
 };
+
+export const primaryModifier =
+    process.platform === "darwin" ? "Meta" : "Control";
 
 export const canvas = (page: Page) => page.getByLabel("Domain story canvas");
 
@@ -41,6 +47,17 @@ export async function clickDiagramElement(page: Page, elementId: string) {
     );
 }
 
+/**
+ * diagram-js binds its keyboard to the canvas, so a key only reaches it after
+ * a click there. The default spot is empty background in every journey.
+ */
+export async function focusCanvas(
+    page: Page,
+    position: { x: number; y: number } = { x: 800, y: 500 },
+) {
+    await canvas(page).locator(".djs-container > svg").click({ position });
+}
+
 export async function openDemo(page: Page) {
     await page.goto("/");
     await expect(page.getByRole("status")).toHaveText("Editor ready.");
@@ -55,7 +72,7 @@ export async function openDemo(page: Page) {
 
 export async function createShape(
     page: Page,
-    title: "Create Person" | "Create Document",
+    title: "Create Person" | "Create Document" | "Create group",
     position: { x: number; y: number },
 ) {
     const idsBefore = await canvas(page)
@@ -130,11 +147,13 @@ export async function openActivityPopup(page: Page, activityId: string) {
 }
 
 export async function exportStory(page: Page): Promise<ExportedStory> {
+    // Wait on the panel, not on the status line: a debounced story.changed
+    // from the user action before may overwrite the export message.
+    const panel = page.getByLabel("Story JSON");
+    await panel.fill("");
     await page.getByRole("button", { name: "Export JSON" }).click();
-    await expect(page.getByRole("status")).toHaveText(
-        "Story exported to the JSON panel.",
-    );
-    return JSON.parse(await page.getByLabel("Story JSON").inputValue());
+    await expect(panel).not.toHaveValue("");
+    return JSON.parse(await panel.inputValue());
 }
 
 export async function activityIds(page: Page) {
