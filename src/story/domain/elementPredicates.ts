@@ -1,9 +1,9 @@
 import { ElementTypes } from "./elementTypes";
 
 /**
- * Element-family predicates. They match the type prefix because actor and
- * work-object types carry the icon name as a suffix
- * (`domainStory:actorPerson`).
+ * Element-type predicates. Actors and work objects match the type prefix
+ * because their types carry the icon name as a suffix
+ * (`domainStory:actorPerson`); the other element types have exactly one type.
  */
 
 /** The namespace every Domain Storytelling type shares; no enum member owns it. */
@@ -35,19 +35,19 @@ export function isWorkObject(element: TypedElement): boolean {
 }
 
 export function isActivity(element: TypedElement): boolean {
-    return element?.type?.startsWith(ElementTypes.ACTIVITY) ?? false;
+    return element?.type === ElementTypes.ACTIVITY;
 }
 
 export function isConnection(element: TypedElement): boolean {
-    return element?.type?.startsWith(ElementTypes.CONNECTION) ?? false;
+    return element?.type === ElementTypes.CONNECTION;
 }
 
 export function isAnnotation(element: TypedElement): boolean {
-    return element?.type?.startsWith(ElementTypes.TEXTANNOTATION) ?? false;
+    return element?.type === ElementTypes.TEXTANNOTATION;
 }
 
 export function isGroup(element: TypedElement): boolean {
-    return element?.type?.startsWith(ElementTypes.GROUP) ?? false;
+    return element?.type === ElementTypes.GROUP;
 }
 
 /**
