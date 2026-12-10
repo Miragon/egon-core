@@ -152,14 +152,14 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
             entries.set(...this.addTextAnnotation());
             entries = new Map([...entries, ...this.addActors()]);
             entries = new Map([...entries, ...this.addWorkObjects()]);
-            entries.set(...this.addChangeWorkObjectTypeMenu());
+            entries.set(...this.addChangeIconMenu());
         } else if (isActor(element)) {
             this.addDelete(entries, [element]);
             this.addColorChange(entries);
             entries.set(...this.addConnectWithActivity());
             entries.set(...this.addTextAnnotation());
             entries = new Map([...entries, ...this.addWorkObjects()]);
-            entries.set(...this.addChangeActorTypeMenu());
+            entries.set(...this.addChangeIconMenu());
         } else if (isGroup(element)) {
             entries.set(...this.addDeleteGroupWithoutChildren());
             entries.set(...this.addTextAnnotation());
@@ -272,7 +272,11 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
         ];
     }
 
-    private addChangeActorTypeMenu(): [string, ContextPadEntry<any>] {
+    /**
+     * One entry for actors and work objects: the replace menu decides which
+     * icons it offers.
+     */
+    private addChangeIconMenu(): [string, ContextPadEntry<any>] {
         return [
             "replace",
             {
@@ -383,31 +387,6 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
             );
         });
         return entries;
-    }
-
-    private addChangeWorkObjectTypeMenu(): [string, ContextPadEntry<any>] {
-        return [
-            "replace",
-            {
-                group: "edit",
-                className: "bpmn-icon-screw-wrench",
-                title: this.translate("Change type"),
-                action: {
-                    click: (event: any, element: ContextPadTarget) => {
-                        const position = assign(
-                            this.getReplaceMenuPosition() ?? {
-                                x: event.x,
-                                y: event.y,
-                            },
-                            {
-                                cursor: { x: event.x, y: event.y },
-                            },
-                        );
-                        this.popupMenu.open(element, "ds-replace", position);
-                    },
-                },
-            },
-        ];
     }
 
     /**

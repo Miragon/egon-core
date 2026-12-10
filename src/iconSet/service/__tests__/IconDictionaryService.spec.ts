@@ -93,7 +93,11 @@ describe("IconDictionaryService CSS class generation", () => {
                 passThroughIconSanitizer,
             );
 
-            serviceA.addIMGToIconDictionary("<svg/>", "onlyInA");
+            serviceA.upsertIconForType(
+                ElementTypes.WORKOBJECT,
+                "onlyInA",
+                "<svg/>",
+            );
 
             expect(serviceA.getFullDictionary().has("onlyInA")).toBe(true);
             expect(serviceB.getFullDictionary().has("onlyInA")).toBe(false);
@@ -102,8 +106,9 @@ describe("IconDictionaryService CSS class generation", () => {
     });
 
     /**
-     * An icon registered only via registerIconForType bypasses the pool and
-     * must still resolve through the selected-dictionary fallback.
+     * An icon set selected before the host registrations are restored keeps
+     * icons the restored catalog lacks; they must still resolve through the
+     * selected-dictionary fallback.
      */
     describe("getIconSource fallback resolution", () => {
         it("returns '' for a name that is in no dictionary", () => {
@@ -121,10 +126,14 @@ describe("IconDictionaryService CSS class generation", () => {
                 passThroughIconSanitizer,
             );
 
-            service.registerIconForType(
-                ElementTypes.WORKOBJECT,
-                "onlySelected",
-                "<svg/>",
+            service.importDocumentIconSet(
+                iconSet({}, { onlySelected: "<svg/>" }, "story A"),
+            );
+            service.restoreHostRegistrations(
+                new IconDictionaryService(
+                    new RecordingStyleSheetPort(),
+                    passThroughIconSanitizer,
+                ).hostRegistrations(),
             );
 
             expect(service.getFullDictionary().has("onlySelected")).toBe(false);
@@ -499,46 +508,32 @@ describe("IconDictionaryService CSS class generation", () => {
     });
 
     describe("type validation", () => {
-        it.each(["register", "unregister"])(
-            "throws before mutating dictionaries on unsupported %s",
-            (operation) => {
-                const service = new IconDictionaryService(
-                    new RecordingStyleSheetPort(),
-                    passThroughIconSanitizer,
-                );
-                service.updateIconRegistries(
-                    iconSet(
-                        { Person: "<svg>person</svg>" },
-                        { Document: "<svg>document</svg>" },
-                    ),
-                );
-                const actorsBefore = service.getActorsDictionary().toRecord();
-                const workObjectsBefore = service
-                    .getWorkObjectsDictionary()
-                    .toRecord();
+        it("throws before mutating dictionaries on unsupported unregister", () => {
+            const service = new IconDictionaryService(
+                new RecordingStyleSheetPort(),
+                passThroughIconSanitizer,
+            );
+            service.updateIconRegistries(
+                iconSet(
+                    { Person: "<svg>person</svg>" },
+                    { Document: "<svg>document</svg>" },
+                ),
+            );
+            const actorsBefore = service.getActorsDictionary().toRecord();
+            const workObjectsBefore = service
+                .getWorkObjectsDictionary()
+                .toRecord();
 
-                expect(() => {
-                    if (operation === "register") {
-                        service.registerIconForType(
-                            ElementTypes.ACTIVITY,
-                            "Invalid",
-                            "<svg/>",
-                        );
-                    } else {
-                        service.unregisterIconForType(
-                            ElementTypes.ACTIVITY,
-                            "Person",
-                        );
-                    }
-                }).toThrow("Unsupported icon element type");
-                expect(service.getActorsDictionary().toRecord()).toEqual(
-                    actorsBefore,
-                );
-                expect(service.getWorkObjectsDictionary().toRecord()).toEqual(
-                    workObjectsBefore,
-                );
-            },
-        );
+            expect(() =>
+                service.unregisterIconForType(ElementTypes.ACTIVITY, "Person"),
+            ).toThrow("Unsupported icon element type");
+            expect(service.getActorsDictionary().toRecord()).toEqual(
+                actorsBefore,
+            );
+            expect(service.getWorkObjectsDictionary().toRecord()).toEqual(
+                workObjectsBefore,
+            );
+        });
 
         it("keeps unsupported read-only lookup behavior", () => {
             const service = new IconDictionaryService(
@@ -582,23 +577,17 @@ describe("IconDictionaryService icon-content boundary", () => {
         expect(service.getActorsDictionary().get("Person")).toBe(stored);
     });
 
-    it("sanitizes direct registration, custom-pool addition, and CSS publication", () => {
+    it("sanitizes CSS publication", () => {
         const port = new RecordingStyleSheetPort();
         const service = new IconDictionaryService(
             port,
             new DomPurifyIconSanitizer(),
         );
 
-        const added = service.addIMGToIconDictionary(unsafe, "Added");
-        service.registerIconForType(ElementTypes.ACTOR, "Registered", unsafe);
         const directCss = new Dictionary<string>();
         directCss.set("Published", unsafe);
         service.addIconsToCss(directCss);
 
-        expect(added).not.toMatch(/onload|script|__egonExecuted/);
-        expect(service.getIconSource("Registered")).not.toMatch(
-            /onload|script|__egonExecuted/,
-        );
         expect(port.calls.at(-1)?.[1]).not.toMatch(
             /onload|script|__egonExecuted/,
         );
@@ -683,7 +672,9 @@ describe("IconDictionaryService host registrations and story documents (ADR ICO-
         service.updateIconRegistries(
             iconSet({ Person: "<person/>" }, { Document: "<doc/>" }, "host"),
         );
-        service.setIconSet(iconSet({ Boss: "<boss/>" }, {}, "story A"));
+        service.importDocumentIconSet(
+            iconSet({ Boss: "<boss/>" }, {}, "story A"),
+        );
 
         const selected = service.importDocumentIconSet(undefined);
 

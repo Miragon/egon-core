@@ -55,9 +55,10 @@ describe("popup and version banner canvas ownership (browser)", () => {
         const cinema = importFixture<DomainStoryDocument>(
             "egn_cinema_story.egn.json",
         );
-        modeler
-            .get<DomainStoryImportService>("domainStoryImportService")
-            .import(JSON.stringify(cinema));
+        const importer = modeler.get<DomainStoryImportService>(
+            "domainStoryImportService",
+        );
+        importer.materialize(importer.prepare(JSON.stringify(cinema)));
     }
 
     it("positions a real popup from the canvas origin under pan and zoom", () => {

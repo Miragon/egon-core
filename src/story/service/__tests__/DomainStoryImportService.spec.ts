@@ -131,6 +131,11 @@ const ICON_SET = {
     workObjects: { Document: "<svg/>", Call: "<svg/>" },
 };
 
+/** Prepares and draws a story document, as an import into a cleared session does. */
+function importStory(service: DomainStoryImportService, story: unknown): void {
+    service.materialize(service.prepare(story));
+}
+
 /** Serializes a v4 export file; `story` overrides the `domainStory` fields. */
 function storyFile(businessObjects: any[], story: Record<string, any> = {}) {
     return JSON.stringify({
@@ -237,9 +242,10 @@ describe("DomainStoryImportService icon-name preparation", () => {
 
     it("uses retained custom-icon names without changing the active pool", () => {
         const harness = makeHarness();
-        harness.iconDictionaryService.addIMGToIconDictionary(
-            "<svg data-icon='retained'/>",
+        harness.iconDictionaryService.upsertIconForType(
+            ElementTypes.ACTOR,
             "Retained-Icon",
+            "<svg data-icon='retained'/>",
         );
         const poolBefore = harness.iconDictionaryService
             .getFullDictionary()
@@ -316,7 +322,7 @@ describe("DomainStoryImportService icon set of the story document (ADR ICO-7)", 
                 workObjects: {},
             }),
         );
-        harness.iconDictionaryService.setIconSet({
+        harness.iconDictionaryService.importDocumentIconSet({
             name: "story A",
             actors: new Dictionary<string>(),
             workObjects: new Dictionary<string>(),
@@ -352,7 +358,8 @@ describe("DomainStoryImportService insertion order", () => {
     it("adds the group first, then the remaining shapes, then the connections", () => {
         const harness = makeHarness();
 
-        harness.service.import(
+        importStory(
+            harness.service,
             storyFile([
                 activity("connection_1", "shape_actor", "shape_work"),
                 actor("shape_actor"),
@@ -372,7 +379,8 @@ describe("DomainStoryImportService insertion order", () => {
     it("parents a group child onto the group shape without a parentIndex", () => {
         const harness = makeHarness();
 
-        harness.service.import(
+        importStory(
+            harness.service,
             storyFile([
                 group("shape_group"),
                 actor("shape_actor", { parent: "shape_group" }),
@@ -391,7 +399,8 @@ describe("DomainStoryImportService insertion order", () => {
     it("loads nested groups before their parents' children, even when input puts children first", () => {
         const harness = makeHarness();
 
-        harness.service.import(
+        importStory(
+            harness.service,
             storyFile([
                 group("shape_inner", { parent: "shape_outer" }),
                 actor("shape_actor", { parent: "shape_inner" }),
@@ -432,7 +441,8 @@ describe("DomainStoryImportService insertion order", () => {
     it("resolves connection endpoints through the element registry", () => {
         const harness = makeHarness();
 
-        harness.service.import(
+        importStory(
+            harness.service,
             storyFile([
                 actor("shape_actor"),
                 workObject("shape_work"),
@@ -470,7 +480,8 @@ describe("DomainStoryImportService version gating", () => {
         ({ version, repaired }) => {
             const harness = makeHarness();
 
-            harness.service.import(
+            importStory(
+                harness.service,
                 storyFile(structuredClone(LEGACY_WORK_OBJECTS), { version }),
             );
 
@@ -497,7 +508,7 @@ describe("DomainStoryImportService canvas lifecycle", () => {
     it("materializes without destructively clearing its session", () => {
         const harness = makeHarness();
 
-        harness.service.import(storyFile([actor("shape_actor")]));
+        importStory(harness.service, storyFile([actor("shape_actor")]));
 
         expect(
             harness.fired.some((call) => call.event === "diagram.clear"),
@@ -514,7 +525,7 @@ describe("DomainStoryImportService canvas lifecycle", () => {
     ])("throws on $what before firing editor events", ({ story }) => {
         const harness = makeHarness();
 
-        expect(() => harness.service.import(story)).toThrow();
+        expect(() => importStory(harness.service, story)).toThrow();
         expect(harness.fired).toEqual([]);
         expect(harness.added).toEqual([]);
     });
@@ -527,7 +538,8 @@ describe("DomainStoryImportService canvas lifecycle", () => {
             domainPurity: "digitalized",
         };
 
-        harness.service.import(
+        importStory(
+            harness.service,
             storyFile(
                 [
                     group("shape_group", { children: ["shape_actor"] }),
@@ -564,7 +576,7 @@ describe("DomainStoryImportService canvas lifecycle", () => {
 describe("DomainStoryImportService restoring the imported version (ADR ARC-8)", () => {
     it("shows the restored version on the banner and stores it with the story's metadata", () => {
         const harness = makeHarness();
-        harness.service.import(storyFile([actor("shape_actor")]));
+        importStory(harness.service, storyFile([actor("shape_actor")]));
 
         harness.service.restoreImportedVersion("3.0.0");
 
@@ -575,7 +587,7 @@ describe("DomainStoryImportService restoring the imported version (ADR ARC-8)", 
 
     it("hides the banner again when the session had imported no story document", () => {
         const harness = makeHarness();
-        harness.service.import(storyFile([actor("shape_actor")]));
+        importStory(harness.service, storyFile([actor("shape_actor")]));
 
         harness.service.restoreImportedVersion("");
 
@@ -588,7 +600,8 @@ describe("DomainStoryImportService invalid group membership", () => {
     it("keeps ungrouped shapes at the root and clears missing or non-group parent references", () => {
         const harness = makeHarness();
 
-        harness.service.import(
+        importStory(
+            harness.service,
             storyFile([
                 actor("shape_plain"),
                 actor("shape_missing", { parent: "shape_gone" }),
@@ -609,7 +622,8 @@ describe("DomainStoryImportService invalid group membership", () => {
     it("adds cyclic groups at the root with their unresolved parent ids cleared", () => {
         const harness = makeHarness();
 
-        harness.service.import(
+        importStory(
+            harness.service,
             storyFile([
                 group("shape_first", { parent: "shape_second" }),
                 group("shape_second", { parent: "shape_first" }),
@@ -656,7 +670,7 @@ describe("DomainStoryImportService repair signalling", () => {
     it("draws without the dropped connections and leaves announcing the repair to the client", () => {
         const harness = makeHarness();
 
-        harness.service.import(DANGLING());
+        importStory(harness.service, DANGLING());
 
         // Both dangling connections are gone, not only the first.
         expect(harness.addedSignature()).toEqual(["shape:shape_actor"]);
@@ -709,12 +723,12 @@ describe("DomainStoryImportService repeated imports", () => {
         ]);
 
         const reused = makeHarness();
-        reused.service.import(withGroup);
+        importStory(reused.service, withGroup);
         reused.added.length = 0;
-        reused.service.import(danglingParent);
+        importStory(reused.service, danglingParent);
 
         const fresh = makeHarness();
-        fresh.service.import(danglingParent);
+        importStory(fresh.service, danglingParent);
 
         expect(reused.added).toEqual([
             { kind: "shape", id: "shape_actor", parent: undefined },
@@ -732,10 +746,10 @@ describe("DomainStoryImportService repeated imports", () => {
             ]);
 
         const reused = makeHarness();
-        reused.service.import(document());
+        importStory(reused.service, document());
         const firstRun = [...reused.added];
         reused.added.length = 0;
-        reused.service.import(document());
+        importStory(reused.service, document());
 
         expect(reused.added).toEqual(firstRun);
     });

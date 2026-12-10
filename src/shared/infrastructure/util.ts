@@ -15,15 +15,6 @@ export function getBusinessObject(element: Element) {
     return (element && element.businessObject) || element;
 }
 
-export function isCustomIcon(icon: string) {
-    // Custom icons are data URLs; default icons are raw SVG.
-    return icon.startsWith("data");
-}
-
-export function isCustomSvgIcon(icon: string) {
-    return icon.startsWith("data:image/svg");
-}
-
 /**
  * The text-annotation bracket: top serif, a spine of `height`, bottom serif.
  */

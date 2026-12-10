@@ -20,20 +20,13 @@ export class ElementRegistryService {
     constructor(private readonly registry: ElementRegistryPort) {}
 
     createObjectListForDSTDownload(): CanvasObject[] {
-        if (this.registry) {
-            const allObjectsFromCanvas = this.getAllCanvasObjects();
-            const groups = this.getAllGroups();
-            const objectList: CanvasObject[] = [];
+        const allObjectsFromCanvas = this.getAllCanvasObjects();
+        const groups = this.getAllGroups();
+        const objectList: CanvasObject[] = [];
 
-            this.fillListOfCanvasObjects(
-                allObjectsFromCanvas,
-                objectList,
-                groups,
-            );
+        this.fillListOfCanvasObjects(allObjectsFromCanvas, objectList, groups);
 
-            return objectList;
-        }
-        return [];
+        return objectList;
     }
 
     getAllActivities(): ActivityCanvasObject[] {
@@ -53,15 +46,6 @@ export class ElementRegistryService {
 
         this.checkChildForGroup(groupObjects, allObjects);
 
-        // Non-group children are already in allObjects: the registry lists every element.
-        while (groupObjects.length >= 1) {
-            const currentGroup = groupObjects.pop();
-            currentGroup?.children?.forEach((child: CanvasObject) => {
-                if (isGroup(child)) {
-                    groupObjects.push(child as GroupCanvasObject);
-                }
-            });
-        }
         return allObjects;
     }
 
@@ -69,25 +53,10 @@ export class ElementRegistryService {
         const groupObjects: GroupCanvasObject[] = [];
         const allObjects: CanvasObject[] = [];
 
+        // The registry lists every element, nested groups included.
         this.checkChildForGroup(groupObjects, allObjects);
 
-        for (const group of groupObjects) {
-            group.children?.forEach((child: CanvasObject) => {
-                if (isGroup(child)) {
-                    groupObjects.push(child as GroupCanvasObject);
-                }
-            });
-        }
-
-        const seenIds = new Set<string>();
-
-        return groupObjects.filter((groupObject) => {
-            const isNewId = !seenIds.has(groupObject.id);
-            if (isNewId) {
-                seenIds.add(groupObject.id);
-            }
-            return isNewId;
-        });
+        return groupObjects;
     }
 
     getActivitiesFromActors(): ActivityCanvasObject[] {

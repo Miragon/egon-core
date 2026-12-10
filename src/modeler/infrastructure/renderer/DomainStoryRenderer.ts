@@ -31,14 +31,10 @@ import { Point } from "diagram-js/lib/util/Types";
 import { countLines, labelPosition } from "../../domain/labeling/position";
 import { approximateArialSize11TextWidthInPixel } from "../labeling/utils";
 import { angleBetween } from "../../../shared/domain/mathExtensions";
-import {
-    getAnnotationBracketSvg,
-    isCustomIcon,
-    isCustomSvgIcon,
-} from "../../../shared/infrastructure/util";
+import { getAnnotationBracketSvg } from "../../../shared/infrastructure/util";
 import { DomainStoryTextRenderer } from "../text-renderer/DomainStoryTextRenderer";
 import { IconDictionaryService } from "../../../iconSet/service";
-import { DEFAULT_COLOR, isDefaultColor } from "../../../story/domain/color";
+import { DEFAULT_COLOR } from "../../../story/domain/color";
 import type { IconSanitizerPort } from "../../../iconSet/domain/ports/IconSanitizerPort";
 import { ColorPickerPreviewState } from "../color-picker/ColorPickerPreviewState";
 
@@ -103,16 +99,6 @@ export class DomainStoryRenderer extends BaseRenderer {
     }
 
     override drawShape(visuals: SVGElement, shape: Shape): SVGElement {
-        // polyfill for tests
-        if (!String.prototype.startsWith) {
-            Object.defineProperty(String.prototype, "startsWith", {
-                value: function (search: any[], pos: number) {
-                    pos = !pos || pos < 0 ? 0 : +pos;
-                    return this.substring(pos, pos + search.length) === search;
-                },
-            });
-        }
-
         if (isActor(shape)) {
             return this.drawActor(visuals, shape);
         } else if (isWorkObject(shape)) {
@@ -219,12 +205,6 @@ export class DomainStoryRenderer extends BaseRenderer {
         // The drawn line may diverge from `element.waypoints` by the overlap
         // offset; hit path and bendpoints follow the model, which is fine because
         // the offset stays inside the ~15px hit stroke.
-
-        // changes the color of the moved activity back to original instead of blue
-        if (visuals.getAttribute("djs-dragger")) {
-            svgClasses(visuals).remove("djs-dragger");
-            svgClasses(visuals).add("djs-connection-preview");
-        }
 
         return x;
     }
@@ -362,14 +342,6 @@ export class DomainStoryRenderer extends BaseRenderer {
             getIconId(element["type"]),
         );
         const pickedColor = this.colorOf(element);
-        if (
-            isCustomIcon(icon) &&
-            !isCustomSvgIcon(icon) &&
-            !isDefaultColor(pickedColor)
-        ) {
-            document.dispatchEvent(new CustomEvent("errorColoringOnlySvg"));
-        }
-
         const safeMarkup = this.iconSanitizer.prepareForRendering(
             icon,
             pickedColor,

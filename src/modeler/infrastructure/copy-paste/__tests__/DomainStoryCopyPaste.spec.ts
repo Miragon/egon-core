@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import EventBus from "diagram-js/lib/core/EventBus";
 
 import { DomainStoryCopyPaste } from "../DomainStoryCopyPaste";
-import { DomainStoryPropertyCopy } from "../DomainStoryPropertyCopy";
 import { ElementTypes } from "../../../../story/domain/elementTypes";
 
 /**
@@ -15,10 +14,7 @@ describe("DomainStoryCopyPaste", () => {
 
     beforeEach(() => {
         eventBus = new EventBus();
-        new DomainStoryCopyPaste(
-            new DomainStoryPropertyCopy(eventBus),
-            eventBus,
-        );
+        new DomainStoryCopyPaste(eventBus);
     });
 
     /** Drives copy then paste for one element, and hands back its descriptor. */
