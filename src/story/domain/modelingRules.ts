@@ -128,54 +128,30 @@ export function judgeResize(shape: GrammarElement): RuleVerdict {
 }
 
 /**
- * Keeps a group at least {@link GROUP_MIN_SIZE}. The active corner is inferred
- * from which of x/y moved; upper corners are pinned so they cannot cross the
- * opposite edge. Returns a fresh object; the adapter writes it onto diagram-js'
- * `newBounds` to honour its in-place contract.
+ * Keeps a group at least {@link GROUP_MIN_SIZE}. A dragged left or upper edge
+ * is recognised by its moved x or y and stops that far before the opposite
+ * edge, so the corner opposite the dragged one stays where it is. Returns a
+ * fresh object; the adapter writes it onto diagram-js' `newBounds` to honour
+ * its in-place contract.
  */
 export function clampGroupBounds(current: Bounds, requested: Bounds): Bounds {
-    const result: Bounds = { ...requested };
-
-    const lowerLeft = { x: current.x, y: current.y + current.height };
-    const lowerRight = {
-        x: current.x + current.width,
-        y: current.y + current.height,
+    const result: Bounds = {
+        ...requested,
+        width: Math.max(requested.width, GROUP_MIN_SIZE),
+        height: Math.max(requested.height, GROUP_MIN_SIZE),
     };
-    const upperRight = { x: current.x + current.width, y: current.y };
-
-    // Later branches read the already-clamped `result`, so a clamp on x can
-    // change which corner branch applies next.
-    if (result.x !== current.x && result.y !== current.y) {
-        // upper left
-        if (result.x > lowerRight.x - GROUP_MIN_SIZE) {
-            result.x = lowerRight.x - GROUP_MIN_SIZE;
-        }
-        if (result.y > lowerRight.y - GROUP_MIN_SIZE) {
-            result.y = lowerRight.y - GROUP_MIN_SIZE;
-        }
+    if (requested.x !== current.x) {
+        result.x = Math.min(
+            requested.x,
+            current.x + current.width - GROUP_MIN_SIZE,
+        );
     }
-
-    if (result.x !== current.x && result.y === current.y) {
-        // lower left
-        if (result.x > upperRight.x - GROUP_MIN_SIZE) {
-            result.x = upperRight.x - GROUP_MIN_SIZE;
-        }
+    if (requested.y !== current.y) {
+        result.y = Math.min(
+            requested.y,
+            current.y + current.height - GROUP_MIN_SIZE,
+        );
     }
-
-    if (result.x === current.x && result.y !== current.y) {
-        // upper right
-        if (result.y > lowerLeft.y - GROUP_MIN_SIZE) {
-            result.y = lowerLeft.y - GROUP_MIN_SIZE;
-        }
-    }
-
-    if (result.height < GROUP_MIN_SIZE) {
-        result.height = GROUP_MIN_SIZE;
-    }
-    if (result.width < GROUP_MIN_SIZE) {
-        result.width = GROUP_MIN_SIZE;
-    }
-
     return result;
 }
 

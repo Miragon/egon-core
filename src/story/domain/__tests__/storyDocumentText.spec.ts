@@ -432,6 +432,20 @@ describe("story document text", () => {
             );
         });
 
+        it("writes an element whose id is missing or no text before every element with an id", () => {
+            const written = formatStoryDocumentText(
+                storyOf([{ id: "0" }, { name: "no id" }, { id: 7 }]),
+            );
+
+            expect(
+                (
+                    JSON.parse(written) as {
+                        domainStory: { businessObjects: unknown[] };
+                    }
+                ).domainStory.businessObjects,
+            ).toEqual([{ name: "no id" }, { id: 7 }, { id: "0" }]);
+        });
+
         it("writes a known field that holds no record or list where one belongs as its plain value", () => {
             const written = formatStoryDocumentText(
                 document({
