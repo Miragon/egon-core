@@ -1,10 +1,16 @@
 import { afterEach, describe, expect, it } from "vitest";
 import Diagram from "diagram-js";
 import type Canvas from "diagram-js/lib/core/Canvas";
+import DiagramJsEditorActionsModule from "diagram-js/lib/features/editor-actions";
+import type EditorActions from "diagram-js/lib/features/editor-actions/EditorActions";
+import DiagramJsKeyboardModule from "diagram-js/lib/features/keyboard";
+import type Keyboard from "diagram-js/lib/features/keyboard/Keyboard";
 import type { ModuleDeclaration } from "didi";
 
 import ContextPadModule from "../context-pad";
 import EditorActionsModule from "../editor-actions";
+import KeyboardModule from "../keyboard";
+import { DomainStoryKeyboardBindings } from "../keyboard/DomainStoryKeyboardBindings";
 import PopupModule from "../popup";
 import UpdateHandlerModule from "../update-handler";
 
@@ -61,6 +67,50 @@ describe("standalone module composition", () => {
         expect(diagram.get("lassoTool")).toBeDefined();
         expect(diagram.get("directEditing")).toBeDefined();
         expect(diagram.get("domainStoryNumberingUi")).toBeDefined();
+    });
+
+    it("boots keyboard alone with every action its keys trigger", () => {
+        const diagram = bootStandalone(KeyboardModule);
+
+        expect(diagram.get("domainStoryKeyboardBindings")).toBeDefined();
+        const editorActions = diagram.get<EditorActions>("editorActions");
+        expect(
+            [
+                "selectElements",
+                "spaceTool",
+                "lassoTool",
+                "handTool",
+                "directEditing",
+            ].filter((action) => !editorActions.isRegistered(action)),
+        ).toEqual([]);
+    });
+
+    it("binds the keys when the bindings are built before the editor actions", () => {
+        // The bindings without their editor-actions dependency, listed first:
+        // the order a reordered composition gives didi.
+        const bindingsFirst: ModuleDeclaration = {
+            __depends__: [
+                DiagramJsKeyboardModule,
+                DiagramJsEditorActionsModule,
+            ],
+            __init__: ["domainStoryKeyboardBindings"],
+            domainStoryKeyboardBindings: ["type", DomainStoryKeyboardBindings],
+        };
+        const diagram = bootStandalone({
+            __depends__: [bindingsFirst, EditorActionsModule],
+        });
+
+        // jsdom cannot run a tool's drag, so the handled key shows as the
+        // default the keyboard prevents for it.
+        const selectAll = new KeyboardEvent("keydown", {
+            key: "a",
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+        });
+        diagram.get<Keyboard>("keyboard").getBinding().dispatchEvent(selectAll);
+
+        expect(selectAll.defaultPrevented).toBe(true);
     });
 
     it("boots context-pad alone and resolves the numbering registry", () => {

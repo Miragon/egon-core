@@ -1,6 +1,9 @@
 import Keyboard from "diagram-js/lib/features/keyboard/Keyboard";
 import EditorActions from "diagram-js/lib/features/editor-actions/EditorActions";
 
+/** `true` marks the key as handled, so the keyboard prevents its default. */
+type KeyListener = (context: any) => true | undefined;
+
 export class DomainStoryKeyboardBindings {
     static $inject: string[] = ["keyboard", "editorActions"];
 
@@ -15,13 +18,18 @@ export class DomainStoryKeyboardBindings {
         this.addListener(...this.activateDirectEditing());
     }
 
-    private addListener(action: string, fn: (context: any) => void) {
-        if (this.editorActions.isRegistered(action)) {
-            this.keyboard.addListener(fn);
-        }
+    /**
+     * Looks the action up when the key is pressed, not when the bindings are
+     * built: didi may build them before `domainStoryEditorActions` registers
+     * its actions, and a check at that point would drop every shortcut.
+     */
+    private addListener(action: string, fn: KeyListener) {
+        this.keyboard.addListener((context: any) =>
+            this.editorActions.isRegistered(action) ? fn(context) : undefined,
+        );
     }
 
-    private selectAll(): [string, (context: any) => void] {
+    private selectAll(): [string, KeyListener] {
         return [
             "selectElements",
             (context: any) => {
@@ -40,7 +48,7 @@ export class DomainStoryKeyboardBindings {
         ];
     }
 
-    private toggleSpaceTool(): [string, (context: any) => void] {
+    private toggleSpaceTool(): [string, KeyListener] {
         return [
             "spaceTool",
             (context: any) => {
@@ -60,7 +68,7 @@ export class DomainStoryKeyboardBindings {
         ];
     }
 
-    private toggleLassoTool(): [string, (context: any) => void] {
+    private toggleLassoTool(): [string, KeyListener] {
         return [
             "lassoTool",
             (context: any) => {
@@ -80,7 +88,7 @@ export class DomainStoryKeyboardBindings {
         ];
     }
 
-    private toggleHandTool(): [string, (context: any) => void] {
+    private toggleHandTool(): [string, KeyListener] {
         return [
             "handTool",
             (context: any) => {
@@ -100,7 +108,7 @@ export class DomainStoryKeyboardBindings {
         ];
     }
 
-    private activateDirectEditing(): [string, (context: any) => void] {
+    private activateDirectEditing(): [string, KeyListener] {
         return [
             "directEditing",
             (context: any) => {
