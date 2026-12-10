@@ -461,4 +461,42 @@ describe("the space tool and groups", () => {
             expect(exportedGroupOf(modeler, covered)).toBeUndefined();
         },
     );
+
+    it.each<DrawingOrder>(["group first", "element first"])(
+        "makes an element a member of a group it moves into, in one undo step (%s)",
+        (drawingOrder) => {
+            modeler = createTestModeler();
+            const booted = modeler;
+            const { group: stationary, element: arriving } = drawInOrder(
+                drawingOrder,
+                // Spans x 100 to 300, west of the line, so it stays.
+                () =>
+                    addGroup(booted, {
+                        point: { x: 200, y: 300 },
+                        width: 200,
+                        height: 200,
+                    }),
+                // Top-left corner at (322, 262); it moves to (222, 262).
+                () => addWorkObject(booted, { point: { x: 360, y: 300 } }),
+            );
+            expect(arriving.parent).toBe(modeler.root);
+            const groupBefore = boxOf(stationary);
+            const arrivingBefore = boxOf(arriving);
+
+            removeSpaceEastOf(modeler, 310);
+
+            expect(boxOf(stationary)).toEqual(groupBefore);
+            expect(boxOf(arriving)).toEqual(
+                moved(arrivingBefore, { x: -DRAG, y: 0 }),
+            );
+            expect(arriving.parent).toBe(stationary);
+            expect(exportedGroupOf(modeler, arriving)).toBe(stationary.id);
+
+            modeler.commandStack.undo();
+
+            expect(boxOf(arriving)).toEqual(arrivingBefore);
+            expect(arriving.parent).toBe(modeler.root);
+            expect(exportedGroupOf(modeler, arriving)).toBeUndefined();
+        },
+    );
 });

@@ -69,7 +69,8 @@ export class DomainStoryUpdater extends CommandInterceptor {
         this.preExecute("spaceTool", () => {
             this.movementDepth++;
         });
-        this.postExecuted("spaceTool", () => {
+        this.postExecuted("spaceTool", (event: any) => {
+            this.queueGroupsEntered(event.context.movingShapes);
             this.movementDepth--;
             this.adoptPendingGroupsWhenReady();
         });
@@ -283,6 +284,24 @@ export class DomainStoryUpdater extends CommandInterceptor {
             this.movementDepth--;
             this.adoptPendingGroupsWhenReady();
         };
+    }
+
+    /**
+     * The space tool never gives a moved element a new parent the way a drop
+     * does, so a group it leaves in place would not take in an element it
+     * moves into that group's outline.
+     */
+    private queueGroupsEntered(movedShapes: Shape[]): void {
+        movedShapes.forEach((shape) => {
+            shape.parent!["children"].forEach((sibling: Element) => {
+                if (
+                    isGroup(sibling) &&
+                    isTopLeftInsideGroup(shape, sibling as Shape)
+                ) {
+                    this.queueGroup(sibling as Shape);
+                }
+            });
+        });
     }
 
     private queueGroup(group: Shape): void {
