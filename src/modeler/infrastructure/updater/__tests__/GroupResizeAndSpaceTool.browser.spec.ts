@@ -86,6 +86,25 @@ function exportedGroupOf(booted: TestModeler, element: Element) {
     return elementRecords.find((record) => record.id === element.id)?.parent;
 }
 
+/**
+ * Whether the group or the element is drawn first. diagram-js keeps children
+ * in drawing order, and the space tool moves elements in that order.
+ */
+type DrawingOrder = "group first" | "element first";
+
+function drawInOrder(
+    drawingOrder: DrawingOrder,
+    drawGroup: () => Shape,
+    drawElement: () => Shape,
+): { group: Shape; element: Shape } {
+    if (drawingOrder === "group first") {
+        const group = drawGroup();
+        return { group, element: drawElement() };
+    }
+    const element = drawElement();
+    return { group: drawGroup(), element };
+}
+
 function addMember(booted: TestModeler, group: Shape, member: Shape): void {
     booted.modeling.moveElements([member], { x: 0, y: 0 }, group);
     expect(member.parent).toBe(group);
@@ -108,10 +127,12 @@ function dragSouthEastHandle(booted: TestModeler, group: Shape, by: Point) {
 }
 
 /**
- * Arms the space tool from the palette and drags it to the east by `DRAG`
- * from a line at `lineX`, pressed on empty canvas above every element.
+ * Arms the space tool from the palette and drags it by `by` along the x axis
+ * from a line at `lineX`, pressed on empty canvas above every element. A drag
+ * to the east adds space and a drag to the west removes it; either way the
+ * space tool moves the elements east of the line.
  */
-function addSpaceEastOf(booted: TestModeler, lineX: number): void {
+function dragSpaceTool(booted: TestModeler, lineX: number, by: number): void {
     const background = booted.elementRegistry.getGraphics(booted.root);
     const start = clientPointOf(booted.canvas, { x: lineX, y: 50 });
     const armed = clickOn(
@@ -123,14 +144,27 @@ function addSpaceEastOf(booted: TestModeler, lineX: number): void {
 
     const drag = pressOn(background, start);
     drag.moveTo(
-        clientPointOf(booted.canvas, { x: lineX + PAST_THRESHOLD, y: 50 }),
+        clientPointOf(booted.canvas, {
+            x: lineX + Math.sign(by) * PAST_THRESHOLD,
+            y: 50,
+        }),
         background,
     );
     drag.moveTo(
-        clientPointOf(booted.canvas, { x: lineX + DRAG, y: 50 }),
+        clientPointOf(booted.canvas, { x: lineX + by, y: 50 }),
         background,
     );
     drag.release();
+}
+
+/** Adds space with the space tool: a drag to the east by `DRAG`. */
+function addSpaceEastOf(booted: TestModeler, lineX: number): void {
+    dragSpaceTool(booted, lineX, DRAG);
+}
+
+/** Removes space with the space tool: a drag to the west by `DRAG`. */
+function removeSpaceEastOf(booted: TestModeler, lineX: number): void {
+    dragSpaceTool(booted, lineX, -DRAG);
 }
 
 describe("shrinking a group by its resize handle", () => {
@@ -293,27 +327,176 @@ describe("the space tool and groups", () => {
         expect(boxOf(beyond)).toEqual(beyondBefore);
     });
 
-    it("moves an element beside a group together with it and leaves it on the background", () => {
+    function addGroupAndElementBeside(
+        booted: TestModeler,
+        drawingOrder: DrawingOrder,
+    ): { group: Shape; beside: Shape } {
+        const { group, element } = drawInOrder(
+            drawingOrder,
+            () =>
+                addGroup(booted, {
+                    point: { x: 300, y: 300 },
+                    width: 200,
+                    height: 200,
+                }),
+            // Top-left corner at (422, 262), just east of the group's edge.
+            () => addWorkObject(booted, { point: { x: 460, y: 300 } }),
+        );
+        return { group, beside: element };
+    }
+
+    it.each<DrawingOrder>(["group first", "element first"])(
+        "moves an element beside a group together with it and leaves it on the background (%s)",
+        (drawingOrder) => {
+            modeler = createTestModeler();
+            const { group, beside } = addGroupAndElementBeside(
+                modeler,
+                drawingOrder,
+            );
+            const groupBefore = boxOf(group);
+            const besideBefore = boxOf(beside);
+
+            addSpaceEastOf(modeler, 100);
+
+            expect(boxOf(group)).toEqual(moved(groupBefore, { x: DRAG, y: 0 }));
+            expect(boxOf(beside)).toEqual(
+                moved(besideBefore, { x: DRAG, y: 0 }),
+            );
+            expect(beside.parent).toBe(modeler.root);
+            expect(exportedGroupOf(modeler, beside)).toBeUndefined();
+        },
+    );
+
+    it("keeps the element beside a moved group on the background through undo and redo", () => {
         modeler = createTestModeler();
-        // Drawn before the group on purpose: drawn after it, the element is
-        // taken into the group today, because adoption runs after each of the
-        // space tool's nested moves while later elements have not moved yet.
-        // That defect gets its own fix and its own spec.
-        // Top-left corner at (422, 262), just east of the group's edge.
-        const beside = addWorkObject(modeler, { point: { x: 460, y: 300 } });
-        const group = addGroup(modeler, {
-            point: { x: 300, y: 300 },
-            width: 200,
-            height: 200,
-        });
+        const { group, beside } = addGroupAndElementBeside(
+            modeler,
+            "group first",
+        );
         const groupBefore = boxOf(group);
         const besideBefore = boxOf(beside);
 
         addSpaceEastOf(modeler, 100);
+        modeler.commandStack.undo();
+
+        expect(boxOf(group)).toEqual(groupBefore);
+        expect(boxOf(beside)).toEqual(besideBefore);
+        expect(beside.parent).toBe(modeler.root);
+        expect(exportedGroupOf(modeler, beside)).toBeUndefined();
+
+        modeler.commandStack.redo();
 
         expect(boxOf(group)).toEqual(moved(groupBefore, { x: DRAG, y: 0 }));
         expect(boxOf(beside)).toEqual(moved(besideBefore, { x: DRAG, y: 0 }));
         expect(beside.parent).toBe(modeler.root);
         expect(exportedGroupOf(modeler, beside)).toBeUndefined();
     });
+
+    it("keeps a member of an outer group out of an inner group that it lies beside", () => {
+        modeler = createTestModeler();
+        // Spans x 150 to 450.
+        const outer = addGroup(modeler, {
+            point: { x: 300, y: 300 },
+            width: 300,
+            height: 300,
+        });
+        // Spans x 210 to 310.
+        const inner = addGroup(modeler, {
+            point: { x: 260, y: 300 },
+            width: 100,
+            height: 100,
+        });
+        addMember(modeler, outer, inner);
+        // Drawn after the inner group; top-left corner at (320, 262), just
+        // east of the inner group's edge.
+        const member = addWorkObject(modeler, { point: { x: 358, y: 300 } });
+        addMember(modeler, outer, member);
+        const before = [outer, inner, member].map(boxOf);
+
+        addSpaceEastOf(modeler, 100);
+
+        expect([outer, inner, member].map(boxOf)).toEqual(
+            before.map((box) => moved(box, { x: DRAG, y: 0 })),
+        );
+        expect(inner.parent).toBe(outer);
+        expect(member.parent).toBe(outer);
+        expect(exportedGroupOf(modeler, inner)).toBe(outer.id);
+        expect(exportedGroupOf(modeler, member)).toBe(outer.id);
+    });
+
+    it.each<DrawingOrder>(["group first", "element first"])(
+        "makes an element a member of a group it moves over, in one undo step (%s)",
+        (drawingOrder) => {
+            modeler = createTestModeler();
+            const booted = modeler;
+            const { group: movedGroup, element: covered } = drawInOrder(
+                drawingOrder,
+                // Spans x 200 to 400 and moves to x 100 to 300.
+                () =>
+                    addGroup(booted, {
+                        point: { x: 300, y: 300 },
+                        width: 200,
+                        height: 200,
+                    }),
+                // Top-left corner at (112, 262), west of the line, so it stays.
+                () => addWorkObject(booted, { point: { x: 150, y: 300 } }),
+            );
+            expect(covered.parent).toBe(modeler.root);
+            const groupBefore = boxOf(movedGroup);
+            const coveredBefore = boxOf(covered);
+
+            removeSpaceEastOf(modeler, 195);
+
+            expect(boxOf(movedGroup)).toEqual(
+                moved(groupBefore, { x: -DRAG, y: 0 }),
+            );
+            expect(boxOf(covered)).toEqual(coveredBefore);
+            expect(covered.parent).toBe(movedGroup);
+            expect(exportedGroupOf(modeler, covered)).toBe(movedGroup.id);
+
+            modeler.commandStack.undo();
+
+            expect(boxOf(movedGroup)).toEqual(groupBefore);
+            expect(covered.parent).toBe(modeler.root);
+            expect(exportedGroupOf(modeler, covered)).toBeUndefined();
+        },
+    );
+
+    it.each<DrawingOrder>(["group first", "element first"])(
+        "makes an element a member of a group it moves into, in one undo step (%s)",
+        (drawingOrder) => {
+            modeler = createTestModeler();
+            const booted = modeler;
+            const { group: stationary, element: arriving } = drawInOrder(
+                drawingOrder,
+                // Spans x 100 to 300, west of the line, so it stays.
+                () =>
+                    addGroup(booted, {
+                        point: { x: 200, y: 300 },
+                        width: 200,
+                        height: 200,
+                    }),
+                // Top-left corner at (322, 262); it moves to (222, 262).
+                () => addWorkObject(booted, { point: { x: 360, y: 300 } }),
+            );
+            expect(arriving.parent).toBe(modeler.root);
+            const groupBefore = boxOf(stationary);
+            const arrivingBefore = boxOf(arriving);
+
+            removeSpaceEastOf(modeler, 310);
+
+            expect(boxOf(stationary)).toEqual(groupBefore);
+            expect(boxOf(arriving)).toEqual(
+                moved(arrivingBefore, { x: -DRAG, y: 0 }),
+            );
+            expect(arriving.parent).toBe(stationary);
+            expect(exportedGroupOf(modeler, arriving)).toBe(stationary.id);
+
+            modeler.commandStack.undo();
+
+            expect(boxOf(arriving)).toEqual(arrivingBefore);
+            expect(arriving.parent).toBe(modeler.root);
+            expect(exportedGroupOf(modeler, arriving)).toBeUndefined();
+        },
+    );
 });

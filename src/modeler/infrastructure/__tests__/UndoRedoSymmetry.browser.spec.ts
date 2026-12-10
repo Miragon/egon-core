@@ -32,7 +32,9 @@ import type { ColorPickerProvider } from "../../service/ColorPickerProvider";
  * popup, recoloring, removing a group, removing several elements at once and
  * the label editor. A record written outside the command would survive its
  * undo, be missing after its redo, or be missing from the story document a
- * host exports when the command stack reports the change.
+ * host exports when the command stack reports the change. The user actions
+ * that write the sequence number of an unnumbered activity run once more on
+ * one without a `number` field, as older story documents have it.
  *
  * Browser tier (ADR TST-2): every case imports a story into a real canvas
  * and acts on it through diagram-js commands.
@@ -51,59 +53,65 @@ function records(
 }
 
 /**
+ * How the record of the unnumbered activity `goes` says that it carries no
+ * sequence number: with `"number": null`, as the core writes it (ADR DOC-1),
+ * or without a `number` field, as older story documents have it.
+ */
+type NoSequenceNumber = "null" | "no number field";
+
+/**
  * Two sentences: alice writes the invoice (1), which goes on to bob, and bob
  * files the receipt (2). `billing` holds alice and the invoice; a note
  * annotates the invoice.
  */
-function billingStory(): DomainStoryDocument {
-    return (
-        aStory()
-            .titled("billing")
-            .actor("alice", {
-                icon: TEST_ICON_NAMES.person,
-                label: "Alice",
-                at: { x: 100, y: 100 },
-                color: "#cc0000",
-            })
-            .workObject("invoice", {
-                icon: TEST_ICON_NAMES.document,
-                label: "Invoice",
-                at: { x: 400, y: 100 },
-            })
-            .actor("bob", {
-                icon: TEST_ICON_NAMES.person,
-                label: "Bob",
-                at: { x: 700, y: 100 },
-            })
-            .workObject("receipt", {
-                icon: TEST_ICON_NAMES.document,
-                label: "Receipt",
-                at: { x: 700, y: 400 },
-            })
-            .activity("alice", "invoice", {
-                id: "writes",
-                label: "writes",
-                number: 1,
-            })
-            // `null` is how the core writes "no number" (ADR DOC-1).
-            .activity("invoice", "bob", {
-                id: "goes",
-                label: "to",
-                number: null,
-            })
-            .activity("bob", "receipt", {
-                id: "files",
-                label: "files",
-                number: 2,
-            })
-            .group(["alice", "invoice"], { id: "billing", label: "Billing" })
-            .annotation("note", {
-                text: "only on Mondays",
-                annotates: "invoice",
-                at: { x: 400, y: 400 },
-            })
-            .toDocument(TEST_ICON_SET)
-    );
+function billingStory(
+    noSequenceNumber: NoSequenceNumber = "null",
+): DomainStoryDocument {
+    return aStory()
+        .titled("billing")
+        .actor("alice", {
+            icon: TEST_ICON_NAMES.person,
+            label: "Alice",
+            at: { x: 100, y: 100 },
+            color: "#cc0000",
+        })
+        .workObject("invoice", {
+            icon: TEST_ICON_NAMES.document,
+            label: "Invoice",
+            at: { x: 400, y: 100 },
+        })
+        .actor("bob", {
+            icon: TEST_ICON_NAMES.person,
+            label: "Bob",
+            at: { x: 700, y: 100 },
+        })
+        .workObject("receipt", {
+            icon: TEST_ICON_NAMES.document,
+            label: "Receipt",
+            at: { x: 700, y: 400 },
+        })
+        .activity("alice", "invoice", {
+            id: "writes",
+            label: "writes",
+            number: 1,
+        })
+        .activity("invoice", "bob", {
+            id: "goes",
+            label: "to",
+            ...(noSequenceNumber === "null" ? { number: null } : {}),
+        })
+        .activity("bob", "receipt", {
+            id: "files",
+            label: "files",
+            number: 2,
+        })
+        .group(["alice", "invoice"], { id: "billing", label: "Billing" })
+        .annotation("note", {
+            text: "only on Mondays",
+            annotates: "invoice",
+            at: { x: 400, y: 400 },
+        })
+        .toDocument(TEST_ICON_SET);
 }
 
 /** Answers every color picker request at once with {@link PICKED}. */
@@ -133,10 +141,12 @@ describe("undo and redo replay a user action on the exported story", () => {
         diagram = undefined;
     });
 
-    async function showBillingStory(): Promise<TestDiagram> {
+    async function showBillingStory(
+        noSequenceNumber: NoSequenceNumber = "null",
+    ): Promise<TestDiagram> {
         picker = answeringPicker();
         diagram = await createTestDiagram({ colorPicker: picker.provider });
-        diagram.client.import(billingStory());
+        diagram.client.import(billingStory(noSequenceNumber));
         return diagram;
     }
 
@@ -206,17 +216,41 @@ describe("undo and redo replay a user action on the exported story", () => {
         });
     });
 
-    describe("change of type", () => {
-        function changeType(id: string, entryId: string): void {
-            select([id]);
-            padEntry("replace").click();
-            const entry = diagram!.container.querySelector<HTMLElement>(
-                `.djs-popup .entry[data-id="${entryId}"]`,
-            );
-            expect(entry, `no change-of-type entry ${entryId}`).not.toBeNull();
-            entry!.click();
-        }
+    function changeType(id: string, entryId: string): void {
+        select([id]);
+        padEntry("replace").click();
+        const entry = diagram!.container.querySelector<HTMLElement>(
+            `.djs-popup .entry[data-id="${entryId}"]`,
+        );
+        expect(entry, `no change-of-type entry ${entryId}`).not.toBeNull();
+        entry!.click();
+    }
 
+    function changeDirection(id: string): void {
+        select([id]);
+        padEntry("changeDirection").click();
+    }
+
+    function popup(): HTMLElement | null {
+        return diagram!.container.querySelector<HTMLElement>(
+            "[data-numbering-popup]",
+        );
+    }
+
+    function popupInput(name: string): HTMLInputElement {
+        return popup()!.querySelector<HTMLInputElement>(
+            `input[name="${name}"]`,
+        )!;
+    }
+
+    async function openPopup(id: string): Promise<void> {
+        await userEvent.dblClick(hitArea(id), { force: true } as never);
+        await expect
+            .poll(() => document.activeElement)
+            .toBe(popupInput("label"));
+    }
+
+    describe("change of type", () => {
         it.each([
             {
                 what: "an actor with an outgoing activity",
@@ -242,33 +276,11 @@ describe("undo and redo replay a user action on the exported story", () => {
         ])("of $what", async ({ id }) => {
             await showBillingStory();
 
-            await symmetry(() => {
-                select([id]);
-                padEntry("changeDirection").click();
-            });
+            await symmetry(() => changeDirection(id));
         });
     });
 
     describe("the activity popup", () => {
-        function popup(): HTMLElement | null {
-            return diagram!.container.querySelector<HTMLElement>(
-                "[data-numbering-popup]",
-            );
-        }
-
-        function popupInput(name: string): HTMLInputElement {
-            return popup()!.querySelector<HTMLInputElement>(
-                `input[name="${name}"]`,
-            )!;
-        }
-
-        async function openPopup(id: string): Promise<void> {
-            await userEvent.dblClick(hitArea(id), { force: true } as never);
-            await expect
-                .poll(() => document.activeElement)
-                .toBe(popupInput("label"));
-        }
-
         it("confirming a new label", async () => {
             await showBillingStory();
             await openPopup("writes");
@@ -296,6 +308,40 @@ describe("undo and redo replay a user action on the exported story", () => {
                         .map((record) => [record["id"], record["number"]]),
                 ),
             ).toEqual({ writes: 2, goes: null, files: 1 });
+        });
+    });
+
+    describe("on an unnumbered activity without a number field", () => {
+        function goes(document: DomainStoryDocument): Record<string, unknown> {
+            return records(document).find((record) => record["id"] === "goes")!;
+        }
+
+        it.each([
+            {
+                what: "a change of type of the work object it starts at",
+                userAction: () =>
+                    changeType("invoice", "replace-with-workobject-folder"),
+            },
+            {
+                what: "a change of its direction, which numbers it",
+                userAction: () => changeDirection("goes"),
+            },
+            {
+                what: "a new label confirmed in the activity popup",
+                prepare: () => openPopup("goes"),
+                userAction: async () => {
+                    await userEvent.type(popupInput("label"), " bob{Enter}");
+                    expect(popup()).toBeNull();
+                },
+            },
+        ])("$what", async ({ prepare, userAction }) => {
+            await showBillingStory("no number field");
+            await prepare?.();
+
+            const { before } = await symmetry(userAction);
+
+            // Import repair keeps the field missing, so undo has to as well.
+            expect(goes(before)).not.toHaveProperty("number");
         });
     });
 

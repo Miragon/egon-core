@@ -14,7 +14,8 @@ including visual exports.
   new ids contain random letters ([DOC-6](#doc-6)) and the locale-aware order
   differed between runtimes; 2026-12-04 the public type names the known
   fields of the v4 shape, and unknown fields pass through it
-  ([DOC-4](#doc-4))
+  ([DOC-4](#doc-4)); 2026-12-10 a record read without a `number` field keeps
+  it missing ([DOC-2](#doc-2))
 - Enforced by: `FormatCompatibilityMatrix.browser.spec.ts`,
   `ExportFileParser.spec.ts`, `RenderFreeRoundTrip.browser.spec.ts`,
   `DomainStoryExportService.spec.ts`
@@ -57,7 +58,8 @@ A written file follows these element-level rules:
   `parent`. An element at the root has no `parent`. `children` is never
   written, because diagram-js owns that inverse collection.
 - **"No number" is `null`.** The editor writes `"number": null` for an
-  activity that does not start at an actor. It never writes `0`.
+  activity that does not start at an actor. It never writes `0`. A record
+  read without a `number` field keeps it missing ([DOC-2](#doc-2)).
 - **Annotations carry `width` and `height` and no `number`.**
 - **`pickedColor` is optional.** It holds the user's choice. When the key is
   absent, the renderer uses its default, and export never adds one.
@@ -120,8 +122,12 @@ A written file follows these element-level rules:
   replaces one outside that range on an activity that starts at an actor like
   a missing one, and the activity popup clamps a typed number into it,
   because a huge number froze the editor on the next renumbering; neither
-  repair is reported; 2026-12-10 a story drawn again after a failed import
-  gets back only its version, because the core keeps no dirty flag any more
+  repair is reported; 2026-12-10 an activity that does not start at an actor
+  and has no `number` field keeps it missing, as the code already did,
+  instead of getting `null`, and undo restores the field as it was, because
+  undo had added `"number": null` to a story the user had not changed;
+  2026-12-10 a story drawn again after a failed import gets back only its
+  version, because the core keeps no dirty flag any more
   ([API-6](public-api.md#api-6))
 
 **Context.** Imported files are untrusted and sometimes damaged. Activity
@@ -151,8 +157,10 @@ save.
       number the lowest free one, once. A valid sequence number is a whole
       number from 1 to 9999 (`isSequenceNumber`); a missing, zero, negative,
       fractional or larger number is replaced. Set the sequence number of
-      every other activity to `null` ([DOC-1](#doc-1)), whatever it was. The
-      parser still rejects a `number` that is not a finite number
+      every other activity to `null` ([DOC-1](#doc-1)), whatever it was,
+      unless the record has no `number` field: that field stays missing, so
+      the story is exported as it was read, and undo puts it back missing
+      too. The parser still rejects a `number` that is not a finite number
     - in a file of version 0.5 or older, or without a version, rename the
       work-object types `workObject` to `workObjectDocument` and
       `workObjectBubble` to `workObjectConversation`
