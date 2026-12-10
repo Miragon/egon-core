@@ -9,7 +9,6 @@ import {
     type TestDiagram,
 } from "../../../__tests__/helpers/createTestDiagram";
 import type { EgonClient } from "../EgonClient";
-import type { DirtyFlagService } from "../DirtyFlagService";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type { IconSetData } from "../../../iconSet/domain/IconTypes";
 
@@ -139,7 +138,7 @@ describe("icon-set edits are story changes (ADR ICO-6)", () => {
 
     /**
      * A client showing an imported story drawn with the host's icons, with
-     * the events of the import delivered, so the story starts clean.
+     * the events of the import delivered, so none of them is still pending.
      */
     async function aClient(): Promise<TestDiagram> {
         const diagram = await aClientCreatedWith(HOST_ICONS);
@@ -156,12 +155,6 @@ describe("icon-set edits are story changes (ADR ICO-6)", () => {
         const diagram = await createTestDiagram({ defaultIcons });
         diagrams.push(diagram);
         return diagram;
-    }
-
-    function dirtyFlag(diagram: TestDiagram): DirtyFlagService {
-        return diagram.services.get<DirtyFlagService>(
-            "domainStoryDirtyFlagService",
-        );
     }
 
     function commandStack(diagram: TestDiagram): CommandStack {
@@ -199,20 +192,18 @@ describe("icon-set edits are story changes (ADR ICO-6)", () => {
                 );
             });
 
-            it("marks the story dirty without adding an undo step", async () => {
+            it("adds no undo step", async () => {
                 const diagram = await aClient();
-                expect(dirtyFlag(diagram).dirty).toBe(false);
 
                 edit(diagram.client);
 
-                expect(dirtyFlag(diagram).dirty).toBe(true);
                 expect(commandStack(diagram).canUndo()).toBe(false);
             });
         },
     );
 
     describe.each(Object.entries(UNCHANGING_EDITS))("%s", (_name, edit) => {
-        it("fires no story.changed and leaves the story clean", async () => {
+        it("fires no story.changed and leaves the export as it was", async () => {
             const diagram = await aClient();
             const before = diagram.client.export();
 
@@ -221,7 +212,6 @@ describe("icon-set edits are story changes (ADR ICO-6)", () => {
             );
 
             expect(diagram.client.export()).toEqual(before);
-            expect(dirtyFlag(diagram).dirty).toBe(false);
         });
     });
 
@@ -238,7 +228,7 @@ describe("icon-set edits are story changes (ADR ICO-6)", () => {
         expect(deliveries).toBe(1);
     });
 
-    it("keeps the story dirty when undo takes back every command after an icon-set edit", async () => {
+    it("keeps an icon-set edit in the export when undo takes back every command after it", async () => {
         const diagram = await aClient();
         diagram.client.import(
             aStory()
@@ -256,29 +246,14 @@ describe("icon-set edits are story changes (ADR ICO-6)", () => {
         commandStack(diagram).undo();
 
         expect(commandStack(diagram).canUndo()).toBe(false);
-        expect(dirtyFlag(diagram).dirty).toBe(true);
         expect(
             Object.keys(diagram.client.export().iconSet.workObjects),
         ).toEqual(["Document", "Ticket"]);
     });
 
-    it("leaves the story clean after an import that follows an icon-set edit", async () => {
-        const diagram = await aClient();
-        diagram.client.addIcon("workObject", "Ticket", artwork("ticket"));
-
-        diagram.client.import(
-            aStory()
-                .actor("actor_clerk", { icon: "Person", label: "Clerk" })
-                .toDocument(HOST_ICONS),
-        );
-
-        expect(dirtyFlag(diagram).dirty).toBe(false);
-    });
-
-    it("starts clean on a client created with icons, because they are part of setting up the editor session", async () => {
+    it("exports the icons a client was created with as its icon set", async () => {
         const diagram = await aClientCreatedWith(HOST_ICONS);
 
-        expect(dirtyFlag(diagram).dirty).toBe(false);
         expect(writtenIconSet(diagram.client.export())).toEqual({
             name: "host icons",
             actors: [
@@ -317,7 +292,6 @@ describe("icon-set edits are story changes (ADR ICO-6)", () => {
             actors: [["Person", "person"]],
             workObjects: [["Document", "document"]],
         });
-        expect(dirtyFlag(diagram).dirty).toBe(false);
     });
 
     it("fires no story.changed for naming the icon set of a client without icons, because the export writes no name then", async () => {
@@ -332,7 +306,6 @@ describe("icon-set edits are story changes (ADR ICO-6)", () => {
             actors: {},
             workObjects: {},
         });
-        expect(dirtyFlag(diagram).dirty).toBe(false);
     });
 
     it("delivers a command and an icon-set edit in one debounce window as one story.changed", async () => {

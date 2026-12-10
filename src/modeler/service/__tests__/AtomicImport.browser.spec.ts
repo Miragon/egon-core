@@ -15,7 +15,6 @@ import { aStory } from "../../../__tests__/builders/aStory";
 import { ElementTypes } from "../../../story/domain/elementTypes";
 import type { IconDictionaryService } from "../../../iconSet/service";
 import type { IconSanitizerPort } from "../../../iconSet/domain/ports/IconSanitizerPort";
-import type { DirtyFlagService } from "../DirtyFlagService";
 import type { DomainStoryModeling } from "../../infrastructure/modeling/DomainStoryModeling";
 
 const ICON =
@@ -28,7 +27,6 @@ interface SessionRecord {
     elementRegistry: ElementRegistry;
     eventBus: EventBus;
     modeling: DomainStoryModeling;
-    dirtyFlag: DirtyFlagService;
     icons: IconDictionaryService;
     destroyed: boolean;
 }
@@ -53,7 +51,6 @@ function lifecycleProbe(): {
             "elementRegistry",
             "eventBus",
             "modeling",
-            "domainStoryDirtyFlagService",
             "domainStoryIconDictionaryService",
         ];
 
@@ -63,7 +60,6 @@ function lifecycleProbe(): {
             elementRegistry: ElementRegistry,
             eventBus: EventBus,
             modeling: DomainStoryModeling,
-            dirtyFlag: DirtyFlagService,
             icons: IconDictionaryService,
         ) {
             const record: SessionRecord = {
@@ -73,7 +69,6 @@ function lifecycleProbe(): {
                 elementRegistry,
                 eventBus,
                 modeling,
-                dirtyFlag,
                 icons,
                 destroyed: false,
             };
@@ -168,7 +163,6 @@ describe("atomic document import", () => {
         const beforeBanner = active.canvas
             .getContainer()
             .querySelector('[data-version-banner-mount="true"]')!.textContent;
-        const beforeDirty = active.dirtyFlag.dirty;
 
         const storyChanged = vi.fn();
         const iconsChanged = vi.fn();
@@ -220,7 +214,6 @@ describe("atomic document import", () => {
                 .querySelector('[data-version-banner-mount="true"]')!
                 .textContent,
         ).toBe(beforeBanner);
-        expect(active.dirtyFlag.dirty).toBe(beforeDirty);
         expect(active.elementRegistry.get("shape_1")).toBe(liveShape);
         // Preparation repaired this candidate-local reference before the
         // injected materialization failure. The caller's document and every

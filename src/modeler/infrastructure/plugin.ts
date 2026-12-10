@@ -20,7 +20,6 @@ import DomainStoryUpdateHandler from "./update-handler";
 import DomainStoryCopyPaste from "./copy-paste";
 import DomainStoryKeyboardBindings from "./keyboard";
 import DomainStoryPopupService from "./popup";
-import DomainStoryDirtyFlag from "./dirty-flag";
 import DomainStoryColorPicker from "./color-picker";
 import DomainStoryCanvasViewport from "./viewport";
 import DomainStoryInteractions from "./interaction";
@@ -53,7 +52,6 @@ const domainStoryModules = [
     DomainStoryCopyPaste,
     DomainStoryKeyboardBindings,
     DomainStoryPopupService,
-    DomainStoryDirtyFlag,
     DomainStoryColorPicker,
     DomainStoryCanvasViewport,
     DomainStoryInteractions,
