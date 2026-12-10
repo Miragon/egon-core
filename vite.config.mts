@@ -183,6 +183,8 @@ export default defineConfig({
                         "**/*.browser.spec.ts",
                         // Playwright owns the public-consumer journeys.
                         "demo/__tests__/**",
+                        // Spec copies an interrupted mutation run leaves behind.
+                        ".stryker-tmp/**",
                     ],
                 },
             },

@@ -12,6 +12,8 @@ export default tseslint.config(
             "**/playwright-report",
             "**/test-results",
             "**/blob-report",
+            "reports",
+            ".stryker-tmp",
         ],
     },
     eslint.configs.recommended,

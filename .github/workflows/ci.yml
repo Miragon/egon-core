@@ -96,6 +96,30 @@ jobs:
                   json-summary-compare-path: ${{ steps.baseline.outputs.summary }}
                   file-coverage-mode: changes
 
+    # Mutation testing of the domain layers, gated per file (ADR TST-4). Always
+    # a full run: an incremental one misses changes to spec helpers and to
+    # non-domain files that domain specs import.
+    mutation-domain:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: ./.github/actions/setup
+            - run: yarn test:mutation:full
+            # Also after a run that missed the global break threshold, so the
+            # job summary names the files that fell short.
+            - name: Check every domain file against its floor
+              if: ${{ !cancelled() && hashFiles('reports/mutation/mutation.json') != '' }}
+              run: yarn test:mutation:gate
+            - name: Upload the mutation report
+              if: ${{ !cancelled() }}
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: mutation-report
+                  path: reports/mutation
+                  if-no-files-found: ignore
+                  retention-days: 14
+
     # Public-consumer journeys against source, through exact package aliases.
     test-e2e:
         runs-on: ubuntu-latest
@@ -177,6 +201,7 @@ jobs:
                 typecheck,
                 format-check,
                 test,
+                mutation-domain,
                 test-e2e,
                 test-package,
                 build,

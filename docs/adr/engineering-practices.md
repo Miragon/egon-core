@@ -306,8 +306,7 @@ content:
     - Claude asks before it edits `src/architecture.spec.ts`
       ([ARC-2](architecture.md#arc-2)), `vite.config.mts` (the coverage
       thresholds, [TST-1](testing.md#tst-1)), or `mutation-baseline.json`
-      ([TST-4](testing.md#tst-4); the file arrives with the mutation gate and
-      is not in the repository yet).
+      (the per-file floors, [TST-4](testing.md#tst-4)).
     - Edits to `CHANGELOG.md` and `.release-please-manifest.json` are denied
       ([REL-2](release-and-distribution.md#rel-2)).
 - **Hooks.**

@@ -120,12 +120,9 @@ Three rules hold for every spec:
 
 ### Tooling status
 
-Neither the mutation gate nor the flag registry exists yet. Check that the
-`test:mutation` and `test:mutation:gate` scripts exist in `package.json`
-before relying on them.
-
-If they are missing, do the test-first loop anyway and tell the user that no
-mutation score could be measured. Never report a score you did not run.
+The mutation gate runs through `yarn test:mutation`, `yarn test:mutation:full`
+and `yarn test:mutation:gate`. The flag registry does not exist yet (see
+`references/feature-flags.md`). Never report a mutation score you did not run.
 
 ### Shape of a domain object (ADR ARC-7)
 
@@ -150,7 +147,8 @@ mutation score could be measured. Never report a score you did not run.
     ```
 
     Runs are incremental locally, typically 20–40 s. Survivors are listed in
-    the clear-text output and in `reports/mutation/mutation.html`.
+    the clear-text output and in `reports/mutation/mutation.html`. The
+    file's floor judges this run, not the global `break` threshold.
 
 2. **Triage every survivor** with `references/mutant-triage.md`. Either add the
    assertion it reveals, or simplify the code so the mutant disappears.
@@ -159,8 +157,10 @@ mutation score could be measured. Never report a score you did not run.
    in `mutation-baseline.json` (existing file).
 4. **Run the gate** over the full domain set with `yarn test:mutation` and
    `yarn test:mutation:gate`. If a score went up, run
-   `yarn test:mutation:gate --update` and commit the raised floor. Floors only
-   go up; lowering one needs an ADR.
+   `yarn test:mutation:full`, then `yarn test:mutation:gate --update`, and
+   commit the raised floor. An incremental run can reuse results that a
+   changed spec helper would no longer give, so `--update` refuses its
+   report. Floors only go up; lowering one needs an ADR.
 
 ### Writing specs that kill mutants
 
@@ -204,8 +204,7 @@ the fix together. Work that reshapes behaviour across layers is sliced:
       and holds every layer's threshold. `yarn typecheck`, `yarn lint` and
       `yarn format:check` pass too.
 - [ ] Domain files only: the file scores 100% (new) or at least its floor,
-      which you raised if the score went up, or you told the user that no
-      mutation score could be measured. Every
+      which you raised if the score went up. Every
       `// Stryker disable next-line <Mutator>: <reason>` names a mutator and
       gives a reason; there are no block, file, or `all` disables.
 - [ ] The domain contains no flag, framework type, or `any`-typed snapshot

@@ -28,6 +28,5 @@ shared harness and the code it exercises (ADR ARC-2).
 - Mutation gate per file: a new file scores 100%, an existing file stays at or
   above its floor in `mutation-baseline.json`. Simplify the code to remove an
   equivalent mutant before annotating one line with
-  `// Stryker disable next-line <Mutator>: <reason>` (ADR TST-4; the gate
-  tooling is not in the repository yet).
+  `// Stryker disable next-line <Mutator>: <reason>` (ADR TST-4).
 - Follow the `tdd` skill for the procedure (ADR ENG-6).

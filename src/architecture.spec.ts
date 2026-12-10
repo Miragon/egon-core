@@ -962,6 +962,67 @@ describe("architecture", () => {
             ).toEqual([]);
         });
     });
+
+    // ─── L. Domain code disables a mutant per line, mutator and reason (ADR TST-4)
+    describe("domain code disables Stryker only per line, with mutators and a reason", () => {
+        const strykerDirective = /\bStryker\s+(?:disable|restore)\b/i;
+        const allowedDirective =
+            /^\/\/ Stryker disable next-line ([A-Z][A-Za-z]*(?:,[A-Z][A-Za-z]*)*): \S/;
+
+        // Stryker lowercases mutator names, so "All" disables every mutator.
+        function isAllowed(comment: string): boolean {
+            if (!strykerDirective.test(comment)) {
+                return true;
+            }
+            const mutators = allowedDirective.exec(comment)?.[1];
+            return (
+                mutators !== undefined &&
+                !mutators
+                    .split(",")
+                    .some((mutator) => mutator.toLowerCase() === "all")
+            );
+        }
+
+        it.each([
+            "// Stryker disable next-line EqualityOperator: <= and < agree at 0",
+            "// Stryker disable next-line ConditionalExpression,BlockStatement: the guard only skips work",
+            "// the gate counts every mutant Stryker reports",
+        ])("allows %j", (comment) => {
+            expect(isAllowed(comment)).toBe(true);
+        });
+
+        it.each([
+            "// Stryker disable all",
+            "// Stryker disable next-line all: too noisy",
+            "// Stryker disable EqualityOperator: until the restore below",
+            "// Stryker restore all",
+            "// Stryker disable next-line EqualityOperator",
+            "// Stryker disable next-line EqualityOperator:",
+            "// Stryker disable next-line EqualityOperator: ",
+            "/* Stryker disable next-line EqualityOperator: block comment */",
+            "// stryker disable next-line EqualityOperator: lower case",
+            "// Stryker disable next-line All: Stryker reads mutator names in any case",
+            "// Stryker disable next-line EqualityOperator,ALL: hidden in a list",
+        ])("rejects %j", (comment) => {
+            expect(isAllowed(comment)).toBe(false);
+        });
+
+        // Parses every domain file, so it gets the timeout of the scan above.
+        it("no domain file disables Stryker in another form", () => {
+            const offenders = listSourceFiles()
+                .filter(isDomainFile)
+                .flatMap((file) =>
+                    commentsIn(file)
+                        .filter((comment) => !isAllowed(comment.text))
+                        .map((comment) => `${file}:${comment.line}`),
+                );
+            expect(
+                offenders,
+                `write "// Stryker disable next-line <Mutator>[,<Mutator>]: <reason>"; ` +
+                    `block-wide, file-wide and "all" disables are not allowed (ADR TST-4)`,
+            ).toEqual([]);
+        }, 60_000);
+    });
 });
 
 /** Rule F targets. Shared infrastructure leaves are for infrastructure only. */
