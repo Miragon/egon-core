@@ -292,4 +292,28 @@ describe("the space tool and groups", () => {
         expect(boxOf(group)).toEqual(groupBefore);
         expect(boxOf(beyond)).toEqual(beyondBefore);
     });
+
+    it("moves an element beside a group together with it and leaves it on the background", () => {
+        modeler = createTestModeler();
+        // Drawn before the group on purpose: drawn after it, the element is
+        // taken into the group today, because adoption runs after each of the
+        // space tool's nested moves while later elements have not moved yet.
+        // That defect gets its own fix and its own spec.
+        // Top-left corner at (422, 262), just east of the group's edge.
+        const beside = addWorkObject(modeler, { point: { x: 460, y: 300 } });
+        const group = addGroup(modeler, {
+            point: { x: 300, y: 300 },
+            width: 200,
+            height: 200,
+        });
+        const groupBefore = boxOf(group);
+        const besideBefore = boxOf(beside);
+
+        addSpaceEastOf(modeler, 100);
+
+        expect(boxOf(group)).toEqual(moved(groupBefore, { x: DRAG, y: 0 }));
+        expect(boxOf(beside)).toEqual(moved(besideBefore, { x: DRAG, y: 0 }));
+        expect(beside.parent).toBe(modeler.root);
+        expect(exportedGroupOf(modeler, beside)).toBeUndefined();
+    });
 });
