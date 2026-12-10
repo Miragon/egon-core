@@ -219,19 +219,22 @@ problems followed:
   story document and fire `story.changed` without an undo step
   ([ICO-6](icons.md#ico-6)); 2026-12-09 an unknown icon category is
   rejected by every icon method, because `addIcon("actors", …)` added a
-  work object without an error
+  work object without an error; 2026-12-10 reads and icon-set edits no
+  longer speak of a dirty state of the core, because the core keeps none
+  ([API-6](#api-6))
 
 **Context.** The documented save pattern is
 `on("story.changed", () => export())`, so a hidden model write on a read path
-would mark the document dirty again after every save. Hosts run in webviews
+would fire `story.changed` again after every save and mark the host's
+document unsaved. Hosts run in webviews
 where `Blob` and download APIs differ, and they own their UI. UI or scheduling
 inside the core would collide with the host's.
 
 **Decision.**
 
 - Reads never write. `export()`, `exportSVG()`, `exportPNG()`, and every
-  `get*` call leave the model, undo history, and dirty state unchanged. They
-  return detached snapshots.
+  `get*` call leave the model and the undo history unchanged and fire no
+  `story.changed`. They return detached snapshots.
 - Model changes that the host asks for are explicit calls. Each runs as an
   undoable command and fires `story.changed`, for example `alignToOrigin()` and
   `renameLabels()`. The core never makes these changes implicitly.
@@ -248,9 +251,9 @@ inside the core would collide with the host's.
   category.
 - Icon-set edits (`loadIcons`, `addIcon`, `removeIcon`, `setIconOrder`) are
   explicit calls too. One that changes the story document fires
-  `story.changed` and marks the story dirty, but it adds no undo step: undo
-  and redo pass it by, and undoing every command afterwards leaves the story
-  dirty ([ICO-6](icons.md#ico-6)).
+  `story.changed`, but it adds no undo step: undo and redo pass it by, and
+  undoing every command afterwards leaves the edit in the story document
+  ([ICO-6](icons.md#ico-6)).
 - The core provides host-neutral building blocks and leaves presentation,
   scheduling, and persistence to hosts:
     - exports return bytes, not `Blob`s or downloads
@@ -676,3 +679,61 @@ visual exports rejected, with `Error("EgonClient has been destroyed")`.
   first or drop the call.
 - A host test double behind `ports` need not handle calls after its
   `destroy()`: the client never makes them.
+
+## <a id="api-6"></a>API-6 — The host tracks whether its story document is saved; the core keeps no dirty flag
+
+- Status: accepted
+- History: 2026-12-10 decided and accepted: the core's dirty flag was
+  removed, because no host could read it and its meaning was not "saved"
+- Enforced by: `IconSetEdits.browser.spec.ts`, `GroupRemoval.browser.spec.ts`
+  and `ActivityDirectionPersistence.browser.spec.ts` (`story.changed` for
+  icon-set edits, removals and a change of direction),
+  `UndoRedoSymmetry.browser.spec.ts` (the export after undo and redo)
+
+**Context.** The core kept a dirty flag per editor session: set by every
+command on the undo history, by an icon-set edit and by three context pad
+actions, cleared by an import, and carried across a story drawn again after
+a failed import. It was not part of `EgonClient` or the collaborative
+facade, so no host could read it. Its "clean" meant "nothing changed since
+the editor session began", not "matches the last save": only the host
+knows when it saved. The hosts track saved state themselves: the VS Code
+host through its editor document, which `story.changed` feeds; the
+collaborative modeler has no local save; a web app can compare `export()`
+with what it saved last.
+
+**Decision.**
+
+- The core keeps no saved or unsaved state. Whether a story document is
+  saved is the host's to track.
+- The core offers what a host needs for that: `story.changed` for every edit
+  of the story document, a command, an undo, a redo or an icon-set edit
+  ([API-2](#api-2), [ICO-6](icons.md#ico-6)), and an `export()` that is
+  identical again once undo takes the story back to an earlier state, so a
+  host can compare it with the story document it saved last. A host that
+  only marks its document unsaved on `story.changed` cannot tell when undo
+  takes the story back to the saved state; the comparison can.
+- A save marker in the public API can come later, as an addition, when a
+  host needs one. It then has to mean "matches what the host saved", which
+  only the host can tell the core.
+
+**Rejected alternatives.**
+
+- **Expose the flag as `isDirty()` with a `dirty.changed` event, and add
+  `markSaved()`:** the core would hold state that only mirrors what the host
+  already knows, the flag would need a host call on every save to mean
+  "saved", and an undo back to the saved state would still have to be
+  compared by export, because an icon-set edit is not on the undo history.
+  No host asked for it, and an addition later is not a breaking change.
+- **Keep the flag inert inside the core:** code that looks like domain state
+  misleads readers, and its meaning ("changed since the editor session
+  began") would invite a host to read it as "unsaved".
+
+**Consequences.**
+
+- A host that shows unsaved changes marks its document on `story.changed`
+  and clears the mark when it saves, or compares the export with its last
+  save; `docs/Client.md` describes both.
+- An import or a story drawn again after a failed import carries no saved
+  state; the host decides what an import means for its document.
+- Adding a save marker later needs a new decision here and a new method or
+  event on `EgonClient` ([API-1](#api-1)).
