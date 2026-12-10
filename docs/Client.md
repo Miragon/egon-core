@@ -166,13 +166,22 @@ untrusted at runtime, even when a caller has typed the value as
 legacy `domain`/`dst` and bare-array formats. Historical type/icon spelling,
 BPMN leftovers, annotation heights, missing or invalid sequence numbers of
 activities that start at an actor (zero, negative, fractional or above
-9999), sequence numbers saved on activities that do not, dangling edges, and
-invalid group parents are repaired on import. Only connections that were
-removed for a missing end are reported, through `import.repaired`; every
-other repair is silent.
+9999), sequence numbers saved on activities that do not, dangling edges,
+invalid group parents, and a `null` title, description, scope or scope value
+are repaired on import. A `null` title or description becomes `""`, and a
+`null` scope or scope value is left out. Only connections that were removed
+for a missing end are reported, through `import.repaired`; every other repair
+is silent.
+A scope value that the `Scope` enums do not name, such as one a newer egon.io
+writes, is kept as it stands and exported again, so a host that switches over
+the enums needs a default case.
 Malformed records, duplicate or reserved ids, unsupported element families,
-invalid metadata/scope, non-finite geometry, non-positive supplied dimensions,
+metadata and scope values that are neither a string nor `null`, a `version`
+that is not a string, non-finite geometry, non-positive supplied dimensions,
 and retained connections with fewer than two valid waypoints are rejected.
+Reserved ids are those starting with `__implicitroot` and those that name a
+property every JavaScript object has, such as `toString`, `constructor` or
+`__proto__`: the editor cannot hold them, and the error names the id.
 
 Fields the core does not read are kept: on the envelope, on `domainStory`, on
 `scope`, on `iconSet`, on elements and on waypoints. An unknown field never

@@ -6,7 +6,7 @@
     "src/story/domain/copiedElement.ts": 80,
     "src/story/domain/dictionary.ts": 98.11,
     "src/story/domain/elementPredicates.ts": 77.77,
-    "src/story/domain/importRepair.ts": 96.47,
+    "src/story/domain/importRepair.ts": 96.62,
     "src/story/domain/modelingRules.ts": 83.73,
     "src/story/domain/replacementPolicy.ts": 88.88,
     "src/story/domain/replay.ts": 89.83,

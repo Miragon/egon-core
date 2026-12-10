@@ -107,10 +107,15 @@ describe("reading a story document text for a merge", () => {
                 ...STORY,
                 domainStory: {
                     ...STORY.domainStory,
-                    scope: { pointInTime: "yesterday" },
+                    scope: { pointInTime: 1 },
                 },
             },
-            'domainStory.scope.pointInTime: invalid value "yesterday"',
+            "domainStory.scope.pointInTime: expected a string",
+        ],
+        [
+            "an element id every JavaScript object has",
+            withElements([{ ...clerk, id: "toString" }]),
+            'reserved element id "toString", a name every JavaScript object already has',
         ],
         [
             "an activity with one waypoint",
@@ -125,6 +130,20 @@ describe("reading a story document text for a merge", () => {
         ],
     ])("rejects %s, as the import does", (_label, value, message) => {
         expect(() => readStoryDocumentText(textOf(value))).toThrow(message);
+    });
+
+    it("reads a scope value the core does not know and a null title as the text holds them, as the import accepts them", () => {
+        const fromNewerTool = {
+            ...STORY,
+            domainStory: {
+                ...STORY.domainStory,
+                title: null,
+                scope: { granularity: "space-level", pointInTime: null },
+            },
+        };
+        expect(readStoryDocumentText(textOf(fromNewerTool))).toEqual(
+            fromNewerTool,
+        );
     });
 
     it("accepts an activity without waypoints whose target is missing, which the import drops", () => {

@@ -1,7 +1,9 @@
 /**
  * The story's framing: granularity, current vs. target state, and digital
  * detail, persisted since EGN v4.0.0. The enum values are the exact on-disk
- * tokens.
+ * tokens. An imported story document may hold a value they do not name, such
+ * as one a newer egon.io writes; the import keeps it as it stands and the
+ * export writes it back (ADR DOC-4).
  */
 export interface Scope {
     granularity?: Granularity_Grain | Granularity_Goal;

@@ -125,7 +125,17 @@ A written file follows these element-level rules:
   repair is reported; 2026-12-10 an activity that does not start at an actor
   and has no `number` field keeps it missing, as the code already did,
   instead of getting `null`, and undo restores the field as it was, because
-  undo had added `"number": null` to a story the user had not changed
+  undo had added `"number": null` to a story the user had not changed;
+  2026-12-10 a `null` title, description, scope or scope value is read as
+  not stated instead of rejecting the file, and a scope value the core does
+  not know is kept ([DOC-4](#doc-4)), so that a value a newer egon.io writes
+  cannot make a file unopenable; neither is reported, because neither loses
+  data. An element id that names a property every JavaScript object has,
+  such as `toString` or `__proto__`, is rejected with an error that names
+  it, because diagram-js failed on it with an error that named no cause;
+  a `__proto__` field of an element in a legacy `dst` array stays a field,
+  because the copy had made it the prototype of the record, and the parser
+  then read missing fields such as the id from it
 
 **Context.** Imported files are untrusted and sometimes damaged. Activity
 edges can point at missing elements, which would hand diagram-js connections
@@ -170,6 +180,15 @@ save.
       members; a `parent` that is missing, is not a group, or forms a cycle
       puts the element at the root and drops the stale id
     - strip `$type`, `$descriptor`, `di` and `children`
+    - read a `null` title or description as an empty one, a `null` scope as
+      no scope, and a `null` scope value as no value
+      (`repairStoryMetadata`). The parser accepts these and hands them on
+      as the file states them, because the text merge validates through the
+      same parser and never repairs ([DOC-7](#doc-7))
+- Reject an element id that names a property every JavaScript object has,
+  inherited from `Object.prototype` (`toString`, `constructor`,
+  `__proto__`, `hasOwnProperty`, …), with an error that names the id, as
+  ids starting with `__implicitroot` are rejected.
 - Report lossy repairs through the public `import.repaired` event, with
   `{ removedConnectionIds }`. The payload holds ids, not internal objects, and
   arrives before `import()` returns ([API-2](public-api.md#api-2)). The
@@ -202,7 +221,18 @@ save.
   core inherited never validated the number, so existing files can hold one,
   and reading them is promised ([FND-3](foundations.md#fnd-3)).
 - **Repair sequence numbers in the parser:** the text merge validates through
-  the same parser and never repairs ([DOC-7](#doc-7)).
+  the same parser and never repairs ([DOC-7](#doc-7)). The same holds for
+  `null` metadata.
+- **Reject a `null` title, description, scope or scope value:** a `null`
+  states nothing the empty value does not, and the rejection made the whole
+  story unopenable.
+- **Drop a scope value the core does not know, and report it:** the core
+  never reads the scope, so dropping the value would lose data for no gain,
+  and a story from a newer egon.io would warn on every import.
+- **Accept an element id like `toString` under another id:** an import
+  keeps the ids a file states ([DOC-6](#doc-6)), and a renamed id would no
+  longer match what other tools hold for the element. diagram-js keeps its
+  elements in a plain object and cannot hold the id itself.
 - **No upper bound, only positive safe integers:** the editor keeps the
   parallel-activities allowance in an array indexed by sequence number, so a
   number in the billions still costs time and memory where it is copied.
@@ -216,9 +246,14 @@ save.
   example dropped shapes or reason codes) is safe. Renaming
   `removedConnectionIds` is a breaking change.
 - Sanitization repairs are silent by design ([ICO-2](icons.md#ico-2)). Of
-  the structural repairs, only dropped connections are reported. A group
-  member that falls back to the root is not, and neither is a sequence
-  number that import replaces or takes off. A replaced sequence number leaves
+  the structural repairs, only dropped connections are reported. A `null`
+  title, description, scope or scope value is not reported either: the user
+  sees the same story as with the empty value, and the next export writes
+  `""` for a title or description and leaves out a `null` scope or scope
+  value. A scope whose values were all `null` stays as an empty scope, so
+  its unknown fields are kept. A group member that falls back to the root
+  is not reported, and neither is a sequence number that import replaces or
+  takes off. A replaced sequence number leaves
   the activity in place, showing its new number. Because the lowest free
   numbers fill the gaps, a replaced number usually keeps the activity's place
   in the sequence (1, 2.5, 3 becomes 1, 2, 3), but not always (a negative
@@ -234,6 +269,11 @@ save.
   numbered up to 9999 can get 10000, through renumbering or a new activity.
   The next import moves it to the lowest free number, which stays 10000 only
   when 1 to 9999 are all taken.
+- A file with an element id like `toString` stays unopenable, but the host
+  can tell the user which id to change. Because no such id reaches the
+  editor, no element id can change the prototype of an object it is used as
+  a key of; the fields of a story document are copied by definition, never
+  by assignment ([DOC-4](#doc-4)), so a `__proto__` field stays a field.
 - Import keeps the geometry a file states. It does not correct drift that an
   older editor wrote into the file, such as an activity start point that
   earlier renders moved.
@@ -331,11 +371,15 @@ must work with negative coordinates.
   [DOC-1](#doc-1) and [DOC-2](#doc-2) edited in place; 2026-12-04 the
   field order applies to `EgonClient.export()`, and the collaborative
   client's text writes the canonical order of [DOC-5](#doc-5), because
-  DOC-5 was accepted
-- Enforced by: `unknownFields.spec.ts`, `storyDocument.spec.ts` and
-  `waypoint.spec.ts` (domain), `ExportFileParser.spec.ts`,
-  `UnknownFieldsRoundTrip.browser.spec.ts`, and law L6 of the conformance kit
-  in `CollaborativeConformance.browser.spec.ts`
+  DOC-5 was accepted; 2026-12-10 a scope value the core does not know is
+  kept as it stands instead of rejecting the file, because the core only
+  carries the scope and a newer egon.io may add a value, which would have
+  made every file that uses it unopenable here
+- Enforced by: `unknownFields.spec.ts`, `storyDocument.spec.ts`,
+  `waypoint.spec.ts` and `importRepair.spec.ts` (domain),
+  `ExportFileParser.spec.ts`, `UnknownFieldsRoundTrip.browser.spec.ts`,
+  `ImportAcceptance.browser.spec.ts`, and law L6 of the conformance kit in
+  `CollaborativeConformance.browser.spec.ts`
 
 **Context.** The parser kept unknown fields on elements, apart from the keys
 that import repair strips, but rebuilt the envelope, `domainStory`, `scope`,
@@ -355,6 +399,12 @@ ignores the rest.
 - Known fields are still validated as [DOC-2](#doc-2) describes. An unknown
   field never makes an import fail, and a known field with an invalid value
   still does.
+- The values of `granularity`, `pointInTime` and `domainPurity` are the one
+  exception: the core carries the scope from import to export and never
+  reads it, so a string that no `Scope` member names is kept as it stands,
+  like an unknown field, and an export writes it back. A scope value that is
+  not a string, or `null`, is not such a value: the import rejects the one
+  and reads the other as not stated ([DOC-2](#doc-2)).
 - The keys that [DOC-2](#doc-2) strips (`$type`, `$descriptor`, `di`,
   `children`) are not unknown fields: an import drops them and an export never
   writes them ([DOC-1](#doc-1)). Neither does it write the bookkeeping fields
@@ -410,7 +460,9 @@ ignores the rest.
 - The parser and the export need a pass-through for each level, and specs
   that prove it per level.
 - The public `DomainStoryDocument` type does not list unknown fields, so an
-  exported document can carry keys its type does not name.
+  exported document can carry keys its type does not name. In the same way,
+  its `scope` can carry a value that the `Scope` enums do not name; a host
+  that switches over them needs a default case.
 - An unknown field cannot be edited here, and nothing checks that it stays
   consistent with the rest of the document.
 

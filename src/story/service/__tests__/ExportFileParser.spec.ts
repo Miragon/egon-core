@@ -175,6 +175,28 @@ describe("extractDomainStory", () => {
         expect(story.version).toBe("2.0.0");
     });
 
+    it("keeps a `__proto__` field of a legacy dst element as a field", () => {
+        const [element] = extractDomainStory(
+            JSON.parse(
+                '{"dst":[{"type":"domainStory:actorPerson","id":"a","__proto__":{"name":"inherited"}}]}',
+            ),
+        ).businessObjects;
+
+        expect(Object.getPrototypeOf(element)).toBe(Object.prototype);
+        expect(Object.keys(element)).toEqual(["type", "id", "__proto__"]);
+        expect((element as any).name).toBeUndefined();
+    });
+
+    it("takes no known field of a legacy dst element from its `__proto__` field", () => {
+        const legacy = JSON.parse(
+            '{"dst":[{"type":"domainStory:actorPerson","x":1,"y":2,"__proto__":{"id":"ghost"}}]}',
+        );
+
+        expect(() => parseExportFile(legacy)).toThrow(
+            new Error("domainStory.businessObjects[0].id: expected a string"),
+        );
+    });
+
     it("reads a bare top-level array (oldest legacy format)", () => {
         const story = extractDomainStory([
             { type: "actor", id: "1" },
@@ -393,22 +415,22 @@ describe("untrusted import validation", () => {
             {
                 field: "domainStory.scope.granularity",
                 corrupt: (document) =>
-                    (document.domainStory.scope = { granularity: "huge" }),
-                error: 'domainStory.scope.granularity: invalid value "huge"',
+                    (document.domainStory.scope = { granularity: 3 }),
+                error: "domainStory.scope.granularity: expected a string",
             },
             {
                 field: "domainStory.scope.pointInTime",
                 corrupt: (document) =>
                     (document.domainStory.scope = {
-                        pointInTime: "eventually",
+                        pointInTime: ["eventually"],
                     }),
-                error: 'domainStory.scope.pointInTime: invalid value "eventually"',
+                error: "domainStory.scope.pointInTime: expected a string",
             },
             {
                 field: "domainStory.scope.domainPurity",
                 corrupt: (document) =>
-                    (document.domainStory.scope = { domainPurity: 1 }),
-                error: "domainStory.scope.domainPurity: invalid value 1",
+                    (document.domainStory.scope = { domainPurity: true }),
+                error: "domainStory.scope.domainPurity: expected a string",
             },
             {
                 field: "an element record",
@@ -675,6 +697,136 @@ describe("untrusted import validation", () => {
  * Every level a story document has keeps the fields the parser does not read;
  * a level an older format lacks has nothing to keep (ADR DOC-4).
  */
+/**
+ * diagram-js keeps its elements in a plain object, so an id that every
+ * JavaScript object already has as a property cannot be added there.
+ */
+const ICON_SET = {
+    name: "test",
+    actors: { Person: "<svg/>" },
+    workObjects: { Document: "<svg/>" },
+};
+
+describe("element ids that name a property of every object", () => {
+    it.each([
+        "toString",
+        "constructor",
+        "__proto__",
+        "hasOwnProperty",
+        "valueOf",
+        "isPrototypeOf",
+        "propertyIsEnumerable",
+        "toLocaleString",
+        "__defineGetter__",
+        "__lookupSetter__",
+    ])("rejects the element id %s with an error that names it", (id) => {
+        const document: any = JSON.parse(
+            JSON.stringify(
+                aStory()
+                    .actor("alice")
+                    .workObject("invoice")
+                    .activity("alice", "invoice")
+                    .toDocument(ICON_SET),
+            ).replaceAll('"invoice"', JSON.stringify(id)),
+        );
+
+        expect(() => parseExportFile(document)).toThrow(
+            new Error(
+                `domainStory.businessObjects[1] (element ${JSON.stringify(id)}).id: reserved element id ${JSON.stringify(id)}, a name every JavaScript object already has`,
+            ),
+        );
+    });
+
+    it("still accepts an id that only resembles one", () => {
+        const document = aStory()
+            .actor("toString2")
+            .actor("Constructor")
+            .actor("proto")
+            .toDocument(ICON_SET);
+
+        expect(
+            parseExportFile(document).domainStory.businessObjects.map(
+                (element) => element.id,
+            ),
+        ).toEqual(["toString2", "Constructor", "proto"]);
+    });
+});
+
+/**
+ * The parser repairs nothing (ADR DOC-2): it accepts what import repair
+ * makes usable and hands it on as the story document states it.
+ */
+describe("story metadata that import repair reads", () => {
+    const v4Document = (): any =>
+        aStory()
+            .titled("Invoicing")
+            .described("How an invoice is paid")
+            .scoped({ pointInTime: PointInTime.TO_BE })
+            .actor("alice")
+            .toDocument(ICON_SET);
+
+    it.each(["title", "description"])(
+        "accepts a null %s and hands it on",
+        (field) => {
+            const document = v4Document();
+            document.domainStory[field] = null;
+
+            expect(
+                (parseExportFile(document).domainStory as any)[field],
+            ).toBeNull();
+        },
+    );
+
+    it("accepts a null scope and hands it on", () => {
+        const document = v4Document();
+        document.domainStory.scope = null;
+
+        const { domainStory, unknownFields } = parseExportFile(document);
+
+        expect(domainStory.scope).toBeNull();
+        expect(unknownFields.scope).toEqual({});
+    });
+
+    it("accepts null scope values and hands them on", () => {
+        const document = v4Document();
+        document.domainStory.scope = {
+            granularity: null,
+            pointInTime: null,
+            domainPurity: null,
+        };
+
+        expect(parseExportFile(document).domainStory.scope).toEqual({
+            granularity: null,
+            pointInTime: null,
+            domainPurity: null,
+        });
+    });
+
+    it("accepts scope values it does not know and hands them on as they stand", () => {
+        const document = v4Document();
+        document.domainStory.scope = {
+            granularity: "space-level",
+            pointInTime: "as-was",
+            domainPurity: "hybrid",
+        };
+
+        expect(parseExportFile(document).domainStory.scope).toEqual({
+            granularity: "space-level",
+            pointInTime: "as-was",
+            domainPurity: "hybrid",
+        });
+    });
+
+    it("still rejects a null version", () => {
+        const document = v4Document();
+        document.domainStory.version = null;
+
+        expect(() => parseExportFile(document)).toThrow(
+            new Error("domainStory.version: expected a string"),
+        );
+    });
+});
+
 describe("unknown fields", () => {
     const v4Document = (): any => {
         const document: any = aStory()
@@ -762,12 +914,10 @@ describe("unknown fields", () => {
 
     it("validates a known field beside unknown ones as before", () => {
         const document = v4Document();
-        document.domainStory.scope.pointInTime = "yesterday";
+        document.domainStory.scope.pointInTime = 1;
 
         expect(() => parseExportFile(document)).toThrow(
-            new Error(
-                'domainStory.scope.pointInTime: invalid value "yesterday"',
-            ),
+            new Error("domainStory.scope.pointInTime: expected a string"),
         );
     });
 
