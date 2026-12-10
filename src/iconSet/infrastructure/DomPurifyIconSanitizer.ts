@@ -305,7 +305,7 @@ export class DomPurifyIconSanitizer implements IconSanitizerPort {
 
                 if (
                     URL_FUNCTION.test(attribute.value) ||
-                    this.isEscapedUrl(name, attribute.value)
+                    this.readsAsUrl(name, attribute.value)
                 ) {
                     const url = attribute.value.match(LOCAL_URL);
                     if (!url || !LOCAL_URL_PROPERTIES.includes(name)) {
@@ -330,11 +330,12 @@ export class DomPurifyIconSanitizer implements IconSanitizerPort {
         }
     }
 
-    /** A CSS escape such as `\75 rl(` reads as `url(` to the CSS parser only. */
-    private isEscapedUrl(property: string, value: string): boolean {
-        if (!value.includes("\\")) {
-            return false;
-        }
+    /**
+     * The CSS parser can write a `url()` that the source does not spell: it
+     * decodes an escape such as `\75 rl(`, and it reads a bare string in
+     * `image-set()` as a URL.
+     */
+    private readsAsUrl(property: string, value: string): boolean {
         const probe = document.createElementNS(SVG_NAMESPACE, "g");
         probe.style.setProperty(property, value);
         return URL_FUNCTION.test(probe.style.getPropertyValue(property));

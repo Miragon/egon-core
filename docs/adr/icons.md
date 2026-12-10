@@ -57,7 +57,8 @@ dictionary keys, export files, and the `addIcon` API.
   2026-12-10 presentation attributes are read as the CSS parser reads them
   and SVG `font` elements are removed, because a committed bypass corpus
   showed that Chromium decodes a CSS escape such as `\75 rl(` into an
-  external `url()`, and that the HTML parser leaves SVG at `<font color>`
+  external `url()` and reads a bare string in `image-set()` as one, and that
+  the HTML parser leaves SVG at `<font color>`
 
 **Context.** Icons enter through story import, `loadIcons()`, and `addIcon()`.
 They were kept verbatim and published in CSS data URLs. For actors and work
@@ -83,8 +84,9 @@ Security Policy cannot be relied on, because hosts may not deploy one.
   and executable or external URLs are removed.
 - Inline `style` attributes are reparsed through the browser's CSSOM and
   rebuilt from an allowlist of SVG presentation properties. URLs must be local
-  fragments. A presentation attribute that contains a CSS escape is checked
-  as the CSS parser reads it, so an escaped `url()` is a URL too.
+  fragments. Every presentation attribute is also checked as the CSS parser
+  reads it, so an escaped `url()` and a bare string in `image-set()` are URLs
+  too.
 - SVG `font` elements are removed: browsers no longer draw SVG fonts, and a
   host that inserts the icon with `innerHTML` would read `<font color>` as
   HTML and leave SVG for the rest of the icon.

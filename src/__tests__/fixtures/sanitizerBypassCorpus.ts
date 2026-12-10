@@ -512,6 +512,22 @@ export const SANITIZER_BYPASS_CORPUS: readonly BypassPayload[] = [
         svg: icon('<rect width="4" height="4" mask="\\75 rl(https://attacker.test/m.svg#m)"/>'),
     },
     {
+        attack: "an image-set() without url() in a mask attribute",
+        svg: icon('<rect width="4" height="4" mask="image-set(\'https://attacker.test/m.png\' 1x)"/>'),
+    },
+    {
+        attack: "a -webkit-image-set() without url() in a mask attribute",
+        svg: icon('<rect width="4" height="4" mask="-webkit-image-set(\'https://attacker.test/w.png\' 1x)"/>'),
+    },
+    {
+        attack: "an uppercase IMAGE-SET() with a scheme-relative URL on a group",
+        svg: icon('<g mask="IMAGE-SET(\'//attacker.test/g.png\' 1x)"><rect width="4" height="4"/></g>'),
+    },
+    {
+        attack: "an image-set() without url() in a mask style",
+        svg: icon('<rect width="4" height="4" style="mask:image-set(\'https://attacker.test/s.png\' 1x)"/>'),
+    },
+    {
         attack: "a quoted external url() in a clip-path attribute",
         svg: icon('<rect width="4" height="4" clip-path="url( \'https://attacker.test/c.svg#c\' )"/>'),
     },
