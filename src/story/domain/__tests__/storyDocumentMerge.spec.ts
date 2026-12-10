@@ -33,7 +33,7 @@ interface EditableStory {
         title: string;
         description: string;
         version: string;
-        scope?: Record<string, unknown>;
+        scope?: Record<string, unknown> | null;
     };
 }
 
@@ -629,6 +629,60 @@ describe("merging story documents (ADR DOC-7)", () => {
             );
         });
 
+        describe("a scope that a story document states as null", () => {
+            const nullScope = (story: EditableStory) => {
+                story.domainStory.scope = null;
+            };
+
+            it("M1: keeps a null scope that no side changed", () => {
+                const unscoped = edited(BASE, nullScope);
+                expect(mergedOf(unscoped, unscoped, unscoped)).toEqual(
+                    inIdOrder(unscoped),
+                );
+            });
+
+            it("keeps a null scope one side set and the other left alone", () => {
+                expectMerged(
+                    edited(BASE, nullScope),
+                    edited(BASE, relabelCashier),
+                    edited(BASE, nullScope, relabelCashier),
+                );
+            });
+
+            it("keeps a scope one side gave a story with a null scope", () => {
+                const unscoped = edited(BASE, nullScope);
+                const scoped = edited(unscoped, (story) => {
+                    story.domainStory.scope = { domainPurity: "pure" };
+                });
+                expect(mergedOf(unscoped, unscoped, scoped)).toEqual(
+                    inIdOrder(scoped),
+                );
+                expect(mergedOf(unscoped, scoped, unscoped)).toEqual(
+                    inIdOrder(scoped),
+                );
+            });
+
+            it("conflicts on a scope set to null on one side and removed on the other", () => {
+                expectConflict(
+                    edited(BASE, nullScope),
+                    edited(BASE, (story) => {
+                        delete story.domainStory.scope;
+                    }),
+                    ["domainStory.scope"],
+                );
+            });
+
+            it("conflicts on a scope set to null on one side and given a new value on the other", () => {
+                expectConflict(
+                    edited(BASE, nullScope),
+                    edited(BASE, (story) => {
+                        story.domainStory.scope!["domainPurity"] = "pure";
+                    }),
+                    ["domainStory.scope"],
+                );
+            });
+        });
+
         it("conflicts on two different versions", () => {
             expectConflict(
                 edited(BASE, (story) => {
@@ -1055,6 +1109,18 @@ describe("merging story documents (ADR DOC-7)", () => {
                 );
             },
         );
+
+        it("conflicts on a null value against an object value", () => {
+            expectConflict(
+                edited(BASE, (story) => {
+                    story["origin"] = null;
+                }),
+                edited(BASE, (story) => {
+                    story["origin"] = { tool: "a" };
+                }),
+                ["origin"],
+            );
+        });
 
         it("agrees on one value both sides wrote with its keys in another order", () => {
             const first = (story: EditableStory) => {

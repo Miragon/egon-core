@@ -129,7 +129,7 @@ A written file follows these element-level rules:
   2026-12-10 a `null` title, description, scope or scope value is read as
   not stated instead of rejecting the file, and a scope value the core does
   not know is kept ([DOC-4](#doc-4)), so that a value a newer egon.io writes
-  cannot make a file unopenable; neither is reported, because neither loses
+  cannot make a file fail to import; neither is reported, because neither loses
   data. An element id that names a property every JavaScript object has,
   such as `toString` or `__proto__`, is rejected with an error that names
   it, because diagram-js failed on it with an error that named no cause;
@@ -225,7 +225,7 @@ save.
   `null` metadata.
 - **Reject a `null` title, description, scope or scope value:** a `null`
   states nothing the empty value does not, and the rejection made the whole
-  story unopenable.
+  story fail to import.
 - **Drop a scope value the core does not know, and report it:** the core
   never reads the scope, so dropping the value would lose data for no gain,
   and a story from a newer egon.io would warn on every import.
@@ -269,7 +269,7 @@ save.
   numbered up to 9999 can get 10000, through renumbering or a new activity.
   The next import moves it to the lowest free number, which stays 10000 only
   when 1 to 9999 are all taken.
-- A file with an element id like `toString` stays unopenable, but the host
+- A file with an element id like `toString` still fails to import, but the host
   can tell the user which id to change. Because no such id reaches the
   editor, no element id can change the prototype of an object it is used as
   a key of; the fields of a story document are copied by definition, never
@@ -374,7 +374,7 @@ must work with negative coordinates.
   DOC-5 was accepted; 2026-12-10 a scope value the core does not know is
   kept as it stands instead of rejecting the file, because the core only
   carries the scope and a newer egon.io may add a value, which would have
-  made every file that uses it unopenable here
+  made every file that uses it fail to import here
 - Enforced by: `unknownFields.spec.ts`, `storyDocument.spec.ts`,
   `waypoint.spec.ts` and `importRepair.spec.ts` (domain),
   `ExportFileParser.spec.ts`, `UnknownFieldsRoundTrip.browser.spec.ts`,
@@ -636,7 +636,10 @@ new id must not start with an existing short id.
   sequence numbers) were decided by the user; the rest of the policy was
   chosen to be conservative; 2026-12-07 exported on the
   `egon-core/collaborative` entry, because the facade it belongs to is
-  published ([API-4](public-api.md#api-4))
+  published ([API-4](public-api.md#api-4)); 2026-12-10 a scope stated as
+  `null` stays `null`, because the import accepts such a text now
+  ([DOC-2](#doc-2)) and the merge had written it as an empty scope, against
+  M1
 - Enforced by: `storyDocumentMerge.spec.ts` (domain),
   `storyDocumentTextReader.spec.ts`, `mergeDomainStoryText.spec.ts` with the
   contract's merge cases (M1–M5) over the reviewed texts in
@@ -683,8 +686,11 @@ the member to the background ([DOC-2](#doc-2)).
   existing activities are changes to those activities.
 - **Metadata value by value:** `title`, `description` and `version` each as
   one value, the `scope` value by value (`granularity`, `pointInTime`,
-  `domainPurity`). A scope that one side removed and the other gave a new
-  value conflicts under `domainStory.scope`.
+  `domainPurity`). Whether the scope is there, stated as `null` or absent
+  is one value of its own, so a `null` scope stays `null`. A scope that one
+  side removed or set to `null` and the other gave a new value conflicts
+  under `domainStory.scope`, and so does a scope that one side removed and
+  the other set to `null`.
 - **The icon set:** its `name` as one value; icons by icon name, each
   artwork one value, per icon category, so an icon offered for actors and
   for work objects merges twice. An icon that one side removed while the

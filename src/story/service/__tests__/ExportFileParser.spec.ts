@@ -693,20 +693,16 @@ describe("untrusted import validation", () => {
     });
 });
 
-/**
- * Every level a story document has keeps the fields the parser does not read;
- * a level an older format lacks has nothing to keep (ADR DOC-4).
- */
-/**
- * diagram-js keeps its elements in a plain object, so an id that every
- * JavaScript object already has as a property cannot be added there.
- */
 const ICON_SET = {
     name: "test",
     actors: { Person: "<svg/>" },
     workObjects: { Document: "<svg/>" },
 };
 
+/**
+ * diagram-js keeps its elements in a plain object, so an id that every
+ * JavaScript object already has as a property cannot be added there.
+ */
 describe("element ids that name a property of every object", () => {
     it.each([
         "toString",
@@ -827,6 +823,10 @@ describe("story metadata that import repair reads", () => {
     });
 });
 
+/**
+ * Every level a story document has keeps the fields the parser does not read;
+ * a level an older format lacks has nothing to keep (ADR DOC-4).
+ */
 describe("unknown fields", () => {
     const v4Document = (): any => {
         const document: any = aStory()

@@ -211,28 +211,35 @@ function mergeElements(
 }
 
 /**
- * Value by value, like a level. A scope that one side removed and the other
- * gave a new value is a change against a removal.
+ * Value by value, like a level. Whether a story document has a scope, states
+ * it as null, or has none is one value of its own, so a null scope stays null
+ * (law M1). A scope that one side removed or set to null and the other gave
+ * a new value is a change against a removal.
  */
 function mergeScope(
     sides: Sides<unknown>,
     path: string,
     context: MergeContext,
-): Record<string, unknown> | undefined {
+): Record<string, unknown> | null | undefined {
     const fields = mergeLevel(
         mapSides(sides, (scope) => asFieldRecord(scope ?? {})),
         path,
         context,
         {},
     );
-    const presence = mapSides(sides, (scope) => scope !== undefined);
-    const present =
-        presence.external === presence.base
-            ? presence.draft
-            : presence.external;
-    if (present) return fields;
+    const form = mergeValue(mapSides(sides, formOfScope));
+    if (form.conflict) {
+        context.conflicts.add(path);
+        return undefined;
+    }
+    if (form.value === "fields") return fields;
     if (Object.keys(fields).length > 0) context.conflicts.add(path);
-    return undefined;
+    return form.value === "null" ? null : undefined;
+}
+
+function formOfScope(scope: unknown): "fields" | "null" | "absent" {
+    if (scope === undefined) return "absent";
+    return scope === null ? "null" : "fields";
 }
 
 /**
