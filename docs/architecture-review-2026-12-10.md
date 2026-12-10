@@ -15,6 +15,7 @@ adapter, leverage, locality) are those of the `codebase-design` skill in
 `.agents/skills/codebase-design/`. The domain terms are those of `GLOSSARY.md`.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart LR
     T(["trigger or result"]) ~~~ M["module"] ~~~ D["deep module"]:::deep ~~~ R["rule in the wrong place, or repeated"]:::leak
     classDef deep fill:#0969da,stroke:#0550ae,color:#ffffff
@@ -62,6 +63,7 @@ The top recommendation is [candidate 1](#top-recommendation).
 **Before: four triggers, four deciders**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart TB
     E1(["create / reconnect"]) --> I["DomainStoryActivityNumbering<br/>interceptor"]
     E2(["reverse the direction"]) --> C["context pad"]
@@ -87,6 +89,7 @@ actor. The renderer and the replay restate it too, seven sites in all.
 **After: one decider**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart LR
     E1(["create / reconnect"]) --> S
     E2(["reverse the direction"]) --> S
@@ -114,8 +117,9 @@ and returns the sequence number changes; one handler applies them.
 - "No sequence number" gets one encoding instead of four
 
 > ADR ARC-7 plans this object. The array of sequence numbers that parallel
-> activities may share (`multipleNumberRegistry`) has no reader outside its
-> own loop, and three methods around it have no production caller.
+> activities may share (`multipleNumberRegistry`) is read only to be written
+> back and to be restored on undo. No decision depends on it, and three
+> methods around it have no production caller.
 
 ## <a id="prepare-document"></a>2. Preparing a story document becomes one domain module
 
@@ -132,6 +136,7 @@ and returns the sequence number changes; one handler applies them.
 **Before: the order belongs to the caller**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart TB
     subgraph PREP["DomainStoryImportService.prepare() · service · 7 injected dependencies"]
         direction TB
@@ -150,6 +155,7 @@ flowchart TB
 **After: folded into one module**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart TB
     I(["import"]) --> PD
     TM(["text merge"]) --> PD
@@ -193,6 +199,7 @@ draws.
 **Before: two modules, one wide seam**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart LR
     subgraph T["ImportTransaction · 330 lines"]
         T1["rehearse<br/>hold still<br/>move the followers<br/>release the sessions"]
@@ -213,6 +220,7 @@ Production wires one strategy. Each spec rebuilds the other side by hand.
 **After: one interface**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart LR
     D(["story document"]) --> IM["Import · modeler/service<br/>rehearse<br/>hold still<br/>apply in place<br/>redraw<br/>swap as the fallback<br/>move the followers"]:::deep
     IM --> O(["what the import read:<br/>version, removed connections"])
@@ -304,6 +312,7 @@ story document, hold a session still, fetch what a redraw needs.
 **Before: the rules lie in the adapter**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart BT
     subgraph INF["infrastructure · DomainStoryUpdater.ts · 463 lines"]
         RULES["group rules · lines 144-401<br/>target group, cycle protection, adoption<br/>on live diagram-js parent chains"]:::leak
@@ -325,6 +334,7 @@ own.
 **After: the domain decides, the adapter applies**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart BT
     subgraph INF["infrastructure · DomainStoryUpdater"]
         AP["applies the decision<br/>through modeling.moveShape"]
@@ -372,6 +382,7 @@ decision.
 **Before: an interface as large as the implementation**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart TB
     AD["DiagramJsIconAdapter<br/>the same sequence 4 times:<br/>did the story document change? · edit ·<br/>dst.config.changed · dst.iconSet.edited"]:::leak
     AD --> DS["IconDictionaryService · 280 lines<br/>19 public methods,<br/>2 of them without a production caller"]
@@ -385,6 +396,7 @@ Seven exported types describe one icon set.
 **After: a small interface, the rules behind it**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart TB
     AD["DiagramJsIconAdapter<br/>applies the decision, once"] --> TH["one thin didi class<br/>sanitizer and stylesheet"]
     TH --> CAT["IconCatalog · iconSet/domain<br/>owns the artwork and the icon set<br/>an edit goes in, one decision comes out:<br/>did the icon set change?<br/>did the story document change?<br/>which artwork to publish<br/>which icon names to repaint"]:::deep
@@ -422,6 +434,7 @@ one decision that a thin class and the adapter only apply.
 **Before: three assemblies that reach past the interface**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart TB
     A1["EgonClient.create<br/>lines 165-209"]:::leak
     A2["DiagramJsCollaborativeEngine<br/>lines 70-93"]:::leak
@@ -445,6 +458,7 @@ import.
 **After: one assembly, thin adapters on top**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart TB
     P1["EgonClient ports"] --> EE
     P2["collaborative engine"] --> EE
@@ -486,6 +500,7 @@ test harness sit thinly on top.
 **Before: three mechanisms for one fact**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart TB
     IT["ImportTransaction"]:::leak -->|"sessionChanged"| HM["host event hub<br/>of DiagramJsModelerAdapter"]
     IT -->|"sessionChanged"| RP["replay"]
@@ -502,6 +517,7 @@ different mechanisms and at different moments.
 **After: one sender, one moment**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart LR
     OW["EditorSessionOwner<br/>one signal"]:::deep ==> HM["host event hub<br/>of DiagramJsModelerAdapter"]
     OW ==> HI["host event hub<br/>of DiagramJsIconAdapter"]
@@ -540,6 +556,7 @@ hubs, the replay and the engine subscribe to exactly this signal.
 **Before: eight getters, 14 call sites, more readers beside them**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart LR
     REG[("diagram-js<br/>element registry")] --> ERS["ElementRegistryService<br/>8 getters return CanvasObject,<br/>formed like diagram-js"]:::leak
     ERS --> L["label dictionary · 3"]
@@ -560,6 +577,7 @@ not change the result.
 **After: one reader, plain data across the seam**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart LR
     REG[("diagram-js<br/>element registry")] --> B["build the snapshot<br/>once per command"]
     B -->|"plain data across the seam"| SG["StoryGraph · story/domain<br/>numbered activities<br/>used icons<br/>labels<br/>groups with their members"]:::deep
@@ -597,6 +615,7 @@ command, and the queries become domain functions on it.
 **Before: the same facts twice, mirrored per command**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart LR
     U1["updater: 4 shape commands,<br/>executed and reverted"] --> ER
     U2["updater: 6 connection commands"] --> ER
@@ -612,6 +631,7 @@ The export is right only if every write path has kept up.
 **After: one place knows the mapping**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart LR
     CE["canvas element<br/>geometry, ends, group"] --> PR
     RC["live record<br/>label, sequence number,<br/>color, unknown fields"] --> PR
@@ -651,6 +671,7 @@ one projection builds the saved element record from both at export.
 **Before: six sites know the rule**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart LR
     subgraph SITES["six sites, each with its own copy of the rule"]
         direction TB
@@ -673,6 +694,7 @@ again at once.
 **After: one place, one domain decision**
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart LR
     T1(["double-click"]) --> DI
     T2(["edit key"]) --> DI
