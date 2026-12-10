@@ -182,8 +182,8 @@ export class EgonClient {
                 modelerPort = modelerAdapter;
                 colorPickerBridge = modelerAdapter;
                 iconPort = iconAdapter;
-                // Part of setting up the editor session, so the new story
-                // starts clean (ADR ICO-6).
+                // Part of setting up the editor session, so no story change
+                // follows (ADR ICO-6).
                 setUpIcons = (icons) => iconAdapter.setUpIcons(icons);
             }
 
@@ -305,8 +305,9 @@ export class EgonClient {
 
     /**
      * Shift all contents to positive coordinates, which external tools need.
-     * Undoable and may fire `story.changed`, so dirty-flag hosts should call it
-     * before a save or export, not on every edit.
+     * Undoable and may fire `story.changed`, so a host that marks its story
+     * document unsaved on that event should call it before a save or export,
+     * not on every edit.
      */
     alignToOrigin(): void {
         this.assertAlive();

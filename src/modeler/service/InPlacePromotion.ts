@@ -221,8 +221,8 @@ export class InPlacePromotion<
 
     /**
      * The redraw drew the document's export, which states the current
-     * version, with an empty undo history. A failure here leaves the
-     * document shown, so it is only reported.
+     * version. A failure here leaves the document shown, so it is only
+     * reported.
      */
     private restoreStateOf(session: Session, state: StoryState): void {
         this.reportFailureOf(() =>

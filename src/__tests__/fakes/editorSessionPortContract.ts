@@ -386,14 +386,13 @@ export function describeEditorSessionPortContract<
 
                 expect(port.storyState(live).read()).toEqual({
                     importedVersion: "3.0.0",
-                    dirty: false,
                 });
                 expect(
                     port.exporter(live).createDocument().domainStory.version,
                 ).toBe("4.0.0");
             });
 
-            it("restores the imported version and the unsaved changes of a story drawn again from its export", () => {
+            it("restores the imported version of a story drawn again from its export", () => {
                 const port = begin();
                 const live = showStory(port);
                 const snapshot = port.exporter(live).createDocument();
@@ -401,28 +400,11 @@ export function describeEditorSessionPortContract<
                 const importer = port.importer(live);
                 importer.materialize(importer.prepare(snapshot));
 
-                port.storyState(live).restore({
-                    importedVersion: "3.0.0",
-                    dirty: true,
-                });
+                port.storyState(live).restore({ importedVersion: "3.0.0" });
 
                 expect(port.storyState(live).read()).toEqual({
                     importedVersion: "3.0.0",
-                    dirty: true,
                 });
-            });
-
-            it("leaves no unsaved changes in the session it clears", () => {
-                const port = begin();
-                const live = showStory(port);
-                port.storyState(live).restore({
-                    importedVersion: "4.0.0",
-                    dirty: true,
-                });
-
-                port.clear(live);
-
-                expect(port.storyState(live).read().dirty).toBe(false);
             });
 
             it("runs no command in a session at rest", () => {

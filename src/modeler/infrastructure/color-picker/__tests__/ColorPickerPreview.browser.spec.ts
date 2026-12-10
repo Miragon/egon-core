@@ -16,7 +16,6 @@ import {
     connect,
 } from "../../../../__tests__/helpers/storyBuilder";
 import { ElementTypes } from "../../../../story/domain/elementTypes";
-import type { DirtyFlagService } from "../../../service/DirtyFlagService";
 import type { ColorPickerCoordinator } from "../ColorPickerCoordinator";
 
 function visual(modeler: TestModeler, element: DiagramElement): SVGElement {
@@ -57,10 +56,6 @@ describe("color preview rendering", () => {
         )!;
         const targets = [actor, workObject, group, activity, annotation];
         modeler.commandStack.clear();
-        const dirty = modeler.get<DirtyFlagService>(
-            "domainStoryDirtyFlagService",
-        );
-        dirty.makeClean();
         const commandChanged = vi.fn();
         modeler.eventBus.on("commandStack.changed", commandChanged);
         modeler.get<any>("selection").select(targets);
@@ -105,7 +100,6 @@ describe("color preview rendering", () => {
             targets.every((target) => !target.businessObject.pickedColor),
         ).toBe(true);
         expect(annotationConnector.businessObject.pickedColor).toBeUndefined();
-        expect(dirty.dirty).toBe(false);
         expect(modeler.commandStack.canUndo()).toBe(false);
         expect(commandChanged).not.toHaveBeenCalled();
 
@@ -125,7 +119,6 @@ describe("color preview rendering", () => {
                 "stroke",
             ),
         ).toBe("rgb(0, 0, 0)");
-        expect(dirty.dirty).toBe(false);
         expect(commandChanged).not.toHaveBeenCalled();
     });
 });
