@@ -13,7 +13,6 @@ import {
 } from "../../../../__tests__/helpers/createTestDiagram";
 import type { DomainStoryDocument } from "../../../../story/domain/DomainStoryDocument";
 import { aStory } from "../../../../__tests__/builders/aStory";
-import type { DirtyFlagService } from "../../../service/DirtyFlagService";
 
 function twoGroupsStory(): DomainStoryDocument {
     const size = { width: 200, height: 150 };
@@ -39,7 +38,6 @@ function twoGroupsStory(): DomainStoryDocument {
 function sessionServices(diagram: TestDiagram): {
     commandStack: CommandStack;
     contextPad: ContextPad;
-    dirty: DirtyFlagService;
     registry: ElementRegistry;
     selection: Selection;
 } {
@@ -47,7 +45,6 @@ function sessionServices(diagram: TestDiagram): {
     return {
         commandStack: get<CommandStack>("commandStack"),
         contextPad: get<ContextPad>("contextPad"),
-        dirty: get<DirtyFlagService>("domainStoryDirtyFlagService"),
         registry: get<ElementRegistry>("elementRegistry"),
         selection: get<Selection>("selection"),
     };
@@ -173,7 +170,6 @@ describe("built-in color picker", () => {
         diagram.client.import(twoGroupsStory());
         const current = sessionServices(diagram);
         current.commandStack.clear();
-        current.dirty.makeClean();
         const changed = vi.fn();
         diagram.client.on("story.changed", changed);
         current.selection.select(current.registry.get("Group_1"));
@@ -198,7 +194,6 @@ describe("built-in color picker", () => {
         await flush();
         expect(apply.disabled).toBe(true);
         expect(current.commandStack.canUndo()).toBe(false);
-        expect(current.dirty.dirty).toBe(false);
         expect(changed).not.toHaveBeenCalled();
 
         setInput(input, "#f008");
@@ -224,7 +219,6 @@ describe("built-in color picker", () => {
         diagram.client.import(twoGroupsStory());
         const current = sessionServices(diagram);
         current.commandStack.clear();
-        current.dirty.makeClean();
         const changed = vi.fn();
         diagram.client.on("story.changed", changed);
         current.selection.select(current.registry.get("Group_1"));
@@ -274,7 +268,6 @@ describe("built-in color picker", () => {
                     .pickedColor;
             expect(exported()).toBeUndefined();
             expect(current.commandStack.canUndo()).toBe(false);
-            expect(current.dirty.dirty).toBe(false);
             expect(changed).not.toHaveBeenCalled();
             expect(errors).toEqual([]);
 

@@ -32,7 +32,6 @@ import {
 } from "../../../__tests__/helpers/pointer";
 import { windowErrors } from "../../../__tests__/helpers/windowErrors";
 import type { EgonEventName } from "../../service/EgonClient";
-import type { DirtyFlagService } from "../../service/DirtyFlagService";
 import type { DomainStoryPropertiesService } from "../../service/DomainStoryPropertiesService";
 import type {
     ColorPickerHandle,
@@ -613,7 +612,7 @@ describe("an import applied in place", () => {
     });
 
     describe("that throws in the live session", () => {
-        it("draws the previous document again in the same canvas, with its version and dirty state, fires nothing and rejects", async () => {
+        it("draws the previous document again in the same canvas, with its version, fires nothing and rejects", async () => {
             const probe = sessionProbe();
             const diagram = await mount({}, [probe.module]);
             diagram.client.import(
@@ -645,11 +644,6 @@ describe("an import applied in place", () => {
             expect(version).toBe("2.2.0");
             expect(JSON.stringify(diagram.client.export())).toBe(before);
             expect(properties().getVersion()).toBe("2.2.0");
-            expect(
-                diagram.services.get<DirtyFlagService>(
-                    "domainStoryDirtyFlagService",
-                ).dirty,
-            ).toBe(true);
             expect(canvasElement(diagram)).toBe(svg);
             expect(counts).toEqual(noHostEvents());
         });

@@ -236,10 +236,7 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
         importer.materialize(importer.prepare(snapshot));
         expect(container!.textContent).toContain("Version 4.0.0");
 
-        port.storyState(live).restore({
-            importedVersion: "3.0.0",
-            dirty: false,
-        });
+        port.storyState(live).restore({ importedVersion: "3.0.0" });
 
         expect(container!.textContent).toContain("Version 3.0.0");
         expect(container!.textContent).not.toContain("Version 4.0.0");
@@ -255,23 +252,8 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
 
         port.storyState(live).restore(before);
 
-        expect(before).toEqual({ importedVersion: "", dirty: false });
+        expect(before).toEqual({ importedVersion: "" });
         expect(container!.textContent).not.toContain("Version");
-    });
-
-    it("keeps a restored unsaved change through a command and its undo, which the undo history never held", () => {
-        const { port, live } = begin();
-        port.storyState(live).restore({
-            importedVersion: "4.0.0",
-            dirty: true,
-        });
-
-        live.diagram
-            .get<Modeling>("modeling")
-            .moveShape(actorOf(live), { x: 10, y: 0 });
-        live.diagram.get<CommandStack>("commandStack").undo();
-
-        expect(port.storyState(live).read().dirty).toBe(true);
     });
 
     it("reports the command that runs to a listener inside it, and none once it ended", () => {
