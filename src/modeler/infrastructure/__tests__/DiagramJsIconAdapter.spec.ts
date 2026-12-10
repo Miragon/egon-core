@@ -387,6 +387,16 @@ describe("DiagramJsIconAdapter", () => {
             },
         );
 
+        it("setUpIcons fires dst.config.changed but no dst.iconSet.edited, even for icons that differ, because they set up the editor session", () => {
+            storyChanges(true);
+
+            adapter.setUpIcons({ actors: { Boss: "<svg/>" } });
+
+            expect(
+                mocks.mockEventBus.fire.mock.calls.map(([event]) => event),
+            ).toEqual(["dst.config.changed"]);
+        });
+
         it("setIconOrder to the current order fires no dst.config.changed", () => {
             Object.assign(mocks.mockIconDictionaryService, {
                 setIconOrder: vi.fn(() => false),

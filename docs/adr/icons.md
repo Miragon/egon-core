@@ -330,8 +330,10 @@ make every consumer ship that artwork, including hosts with their own catalog.
 - Enforced by: `IconSetEdits.browser.spec.ts` (through `EgonClient`),
   `createCollaborativeModeler.browser.spec.ts` and the conformance kit's L3
   case (through the collaborative facade), the domain spec of
-  `sameStoryIconSet`, and the service spec of
-  `IconSetImportExportService.storyChangedBy`
+  `sameStoryIconSet`, the service spec of
+  `IconSetImportExportService.storyChangedBy`, and the
+  `DiagramJsIconAdapter` spec (the icons a client is created with are no
+  icon-set edit)
 
 **Context.** The exported story document carries the icon set together with
 the used icons ([ICO-4](#ico-4)), as egon.io's files do. But `loadIcons`,

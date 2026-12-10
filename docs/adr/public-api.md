@@ -688,7 +688,8 @@ visual exports rejected, with `Error("EgonClient has been destroyed")`.
 - Enforced by: `IconSetEdits.browser.spec.ts`, `GroupRemoval.browser.spec.ts`
   and `ActivityDirectionPersistence.browser.spec.ts` (`story.changed` for
   icon-set edits, removals and a change of direction),
-  `UndoRedoSymmetry.browser.spec.ts` (the export after undo and redo)
+  `UndoRedoSymmetry.browser.spec.ts` (the export after undo and redo, equal
+  by value)
 
 **Context.** The core kept a dirty flag per editor session: set by every
 command on the undo history, by an icon-set edit and by three context pad
@@ -708,10 +709,13 @@ with what it saved last.
 - The core offers what a host needs for that: `story.changed` for every edit
   of the story document, a command, an undo, a redo or an icon-set edit
   ([API-2](#api-2), [ICO-6](icons.md#ico-6)), and an `export()` that is
-  identical again once undo takes the story back to an earlier state, so a
-  host can compare it with the story document it saved last. A host that
-  only marks its document unsaved on `story.changed` cannot tell when undo
-  takes the story back to the saved state; the comparison can.
+  equal by value again once undo takes the story back to an earlier state,
+  so a host can compare it with the story document it saved last. Equal by
+  value means the same fields and values; the keys of an object may come
+  back in another order, so a host compares parsed documents, not their
+  serialized text. A host that only marks its document unsaved on
+  `story.changed` cannot tell when undo takes the story back to the saved
+  state; the comparison can.
 - A save marker in the public API can come later, as an addition, when a
   host needs one. It then has to mean "matches what the host saved", which
   only the host can tell the core.

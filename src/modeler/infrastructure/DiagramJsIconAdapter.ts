@@ -67,8 +67,8 @@ export class DiagramJsIconAdapter implements IconPort {
 
     /**
      * Loads the icon set a client is created with (`defaultIcons`). That is
-     * part of setting up the editor session, not an icon-set edit, so the
-     * story stays clean and no story change follows (ADR ICO-6).
+     * part of setting up the editor session, not an icon-set edit, so no
+     * story change follows (ADR ICO-6).
      */
     setUpIcons(icons: Partial<IconSetData>): void {
         const diagram = this.diagram();

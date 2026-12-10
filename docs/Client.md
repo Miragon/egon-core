@@ -340,8 +340,10 @@ host tracks it in one of two ways:
 - mark its document unsaved on `story.changed` and saved when it writes the
   file, as an editor document does;
 - compare `export()` with the story document it saved last. An undo back to
-  that state gives the same export again, so the comparison also tells that
-  a story is saved once more after undo.
+  that state gives an export equal by value again, so the comparison also
+  tells that a story is saved once more after undo. Compare the parsed
+  documents field by field, not their JSON text: after undo the keys of an
+  object, such as a waypoint, may come back in another order.
 
 ### Color-picker providers
 

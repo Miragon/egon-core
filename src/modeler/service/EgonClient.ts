@@ -182,8 +182,8 @@ export class EgonClient {
                 modelerPort = modelerAdapter;
                 colorPickerBridge = modelerAdapter;
                 iconPort = iconAdapter;
-                // Part of setting up the editor session, so the new story
-                // starts clean (ADR ICO-6).
+                // Part of setting up the editor session, so no story change
+                // follows (ADR ICO-6).
                 setUpIcons = (icons) => iconAdapter.setUpIcons(icons);
             }
 
