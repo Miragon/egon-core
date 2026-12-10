@@ -211,8 +211,6 @@ describe("DomainStoryRules", () => {
             ).toBe(false);
         });
 
-        // `isForbiddenAnnotationEdge` misses an annotation-sourced connection,
-        // so this denial comes from `judgeConnection`.
         it("denies reconnecting an annotation connection out of an annotation", () => {
             expect(
                 fireRule("connection.reconnect", {

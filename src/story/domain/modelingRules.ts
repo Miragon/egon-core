@@ -6,7 +6,6 @@ import {
     isBackground,
     isConnection,
     isGroup,
-    isWorkObject,
 } from "./elementPredicates";
 import {
     ALLOWED,
@@ -41,7 +40,7 @@ export interface Bounds {
 }
 
 /**
- * Connecting to a text annotation yields an annotation connection, anything
+ * Connecting to an annotation yields an annotation link, anything
  * else an activity. Never defers: a connection the grammar does not describe is
  * denied.
  */
@@ -77,7 +76,9 @@ export function judgeConnection(
     // An annotation is only ever an edge *target*: its context pad cannot start
     // a connection and `elementUpdateHandler` reads its edge as `incoming[0]`,
     // so an activity out of an annotation is a shape the model cannot express.
-    if (isAnnotation(source) && !isAnnotation(target)) {
+    // A group only frames its members: an activity out of one would never be
+    // numbered or replayed, and would vanish with the frame.
+    if ((isAnnotation(source) || isGroup(source)) && !isAnnotation(target)) {
         return DENIED;
     }
 
@@ -89,34 +90,23 @@ export function judgeConnection(
 }
 
 /**
- * Both ends are checked for an activity because `BendpointMove` retries a
- * denied reconnect with the endpoints swapped, which would re-create the edge
- * reversed.
+ * Both ends are checked because `BendpointMove` retries a denied reconnect
+ * with the endpoints swapped, which would re-create the edge reversed. An
+ * activity never touches an annotation; an annotation link runs from the
+ * annotated element to its annotation, never out of one, whatever the source.
  */
 export function isForbiddenAnnotationEdge(
     source: GrammarElement,
     target: GrammarElement,
     connection: GrammarElement,
 ): boolean {
-    if (
-        isActivity(connection) &&
-        (isAnnotation(source) || isAnnotation(target))
-    ) {
-        return true;
-    }
-
-    if (
-        isConnection(connection) &&
-        isAnnotation(source) &&
-        isAnnotation(target)
-    ) {
-        return true;
+    if (isActivity(connection)) {
+        return isAnnotation(source) || isAnnotation(target);
     }
 
     return (
         isConnection(connection) &&
-        !isAnnotation(target) &&
-        (isActor(source) || isWorkObject(source))
+        (isAnnotation(source) || !isAnnotation(target))
     );
 }
 
