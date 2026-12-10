@@ -118,9 +118,8 @@ describe("activity numbering (browser)", () => {
 
             modeler.commandStack.undo();
 
-            // `null`, not `undefined`: `JSON.stringify` drops `undefined`, and
-            // every fixture persists `"number": null` for an unnumbered activity.
-            expect(numberOf(second)).toBeNull();
+            // As before the create: the new activity had no `number` field.
+            expect(second.businessObject).not.toHaveProperty("number");
             expect(numberOf(first)).toBe(1);
 
             modeler.commandStack.redo();

@@ -34,6 +34,8 @@ export class DomainStoryActivityNumbering extends CommandInterceptor {
         this.preExecute(SOURCE_CHANGING_COMMANDS, (event: any) => {
             const connection: Connection = event.context.connection;
             if (isActivity(connection)) {
+                event.context.hadNumberBeforeSourceChange =
+                    "number" in connection.businessObject;
                 event.context.numberBeforeSourceChange =
                     connection.businessObject.number;
             }
@@ -47,6 +49,7 @@ export class DomainStoryActivityNumbering extends CommandInterceptor {
         this.reverted(SOURCE_CHANGING_COMMANDS, (event: any) =>
             this.restoreNumber(
                 event.context.connection,
+                event.context.hadNumberBeforeSourceChange,
                 event.context.numberBeforeSourceChange,
             ),
         );
@@ -74,14 +77,23 @@ export class DomainStoryActivityNumbering extends CommandInterceptor {
         businessObject.number = null;
     }
 
-    /** Normalized to `null` for the same format reason as {@link applyNumber}. */
+    /**
+     * Puts the field back as it was, missing included: a record from an older
+     * story document may lack it, and a `"number": null` written by undo would
+     * change the exported story although the user changed nothing.
+     */
     private restoreNumber(
         connection: Connection | undefined,
+        hadNumberBeforeSourceChange: boolean,
         numberBeforeSourceChange: number | null | undefined,
     ): void {
         if (!connection || !isActivity(connection)) {
             return;
         }
-        connection.businessObject.number = numberBeforeSourceChange ?? null;
+        if (hadNumberBeforeSourceChange) {
+            connection.businessObject.number = numberBeforeSourceChange;
+        } else {
+            delete connection.businessObject.number;
+        }
     }
 }

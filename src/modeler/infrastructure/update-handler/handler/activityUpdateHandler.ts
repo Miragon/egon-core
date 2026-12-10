@@ -137,11 +137,13 @@ export class ActivityDirectionChangedHandler implements CommandHandler {
     constructor(private readonly eventBus: EventBus) {}
 
     /**
-     * Snapshots only: skipped on redo. `null`, not `0`, means "no number"; a `0`
-     * would be exported as `"number": 0`, which no reader expects.
+     * Snapshots only: skipped on redo. Records whether the field was there,
+     * because a record from an older story document may lack it and undo must
+     * not add a `"number": null` to it.
      */
     preExecute(context: CommandContext) {
-        context.oldNumber = context.businessObject.number ?? null;
+        context.hadNumber = "number" in context.businessObject;
+        context.oldNumber = context.businessObject.number;
         context.oldWaypoints = context.element.waypoints;
     }
 
@@ -179,7 +181,11 @@ export class ActivityDirectionChangedHandler implements CommandHandler {
         element.target = swapSource;
         semantic.target = swapSource?.id;
 
-        semantic.number = context.oldNumber;
+        if (context.hadNumber) {
+            semantic.number = context.oldNumber;
+        } else {
+            delete semantic.number;
+        }
         element.waypoints = context.oldWaypoints;
         semantic.waypoints = copyWaypoints(context.oldWaypoints);
 
