@@ -6,6 +6,8 @@ playwright-report
 test-results
 blob-report
 .context
+reports
+.stryker-tmp
 
 # Dependencies and lockfiles (managed by Yarn, not hand-formatted).
 node_modules

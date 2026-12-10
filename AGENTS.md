@@ -26,6 +26,15 @@ WPS web app as the end goal). `EgonClient` is the public API, and
   per-layer thresholds (needs `yarn playwright install chromium`).
   `yarn test:coverage:ratchet` raises a layer's threshold once it gains a
   whole point (ADR TST-1); commit that config change with the PR.
+- `yarn test:mutation` — Stryker over every domain file, incremental, for the
+  local loop; `yarn test:mutation --mutate <file>` mutates one file, which
+  its floor judges, not the global `break` threshold.
+  `yarn test:mutation:full` is the full run CI does. Reports land in
+  `reports/mutation/`
+- `yarn test:mutation:gate` — checks the last run over every domain file
+  against the floors in `mutation-baseline.json` (ADR TST-4);
+  `--update` raises them, from a `yarn test:mutation:full` report only.
+  Commit the raised floors with the PR
 - `yarn lint` / `yarn format` — eslint / prettier
 - `yarn typecheck` — checks library, spec, and demo tsconfigs; run it, not bare `tsc`
 - Yarn 4 (pinned via `packageManager`) — never use npm/npx
@@ -68,10 +77,9 @@ Use the `tdd` skill (`.agents/skills/tdd/`) for any behaviour change under
 - **Domain objects own invariants and return decisions** (ADR ARC-7).
   Infrastructure applies those decisions through diagram-js commands, so
   undo stays with diagram-js.
-- **Mutation gate on domain files only** (ADR TST-4; tooling not yet in
-  place). The `tdd` skill has the scores and the procedure. Service and
-  infrastructure code are held by their layer's coverage threshold
-  (ADR TST-1).
+- **Mutation gate on domain files only** (ADR TST-4). The `tdd` skill has
+  the scores and the procedure. Service and infrastructure code are held by
+  their layer's coverage threshold (ADR TST-1).
 
 ## Agent guidance (ADR ENG-6)
 

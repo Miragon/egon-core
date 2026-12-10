@@ -299,9 +299,13 @@ also pass while the package itself is broken, for example through:
 - History: 2026-10-26 decided (ADR 0041); Stryker setup and rollout pending;
   2026-12-01 the test-first rule moved to [TST-5](#tst-5), which applies it
   to every layer; 2026-12-02 the runner config names both unit-tier
-  projects, since domain specs moved to the `domain` project
-- Enforced by: the per-file gate script and a raw-source rule for disable
-  comments in `src/architecture.spec.ts`. Neither is in the repository yet.
+  projects, since domain specs moved to the `domain` project; 2026-12-10
+  Stryker, the per-file gate and the CI job are in place, and the global
+  `break` threshold starts one point below the first full run (92.4%)
+- Enforced by: `scripts/mutation-gate.mjs` against `mutation-baseline.json`,
+  run after a full Stryker run (`stryker.config.mjs`) by the CI job
+  `mutation-domain`; a raw-source rule for disable comments in
+  `src/architecture.spec.ts`
 
 **Context.** At `32075e3` the domain layers had 99.1% statement coverage but
 an 85.1% Stryker mutation score: 124 surviving mutants, 52 of which pointed at
@@ -387,9 +391,8 @@ is the quality gate for `src/**/domain/**` only.
 - History: 2026-12-01 decided; replaces the domain-only test-first rule that
   [TST-4](#tst-4) and [ARC-7](architecture.md#arc-7) used to state
 - Enforced by: review only. No tool proves the order in which a spec and its
-  code were written. Once the per-file mutation gate ([TST-4](#tst-4)) is in
-  the repository, surviving mutants expose domain code written ahead of its
-  specs.
+  code were written. In domain code, surviving mutants of the per-file
+  mutation gate ([TST-4](#tst-4)) expose code written ahead of its specs.
 
 **Context.** Test-first was recorded for domain code only ([TST-4](#tst-4),
 [ARC-7](architecture.md#arc-7)), although most of the repository's

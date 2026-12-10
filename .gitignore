@@ -19,6 +19,10 @@ coverage
 .vitest/
 .vitest-attachments/
 
+# Mutation testing reports and the sandbox an interrupted run leaves behind
+/reports/
+/.stryker-tmp/
+
 # Playwright e2e reports, traces, screenshots, and other run artifacts
 /playwright-report/
 /test-results/
