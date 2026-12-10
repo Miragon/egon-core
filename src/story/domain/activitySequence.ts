@@ -181,23 +181,29 @@ export class ActivitySequence {
             return changes;
         }
 
-        // Keyed by the occupied numbers alone, so the cost follows the number
-        // of activities, never the size of the largest sequence number.
-        const activitiesByNumber = new Map<number, SequencedActivity[]>();
+        // Keyed by the occupied sequence numbers alone, so the cost follows
+        // the count of activities, never the size of the largest sequence
+        // number.
+        const activitiesBySequenceNumber = new Map<
+            number,
+            SequencedActivity[]
+        >();
         for (const activity of this.activities) {
-            const number = shown(activity);
+            const occupiedSequenceNumber = shown(activity);
             if (
-                number !== null &&
-                number >= sequenceNumber &&
+                occupiedSequenceNumber !== null &&
+                occupiedSequenceNumber >= sequenceNumber &&
                 activity.id !== subject.id
             ) {
-                const group = activitiesByNumber.get(number) ?? [];
+                const group =
+                    activitiesBySequenceNumber.get(occupiedSequenceNumber) ??
+                    [];
                 group.push(activity);
-                activitiesByNumber.set(number, group);
+                activitiesBySequenceNumber.set(occupiedSequenceNumber, group);
             }
         }
-        const occupied = [...activitiesByNumber].sort(
-            ([numberA], [numberB]) => numberA - numberB,
+        const occupied = [...activitiesBySequenceNumber].sort(
+            ([left], [right]) => left - right,
         );
         occupied.forEach(([, group], index) => {
             for (const activity of group) {
