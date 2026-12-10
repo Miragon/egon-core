@@ -10,7 +10,7 @@
     "src/story/domain/modelingRules.ts": 83.73,
     "src/story/domain/replacementPolicy.ts": 88.88,
     "src/story/domain/replay.ts": 89.83,
-    "src/story/domain/storyDocumentMerge.ts": 92.69,
+    "src/story/domain/storyDocumentMerge.ts": 93.33,
     "src/story/domain/storyDocumentText.ts": 98.07,
     "src/story/domain/unknownFields.ts": 96.87
 }
