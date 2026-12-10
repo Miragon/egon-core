@@ -440,4 +440,32 @@ describe("ActivityDirectionChangedHandler", () => {
         expect(element.businessObject.waypoints).toEqual(expected);
         expect(element.businessObject.waypoints).not.toBe(element.waypoints);
     });
+
+    it.each([
+        { what: "a missing number field missing", number: "missing" as const },
+        { what: "a null number null", number: null },
+        { what: "a sequence number as it was", number: 4 },
+    ])("undo leaves $what", ({ number }) => {
+        const handler = new ActivityDirectionChangedHandler({
+            fire: vi.fn(),
+        } as unknown as EventBus);
+        const element = directionActivity([
+            { x: 150, y: 200 },
+            { x: 550, y: 200 },
+        ]);
+        if (number === "missing") {
+            delete element.businessObject.number;
+        } else {
+            element.businessObject.number = number;
+        }
+        const before = structuredClone(element.businessObject);
+        const context = directionContext(element, 2);
+
+        handler.preExecute!(context);
+        handler.execute!(context);
+        expect(element.businessObject.number).toBe(2);
+        handler.revert!(context);
+
+        expect(element.businessObject).toStrictEqual(before);
+    });
 });
