@@ -111,12 +111,10 @@ export class Dictionary<T> {
 export class Entry<T> {
     value: T;
     key: string;
-    keyWords: string[];
 
-    constructor(value: T, key: string, keyWords: string[] = []) {
+    constructor(value: T, key: string) {
         this.value = value;
         this.key = key;
-        this.keyWords = keyWords;
     }
 }
 
