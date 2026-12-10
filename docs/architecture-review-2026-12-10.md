@@ -447,8 +447,10 @@ flowchart LR
     A2 -->|"getSessionOwner() 4 times<br/>onImportRepaired for one call"| MA
     A3 -->|"getDiagram()"| MA
     A3 -->|"fixedDiagram mode"| IA
+    IA ~~~ GAP[" "]
     linkStyle 0,1,2,3 stroke:#cf222e,stroke-width:2px
     classDef leak fill:#ffebe9,stroke:#cf222e,color:#82071e
+    style GAP fill:none,stroke:none
 ```
 
 Each of the three wires both adapters and repeats the same teardown order; the
@@ -509,7 +511,9 @@ flowchart TB
     OW -->|"onPromotion"| HI["host event hub<br/>of DiagramJsIconAdapter"]
     OW -->|"onRenewal"| HI
     OW -->|"onPromotion"| EN["collaborative engine"]
+    EN ~~~ GAP[" "]
     classDef leak fill:#ffebe9,stroke:#cf222e,color:#82071e
+    style GAP fill:none,stroke:none
 ```
 
 Red: three senders. The two host event hubs of one client move through
