@@ -314,9 +314,12 @@ also pass while the package itself is broken, for example through:
   projects, since domain specs moved to the `domain` project; 2026-12-10
   Stryker, the per-file gate and the CI job are in place, and the global
   `break` threshold starts one point below the first full run (92.4%);
-  2026-12-10 the surviving mutants outside the files then under refactoring
-  are killed or simplified away, the full run scores 99.5%, and `break`
-  rises to 98 with `high` at 99 and `low` at 98
+  2026-12-10 the global `break` threshold rose from 91 to 95, one point
+  below the full run's score rounded down (96.19%), because removing the
+  equivalent mutants of the label geometry and the color conversion raised
+  the score; 2026-12-10 the surviving mutants outside the files then under
+  refactoring are killed or simplified away, the full run scores 99.5%, and
+  `break` rises from 95 to 98 with `high` at 99 and `low` at 98
 - Enforced by: `scripts/mutation-gate.mjs` against `mutation-baseline.json`,
   run after a full Stryker run (`stryker.config.mjs`) by the CI job
   `mutation-domain`; a raw-source rule for disable comments in

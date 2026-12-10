@@ -15,7 +15,6 @@ import type {
 } from "../domain/ports/EditorSessionPort";
 import type { FreeAreaInsets } from "../domain/model/FreeArea";
 import type { IconDictionaryService } from "../../iconSet/service";
-import type { DirtyFlagService } from "../service/DirtyFlagService";
 import type { DomainStoryPropertiesService } from "../service/DomainStoryPropertiesService";
 import type {
     DomainStoryExportService,
@@ -149,21 +148,15 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
         const properties = session.diagram.get<DomainStoryPropertiesService>(
             "domainStoryPropertiesService",
         );
-        const dirtyFlag = session.diagram.get<DirtyFlagService>(
-            "domainStoryDirtyFlagService",
-        );
         const importService = session.diagram.get<DomainStoryImportService>(
             "domainStoryImportService",
         );
         return {
             read: () => ({
                 importedVersion: properties.getVersion(),
-                dirty: dirtyFlag.dirty,
             }),
-            restore: ({ importedVersion, dirty }) => {
-                importService.restoreImportedVersion(importedVersion);
-                dirtyFlag.restore(dirty);
-            },
+            restore: ({ importedVersion }) =>
+                importService.restoreImportedVersion(importedVersion),
         };
     }
 

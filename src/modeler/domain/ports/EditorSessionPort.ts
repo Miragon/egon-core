@@ -175,19 +175,15 @@ export interface SessionGesture {
 export interface StoryState {
     /** The version the story document was imported with. */
     readonly importedVersion: string;
-    /** Whether the story has unsaved changes. */
-    readonly dirty: boolean;
 }
 
-/** The imported version and the unsaved changes of one session's story. */
+/** The imported version of one session's story. */
 export interface SessionStoryState {
     read(): StoryState;
 
     /**
      * States again what the story had before it was drawn again from its
-     * export: an export writes the current version, and the redraw emptied
-     * the undo history. A dirty story therefore stays dirty until the
-     * session shows another story.
+     * export: an export writes the current version.
      */
     restore(state: StoryState): void;
 }
@@ -236,10 +232,9 @@ export interface EditorSessionPort<
     /**
      * Empties a session so that it shows nothing and can draw a story again
      * (ADR ARC-8). Its canvas element, its services and its view stay, and
-     * its undo history is emptied without announcing a change of it, so its
-     * story has no unsaved changes. It also retires the open color-picker
-     * request, and the host hears that request close before `clear`
-     * returns.
+     * its undo history is emptied without announcing a change of it. It also
+     * retires the open color-picker request, and the host hears that request
+     * close before `clear` returns.
      */
     clear(session: Session): void;
 

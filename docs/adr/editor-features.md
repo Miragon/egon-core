@@ -68,7 +68,9 @@ The core never aligns implicitly ([API-3](public-api.md#api-3)).
   request color converts back to the stored color; 2026-12-07 a successful
   import invalidates the request also when it keeps the editor session, and
   so does an import that fails after it cleared the live canvas
-  ([ARC-8](architecture.md#arc-8))
+  ([ARC-8](architecture.md#arc-8)); 2026-12-10 the context and a rejected
+  alternative no longer name a dirty mark of the core, because the core
+  keeps none ([API-6](public-api.md#api-6))
 
 **Context.** Color picking first used document-level `openColorPicker`,
 `defaultColor`, and `pickedColor` events with no client identity. Two modelers
@@ -79,8 +81,8 @@ The next design was a host-only protocol: request and closed events plus
 preview, confirm, and cancel methods. With it, a plain `EgonClient` showed a
 color action that did nothing, and every host reimplemented the same picker.
 
-Previews must not be persisted. Writing them into the model would mark the
-story dirty, add undo entries, and break [ARC-4](architecture.md#arc-4).
+Previews must not be persisted. Writing them into the model would fire
+`story.changed`, add undo entries, and break [ARC-4](architecture.md#arc-4).
 
 **Decision.**
 
@@ -137,7 +139,8 @@ story dirty, add undo entries, and break [ARC-4](architecture.md#arc-4).
 - **Keep the global events and add a client id:** this neither ties a result
   to one selection snapshot nor stops a reused stale id.
 - **Write previews into the model and revert on cancel:** observers, export,
-  dirty tracking, and undo would all see temporary state.
+  a host's tracking of unsaved changes, and undo would all see temporary
+  state.
 - **Keep the host event protocol and add a default listener:** two pickers
   could open, or a color could be applied twice.
 - **Bundle React:** this adds a second component runtime next to diagram-js's
@@ -376,7 +379,8 @@ pad, the Delete key or cut. To remove the members, the user selects them.
   2026-12-10 a view the editor shows by itself once a canvas without a size
   gets one counts as a host's view change, because showing the kept view
   committed the label editor of a host that collapsed its container without
-  a click
+  a click; 2026-12-10 a consequence no longer speaks of dirtying the story,
+  because the core keeps no dirty flag ([API-6](public-api.md#api-6))
 - Enforced by: `OpenInteractions.browser.spec.ts`,
   `KeptViewInteractions.browser.spec.ts`, `InteractionInput.spec.ts`,
   the contract's L1 and L5 interaction cases in
@@ -458,7 +462,7 @@ input.
 
 **Consequences.**
 
-- Hosts can restore or fit the view at any time without dirtying the story.
+- Hosts can restore or fit the view at any time without a story change.
 - Reopening rebuilds the editor box, so a size the user dragged an
   annotation's editor to is lost; the typed text is not.
 - A field the user changed and then typed back to the value it opened with

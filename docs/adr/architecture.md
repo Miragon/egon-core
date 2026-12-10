@@ -211,7 +211,10 @@ For all other adapters:
   command ([ICO-6](icons.md#ico-6)); 2026-12-07 the dirty flag also stays
   set for a story drawn again with its unsaved changes restored, and an
   import applied in place begins the editor session anew without a new
-  session ([ARC-8](#arc-8))
+  session ([ARC-8](#arc-8)); 2026-12-10 the dirty flag is gone, because no
+  host could read it and its "clean" meant "nothing changed since the
+  editor session began", not "saved"; hosts track saved state themselves
+  ([API-6](public-api.md#api-6))
 - Enforced by: architecture rule I; `RendererModelPurity.browser.spec.ts`
 
 **Context.** `DomainStoryRenderer` wrote to the model it painted. Some writes
@@ -246,15 +249,9 @@ previews ([EDT-2](editor-features.md#edt-2)), but never writes it.
     - Missing numbers in hand-made files are filled once, on import.
     - Any new path that changes an activity's source must also be added to
       numbering. `popup/__tests__/ActivityNumbering.browser.spec.ts` covers this.
-- The dirty flag means "the undo stack is not empty, or the icon set was
-  edited since the editor session began" ([ICO-6](icons.md#ico-6)), not
-  "differs from the last save". An import begins the editor session anew,
-  also when it is applied in place to the same canvas, and the flag starts
-  clean. A story that an import drew again after it failed in place keeps
-  the flag set when it had unsaved changes, although they are no longer on
-  the undo history ([ARC-8](#arc-8)). The icons a client is created with
-  set up its first editor session and do not count. That is coarser but honest. A
-  host that needs a save marker needs a new API.
+- The core keeps no dirty flag. Whether a story document is saved is the
+  host's to track, through `story.changed` or by comparing the export with
+  what it saved last ([API-6](public-api.md#api-6)).
 - A repaint that needs new artwork
   ([ICO-4](icons.md#ico-4)) fires `elements.changed` without a command. It is a
   read of unchanged business objects.
@@ -617,7 +614,10 @@ functions to objects that protect an invariant.
   [EDT-7](editor-features.md#edt-7), the glossary's Editor session entry
   and `docs/Client.md` were edited to match; 2026-12-09 a replaced canvas
   hands its focus to the new canvas element, because losing it to the body
-  stopped the user's keyboard shortcuts until they clicked the canvas
+  stopped the user's keyboard shortcuts until they clicked the canvas;
+  2026-12-10 a redraw and the last fallback restore only the imported
+  version, because the core keeps no dirty flag any more
+  ([API-6](public-api.md#api-6))
 - Enforced by: `InPlaceImport.browser.spec.ts` (through `EgonClient`),
   `CollaborativeKeys.browser.spec.ts`,
   `DiagramJsCollaborativeEngine.browser.spec.ts` and the conformance kit's
@@ -694,16 +694,14 @@ listener with the elements it started on.
   stops a running replay ([EDT-4](editor-features.md#edt-4)), whose steps
   name elements the clear removed; nothing in diagram-js stops it, because
   the clear empties the undo history without a `commandStack.changed`
-  event. Pending PNG exports are kept. The imported version and the dirty
-  state of the previous document are restored, so the redraw neither
-  reports the version the export writes nor marks a changed story clean. A
-  session that imported no story document shows no version afterwards,
-  as before. A restored change is no longer on the undo history, so the
-  story stays dirty until the session shows another story, as after an
-  icon-set edit ([ICO-6](icons.md#ico-6)).
+  event. Pending PNG exports are kept. The imported version of the previous
+  document is restored, so the redraw does not report the version the
+  export writes. A session that imported no story document shows no
+  version afterwards, as before. The previous document's changes are in
+  the story drawn again, but no longer on the undo history.
 - If drawing the previous document again also throws, a candidate session is
-  built from the previous document, with its view, its imported version and
-  its dirty state, and promoted as [ARC-6](#arc-6) describes. The import is
+  built from the previous document, with its view and its imported version,
+  and promoted as [ARC-6](#arc-6) describes. The import is
   still rejected with the failure of applying, the failure of the redraw is
   reported, and session-scoped work is invalidated.
 - An import requested while a diagram-js command is running is not applied
@@ -814,7 +812,7 @@ listener with the elements it started on.
   new one.
 - The import without a command-stack event, the kept focus, the single
   empty selection, the cancelled gestures, the closed popup menu, the kept
-  pan from the current view, the stopped replay, the restored version and dirty state after a
+  pan from the current view, the stopped replay, the restored version after a
   redraw, and the swap inside a running command, with no error escaping the
   command, are behaviour the swap gave for free or did not need; this
   repository pins each in the browser tier.

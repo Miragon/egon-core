@@ -232,7 +232,7 @@ the user's keys still act on the canvas:
   story is then shown in a new canvas and the import throws.
 
 When only the drawing in the shown canvas fails, the previous story is drawn
-again in the same canvas, with its version and unsaved state but without its
+again in the same canvas, with its version and its changes but without its
 undo/redo history, and the import throws. An open color-picker request is
 closed then, and a running replay stops.
 
@@ -256,7 +256,7 @@ exportPNG(options?: PngExportOptions): Promise<PngExportResult>
 the bytes through its own file API. Both render the complete story from one
 captured document revision, independent of scroll, zoom, selection, replay,
 editing overlays, and passive color previews. They never call `alignToOrigin`,
-change geometry, dirty the story, or add history.
+change geometry, fire `story.changed`, or add history.
 
 | Option               | SVG default | PNG default | Meaning                                     |
 | -------------------- | ----------- | ----------- | ------------------------------------------- |
@@ -333,6 +333,18 @@ saving it would overwrite the file. Pass the icons as `defaultIcons`, which
 are no story change, or call `loadIcons` before you subscribe, or import before you
 subscribe.
 
+The client keeps no saved or unsaved state of its own
+([ADR API-6](adr/public-api.md#api-6)): only the host knows when it saved. A
+host tracks it in one of two ways:
+
+- mark its document unsaved on `story.changed` and saved when it writes the
+  file, as an editor document does;
+- compare `export()` with the story document it saved last. An undo back to
+  that state gives an export equal by value again, so the comparison also
+  tells that a story is saved once more after undo. Compare the parsed
+  documents field by field, not their JSON text: after undo the keys of an
+  object, such as a waypoint, may come back in another order.
+
 ### Color-picker providers
 
 With no `colorPicker` setting, the client opens its built-in anchored popover
@@ -340,7 +352,8 @@ With no `colorPicker` setting, the client opens its built-in anchored popover
 It has an alpha-capable picker, a labeled hex field, checkerboard swatch, Apply
 and Cancel controls, keyboard-operable sliders, focus restoration, and an
 explanation that custom non-SVG artwork keeps its original colors. Drafting and
-cancellation do not touch exports, dirty state, notifications, or undo history.
+cancellation do not touch exports, events such as `story.changed`, or undo
+history.
 
 Set `colorPicker: false` to omit both single- and multi-selection color actions.
 To replace the UI, provide this framework-independent contract:
@@ -451,9 +464,9 @@ label editor without committing it. When the story is already aligned,
 
 > **Both may fire `story.changed`.** Aligning runs through the command stack (it
 > is undoable), which fires `story.changed`. Hosts that treat that event as a
-> dirty signal — for example the documented save pattern below — should align
-> _before_ a save/export, not react to it, or every export would re-dirty the
-> document.
+> sign of unsaved changes — for example the documented save pattern above —
+> should align _before_ a save/export, not react to it, or every export would
+> mark the document unsaved again.
 
 ## Icon management
 
