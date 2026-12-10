@@ -372,8 +372,13 @@ pad, the Delete key or cut. To remove the members, the user selects them.
   host's view change too, because diagram-js's own scroll to an element
   would commit the label editor; a hidden canvas only selects; 2026-12-07
   the session live after an import is the same session in the same canvas,
-  except where [ARC-8](architecture.md#arc-8) replaces the canvas element
-- Enforced by: `OpenInteractions.browser.spec.ts`, `InteractionInput.spec.ts`,
+  except where [ARC-8](architecture.md#arc-8) replaces the canvas element;
+  2026-12-10 a view the editor shows by itself once a canvas without a size
+  gets one counts as a host's view change, because showing the kept view
+  committed the label editor of a host that collapsed its container without
+  a click
+- Enforced by: `OpenInteractions.browser.spec.ts`,
+  `KeptViewInteractions.browser.spec.ts`, `InteractionInput.spec.ts`,
   the contract's L1 and L5 interaction cases in
   `CollaborativeConformance.browser.spec.ts`, `ImportTransaction.spec.ts`,
   `DiagramJsElementSnapshots.browser.spec.ts`
@@ -400,7 +405,11 @@ input.
   selects the element and then shows it through the session's kept view,
   never through diagram-js's `scrollToElement`, whose scroll the label
   editor takes for the user's own. A hidden canvas only selects: the view it
-  keeps, or the fit it waits for, stays. The interaction is suspended around the
+  keeps, or the fit it waits for, stays. The view the editor shows by itself
+  once such a canvas has a size again counts the same: the view it kept, a
+  view the host set meanwhile, or the fit the host asked for. A resize that
+  leaves the canvas a size shows no view and leaves the interaction as it
+  is. The interaction is suspended around the
   change and reopened where its element now lies, as the user left it: the
   input, the field with the focus, and the caret or selection in it. The
   focus returns before the host's call does, so no key the user types next

@@ -10,6 +10,7 @@ import {
     ViewportKeeper,
     type ViewportDecision,
 } from "../../domain/model/ViewportKeeper";
+import type { DomainStoryInteractions } from "../interaction/DomainStoryInteractions";
 
 interface CanvasSize {
     readonly width: number;
@@ -25,9 +26,13 @@ interface CanvasSize {
  * A `ResizeObserver` notices when a hidden container is shown again, and
  * every read or change checks the size first, so it never waits for the
  * observer.
+ *
+ * Every view it shows is one the user did not scroll or zoom to: the host's,
+ * or the one the keeper held or waited for while the canvas had no size. So
+ * none of them commits the interaction the user has open (ADR EDT-7).
  */
 export class CanvasViewport {
-    static $inject = ["canvas", "eventBus"];
+    static $inject = ["canvas", "eventBus", "domainStoryInteractions"];
 
     private readonly keeper = new ViewportKeeper();
     private readonly window: (Window & typeof globalThis) | null;
@@ -39,6 +44,7 @@ export class CanvasViewport {
     constructor(
         private readonly canvas: Canvas,
         eventBus: EventBus,
+        private readonly interactions: DomainStoryInteractions,
     ) {
         eventBus.on("canvas.resized", () => this.canvasResized());
         eventBus.on("canvas.viewbox.changed", () => {
@@ -140,16 +146,25 @@ export class CanvasViewport {
         };
     }
 
+    /**
+     * A decision to show nothing leaves the interaction alone: reopening it
+     * would rebuild the label editor's box for no change of the view.
+     */
     private apply(decision: ViewportDecision): void {
         if (decision.kind === "show") {
-            this.showingRequested = true;
-            try {
-                this.canvas.viewbox(decision.viewport);
-            } finally {
-                this.showingRequested = false;
-            }
+            const { viewport } = decision;
+            this.interactions.keepOpenThrough(() => this.showKept(viewport));
         } else if (decision.kind === "fit") {
-            this.applyFit();
+            this.interactions.keepOpenThrough(() => this.applyFit());
+        }
+    }
+
+    private showKept(viewport: ViewportData): void {
+        this.showingRequested = true;
+        try {
+            this.canvas.viewbox(viewport);
+        } finally {
+            this.showingRequested = false;
         }
     }
 
