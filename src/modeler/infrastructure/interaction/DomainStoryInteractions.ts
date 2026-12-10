@@ -34,15 +34,16 @@ export class DomainStoryInteractions implements SessionInteraction {
     }
 
     /**
-     * Runs a view change the host makes. The open interaction is closed
-     * around it, so the user's own scroll or zoom, which commits the label
-     * editor, cannot be mistaken for it, and reopened where its element now
-     * lies, with its input.
+     * Runs a view change the user did not make: the host's, or a view the
+     * editor kept or waited for while its canvas had no size. The open
+     * interaction is closed around it, so the user's own scroll or zoom,
+     * which commits the label editor, cannot be mistaken for it, and reopened
+     * where its element now lies, with its input.
      */
-    keepOpenThrough(hostViewChange: () => void): void {
+    keepOpenThrough(viewChange: () => void): void {
         const suspended = this.suspend();
         try {
-            hostViewChange();
+            viewChange();
         } finally {
             if (suspended) {
                 this.resume(suspended);
