@@ -802,6 +802,56 @@ describe("merging story documents (ADR DOC-7)", () => {
             ).toEqual(["Cashier", "Person", "System", "Usher"]);
         });
 
+        it("puts the outside's new icon right after the icon it follows, ahead of the draft's new icon there", () => {
+            const addCashier = (story: EditableStory) => {
+                story.iconSet.actors = {
+                    Person: PERSON,
+                    Cashier: "<svg>cashier</svg>",
+                    System: SYSTEM,
+                };
+            };
+            const addUsher = (story: EditableStory) => {
+                story.iconSet.actors = {
+                    Person: PERSON,
+                    Usher: "<svg>usher</svg>",
+                    System: SYSTEM,
+                };
+            };
+            expect(
+                actorNames(
+                    mergedOf(
+                        BASE,
+                        edited(BASE, addCashier),
+                        edited(BASE, addUsher),
+                    ),
+                ),
+            ).toEqual(["Person", "Cashier", "Usher", "System"]);
+        });
+
+        it("keeps the other side's new palette order beside a side that only removed an icon", () => {
+            const threeActors = edited(BASE, (story) => {
+                story.iconSet.actors["Usher"] = "<svg>usher</svg>";
+            });
+            const usher = threeActors.iconSet.actors["Usher"]!;
+            expect(
+                actorNames(
+                    mergedOf(
+                        threeActors,
+                        edited(threeActors, (story) => {
+                            delete story.iconSet.actors["System"];
+                        }),
+                        edited(threeActors, (story) => {
+                            story.iconSet.actors = {
+                                Usher: usher,
+                                Person: PERSON,
+                                System: SYSTEM,
+                            };
+                        }),
+                    ),
+                ),
+            ).toEqual(["Usher", "Person"]);
+        });
+
         it("keeps a palette order both sides changed alike", () => {
             const reorder = (story: EditableStory) => {
                 story.iconSet.actors = { System: SYSTEM, Person: PERSON };
@@ -839,6 +889,55 @@ describe("merging story documents (ADR DOC-7)", () => {
                             System: SYSTEM,
                         };
                     }),
+                ),
+            ).toEqual(["iconSet.actors"]);
+        });
+
+        it("names only the dictionary when its palette orders conflict, not an element drawn with an icon one side added", () => {
+            const threeActors = edited(BASE, (story) => {
+                story.iconSet.actors["Usher"] = "<svg>usher</svg>";
+            });
+            const usher = threeActors.iconSet.actors["Usher"]!;
+            const clerk: ElementRecord = {
+                id: "clerk",
+                type: "domainStory:actorCashier",
+                name: "Clerk",
+                x: 700,
+                y: 100,
+                width: 75,
+                height: 75,
+            };
+            const reordered = edited(threeActors, (story) => {
+                story.iconSet.actors = {
+                    System: SYSTEM,
+                    Person: PERSON,
+                    Usher: usher,
+                };
+            });
+            const otherwiseReorderedWithClerk = edited(
+                threeActors,
+                (story) => {
+                    story.iconSet.actors = {
+                        Person: PERSON,
+                        Usher: usher,
+                        System: SYSTEM,
+                        Cashier: "<svg>cashier</svg>",
+                    };
+                },
+                addElement(clerk),
+            );
+            expect(
+                conflictsOf(
+                    threeActors,
+                    reordered,
+                    otherwiseReorderedWithClerk,
+                ),
+            ).toEqual(["iconSet.actors"]);
+            expect(
+                conflictsOf(
+                    threeActors,
+                    otherwiseReorderedWithClerk,
+                    reordered,
                 ),
             ).toEqual(["iconSet.actors"]);
         });
@@ -889,6 +988,33 @@ describe("merging story documents (ADR DOC-7)", () => {
                 ),
                 edited(BASE, removeSystemIcon),
                 ["iconSet.actors.System", "till"],
+            );
+        });
+
+        it("conflicts on a work-object icon one side removed while the other side drew an element with it", () => {
+            expectConflict(
+                edited(BASE, (story) => {
+                    delete story.iconSet.workObjects["Document"];
+                }),
+                edited(BASE, addElement(popcorn)),
+                ["iconSet.workObjects.Document", "popcorn"],
+            );
+        });
+
+        it("keeps an icon one side added together with an element drawn with it", () => {
+            const addCashier = (story: EditableStory) => {
+                story.iconSet.actors["Cashier"] = "<svg>cashier</svg>";
+            };
+            const clerk: ElementRecord = {
+                ...systemActor,
+                id: "clerk",
+                type: "domainStory:actorCashier",
+                name: "Clerk",
+            };
+            expectMerged(
+                edited(BASE, addCashier, addElement(clerk)),
+                edited(BASE, relabelCustomer),
+                edited(BASE, addCashier, addElement(clerk), relabelCustomer),
             );
         });
 
@@ -958,6 +1084,34 @@ describe("merging story documents (ADR DOC-7)", () => {
                     "iconSet.name",
                 ]);
             });
+        });
+
+        it("keeps the name of an icon set that still offers actor icons but no work-object icon", () => {
+            const removeDocumentIcon = (story: EditableStory) => {
+                delete story.iconSet.workObjects["Document"];
+            };
+            expectMerged(
+                edited(BASE, removeDocumentIcon),
+                edited(BASE, relabelCashier),
+                edited(BASE, removeDocumentIcon, relabelCashier),
+            );
+        });
+
+        it("draws an activity with no icon, even beside an icon without a name that one side removed", () => {
+            const withBlankIcon = edited(BASE, (story) => {
+                story.iconSet.workObjects[""] = "<svg>blank</svg>";
+            });
+            const removeBlankIcon = (story: EditableStory) => {
+                delete story.iconSet.workObjects[""];
+            };
+            const pays = addElement(activity("pays", "customer", "ticket", 3));
+            expect(
+                mergedOf(
+                    withBlankIcon,
+                    edited(withBlankIcon, removeBlankIcon),
+                    edited(withBlankIcon, pays),
+                ),
+            ).toEqual(inIdOrder(edited(withBlankIcon, removeBlankIcon, pays)));
         });
 
         it("leaves an element alone whose icon no side's icon set had", () => {
@@ -1068,6 +1222,25 @@ describe("merging story documents (ADR DOC-7)", () => {
             ).toEqual(inIdOrder(edited(BASE, first)));
         });
 
+        it.each([
+            ["a list that lost its last item", ["a", "b"], ["a"]],
+            ["a list where a record with its indexes stood", { 0: "a" }, ["a"]],
+            ["a record where null stood", null, { tool: "a" }],
+        ])(
+            "takes from the outside %s",
+            (_change, baseValue: unknown, externalValue: unknown) => {
+                const withOrigin =
+                    (value: unknown) => (story: EditableStory) => {
+                        story["origin"] = value;
+                    };
+                const base = edited(BASE, withOrigin(baseValue));
+                const external = edited(BASE, withOrigin(externalValue));
+                expect(mergedOf(base, external, base)).toEqual(
+                    inIdOrder(external),
+                );
+            },
+        );
+
         it("keeps a field named like an Object.prototype member as an own field", () => {
             const withProtoField = edited(BASE, (story) => {
                 Object.defineProperty(story, "__proto__", {
@@ -1087,6 +1260,25 @@ describe("merging story documents (ADR DOC-7)", () => {
             expect(
                 Object.getOwnPropertyDescriptor(merged, "__proto__")?.value,
             ).toEqual({ tool: "a" });
+        });
+    });
+
+    describe("the merged document", () => {
+        it("is a plain document whose fields the caller may change and remove", () => {
+            const merged = mergedOf(
+                BASE,
+                edited(BASE, retitle("At the cinema")),
+                edited(BASE, relabelCashier),
+            ) as unknown as EditableStory;
+
+            merged.domainStory.title = "At the multiplex";
+            delete (merged.iconSet as Partial<EditableStory["iconSet"]>).name;
+
+            expect(merged.domainStory.title).toBe("At the multiplex");
+            expect(Object.keys(merged.iconSet)).toEqual([
+                "actors",
+                "workObjects",
+            ]);
         });
     });
 
