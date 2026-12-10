@@ -126,6 +126,9 @@ A written file follows these element-level rules:
   and has no `number` field keeps it missing, as the code already did,
   instead of getting `null`, and undo restores the field as it was, because
   undo had added `"number": null` to a story the user had not changed;
+  2026-12-10 a story drawn again after a failed import gets back only its
+  version, because the core keeps no dirty flag any more
+  ([API-6](public-api.md#api-6));
   2026-12-10 a `null` title, description, scope or scope value is read as
   not stated instead of rejecting the file, and a scope value the core does
   not know is kept ([DOC-4](#doc-4)), so that a value a newer egon.io writes
@@ -200,8 +203,7 @@ save.
   successful import keeps the canvas element and the viewport, and starts
   with empty undo/redo history without a `story.changed`. An import that
   fails after the live canvas was cleared draws the previous story again,
-  with its version and dirty state but without its undo history, and is
-  rejected. A second import started while one is running is rejected.
+  with its version but without its undo history, and is rejected. A second import started while one is running is rejected.
   `import()` stays synchronous, and an import requested while a command
   runs is not rejected: it replaces the editor session as before.
 
@@ -299,10 +301,12 @@ save.
   elements rejects, because an export from a hidden or detached container
   returned an image of only the padding; 2026-12-07 an import that fails
   after it cleared the live canvas cancels a pending export only when its
-  last fallback replaces the editor session ([ARC-8](architecture.md#arc-8))
+  last fallback replaces the editor session ([ARC-8](architecture.md#arc-8));
+  2026-12-10 the context no longer names a dirty mark of the core, because
+  the core keeps none ([API-6](public-api.md#api-6))
 
 **Context.** Hosts save on `story.changed`. An export that writes to the
-model, aligns it, or marks it dirty therefore causes a loop. A visual export
+model or aligns it would fire that event again and therefore cause a loop. A visual export
 must not depend on the current zoom, selection, replay, or color preview, and
 must work with negative coordinates.
 

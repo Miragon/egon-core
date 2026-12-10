@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 
@@ -160,6 +160,25 @@ describe("activity direction persistence (browser)", () => {
         for (const diagram of diagrams.splice(0)) {
             diagram.cleanup();
         }
+    });
+
+    it("tells the host of a change of direction from the context pad once, through story.changed", async () => {
+        const booted = await createTestDiagram();
+        diagrams.push(booted);
+        booted.client.import(
+            directionStory([
+                { x: 175, y: 187 },
+                { x: 500, y: 387 },
+            ]),
+        );
+        await booted.events.flush();
+        const storyChanged = vi.fn();
+        booted.client.on("story.changed", storyChanged);
+
+        changeDirection(booted);
+        await booted.events.flush();
+
+        expect(storyChanged).toHaveBeenCalledTimes(1);
     });
 
     it.each([

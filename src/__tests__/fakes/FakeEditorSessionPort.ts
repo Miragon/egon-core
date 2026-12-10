@@ -98,7 +98,6 @@ export class FakeSession {
     /** Whether a diagram-js command, an undo or a redo runs right now. */
     commandRunning = false;
     importedVersion = "";
-    dirty = false;
     disposed = false;
     private readonly published: FakeSessionNotification[] = [];
 
@@ -131,9 +130,8 @@ export class FakeSession {
  * - a session hands on only what the host registered, never the artwork its
  *   story document brought (ADR ICO-7);
  * - promoting returns the session that was active;
- * - clearing a session empties its story, leaves it without unsaved
- *   changes, retires its open color-picker request and keeps its view, so
- *   it draws a story again; only the active session can be renewed, and it
+ * - clearing a session empties its story, retires its open color-picker
+ *   request and keeps its view, so it draws a story again; only the active session can be renewed, and it
  *   stays active (ADR ARC-8);
  * - drawing a story records the version its document states, while an
  *   export writes the current version (ADR DOC-1);
@@ -244,7 +242,6 @@ export class FakeEditorSessionPort implements EditorSessionPort<
             );
         }
         session.story = undefined;
-        session.dirty = false;
         session.openColorRequest = undefined;
     }
 
@@ -408,16 +405,12 @@ export class FakeEditorSessionPort implements EditorSessionPort<
         return {
             read: () => {
                 this.failures.throwIfArmed("readStoryState");
-                return {
-                    importedVersion: session.importedVersion,
-                    dirty: session.dirty,
-                };
+                return { importedVersion: session.importedVersion };
             },
-            restore: ({ importedVersion, dirty }) => {
+            restore: ({ importedVersion }) => {
                 this.failures.throwIfArmed("restoreStoryState");
                 this.requireUsable(session);
                 session.importedVersion = importedVersion;
-                session.dirty = dirty;
             },
         };
     }
