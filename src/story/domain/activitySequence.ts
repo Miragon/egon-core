@@ -1,0 +1,283 @@
+import { changesNumbering } from "./activityEdit";
+import { isActor } from "./elementPredicates";
+import { isSequenceNumber } from "./sequenceNumber";
+
+/**
+ * One activity as the sequence sees it. The caller builds the snapshot per
+ * command, never per render (ADR ARC-7).
+ */
+export interface SequencedActivity {
+    readonly id: string;
+    /**
+     * Type of the element the activity starts at, such as
+     * `domainStory:actorPerson`; undefined when that element is not in the
+     * domain story.
+     */
+    readonly sourceType: string | undefined;
+    /**
+     * Copied verbatim from the element record: undefined when the field is
+     * missing, null for no sequence number, or any number, valid or not.
+     */
+    readonly sequenceNumber?: number | null;
+    /** The element record's `multipleNumberAllowed`, copied verbatim. */
+    readonly allowsParallelActivities?: boolean | null;
+}
+
+export type SequenceEvent =
+    /**
+     * A create (paste included), a reconnect, or a reversed direction. The
+     * snapshot shows the activity after its source changed.
+     */
+    | { readonly type: "sourceChanged"; readonly activityId: string }
+    /**
+     * The activity popup was confirmed. The snapshot shows the activity before
+     * the edit; a null sequence number means the field was cleared.
+     */
+    | {
+          readonly type: "edited";
+          readonly activityId: string;
+          readonly sequenceNumber: number | null;
+          readonly allowsParallelActivities: boolean;
+      }
+    /** Import repair, on the element records before diagram-js sees them. */
+    | { readonly type: "imported" };
+
+export interface SequenceNumberChange {
+    readonly activityId: string;
+    /**
+     * Copied verbatim from the snapshot, undefined when the field was missing,
+     * so that reverting the change can restore a missing field.
+     */
+    readonly before: number | null | undefined;
+    /** Never undefined and never 0: null is the only "no sequence number". */
+    readonly after: number | null;
+}
+
+/**
+ * The one owner of the rule that an activity is numbered when it starts at an
+ * actor, and of how sequence numbers are assigned. It returns the changes a
+ * command applies and reverts; it never touches an element (ADR ARC-7).
+ */
+export class ActivitySequence {
+    private readonly activities: readonly SequencedActivity[];
+
+    constructor(activities: readonly SequencedActivity[]) {
+        this.activities = activities.map((activity) => ({ ...activity }));
+    }
+
+    /**
+     * Only real changes: the subject first, then the activities the cascade
+     * moves; for an import, in snapshot order.
+     */
+    changesFor(event: SequenceEvent): readonly SequenceNumberChange[] {
+        if (event.type === "imported") {
+            return this.repairImport();
+        }
+        const subject = this.activities.find(
+            (activity) => activity.id === event.activityId,
+        );
+        if (subject === undefined) {
+            return [];
+        }
+        if (!isNumberedActivity(subject.sourceType)) {
+            return clearIfHeld(subject);
+        }
+        return event.type === "edited"
+            ? this.edit(subject, event)
+            : this.keepOrMint(subject);
+    }
+
+    /**
+     * The valid sequence numbers in the file are reserved first, duplicates
+     * included, so only the gaps are filled and the sequence the file tells
+     * stays as it is. An unnumbered activity loses its sequence number, valid
+     * or not: it is never drawn or replayed, but a reconnect onto an actor
+     * would keep it as a duplicate. A missing field stays missing (ADR DOC-1,
+     * DOC-2).
+     */
+    private repairImport(): SequenceNumberChange[] {
+        const reserved = new Set<number>();
+        for (const activity of this.activities) {
+            if (
+                isNumberedActivity(activity.sourceType) &&
+                isSequenceNumber(activity.sequenceNumber)
+            ) {
+                reserved.add(activity.sequenceNumber);
+            }
+        }
+
+        const changes: SequenceNumberChange[] = [];
+        for (const activity of this.activities) {
+            if (!isNumberedActivity(activity.sourceType)) {
+                if (activity.sequenceNumber != null) {
+                    changes.push(...clearIfHeld(activity));
+                }
+            } else if (!isSequenceNumber(activity.sequenceNumber)) {
+                const sequenceNumber = lowestNotIn(reserved);
+                reserved.add(sequenceNumber);
+                changeTo(changes, activity, sequenceNumber);
+            }
+        }
+        return changes;
+    }
+
+    /**
+     * Keeps any recorded value, valid or not, so a pasted or a cascaded
+     * sequence number survives a reconnect.
+     */
+    private keepOrMint(subject: SequencedActivity): SequenceNumberChange[] {
+        const changes: SequenceNumberChange[] = [];
+        if (subject.sequenceNumber == null) {
+            changeTo(changes, subject, this.lowestFree(subject.id));
+        }
+        return changes;
+    }
+
+    private edit(
+        subject: SequencedActivity,
+        event: Extract<SequenceEvent, { type: "edited" }>,
+    ): SequenceNumberChange[] {
+        if (event.sequenceNumber === null) {
+            const changes: SequenceNumberChange[] = [];
+            changeTo(changes, subject, this.lowestFree(subject.id));
+            return changes;
+        }
+        // A label-only edit renumbers nothing, not even across a gap
+        // (ADR EDT-8).
+        const changesTheNumbering = changesNumbering(
+            {
+                number: subject.sequenceNumber,
+                multipleNumberAllowed: subject.allowsParallelActivities,
+            },
+            {
+                // Stryker disable next-line StringLiteral: changesNumbering never reads the label, which its input type requires
+                label: "",
+                sequenceNumber: event.sequenceNumber,
+                allowsParallelActivities: event.allowsParallelActivities,
+            },
+        );
+        return changesTheNumbering
+            ? this.renumber(
+                  subject,
+                  event.sequenceNumber,
+                  event.allowsParallelActivities,
+              )
+            : [];
+    }
+
+    /**
+     * The subject claims `sequenceNumber`, and every other shown sequence
+     * number at or above it moves up to the next consecutive one, which
+     * compacts the gaps above it.
+     */
+    private renumber(
+        subject: SequencedActivity,
+        sequenceNumber: number,
+        allowsParallelActivities: boolean,
+    ): SequenceNumberChange[] {
+        const changes: SequenceNumberChange[] = [];
+        changeTo(changes, subject, sequenceNumber);
+        if (allowsParallelActivities) {
+            return changes;
+        }
+
+        // Keyed by the occupied numbers alone, so the cost follows the number
+        // of activities, never the size of the largest sequence number.
+        const activitiesByNumber = new Map<number, SequencedActivity[]>();
+        for (const activity of this.activities) {
+            const number = shown(activity);
+            if (
+                number !== null &&
+                number >= sequenceNumber &&
+                activity.id !== subject.id
+            ) {
+                const group = activitiesByNumber.get(number) ?? [];
+                group.push(activity);
+                activitiesByNumber.set(number, group);
+            }
+        }
+        const occupied = [...activitiesByNumber].sort(
+            ([numberA], [numberB]) => numberA - numberB,
+        );
+        occupied.forEach(([, group], index) => {
+            for (const activity of group) {
+                changeTo(changes, activity, sequenceNumber + index + 1);
+            }
+        });
+        return changes;
+    }
+
+    /** The smallest sequence number no other numbered activity shows. */
+    private lowestFree(excludingId: string): number {
+        const taken = new Set<number | null>();
+        for (const activity of this.activities) {
+            if (activity.id !== excludingId) {
+                taken.add(shown(activity));
+            }
+        }
+        return lowestNotIn(taken);
+    }
+}
+
+/**
+ * Writes null over a missing field too, as every command does; only import
+ * keeps a missing field missing (ADR DOC-1, DOC-2).
+ */
+function clearIfHeld(activity: SequencedActivity): SequenceNumberChange[] {
+    return activity.sequenceNumber === null
+        ? []
+        : [
+              {
+                  activityId: activity.id,
+                  before: activity.sequenceNumber,
+                  after: null,
+              },
+          ];
+}
+
+function changeTo(
+    changes: SequenceNumberChange[],
+    activity: SequencedActivity,
+    after: number | null,
+): void {
+    if (activity.sequenceNumber !== after) {
+        changes.push({
+            activityId: activity.id,
+            before: activity.sequenceNumber,
+            after,
+        });
+    }
+}
+
+function shown(activity: SequencedActivity): number | null {
+    return shownSequenceNumber(activity.sourceType, activity.sequenceNumber);
+}
+
+function lowestNotIn(taken: ReadonlySet<number | null>): number {
+    let candidate = 1;
+    while (taken.has(candidate)) {
+        candidate++;
+    }
+    return candidate;
+}
+
+/** Only an activity that starts at an actor carries a sequence number. */
+export function isNumberedActivity(sourceType: string | undefined): boolean {
+    return isActor({ type: sourceType });
+}
+
+/**
+ * The sequence number a reader shows for an activity. It has no upper bound,
+ * unlike what import accepts, because the cascade may legitimately move a
+ * sequence number past it (ADR DOC-2).
+ */
+export function shownSequenceNumber(
+    sourceType: string | undefined,
+    recorded: number | null | undefined,
+): number | null {
+    return isNumberedActivity(sourceType) &&
+        Number.isInteger(recorded) &&
+        (recorded as number) >= 1
+        ? (recorded as number)
+        : null;
+}
