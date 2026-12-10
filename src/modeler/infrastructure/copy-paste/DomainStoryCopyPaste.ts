@@ -1,6 +1,4 @@
-import { forEach, isArray } from "min-dash";
 import EventBus from "diagram-js/lib/core/EventBus";
-import { DomainStoryPropertyCopy } from "./DomainStoryPropertyCopy";
 import { getBusinessObject } from "../../../shared/infrastructure/util";
 import { isLabel } from "diagram-js/lib/util/ModelUtil";
 import { fieldsAPasteKeeps } from "../../../story/domain/copiedElement";
@@ -15,12 +13,9 @@ const LOW_PRIORITY = 750;
 const KEPT_BY_PASTE = "fieldsAPasteKeeps";
 
 export class DomainStoryCopyPaste {
-    static $inject: string[] = ["domainStoryPropertyCopy", "eventBus"];
+    static $inject: string[] = ["eventBus"];
 
-    constructor(
-        private readonly domainStoryPropertyCopy: DomainStoryPropertyCopy,
-        eventBus: EventBus,
-    ) {
+    constructor(eventBus: EventBus) {
         eventBus.on(
             "copyPaste.copyElement",
             LOW_PRIORITY,
@@ -28,8 +23,7 @@ export class DomainStoryCopyPaste {
                 const descriptor = context.descriptor,
                     element = context.element;
 
-                const businessObject = (descriptor.oldBusinessObject =
-                    getBusinessObject(element));
+                const businessObject = getBusinessObject(element);
 
                 descriptor.type = element.type;
 
@@ -46,7 +40,6 @@ export class DomainStoryCopyPaste {
         eventBus.on("copyPaste.pasteElement", (context: any) => {
             const cache = context.cache,
                 descriptor = context.descriptor,
-                oldBusinessObject = descriptor.oldBusinessObject,
                 newBusinessObject: Record<string, any> = {};
 
             // An external label shares its target's business object.
@@ -58,14 +51,10 @@ export class DomainStoryCopyPaste {
                 return;
             }
 
-            descriptor.businessObject =
-                this.domainStoryPropertyCopy.copyElement(
-                    oldBusinessObject,
-                    newBusinessObject,
-                );
+            descriptor.businessObject = newBusinessObject;
 
-            // `copyElement` without `propertyNames` copies nothing, so paste must
-            // set `type` itself; the renderer must not patch it in (ADR ARC-4).
+            // Paste sets `type` itself; the renderer must not patch it in
+            // (ADR ARC-4).
             newBusinessObject["type"] = descriptor.type;
 
             // Written before diagram-js runs the paste's create command, so
@@ -73,19 +62,7 @@ export class DomainStoryCopyPaste {
             // (ADR ARC-7).
             Object.assign(newBusinessObject, descriptor[KEPT_BY_PASTE]);
 
-            removeProperties(descriptor, ["oldBusinessObject", KEPT_BY_PASTE]);
+            delete descriptor[KEPT_BY_PASTE];
         });
     }
-}
-
-function removeProperties(element: any, properties: any) {
-    if (!isArray(properties)) {
-        properties = [properties];
-    }
-
-    forEach(properties, function (property: any) {
-        if (element[property]) {
-            delete element[property];
-        }
-    });
 }

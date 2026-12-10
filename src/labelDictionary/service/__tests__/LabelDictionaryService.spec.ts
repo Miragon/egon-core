@@ -103,7 +103,11 @@ describe("LabelDictionaryService", () => {
                 workObject("Document", "invoice"),
                 workObject("Document", "invoice"),
             ]);
-            iconDictionaryService.addIMGToIconDictionary("<svg/>", "Document");
+            iconDictionaryService.upsertIconForType(
+                ElementTypes.WORKOBJECT,
+                "Document",
+                "<svg/>",
+            );
 
             expect(service.getDictionary().workObjects).toEqual([
                 {
@@ -127,10 +131,15 @@ describe("LabelDictionaryService", () => {
                 workObject("Raw", "raw"),
                 workObject("Encoded", "encoded"),
             ]);
-            iconDictionaryService.addIMGToIconDictionary("<svg/>", "Raw");
-            iconDictionaryService.addIMGToIconDictionary(
-                "data:image/png;base64,AAA",
+            iconDictionaryService.upsertIconForType(
+                ElementTypes.WORKOBJECT,
+                "Raw",
+                "<svg/>",
+            );
+            iconDictionaryService.upsertIconForType(
+                ElementTypes.WORKOBJECT,
                 "Encoded",
+                "data:image/png;base64,AAA",
             );
 
             const icons = Object.fromEntries(
@@ -146,9 +155,10 @@ describe("LabelDictionaryService", () => {
             const { service, iconDictionaryService } = makeSut([
                 workObject("Red", "alert"),
             ]);
-            iconDictionaryService.addIMGToIconDictionary(
-                '<svg fill="#ff0000"/>',
+            iconDictionaryService.upsertIconForType(
+                ElementTypes.WORKOBJECT,
                 "Red",
+                '<svg fill="#ff0000"/>',
             );
 
             expect(service.getDictionary().workObjects[0]!.icon).toBe(
@@ -161,7 +171,11 @@ describe("LabelDictionaryService", () => {
                 workObject("Doc", "Banana"),
                 workObject("Doc", "apple"),
             ]);
-            iconDictionaryService.addIMGToIconDictionary("<svg/>", "Doc");
+            iconDictionaryService.upsertIconForType(
+                ElementTypes.WORKOBJECT,
+                "Doc",
+                "<svg/>",
+            );
 
             expect(
                 service.getDictionary().workObjects.map((entry) => entry.name),
@@ -174,7 +188,11 @@ describe("LabelDictionaryService", () => {
             activity("send"),
             workObject("Doc", "invoice"),
         ]);
-        iconDictionaryService.addIMGToIconDictionary("<svg/>", "Doc");
+        iconDictionaryService.upsertIconForType(
+            ElementTypes.WORKOBJECT,
+            "Doc",
+            "<svg/>",
+        );
 
         expect(service.getDictionary()).not.toBe(service.getDictionary());
         expect(service.getDictionary().activities).toHaveLength(1);
@@ -186,7 +204,11 @@ describe("LabelDictionaryService", () => {
             activity("send"),
             workObject("Doc", "invoice"),
         ]);
-        iconDictionaryService.addIMGToIconDictionary("<svg/>", "Doc");
+        iconDictionaryService.upsertIconForType(
+            ElementTypes.WORKOBJECT,
+            "Doc",
+            "<svg/>",
+        );
         const snapshot = service.getDictionary();
         (
             snapshot.activities as Array<{ name: string; originalName: string }>

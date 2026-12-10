@@ -55,14 +55,9 @@ export class DomainStoryImportService {
         private readonly versionBanner: VersionBannerPort,
     ) {}
 
-    /** Accepts any historical EGN shape, as an object or a JSON string. */
-    import(story: unknown): void {
-        const prepared = this.prepare(story);
-        this.materialize(prepared);
-    }
-
     /**
-     * Touches no editor-owned service, so the result can be materialized in an
+     * Accepts any historical EGN shape, as an object or a JSON string. Touches
+     * no editor-owned service, so the result can be materialized in an
      * isolated candidate session.
      */
     prepare(story: unknown): PreparedImport {

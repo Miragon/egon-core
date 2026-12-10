@@ -37,17 +37,6 @@ export class IconDictionaryService {
         private readonly iconSanitizer: IconSanitizerPort,
     ) {}
 
-    registerIconForType(type: ElementTypes, name: string, src: string): void {
-        if (name.includes(type)) {
-            throw new Error("Name should not include type!");
-        }
-
-        this.getSelectedDictionary(type).set(
-            name,
-            this.iconSanitizer.sanitize(src),
-        );
-    }
-
     /**
      * Artwork is shared by name: the other category's entry of the same name is
      * refreshed too, but never added. Sanitizing finishes before the first
@@ -148,12 +137,6 @@ export class IconDictionaryService {
             .resolvableIconNames(documentIconSet);
     }
 
-    addIMGToIconDictionary(input: string, name: string): string {
-        const sanitized = this.iconSanitizer.sanitize(input);
-        this.catalog.registerByHost(name, sanitized);
-        return sanitized;
-    }
-
     addIconsToCss(icons: Dictionary<string>) {
         icons.keysArray().forEach((key) => {
             this.iconStyleSheet.addIconStyle(
@@ -181,8 +164,9 @@ export class IconDictionaryService {
     }
 
     /**
-     * The icon catalog first, then the selected dictionaries for registrations that
-     * bypass it. Returns "" on a miss, so an element whose icon is absent
+     * The icon catalog first, then the selected dictionaries, which keep an
+     * icon set selected before `restoreHostRegistrations` replaced the
+     * catalog. Returns "" on a miss, so an element whose icon is absent
      * renders empty instead of crashing the render pass.
      */
     getIconSource(name: string): string {
@@ -245,7 +229,7 @@ export class IconDictionaryService {
         return true;
     }
 
-    setIconSet(iconSet: IconSet): void {
+    private setIconSet(iconSet: IconSet): void {
         const sanitized = this.sanitizeIconSet(iconSet);
         this.iconSetName = sanitized.name;
         this.selectedActorsDictionary = sanitized.actors;
