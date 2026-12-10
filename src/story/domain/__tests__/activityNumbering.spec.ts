@@ -107,6 +107,35 @@ describe("renumberOnNumberEdit", () => {
         ]);
     });
 
+    it("moves the occupied numbers in ascending order, whatever the input order", () => {
+        const result = renumberOnNumberEdit(
+            [activity("c", 5), activity("a", 2), activity("b", 3)],
+            edit(2),
+            [],
+        );
+
+        expect(result.assignments).toEqual([
+            { id: "a", newNumber: 3 },
+            { id: "b", newNumber: 4 },
+            { id: "c", newNumber: 5 },
+        ]);
+    });
+
+    // Visiting every number up to the largest one froze the editor for
+    // minutes on a number this large.
+    it("visits only the occupied numbers, however far apart they are", () => {
+        const result = renumberOnNumberEdit(
+            [activity("a", 1), activity("b", 4294967294)],
+            edit(1),
+            [],
+        );
+
+        expect(result.assignments).toEqual([
+            { id: "a", newNumber: 2 },
+            { id: "b", newNumber: 3 },
+        ]);
+    }, 1000);
+
     it("leaves numbers below the edited one untouched", () => {
         const result = renumberOnNumberEdit(
             [activity("a", 1), activity("b", 2), activity("c", 4)],

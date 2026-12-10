@@ -521,6 +521,54 @@ describe("numberActivitiesFromActors", () => {
         expect(elements[1]).not.toHaveProperty("number");
     });
 
+    it.each([
+        { invalid: 0, why: "zero" },
+        { invalid: -1, why: "negative" },
+        { invalid: 2.5, why: "fractional" },
+        { invalid: 10000, why: "too large" },
+        { invalid: 4294967294, why: "huge" },
+    ])(
+        "gives a numbered activity with a $why sequence number the lowest free one",
+        ({ invalid }) => {
+            const elements = aStory()
+                .actor("alice")
+                .workObject("invoice")
+                .activity("alice", "invoice", { number: 1 })
+                .activity("alice", "invoice", { number: invalid })
+                .activity("alice", "invoice", { number: 3 })
+                .build();
+
+            numberActivitiesFromActors(elements);
+
+            expect(numbers(elements)).toEqual([undefined, undefined, 1, 2, 3]);
+        },
+    );
+
+    it("does not reserve an invalid sequence number for the activities it numbers", () => {
+        const elements = aStory()
+            .actor("alice")
+            .workObject("invoice")
+            .activity("alice", "invoice", { number: 2.5 })
+            .activity("alice", "invoice")
+            .build();
+
+        numberActivitiesFromActors(elements);
+
+        expect(numbers(elements)).toEqual([undefined, undefined, 1, 2]);
+    });
+
+    it("takes an invalid number off an activity that does not start at an actor too", () => {
+        const elements = aStory()
+            .actor("alice")
+            .workObject("invoice")
+            .activity("invoice", "alice", { number: -1 })
+            .build();
+
+        numberActivitiesFromActors(elements);
+
+        expect(numbers(elements)).toEqual([undefined, undefined, null]);
+    });
+
     it("numbers a story that carries no numbers at all from 1", () => {
         const elements = aStory()
             .actor("alice")

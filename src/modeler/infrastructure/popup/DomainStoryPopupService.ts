@@ -6,6 +6,7 @@ import { ActivityCanvasObject } from "../../../story/domain/canvasObject";
 import CommandStack from "diagram-js/lib/command/CommandStack";
 import { ElementRegistryService } from "../../service/ElementRegistryService";
 import { changesActivity } from "../../../story/domain/activityEdit";
+import { sequenceNumberFromInput } from "../../../story/domain/sequenceNumber";
 import Canvas from "diagram-js/lib/core/Canvas";
 import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { ElementLike } from "diagram-js/lib/model/Types";
@@ -254,7 +255,9 @@ export class DomainStoryPopupService {
     ) => {
         // `PopupMenu` reports an empty number field as 0; "no number" has to
         // reach the handler as undefined, not as a number to cascade from.
-        const newNumber = number || undefined;
+        // The field's `min` is only a spinner hint, so a typed number can be
+        // anything and is brought into the sequence-number range here.
+        const newNumber = sequenceNumberFromInput(number);
         const businessObject = element.businessObject;
         const edit = {
             label,
