@@ -30,13 +30,14 @@ export interface ActivityNumberEdit {
 export type DirectionChangeNumberingDecision = "clear" | "generate";
 
 /**
- * Reads the current source: an actor-sourced activity becomes a response after
- * reversal and loses its number; any other becomes a story step and gets one.
+ * Reads the source after the swap: only an activity that will start at an
+ * actor is a numbered activity. Deciding from the old source would number a
+ * reversed activity between two work objects.
  */
 export function numberingOnDirectionChange(
-    currentSource: { type?: string; [key: string]: unknown } | null | undefined,
+    newSource: { type?: string; [key: string]: unknown } | null | undefined,
 ): DirectionChangeNumberingDecision {
-    return isActor(currentSource) ? "clear" : "generate";
+    return isActor(newSource) ? "generate" : "clear";
 }
 
 /**

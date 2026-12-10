@@ -479,6 +479,32 @@ describe("numberActivitiesFromActors", () => {
         expect(elements[2]).not.toHaveProperty("number");
     });
 
+    it("takes the number off an activity that does not start at an actor", () => {
+        // Earlier versions saved one when a direction change made a work
+        // object the source; it is never drawn or replayed, but a later
+        // reconnect onto an actor would keep it, as a second numbered
+        // activity with sequence number 1.
+        const elements = aStory()
+            .actor("alice")
+            .workObject("invoice")
+            .workObject("receipt")
+            .activity("alice", "invoice", { number: 1 })
+            .activity("receipt", "invoice", { number: 1 })
+            .activity("invoice", "alice", { number: 2 })
+            .build();
+
+        numberActivitiesFromActors(elements);
+
+        expect(numbers(elements)).toEqual([
+            undefined,
+            undefined,
+            undefined,
+            1,
+            null,
+            null,
+        ]);
+    });
+
     it("leaves an activity whose source is not in the story unnumbered", () => {
         // Pruning normally drops these; numbering one inflates the sequence.
         const elements = withoutElements(

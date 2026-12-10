@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 
 import {
@@ -290,6 +290,99 @@ describe("render-free round trip (browser)", () => {
             // 2 is taken, so the gap at 1 is filled first.
             expect(exported(story, "connection_numbered").number).toBe(2);
             expect(exported(story, "connection_bare").number).toBe(1);
+        });
+
+        it("silently drops a sequence number saved on an activity between two work objects", async () => {
+            // Earlier versions saved one when a direction change made a work
+            // object the source.
+            diagram = await createTestDiagram();
+            const services = servicesOf(diagram);
+            const iconSet = importFixture<any>(
+                "egn_export_version_4_0_0.json",
+            ).iconSet;
+            const activityNumberedOne = (
+                id: string,
+                source: string,
+                target: string,
+                y: number,
+            ) => ({
+                id,
+                type: ElementTypes.ACTIVITY,
+                name: "",
+                number: 1,
+                source,
+                target,
+                waypoints: [
+                    { x: 437, y },
+                    { x: 437, y: 137 },
+                ],
+            });
+            const affected = {
+                domainStory: {
+                    version: "4.0.0",
+                    title: "",
+                    description: "",
+                    businessObjects: [
+                        {
+                            id: "shape_actor",
+                            type: `${ElementTypes.ACTOR}Person`,
+                            name: "Anna",
+                            x: 100,
+                            y: 100,
+                        },
+                        {
+                            id: "shape_form",
+                            type: `${ElementTypes.WORKOBJECT}Document`,
+                            name: "form",
+                            x: 400,
+                            y: 100,
+                        },
+                        {
+                            id: "shape_copy",
+                            type: `${ElementTypes.WORKOBJECT}Document`,
+                            name: "copy",
+                            x: 400,
+                            y: 300,
+                        },
+                        activityNumberedOne(
+                            "connection_numbered_activity",
+                            "shape_actor",
+                            "shape_form",
+                            137,
+                        ),
+                        activityNumberedOne(
+                            "connection_stray",
+                            "shape_copy",
+                            "shape_form",
+                            337,
+                        ),
+                    ],
+                },
+                iconSet,
+            };
+            const repaired = vi.fn();
+            diagram.client.on("import.repaired", repaired);
+
+            diagram.client.import(affected as unknown as DomainStoryDocument);
+            await diagram.events.flush();
+
+            expect(
+                exported(diagram.client.export(), "connection_stray").number,
+            ).toBeNull();
+            expect(repaired).not.toHaveBeenCalled();
+
+            // Kept, the number would make this a second numbered activity
+            // with sequence number 1.
+            const registry = services.elementRegistry();
+            const stray = registry.get("connection_stray") as any;
+            const actor = registry.get("shape_actor") as any;
+            services.modeling().reconnectStart(stray, actor, {
+                x: actor.x + actor.width / 2,
+                y: actor.y + actor.height / 2,
+            });
+
+            expect(stray.source).toBe(actor);
+            expect(stray.businessObject.number).toBe(2);
         });
     });
     describe("group membership", () => {

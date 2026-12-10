@@ -148,7 +148,9 @@ export function useLegacyAnnotationNumberAsHeight(
  * Gives every actor-sourced activity without a number the lowest free one.
  * Older or hand-edited files may lack numbers, and import runs no command that
  * would mint them. Existing numbers are reserved first, so only gaps are
- * filled. Mutates in place, see {@link renameLegacyWorkObjectTypes}.
+ * filled. Every other activity loses its number: it is never drawn or
+ * replayed, but a reconnect onto an actor would keep it as a duplicate
+ * sequence number. Mutates in place, see {@link renameLegacyWorkObjectTypes}.
  */
 export function numberActivitiesFromActors(
     elements: BusinessObject[],
@@ -164,6 +166,12 @@ export function numberActivitiesFromActors(
         }
         const activity = element as ActivityBusinessObject;
         if (!isActor(typeById.get(activity.source))) {
+            if (activity.number != null) {
+                // `null` is how a file says "no number" (ADR DOC-1); the record
+                // type, shared with the numbering registry, does not name it.
+                (activity as { number: number | null | undefined }).number =
+                    null;
+            }
             continue;
         }
         if (activity.number == null) {
