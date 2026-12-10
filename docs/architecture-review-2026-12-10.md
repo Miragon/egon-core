@@ -447,14 +447,13 @@ flowchart LR
     A2 -->|"getSessionOwner() 4 times<br/>onImportRepaired for one call"| MA
     A3 -->|"getDiagram()"| MA
     A3 -->|"fixedDiagram mode"| IA
-    A1 --> IA
-    A2 --> IA
     linkStyle 0,1,2,3 stroke:#cf222e,stroke-width:2px
     classDef leak fill:#ffebe9,stroke:#cf222e,color:#82071e
 ```
 
-Three times the same assembly and the same teardown order. The collaborative
-engine subscribes to `onImportRepaired` for one call to catch the result of an
+Each of the three wires both adapters and repeats the same teardown order; the
+red lines are where it reaches past the interface. The collaborative engine
+subscribes to `onImportRepaired` for one call to catch the result of an
 import.
 
 **After: one assembly, thin adapters on top**
@@ -580,7 +579,7 @@ not change the result.
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 480}}}%%
-flowchart LR
+flowchart TB
     REG[("diagram-js<br/>element registry")] --> B["build the snapshot<br/>once per command"]
     B -->|"plain data across the seam"| SG["StoryGraph · story/domain<br/>numbered activities<br/>used icons<br/>labels<br/>groups with their members"]:::deep
     classDef deep fill:#0969da,stroke:#0550ae,color:#ffffff
