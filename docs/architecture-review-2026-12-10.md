@@ -674,7 +674,7 @@ one projection builds the saved element record from both at export.
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 480}}}%%
-flowchart LR
+flowchart TB
     subgraph SITES["six sites, each with its own copy of the rule"]
         direction LR
         S1["double-click · label editing provider"]:::leak
@@ -684,9 +684,10 @@ flowchart LR
         S5["openIfActivity"]:::leak
         S6["edit key"]:::leak
     end
+    LP["labelPolicy · story/domain<br/>canEditLabel is true for an activity"]
     SITES --> LE(["label editor"])
     SITES --> AP(["activity popup"])
-    LP["labelPolicy · story/domain<br/>canEditLabel is true for an activity"] -. "answers the opposite" .-> LE
+    LP -. "answers the opposite" .-> LE
     classDef leak fill:#ffebe9,stroke:#cf222e,color:#82071e
 ```
 
