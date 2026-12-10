@@ -9,6 +9,8 @@
  * `attacker.test` cannot resolve.
  */
 
+import { encodeUtf8Base64 } from "./unicodeIcons";
+
 export interface BypassPayload {
     attack: string;
     svg: string;
@@ -24,15 +26,8 @@ function icon(body: string): string {
     return `${OPEN}${ARTWORK}${body}${CLOSE}`;
 }
 
-function base64(text: string): string {
-    const bytes = new TextEncoder().encode(text);
-    let binary = "";
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    return btoa(binary);
-}
-
 function svgDataUrl(svg: string): string {
-    return `data:image/svg+xml;base64,${base64(svg)}`;
+    return `data:image/svg+xml;base64,${encodeUtf8Base64(svg)}`;
 }
 
 const SCRIPTED_ICON = icon(`<script>${CANARY}</script>`);
@@ -214,13 +209,13 @@ export const SANITIZER_BYPASS_CORPUS: readonly BypassPayload[] = [
     {
         attack: "a base64 data:text/html link",
         svg: icon(
-            `<a href="data:text/html;base64,${base64(`<script>${CANARY}</script>`)}"><circle r="2"/></a>`,
+            `<a href="data:text/html;base64,${encodeUtf8Base64(`<script>${CANARY}</script>`)}"><circle r="2"/></a>`,
         ),
     },
     {
         attack: "a data:text/html image",
         svg: icon(
-            `<image width="4" height="4" href="data:text/html;base64,${base64(`<script>${CANARY}</script>`)}"/>`,
+            `<image width="4" height="4" href="data:text/html;base64,${encodeUtf8Base64(`<script>${CANARY}</script>`)}"/>`,
         ),
     },
     {
@@ -236,13 +231,13 @@ export const SANITIZER_BYPASS_CORPUS: readonly BypassPayload[] = [
     {
         attack: "a scripted SVG in an image data URL with a charset",
         svg: icon(
-            `<image width="4" height="4" href="data:image/svg+xml;charset=utf-8;base64,${base64(LOADING_ICON)}"/>`,
+            `<image width="4" height="4" href="data:image/svg+xml;charset=utf-8;base64,${encodeUtf8Base64(LOADING_ICON)}"/>`,
         ),
     },
     {
         attack: "SVG markup disguised as a PNG data URL",
         svg: icon(
-            `<image width="4" height="4" href="data:image/png;base64,${base64(SCRIPTED_ICON)}"/>`,
+            `<image width="4" height="4" href="data:image/png;base64,${encodeUtf8Base64(SCRIPTED_ICON)}"/>`,
         ),
     },
     {

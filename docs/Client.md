@@ -517,7 +517,20 @@ Files saved by SVG editors such as Inkscape, Illustrator and draw.io are
 accepted: the XML declaration, comments and an SVG DOCTYPE without an internal
 subset are dropped, and base64 that is wrapped over several lines is
 unwrapped. A DOCTYPE that declares entities or carries an internal subset
-turns the icon into the empty inert SVG.
+turns the icon into the empty inert SVG. Editor namespaces such as Inkscape's
+`inkscape:` and `sodipodi:` elements and attributes are removed, while the
+artwork they describe stays. `<symbol>` artwork is kept and drawn where a
+`<use>` refers to it, by `href` or `xlink:href`; a sprite sheet with no
+`<use>` draws nothing and is stored as the empty inert SVG. SVG fonts are
+removed, and an `id` that names a document property, such as `head` or
+`title`, is removed, so a `<use>` that refers to it draws nothing.
+
+Embedded stylesheets are removed, so colours that an editor writes into a
+`<style>` element and applies through classes are lost: the shapes keep their
+geometry, and the canvas draws them all in the element's colour. Adobe
+Illustrator does this with its "Internal CSS" styling option. Export such
+icons with the "Presentation Attributes" styling option instead, which writes
+the colours onto the shapes.
 
 `getIconConfiguration()` adds the information that selection-only `getIcons()`
 does not expose:
