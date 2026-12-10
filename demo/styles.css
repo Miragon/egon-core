@@ -59,10 +59,25 @@ h1 {
     font-size: 0.9rem;
 }
 
+.toolbars {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+}
+
 .toolbar {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
+}
+
+.replay-state {
+    min-width: 11em;
+    margin: 0;
+    color: #315d43;
+    font-size: 0.875rem;
 }
 
 button {
@@ -76,6 +91,11 @@ button {
 
 button:hover {
     background: #254a34;
+}
+
+button:disabled {
+    opacity: 0.45;
+    cursor: default;
 }
 
 .status {
@@ -140,6 +160,17 @@ button:hover {
     line-height: 1.45;
 }
 
+.json-panel textarea.svg-markup {
+    flex: 0 0 4.5em;
+}
+
+.json-panel img {
+    max-height: 120px;
+    object-fit: contain;
+    border: 1px solid #c9d0d8;
+    border-radius: 5px;
+}
+
 .json-panel p {
     margin: 0;
     color: #66717d;
@@ -150,6 +181,10 @@ button:hover {
     .demo-header {
         align-items: flex-start;
         flex-direction: column;
+    }
+
+    .toolbars {
+        align-items: flex-start;
     }
 
     .workspace {

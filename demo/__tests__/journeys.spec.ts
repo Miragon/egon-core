@@ -13,11 +13,10 @@ import {
     hitTarget,
     openActivityPopup,
     openDemo,
+    primaryModifier,
     type ExportedElement,
     type ExportedStory,
 } from "./helpers";
-
-const primaryModifier = process.platform === "darwin" ? "Meta" : "Control";
 
 async function dragSlider(
     page: Page,

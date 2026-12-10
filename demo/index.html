@@ -17,10 +17,40 @@
                         Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z for undo and redo.
                     </p>
                 </div>
-                <div class="toolbar" aria-label="Story actions">
-                    <button id="new-story" type="button">New story</button>
-                    <button id="export-json" type="button">Export JSON</button>
-                    <button id="import-json" type="button">Import JSON</button>
+                <div class="toolbars">
+                    <div class="toolbar" aria-label="Story actions">
+                        <button id="new-story" type="button">New story</button>
+                        <button id="export-json" type="button">
+                            Export JSON
+                        </button>
+                        <button id="import-json" type="button">
+                            Import JSON
+                        </button>
+                        <button id="export-svg" type="button">
+                            Export SVG
+                        </button>
+                    </div>
+                    <div class="toolbar" aria-label="Replay">
+                        <button id="replay-start" type="button">
+                            Start replay
+                        </button>
+                        <button id="replay-previous" type="button" disabled>
+                            Previous step
+                        </button>
+                        <button id="replay-next" type="button" disabled>
+                            Next step
+                        </button>
+                        <button id="replay-stop" type="button" disabled>
+                            Stop replay
+                        </button>
+                        <p
+                            id="replay-state"
+                            class="replay-state"
+                            aria-live="polite"
+                        >
+                            Replay off.
+                        </p>
+                    </div>
                 </div>
             </header>
 
@@ -41,6 +71,15 @@
                         Export writes here; edit or paste JSON here before
                         importing. Nothing is saved outside this page.
                     </p>
+                    <label for="story-svg">SVG export</label>
+                    <textarea
+                        id="story-svg"
+                        class="svg-markup"
+                        readonly
+                        spellcheck="false"
+                    ></textarea>
+                    <img id="svg-preview" alt="SVG export preview" hidden />
+                    <p id="svg-size" aria-label="SVG export size"></p>
                 </aside>
             </section>
         </main>

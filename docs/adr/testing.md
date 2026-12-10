@@ -218,7 +218,9 @@ creates.
   ([API-1](public-api.md#api-1)); 2026-12-07 a collaborative journey on its
   own demo page and the contract package's absence from `EgonClient`
   bundles, because the `egon-core/collaborative` entry is published
-  ([API-4](public-api.md#api-4))
+  ([API-4](public-api.md#api-4)); 2026-12-10 journeys for replay, group
+  removal, copy and paste, and the SVG export, and CI fails a journey that
+  passes only on its retry, because a retry hid flaky journeys
 
 **Context.** Browser-tier fixtures may use infrastructure classes and the
 injector. That is right for focused tests, but it does not prove that a host
@@ -236,7 +238,10 @@ also pass while the package itself is broken, for example through:
 - `demo/__tests__/` holds a thin Playwright tier: user journeys plus focused
   stylesheet and asset checks. The journeys cover drawing and numbering,
   connecting with renumbering and undo/redo, label editing with autocomplete,
-  recoloring, and export/reset/import with malformed input. A collaborative
+  recoloring, export/reset/import with malformed input, a replay through its
+  replay steps, removing a group and other elements through the context pad
+  and the Delete key, copy and paste with the keyboard, and the SVG export
+  with its embedded story document. A collaborative
   journey on the demo page `collaborative.html` covers the
   `egon-core/collaborative` entry: drawing with a content change, exporting
   the text and importing it back byte for byte, a text merge with and
@@ -283,15 +288,22 @@ also pass while the package itself is broken, for example through:
   unusable.
 - **Maintain a second, package-only demo or suite:** the two would drift and
   weaken the comparison between source mode and installed mode.
+- **No retries in CI:** a flaky journey fails the run as well, but the report
+  can no longer show whether the journey fails every time or only sometimes.
 
 **Consequences.**
 
 - Each journey gets a fresh browser context, and CI uploads screenshots and
-  traces on failure. Package mode costs an extra install and production build
-  in CI.
+  traces on failure. CI retries a failed journey once and still fails the
+  run when the retry passes (Playwright's `failOnFlakyTests`): the retry
+  only tells a flaky journey from a broken one in the report. A journey that
+  is flaky under load is a defect of the journey. Package mode costs an
+  extra install and production build in CI.
 - The acceptance environment is Chromium, Node 24, Yarn 4, and portless.
 - The demo also serves for manual exploration, but deliberately has no
-  persistence, dialogs, downloads, or clipboard integration.
+  persistence, dialogs, downloads, or clipboard integration. It shows the
+  SVG export in its side panel instead of downloading it, and drives the
+  replay with its own buttons, as a host would.
 
 ## <a id="tst-4"></a>TST-4 — Gate domain code on per-file mutation scores
 
