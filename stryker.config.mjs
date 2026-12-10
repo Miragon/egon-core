@@ -33,7 +33,7 @@ export default {
     // A static mutant first reached through a dynamic import() survived as a
     // false positive with `true`.
     ignoreStatic: false,
-    thresholds: { high: 95, low: 90, break: narrowed ? null : 91 },
+    thresholds: { high: 95, low: 90, break: narrowed ? null : 95 },
     reporters: ["clear-text", "progress", "html", "json"],
     // The sandbox copies only what the unit tier needs. A dangling symlink in
     // a skipped folder would abort the copy.
