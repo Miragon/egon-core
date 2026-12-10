@@ -19,7 +19,6 @@ import Rules from "diagram-js/lib/features/rules/Rules";
 import { DomainStoryElementFactory } from "../element-factory/DomainStoryElementFactory";
 import { DomainStoryModeling } from "../modeling/DomainStoryModeling";
 import { DomainStoryReplaceMenuProvider } from "../replace/DomainStoryReplaceMenuProvider";
-import { DirtyFlagService } from "../../service/DirtyFlagService";
 import { IconDictionaryService } from "../../../iconSet/service";
 import { ElementTypes } from "../../../story/domain/elementTypes";
 import {
@@ -82,7 +81,6 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
         "modeling",
         "domainStoryReplaceMenuProvider",
         "domainStoryNumberingRegistry",
-        "domainStoryDirtyFlagService",
         "domainStoryIconDictionaryService",
         "rules",
         "connect",
@@ -102,7 +100,6 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
         private readonly modeling: DomainStoryModeling,
         replaceMenuProvider: DomainStoryReplaceMenuProvider,
         private readonly numberingRegistry: DomainStoryNumberingRegistry,
-        private readonly dirtyFlagService: DirtyFlagService,
         private readonly iconDictionaryService: IconDictionaryService,
         private readonly rules: Rules,
         private readonly connect: Connect,
@@ -217,7 +214,6 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
                     this.modeling.removeElements(
                         isArray(target) ? target.slice() : [target],
                     );
-                    this.dirtyFlagService.makeDirty();
                 },
             },
         });
@@ -248,7 +244,6 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
                 action: {
                     click: (_event, element: Element) => {
                         this.modeling.removeElements([element]);
-                        this.dirtyFlagService.makeDirty();
                     },
                 },
             },
@@ -265,7 +260,6 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
                 action: {
                     click: (_event: any, element: Connection) => {
                         this.changeDirection(element);
-                        this.dirtyFlagService.makeDirty();
                     },
                 },
             },

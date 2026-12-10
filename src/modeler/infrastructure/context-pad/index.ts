@@ -10,7 +10,6 @@ import DomainStoryElementFactory from "../element-factory";
 import DomainStoryModeling from "../modeling";
 import DomainStoryReplaceMenuProvider from "../replace";
 import DomainStoryPopup from "../popup";
-import DomainStoryDirtyFlagService from "../../service";
 import DomainStoryIconDictionaryService from "../../../iconSet/service";
 import DomainStoryColorPicker from "../color-picker";
 
@@ -24,7 +23,6 @@ export default {
         DomainStoryReplaceMenuProvider,
         // provides `domainStoryNumberingRegistry`
         DomainStoryPopup,
-        DomainStoryDirtyFlagService,
         DomainStoryIconDictionaryService,
         DomainStoryColorPicker,
         RulesModule,

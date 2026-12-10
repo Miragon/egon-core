@@ -113,7 +113,6 @@ function provider(
 ) {
     const rules = rulesOverride ?? { allowed: vi.fn(() => true) };
     const commandStack = { execute: vi.fn(), registerHandler: vi.fn() };
-    const dirtyFlagService = { makeDirty: vi.fn() };
     const connect = { start: vi.fn() };
     const replaceEntryClick = vi.fn();
     const colorPickerCoordinator = { request: vi.fn() };
@@ -143,7 +142,6 @@ function provider(
         {} as any, // replaceMenuProvider
         // Real registry on an empty canvas, so writes before the command show.
         numberingRegistry,
-        dirtyFlagService as any,
         // iconDictionaryService: no icons, so no append entries.
         {
             getIconsAssignedAs: () => ({ keysArray: () => [] }),
@@ -166,7 +164,6 @@ function provider(
         instance,
         rules,
         commandStack,
-        dirtyFlagService,
         connect,
         eventBus,
         replaceEntryClick,

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { Connection, Element } from "diagram-js/lib/model/Types";
@@ -19,7 +19,6 @@ import {
 } from "../../../../__tests__/helpers/storyBuilder";
 import { importFixture } from "../../../../__tests__/helpers/importFixture";
 import type { DomainStoryDocument } from "../../../../story/domain/DomainStoryDocument";
-import type { DirtyFlagService } from "../../../service/DirtyFlagService";
 
 /**
  * Drawing must not change the persisted model (ADR ARC-4). On the import path
@@ -238,20 +237,19 @@ describe("renderer model purity (browser)", () => {
             expect(response.businessObject.number).toBe(9);
         });
 
-        it("does not report unsaved changes", () => {
+        it("adds no undo step and leaves the command stack unchanged", () => {
             modeler = createTestModeler();
             const actor = addActor(modeler, { point: { x: 200, y: 200 } });
-            const dirtyFlagService = modeler.get<DirtyFlagService>(
-                "domainStoryDirtyFlagService",
-            );
             // `clear()`, not `undo()`: undo would remove the actor and leave
             // nothing to repaint.
             modeler.commandStack.clear();
-            expect(dirtyFlagService.dirty).toBe(false);
+            const commandStackChanged = vi.fn();
+            modeler.eventBus.on("commandStack.changed", commandStackChanged);
 
             forceRender(modeler.eventBus, actor);
 
-            expect(dirtyFlagService.dirty).toBe(false);
+            expect(modeler.commandStack.canUndo()).toBe(false);
+            expect(commandStackChanged).not.toHaveBeenCalled();
         });
     });
 

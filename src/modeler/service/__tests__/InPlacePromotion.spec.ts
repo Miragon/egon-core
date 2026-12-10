@@ -109,7 +109,6 @@ function setup() {
     importer.materialize(importer.prepare(previousStory()));
     live.iconCatalog.registerByHost("Kept", HOST_ARTWORK);
     live.viewport = { ...LIVE_VIEW };
-    live.dirty = true;
     live.openColorRequest = "request_1";
     const errors = new RecordingErrorReporter();
     const strategy = new InPlacePromotion(sessions, errors);
@@ -178,7 +177,7 @@ describe("InPlacePromotion", () => {
             expect(live.iconCatalog.artworkFor("Former")).toBeUndefined();
         });
 
-        it("keeps the view and leaves the imported version without unsaved changes", () => {
+        it("keeps the view and leaves the imported version", () => {
             const { sessions, live, strategy, rehearse } = setup();
 
             strategy.promote(rehearse());
@@ -186,7 +185,6 @@ describe("InPlacePromotion", () => {
             expect(sessions.viewport(live).get()).toEqual(LIVE_VIEW);
             expect(sessions.storyState(live).read()).toEqual({
                 importedVersion: "4.0.0",
-                dirty: false,
             });
         });
 
@@ -305,7 +303,7 @@ describe("InPlacePromotion", () => {
             },
         );
 
-        it("restores the version the previous document was imported with and its unsaved changes, and keeps the view", () => {
+        it("restores the version the previous document was imported with, and keeps the view", () => {
             const { sessions, live, strategy, rehearse } = setup();
             const rehearsal = rehearse();
             failEach(sessions, ["materialize"]);
@@ -314,12 +312,11 @@ describe("InPlacePromotion", () => {
 
             expect(sessions.storyState(live).read()).toEqual({
                 importedVersion: "3.0.0",
-                dirty: true,
             });
             expect(sessions.viewport(live).get()).toEqual(LIVE_VIEW);
         });
 
-        it("leaves a session that had imported no story document without a version and without unsaved changes", () => {
+        it("leaves a session that had imported no story document without a version", () => {
             const sessions = new CountingDrawingsPort();
             const live = sessions.active();
             const strategy = new InPlacePromotion(
@@ -343,7 +340,6 @@ describe("InPlacePromotion", () => {
             expect(outcome).toMatchObject({ outcome: "rejected", live });
             expect(sessions.storyState(live).read()).toEqual({
                 importedVersion: "",
-                dirty: false,
             });
             expect(live.story?.domainStory.businessObjects).toEqual([]);
         });
@@ -420,7 +416,7 @@ describe("InPlacePromotion", () => {
             },
         );
 
-        it("gives that session the view, the host's artwork, the imported version and the unsaved changes of the previous one", () => {
+        it("gives that session the view, the host's artwork and the imported version of the previous one", () => {
             const { sessions, strategy, rehearse } = setup();
             const rehearsal = rehearse();
             failEach(sessions, ["materialize", "materialize"]);
@@ -435,7 +431,6 @@ describe("InPlacePromotion", () => {
             );
             expect(sessions.storyState(rebuilt).read()).toEqual({
                 importedVersion: "3.0.0",
-                dirty: true,
             });
         });
 
