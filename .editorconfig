@@ -4,3 +4,8 @@ root = true
 # one newline (ADR DOC-5).
 [*.egn]
 insert_final_newline = true
+
+# Story documents egon.io wrote are kept as it wrote them, without a final
+# newline.
+[src/__tests__/fixtures/egonio_*]
+insert_final_newline = false

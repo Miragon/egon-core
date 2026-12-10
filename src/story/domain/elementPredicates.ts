@@ -1,9 +1,10 @@
 import { ElementTypes } from "./elementTypes";
 
 /**
- * Element-family predicates. They match the type prefix because actor and
+ * Element-type predicates. They match the type prefix because actor and
  * work-object types carry the icon name as a suffix
- * (`domainStory:actorPerson`).
+ * (`domainStory:actorPerson`), and the import accepts a suffix on the other
+ * element types as well.
  */
 
 /** The namespace every Domain Storytelling type shares; no enum member owns it. */

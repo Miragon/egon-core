@@ -53,7 +53,12 @@ dictionary keys, export files, and the `addIcon` API.
 - History: 2026-09-08 decided (ADR 0023); 2026-12-02 accepts the output of
   SVG editors: the prolog is dropped, a DOCTYPE without an internal subset is
   accepted, and wrapped base64 is unwrapped, because icons from Inkscape,
-  Illustrator and draw.io that egon.io shows were stored as empty SVGs
+  Illustrator and draw.io that egon.io shows were stored as empty SVGs;
+  2026-12-10 presentation attributes are read as the CSS parser reads them
+  and SVG `font` elements are removed, because a committed bypass corpus
+  showed that Chromium decodes a CSS escape such as `\75 rl(` into an
+  external `url()` and reads a bare string in `image-set()` as one, and that
+  the HTML parser leaves SVG at `<font color>`
 
 **Context.** Icons enter through story import, `loadIcons()`, and `addIcon()`.
 They were kept verbatim and published in CSS data URLs. For actors and work
@@ -79,7 +84,17 @@ Security Policy cannot be relied on, because hosts may not deploy one.
   and executable or external URLs are removed.
 - Inline `style` attributes are reparsed through the browser's CSSOM and
   rebuilt from an allowlist of SVG presentation properties. URLs must be local
-  fragments.
+  fragments. Every presentation attribute is also checked as the CSS parser
+  reads it, so an escaped `url()` and a bare string in `image-set()` are URLs
+  too.
+- SVG `font` elements are removed: browsers no longer draw SVG fonts, and a
+  host that inserts the icon with `innerHTML` would read `<font color>` as
+  HTML and leave SVG for the rest of the icon.
+- A bypass corpus is the regression suite of this policy. Every payload is
+  sanitized, stored, nested and rendered, and the output is parsed again
+  both as XML and as HTML through `innerHTML`; neither parse may show an
+  element, attribute or URL that can run script or load an external
+  resource. The corpus runs in jsdom and in Chromium.
 - Only the parsed root element is sanitized and stored. The XML declaration,
   comments, and a DOCTYPE outside it are dropped.
 - A DOCTYPE is accepted only if it names `svg` and at most a public and system

@@ -5,8 +5,10 @@ import {
 } from "../../../__tests__/helpers/createTestDiagram";
 import {
     importFixture,
+    importFixtureText,
     type FixtureName,
 } from "../../../__tests__/helpers/importFixture";
+import { decodeStoryLikeWps } from "../../../__tests__/helpers/wpsSvgDecoder";
 import type { DomainStoryDocument } from "../../domain/DomainStoryDocument";
 
 /**
@@ -20,6 +22,11 @@ import type { DomainStoryDocument } from "../../domain/DomainStoryDocument";
  * each row must come back byte-identical except for {@link CANONICALIZED_AWAY}.
  * A red row is a finding, not a reason to loosen an expectation.
  * `egn_cinema_story.egn.json` is covered by `EgonClientBoot.browser.spec.ts`.
+ *
+ * The eight files above come from egon.io's own test files and share one
+ * story. The `egonio_*` rows below were drawn and exported in the egon.io app
+ * itself, each for something those eight lack; the fixtures README records
+ * how.
  */
 
 /** The ids all eight fixtures share, in the order export emits them. */
@@ -225,6 +232,286 @@ describe("format compatibility matrix (browser)", () => {
             expect(exported.domainStory.businessObjects).toEqual(
                 expectedBusinessObjects(importFixture<any>(file)),
             );
+        },
+    );
+});
+
+/**
+ * The repairs that ADR DOC-1 makes to every egon.io file, so the expected
+ * records can be derived from the file: export drops what import
+ * canonicalizes away, and an annotation's `number`, which egon.io still
+ * writes as a copy of its `height`.
+ */
+function expectedRecordsOfEgonioFile(document: any) {
+    return document.domainStory.businessObjects
+        .map((element: any) =>
+            Object.fromEntries(
+                Object.entries(element).filter(
+                    ([key]) =>
+                        !CANONICALIZED_AWAY.includes(key as never) &&
+                        !(
+                            key === "number" &&
+                            element.type === "domainStory:textAnnotation"
+                        ),
+                ),
+            ),
+        )
+        .sort((a: any, b: any) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/**
+ * What each icon draws. The sanitizer may reorder attributes, collapse
+ * whitespace and re-encode SVG artwork (ADR ICO-2), so SVG artwork is
+ * compared as its tree of elements and attribute values; any other artwork,
+ * such as a PNG data URL, as it stands.
+ */
+function artworkOfIcons(icons: Record<string, string>) {
+    return Object.fromEntries(
+        Object.entries(icons).map(([name, artwork]) => [
+            name,
+            artworkOf(artwork),
+        ]),
+    );
+}
+
+const SVG_BASE64_DATA_URL = "data:image/svg+xml;base64,";
+
+function artworkOf(artwork: string): unknown {
+    const markup = artwork.startsWith(SVG_BASE64_DATA_URL)
+        ? new TextDecoder().decode(
+              Uint8Array.from(
+                  atob(artwork.slice(SVG_BASE64_DATA_URL.length)),
+                  (character) => character.charCodeAt(0),
+              ),
+          )
+        : artwork;
+    if (!markup.trimStart().startsWith("<")) {
+        return artwork;
+    }
+    return svgTreeOf(
+        new DOMParser().parseFromString(markup, "image/svg+xml")
+            .documentElement,
+    );
+}
+
+interface SvgTree {
+    element: string;
+    attributes: Record<string, string>;
+    children: SvgTree[];
+}
+
+function svgTreeOf(element: Element): SvgTree {
+    return {
+        element: element.localName,
+        attributes: Object.fromEntries(
+            Array.from(element.attributes, (attribute) => [
+                attribute.name,
+                attribute.value.replace(/\s+/g, " ").trim(),
+            ]),
+        ),
+        children: Array.from(element.children, svgTreeOf),
+    };
+}
+
+function recordLabelled(exported: any, name: string) {
+    return exported.domainStory.businessObjects.find(
+        (record: any) => record.name === name,
+    );
+}
+
+function recordsOfType(exported: any, type: string) {
+    return exported.domainStory.businessObjects.filter(
+        (record: any) => record.type === type,
+    );
+}
+
+interface EgonioRow {
+    name: string;
+    /** The story document as a host hands it to `import()`. */
+    load: () => unknown;
+    /** The `.egn` file the story document came from, or was embedded with. */
+    file: FixtureName;
+    title: string;
+    description: string;
+    /** `undefined`: the file has no `scope` field, and the export none either. */
+    scope: Record<string, string> | undefined;
+    /** What the WPS fixtures lack, asserted on the export. */
+    expectFeature: (exported: any) => void;
+}
+
+function expectAnnotationsAndNestedGroups(exported: any) {
+    const annotations = recordsOfType(exported, "domainStory:textAnnotation");
+    expect(annotations.map((record: any) => record.text).sort()).toEqual([
+        "Only invoices above the approval limit",
+        "Works in shifts",
+    ]);
+    const annotationLabelled = (text: string) =>
+        annotations.find((record: any) => record.text === text).id;
+    const links = recordsOfType(exported, "domainStory:connection");
+    expect(links.map((link: any) => [link.source, link.target]).sort()).toEqual(
+        [
+            [
+                recordLabelled(exported, "Accounting").id,
+                annotationLabelled("Works in shifts"),
+            ],
+            [
+                recordLabelled(exported, "Invoice").id,
+                annotationLabelled("Only invoices above the approval limit"),
+            ],
+        ].sort(),
+    );
+    const headOffice = recordLabelled(exported, "Head office");
+    const accounting = recordLabelled(exported, "Accounting");
+    expect(headOffice).not.toHaveProperty("parent");
+    expect(accounting.parent).toBe(headOffice.id);
+    expect(recordLabelled(exported, "Clerk").parent).toBe(accounting.id);
+    expect(recordLabelled(exported, "Invoice").parent).toBe(headOffice.id);
+}
+
+function expectParallelActivities(exported: any) {
+    const activities = recordsOfType(exported, "domainStory:activity");
+    expect(
+        activities
+            .map((activity: any) => [
+                activity.name,
+                activity.number,
+                activity.multipleNumberAllowed,
+            ])
+            .sort(),
+    ).toEqual([
+        ["checks", 1, false],
+        ["files", 1, true],
+        ["is handed to", null, false],
+    ]);
+}
+
+function expectUploadedIcons(exported: any) {
+    expect(exported.iconSet.actors["robot-custom"]).toMatch(
+        /^data:image\/svg\+xml;base64,/,
+    );
+    // A valid PNG data URL is kept as it was uploaded (ADR ICO-2).
+    expect(exported.iconSet.workObjects["stamp-custom"]).toBe(
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAAAAADFHGIkAAAAH0lEQVR42mP4jwMwkCXBgAFoI4Fk6wiToHXoUikxAAD93l6wxIrGTAAAAABJRU5ErkJggg==",
+    );
+    expect(recordLabelled(exported, "Robot").type).toBe(
+        "domainStory:actorrobot-custom",
+    );
+    expect(recordLabelled(exported, "Letter").type).toBe(
+        "domainStory:workObjectstamp-custom",
+    );
+}
+
+const EGONIO_ROWS: readonly EgonioRow[] = [
+    {
+        name: "egonio_annotations_and_nested_groups.egn",
+        load: () => importFixture("egonio_annotations_and_nested_groups.egn"),
+        file: "egonio_annotations_and_nested_groups.egn",
+        title: "Approving an invoice",
+        description: "Annotated and grouped, drawn in egon.io",
+        // egon.io writes only the scope fields the user chose.
+        scope: { granularity: "kite-level", pointInTime: "as-is" },
+        expectFeature: expectAnnotationsAndNestedGroups,
+    },
+    {
+        name: "egonio_parallel_activities_without_scope.egn",
+        load: () =>
+            importFixture("egonio_parallel_activities_without_scope.egn"),
+        file: "egonio_parallel_activities_without_scope.egn",
+        // egon.io's placeholder: the user never opened the properties panel.
+        title: "Click to add title",
+        description: "",
+        scope: undefined,
+        expectFeature: expectParallelActivities,
+    },
+    {
+        name: "egonio_uploaded_icons.egn",
+        load: () => importFixture("egonio_uploaded_icons.egn"),
+        file: "egonio_uploaded_icons.egn",
+        title: "Stamping a letter",
+        description: "",
+        // Editing the title alone makes egon.io write an empty scope.
+        scope: {},
+        expectFeature: expectUploadedIcons,
+    },
+    {
+        name: "egonio_uploaded_icons.egn.svg",
+        load: () =>
+            decodeStoryLikeWps(
+                importFixtureText("egonio_uploaded_icons.egn.svg"),
+            ),
+        file: "egonio_uploaded_icons.egn",
+        title: "Stamping a letter",
+        description: "",
+        scope: {},
+        expectFeature: expectUploadedIcons,
+    },
+];
+
+describe("format compatibility matrix, files egon.io wrote (browser)", () => {
+    let diagram: TestDiagram | undefined;
+
+    afterEach(() => {
+        diagram?.cleanup();
+        diagram = undefined;
+    });
+
+    it("decodes the story egon.io embedded in its .egn.svg export", () => {
+        expect(
+            decodeStoryLikeWps(
+                importFixtureText("egonio_uploaded_icons.egn.svg"),
+            ),
+        ).toEqual(importFixture("egonio_uploaded_icons.egn"));
+    });
+
+    it.each(EGONIO_ROWS)(
+        "imports $name and exports it again as egon.io wrote it",
+        async ({ load, file, title, description, scope, expectFeature }) => {
+            diagram = await createTestDiagram();
+            const written = importFixture<any>(file);
+
+            diagram.client.import(load() as DomainStoryDocument);
+            const exported: any = diagram.client.export();
+
+            expect(Object.keys(exported)).toEqual(["iconSet", "domainStory"]);
+            expect(exported.domainStory.version).toBe("4.0.0");
+            expect(exported.domainStory.title).toBe(title);
+            expect(exported.domainStory.description).toBe(description);
+            if (scope === undefined) {
+                expect(exported.domainStory).not.toHaveProperty("scope");
+            } else {
+                expect(exported.domainStory.scope).toEqual(scope);
+            }
+
+            // Icon names in palette order: the key order.
+            expect(exported.iconSet.name).toBe(written.iconSet.name);
+            expect(Object.keys(exported.iconSet.actors)).toEqual(
+                Object.keys(written.iconSet.actors),
+            );
+            expect(Object.keys(exported.iconSet.workObjects)).toEqual(
+                Object.keys(written.iconSet.workObjects),
+            );
+            expect(artworkOfIcons(exported.iconSet.actors)).toEqual(
+                artworkOfIcons(written.iconSet.actors),
+            );
+            expect(artworkOfIcons(exported.iconSet.workObjects)).toEqual(
+                artworkOfIcons(written.iconSet.workObjects),
+            );
+
+            expect(exported.domainStory.businessObjects).toEqual(
+                expectedRecordsOfEgonioFile(written),
+            );
+            expectFeature(exported);
+
+            expect(
+                diagram.container.querySelectorAll("[data-element-id]").length,
+            ).toBeGreaterThanOrEqual(
+                written.domainStory.businessObjects.length,
+            );
+
+            // Sanitized artwork converges (ADR ICO-2): saving the export
+            // again changes nothing.
+            diagram.client.import(structuredClone(exported));
+            expect(diagram.client.export()).toEqual(exported);
         },
     );
 });

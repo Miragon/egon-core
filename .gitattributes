@@ -1,3 +1,5 @@
 # Canonical story documents are compared byte for byte, so no checkout
 # may convert their line endings.
 *.egn -text
+# Files egon.io wrote are kept byte for byte, its .egn.svg exports included.
+src/__tests__/fixtures/egonio_* -text

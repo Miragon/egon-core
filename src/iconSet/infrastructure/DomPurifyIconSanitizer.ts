@@ -18,6 +18,9 @@ const FORBIDDEN_TAGS = [
     "animateMotion",
     "animateTransform",
     "discard",
+    // An SVG font with a color, face or size attribute is an HTML <font> to
+    // the HTML parser, which then leaves SVG for the rest of the icon.
+    "font",
     "set",
 ];
 
@@ -300,7 +303,10 @@ export class DomPurifyIconSanitizer implements IconSanitizerPort {
                     continue;
                 }
 
-                if (URL_FUNCTION.test(attribute.value)) {
+                if (
+                    URL_FUNCTION.test(attribute.value) ||
+                    this.readsAsUrl(name, attribute.value)
+                ) {
                     const url = attribute.value.match(LOCAL_URL);
                     if (!url || !LOCAL_URL_PROPERTIES.includes(name)) {
                         element.removeAttributeNode(attribute);
@@ -322,6 +328,17 @@ export class DomPurifyIconSanitizer implements IconSanitizerPort {
                 }
             }
         }
+    }
+
+    /**
+     * The CSS parser can write a `url()` that the source does not spell: it
+     * decodes an escape such as `\75 rl(`, and it reads a bare string in
+     * `image-set()` as a URL.
+     */
+    private readsAsUrl(property: string, value: string): boolean {
+        const probe = document.createElementNS(SVG_NAMESPACE, "g");
+        probe.style.setProperty(property, value);
+        return URL_FUNCTION.test(probe.style.getPropertyValue(property));
     }
 
     private sanitizeHref(
