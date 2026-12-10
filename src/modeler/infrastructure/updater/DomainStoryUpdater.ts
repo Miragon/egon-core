@@ -63,6 +63,17 @@ export class DomainStoryUpdater extends CommandInterceptor {
         this.postExecuted("shape.move", this.finishShapeMove());
         this.postExecuted("elements.move", this.finishElementsMove());
 
+        // The space tool nests one shape.move per element without an
+        // elements.move around them; adopting after each of them would judge
+        // elements of the same drag at positions they are about to leave.
+        this.preExecute("spaceTool", () => {
+            this.movementDepth++;
+        });
+        this.postExecuted("spaceTool", () => {
+            this.movementDepth--;
+            this.adoptPendingGroupsWhenReady();
+        });
+
         this.postExecuted("shape.resize", (event: any) => {
             if (isGroup(event.context.shape)) {
                 this.queueGroup(event.context.shape);
