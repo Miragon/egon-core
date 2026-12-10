@@ -265,7 +265,7 @@ on one page must not affect each other.
   of which gestures are only the pointer drags
 - Enforced by: `GroupRemoval.browser.spec.ts`,
   `MultiRecolor.browser.spec.ts`, `ActivityPopupUndoSteps.browser.spec.ts`,
-  `LabelEditing.browser.spec.ts`
+  `LabelEditing.browser.spec.ts`, `AnnotationTextClearing.browser.spec.ts`
 
 **Context.** Removing a multi-selection that contains groups through the
 context pad ran one remove command per group plus one for the other
