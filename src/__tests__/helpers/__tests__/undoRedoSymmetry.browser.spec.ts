@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
+import type Canvas from "diagram-js/lib/core/Canvas";
+import type ElementFactory from "diagram-js/lib/core/ElementFactory";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
-import type { Element } from "diagram-js/lib/model/Types";
+import type EventBus from "diagram-js/lib/core/EventBus";
+import type { Element, Shape } from "diagram-js/lib/model/Types";
 
 import type { DomainStoryModeling } from "../../../modeler/infrastructure/modeling/DomainStoryModeling";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
+import { ElementTypes } from "../../../story/domain/elementTypes";
 import { aStory } from "../../builders/aStory";
 import { createTestDiagram, type TestDiagram } from "../createTestDiagram";
 import { TEST_ICON_NAMES, TEST_ICON_SET } from "../testIconSet";
@@ -44,6 +48,23 @@ describe("expectUndoRedoSymmetry", () => {
                 .get("alice") as Element,
             modeling: diagram.services.get<DomainStoryModeling>("modeling"),
         };
+    }
+
+    /** Places a new actor through one diagram-js command. */
+    function placeBob(current: TestDiagram, modeling: DomainStoryModeling) {
+        const shape = current.services
+            .get<ElementFactory>("elementFactory")
+            .create("shape", {
+                id: "bob",
+                type: `${ElementTypes.ACTOR}${TEST_ICON_NAMES.person}`,
+            } as never);
+        shape.businessObject.name = "Bob";
+        const canvas = current.services.get<Canvas>("canvas");
+        return modeling.createShape(
+            shape,
+            { x: 400, y: 100 },
+            canvas.getRootElement() as never,
+        ) as Shape;
     }
 
     function aliceRecord(document: DomainStoryDocument) {
@@ -118,6 +139,41 @@ describe("expectUndoRedoSymmetry", () => {
                 alice.businessObject.name = "Alice Jones";
             }),
         ).rejects.toThrow("after redo");
+    });
+
+    // Undo takes the new element away and redo puts back the same object,
+    // later write included, so only the change event can tell.
+    it("fails a write after the command to an element the command created", async () => {
+        const { current, modeling } = await showAlice();
+
+        await expect(
+            expectUndoRedoSymmetry(current, () => {
+                const bob = placeBob(current, modeling);
+                bob.businessObject.pickedColor = "#ff0000";
+            }),
+        ).rejects.toThrow(
+            "a write after the command stack reported the change",
+        );
+    });
+
+    it("fails a write that another listener of the change event makes", async () => {
+        const { current, modeling } = await showAlice();
+        const elementRegistry =
+            current.services.get<ElementRegistry>("elementRegistry");
+        current.services
+            .get<EventBus>("eventBus")
+            .on("commandStack.changed", () => {
+                const bob = elementRegistry.get("bob");
+                if (bob) {
+                    bob.businessObject.pickedColor = "#ff0000";
+                }
+            });
+
+        await expect(
+            expectUndoRedoSymmetry(current, () => placeBob(current, modeling)),
+        ).rejects.toThrow(
+            "a write after the command stack reported the change",
+        );
     });
 
     it("fails a user action that takes two undo steps", async () => {

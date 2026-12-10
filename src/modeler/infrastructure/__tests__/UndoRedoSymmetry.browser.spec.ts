@@ -31,7 +31,8 @@ import type { ColorPickerProvider } from "../../service/ColorPickerProvider";
  * themselves: paste, change of type, change of direction, the activity
  * popup, recoloring, removing a group, removing several elements at once and
  * the label editor. A record written outside the command would survive its
- * undo or be missing after its redo.
+ * undo, be missing after its redo, or be missing from the story document a
+ * host exports when the command stack reports the change.
  *
  * Browser tier (ADR TST-2): every case imports a story into a real canvas
  * and acts on it through diagram-js commands.
@@ -323,10 +324,27 @@ describe("undo and redo replay a user action on the exported story", () => {
         it("a group, which keeps its members", async () => {
             await showBillingStory();
 
-            await symmetry(() => {
+            const { before, afterAction } = await symmetry(() => {
                 select(["billing"]);
                 padEntry("deleteGroup").click();
             });
+
+            const ids = (document: DomainStoryDocument) =>
+                records(document).map((record) => record["id"]);
+            expect(ids(afterAction)).toEqual(
+                ids(before).filter((id) => id !== "billing"),
+            );
+            // Its former members now lie on the canvas itself.
+            for (const member of ["alice", "invoice"]) {
+                expect(
+                    records(before).find((record) => record["id"] === member),
+                ).toHaveProperty("parent", "billing");
+                expect(
+                    records(afterAction).find(
+                        (record) => record["id"] === member,
+                    ),
+                ).not.toHaveProperty("parent");
+            }
         });
 
         it("an actor, an activity and an annotation at once", async () => {

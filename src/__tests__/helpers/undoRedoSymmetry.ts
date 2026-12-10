@@ -1,5 +1,6 @@
 import { expect } from "vitest";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
+import type EventBus from "diagram-js/lib/core/EventBus";
 
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
 import type { TestDiagram } from "./createTestDiagram";
@@ -11,16 +12,27 @@ export interface UndoRedoSnapshots {
 }
 
 /**
- * Asserts that one user action is one undo step whose effect on the exported
- * story document undo and redo replay exactly: do, undo, redo, undo. The
- * story document after each undo equals the one before the action, and after
- * redo it equals the one after the action.
+ * Ahead of every other listener, so a write made by another
+ * `commandStack.changed` listener counts as a write after the change event.
+ */
+const FIRST = 100_000;
+
+/**
+ * Asserts that one user action happens inside its commands and is one undo
+ * step whose effect on the exported story document undo and redo replay
+ * exactly: do, undo, redo, undo. The story document after each undo equals
+ * the one before the action, after redo it equals the one after the action,
+ * and the one after the action equals what the story document was when
+ * the command stack last reported the change.
  *
- * A write to the model that happens outside the command survives its undo
- * or is missing after its redo, and the export, which reads the element
- * records rather than the shapes, is where a host would notice. An action
- * that leaves the export unchanged fails here too: it proves nothing about
- * undo.
+ * Undo and redo catch a write outside the command to an element the story
+ * had before: it survives the undo, or it is missing after the redo. They
+ * cannot see a write after the command to an element the command itself
+ * created, such as a pasted element or the replacement of a change of type,
+ * because undo takes that element away and redo puts back the same object,
+ * write included. Such a write misses the change event that hosts export
+ * on, which is what the last check catches. An action that leaves the
+ * export unchanged fails too: it proves nothing about undo.
  *
  * Browser tier only, like the harness it runs on.
  */
@@ -35,7 +47,7 @@ export async function expectUndoRedoSymmetry(
         diagram.services.get<CommandStack>("commandStack");
 
     const before = story();
-    await userAction();
+    const atChange = await storyAtLastChange(diagram, story, userAction);
     const afterAction = story();
     expect(
         afterAction,
@@ -51,5 +63,34 @@ export async function expectUndoRedoSymmetry(
     commandStack().undo();
     expect(story(), "after the second undo").toEqual(before);
 
+    expect(atChange, "the user action ran no command").toBeDefined();
+    expect(
+        afterAction,
+        "a write after the command stack reported the change",
+    ).toEqual(atChange);
+
     return { before, afterAction };
+}
+
+/**
+ * Runs the user action and returns the story document as it was when the
+ * command stack last reported a change during it.
+ */
+async function storyAtLastChange(
+    diagram: Pick<TestDiagram, "services">,
+    story: () => DomainStoryDocument,
+    userAction: () => unknown,
+): Promise<DomainStoryDocument | undefined> {
+    const eventBus = diagram.services.get<EventBus>("eventBus");
+    let atChange: DomainStoryDocument | undefined;
+    const takeStory = (): void => {
+        atChange = story();
+    };
+    eventBus.on("commandStack.changed", FIRST, takeStory);
+    try {
+        await userAction();
+    } finally {
+        eventBus.off("commandStack.changed", takeStory);
+    }
+    return atChange;
 }
