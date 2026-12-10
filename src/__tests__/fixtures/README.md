@@ -30,7 +30,10 @@ buttons downloaded; nothing was edited afterwards. Like the upstream
 fixtures they are GPL-3.0 output of a GPL-3.0 program.
 `FormatCompatibilityMatrix.browser.spec.ts` imports each one and expects it
 back from the export as egon.io wrote it, apart from the repairs ADR DOC-1
-names.
+names. Icon artwork comes back drawing the same elements with the same
+attribute values; the sanitizer may reorder attributes, collapse whitespace
+and re-encode SVG artwork (ADR ICO-2), so SVG artwork is not compared byte
+for byte. The uploaded PNG is.
 
 | File                                           | What it covers                                                                                                                                                                                |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -48,7 +51,7 @@ names.
   development build to the `app-latest-build` folder of the public
   `WPS/egon.io-website` repository. The files come from its commit
   `0b3fa006e715a3c4c5977c8dd3095889d444d3db` (2026-12-04, three minutes
-  after the egon.io commit). All 129 application sources embedded in that
+  after the egon.io commit). All 130 application sources embedded in that
   build's `main.js.map` are byte-identical to the egon.io commit.
 - **How:** on 2026-12-10 that folder was served from localhost and driven
   in headless Chromium through Playwright 1.65.1, with a fresh browser

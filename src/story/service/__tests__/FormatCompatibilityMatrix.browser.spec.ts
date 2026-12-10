@@ -259,6 +259,60 @@ function expectedRecordsOfEgonioFile(document: any) {
         .sort((a: any, b: any) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+/**
+ * What each icon draws. The sanitizer may reorder attributes, collapse
+ * whitespace and re-encode SVG artwork (ADR ICO-2), so SVG artwork is
+ * compared as its tree of elements and attribute values; any other artwork,
+ * such as a PNG data URL, as it stands.
+ */
+function artworkOfIcons(icons: Record<string, string>) {
+    return Object.fromEntries(
+        Object.entries(icons).map(([name, artwork]) => [
+            name,
+            artworkOf(artwork),
+        ]),
+    );
+}
+
+const SVG_BASE64_DATA_URL = "data:image/svg+xml;base64,";
+
+function artworkOf(artwork: string): unknown {
+    const markup = artwork.startsWith(SVG_BASE64_DATA_URL)
+        ? new TextDecoder().decode(
+              Uint8Array.from(
+                  atob(artwork.slice(SVG_BASE64_DATA_URL.length)),
+                  (character) => character.charCodeAt(0),
+              ),
+          )
+        : artwork;
+    if (!markup.trimStart().startsWith("<")) {
+        return artwork;
+    }
+    return svgTreeOf(
+        new DOMParser().parseFromString(markup, "image/svg+xml")
+            .documentElement,
+    );
+}
+
+interface SvgTree {
+    element: string;
+    attributes: Record<string, string>;
+    children: SvgTree[];
+}
+
+function svgTreeOf(element: Element): SvgTree {
+    return {
+        element: element.localName,
+        attributes: Object.fromEntries(
+            Array.from(element.attributes, (attribute) => [
+                attribute.name,
+                attribute.value.replace(/\s+/g, " ").trim(),
+            ]),
+        ),
+        children: Array.from(element.children, svgTreeOf),
+    };
+}
+
 function recordLabelled(exported: any, name: string) {
     return exported.domainStory.businessObjects.find(
         (record: any) => record.name === name,
@@ -428,14 +482,19 @@ describe("format compatibility matrix, files egon.io wrote (browser)", () => {
                 expect(exported.domainStory.scope).toEqual(scope);
             }
 
-            // The sanitizer may rewrite SVG artwork (ADR ICO-2), so only the
-            // icon names are compared here, in palette order: the key order.
+            // Icon names in palette order: the key order.
             expect(exported.iconSet.name).toBe(written.iconSet.name);
             expect(Object.keys(exported.iconSet.actors)).toEqual(
                 Object.keys(written.iconSet.actors),
             );
             expect(Object.keys(exported.iconSet.workObjects)).toEqual(
                 Object.keys(written.iconSet.workObjects),
+            );
+            expect(artworkOfIcons(exported.iconSet.actors)).toEqual(
+                artworkOfIcons(written.iconSet.actors),
+            );
+            expect(artworkOfIcons(exported.iconSet.workObjects)).toEqual(
+                artworkOfIcons(written.iconSet.workObjects),
             );
 
             expect(exported.domainStory.businessObjects).toEqual(
