@@ -5,7 +5,11 @@ import {
 } from "../../story/domain/iconSet";
 import type { ChosenIconSet } from "../domain/HostIconRegistrations";
 import { sameStoryIconSet } from "../domain/storyIconSet";
-import { Dictionary } from "../../story/domain/dictionary";
+import {
+    defineRecordEntry,
+    Dictionary,
+    hasRecordEntry,
+} from "../../story/domain/dictionary";
 import { ElementTypes } from "../../story/domain/elementTypes";
 import { UsedIconList } from "../../story/domain/UsedIconList";
 
@@ -196,13 +200,13 @@ export class IconSetImportExportService {
         usedIconNames: string[],
     ): void {
         for (const name of new Set(usedIconNames)) {
-            if (name in selectedIcons) {
+            if (hasRecordEntry(selectedIcons, name)) {
                 continue;
             }
 
             const source = this.iconDictionaryService.getIconSource(name);
             if (source) {
-                selectedIcons[name] = source;
+                defineRecordEntry(selectedIcons, name, source);
             }
         }
     }

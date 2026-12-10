@@ -462,6 +462,33 @@ describe("DiagramJsIconAdapter", () => {
 
             expect(adapter.hasIcon("workObject", "Document")).toBe(true);
         });
+
+        it.each(["toString", "constructor", "hasOwnProperty", "__proto__"])(
+            "reports no icon named %s while no icon set is loaded",
+            (name) => {
+                (
+                    mocks.mockIconSetImportExportService
+                        .getCurrentConfigurationForExport as Mock
+                ).mockReturnValue(undefined);
+
+                expect(adapter.hasIcon("actor", name)).toBe(false);
+                expect(adapter.hasIcon("workObject", name)).toBe(false);
+            },
+        );
+
+        it("reports no icon named toString beside the icons of a loaded set", () => {
+            const existingIcons: IconSet = {
+                actors: { Present: "<svg>p</svg>" },
+                workObjects: { Document: "<svg>d</svg>" },
+            };
+            (
+                mocks.mockIconSetImportExportService
+                    .getCurrentConfigurationForExport as Mock
+            ).mockReturnValue(existingIcons);
+
+            expect(adapter.hasIcon("actor", "toString")).toBe(false);
+            expect(adapter.hasIcon("workObject", "toString")).toBe(false);
+        });
     });
 
     describe("icons.changed subscriptions (ADR API-2)", () => {

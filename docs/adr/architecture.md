@@ -615,7 +615,9 @@ functions to objects that protect an invariant.
   [DOC-2](documents.md#doc-2), [DOC-3](documents.md#doc-3),
   [EDT-2](editor-features.md#edt-2), [EDT-4](editor-features.md#edt-4),
   [EDT-7](editor-features.md#edt-7), the glossary's Editor session entry
-  and `docs/Client.md` were edited to match
+  and `docs/Client.md` were edited to match; 2026-12-09 a replaced canvas
+  hands its focus to the new canvas element, because losing it to the body
+  stopped the user's keyboard shortcuts until they clicked the canvas
 - Enforced by: `InPlaceImport.browser.spec.ts` (through `EgonClient`),
   `CollaborativeKeys.browser.spec.ts`,
   `DiagramJsCollaborativeEngine.browser.spec.ts` and the conformance kit's
@@ -653,8 +655,10 @@ listener with the elements it started on.
   built for a candidate is still destroyed with it.
 - A canvas that had the focus keeps it across an import applied in place.
   Where the canvas element is replaced (every import that takes the swap
-  below, and the last fallback), the focus is lost, as under
-  [ARC-6](#arc-6).
+  below, and the last fallback), the promotion hands the focus to the new
+  canvas element when the replaced one had it, without scrolling the page,
+  and leaves it where it is otherwise. A host's reference to the canvas
+  element still points to the removed one.
 - The import clears the selection and selects nothing again afterwards. A
   host that watches the selection sees a selection that was not empty
   reported as empty exactly once, and nothing when it was empty already.

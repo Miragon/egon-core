@@ -7,7 +7,7 @@ import {
     IconSetImportExportService,
 } from "../../iconSet/service";
 import { ElementTypes, getIconId } from "../../story/domain/elementTypes";
-import { Dictionary } from "../../story/domain/dictionary";
+import { Dictionary, hasRecordEntry } from "../../story/domain/dictionary";
 import { hostEventDebounceMs } from "../../shared/infrastructure/debounce";
 import type { EditorSessionOwner } from "./EditorSessionOwner";
 import { fireEditorEvent } from "./events/editorEvents";
@@ -137,9 +137,13 @@ export class DiagramJsIconAdapter implements IconPort {
     }
 
     hasIcon(category: IconCategory, name: string): boolean {
+        const elementType = this.toElementType(category);
         const icons = this.getIcons();
-        const iconMap = category === "actor" ? icons.actors : icons.workObjects;
-        return name in iconMap;
+        const iconMap =
+            elementType === ElementTypes.ACTOR
+                ? icons.actors
+                : icons.workObjects;
+        return hasRecordEntry(iconMap, name);
     }
 
     getIconConfiguration(): IconConfiguration {
@@ -193,10 +197,14 @@ export class DiagramJsIconAdapter implements IconPort {
         this.stopFollowingRenewals?.();
     }
 
+    /**
+     * JavaScript hosts can pass any string, and a misspelled category must
+     * not fall through to work objects (ADR API-3).
+     */
     private toElementType(category: IconCategory): ElementTypes {
-        return category === "actor"
-            ? ElementTypes.ACTOR
-            : ElementTypes.WORKOBJECT;
+        if (category === "actor") return ElementTypes.ACTOR;
+        if (category === "workObject") return ElementTypes.WORKOBJECT;
+        throw new TypeError(`Unknown icon category: ${String(category)}`);
     }
 
     private addIconToCss(

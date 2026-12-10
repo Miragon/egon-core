@@ -213,8 +213,11 @@ its focus and its keys stay:
   also be reset on `diagram.clear`. The module is still constructed for each
   rehearsal and [visual export](#static-image-export), and destroyed with it.
 
-In these rare cases the canvas element is still replaced, its focus is lost
-and the extension modules of the shown story see `diagram.destroy`:
+In these rare cases the canvas element is still replaced and the extension
+modules of the shown story see `diagram.destroy`. A host's reference to the
+canvas element then points to the removed one. If the replaced canvas had the
+focus, the new canvas element takes it over, without scrolling the page, so
+the user's keys still act on the canvas:
 
 - an import requested while the editor runs a command, for example from a
   color-picker provider's `dispose()` that the deletion of the element it
@@ -465,6 +468,9 @@ setIconOrder(category: IconCategory, names: readonly string[]): void
 ```
 
 `loadIcons` replaces the selected icon set; omitted categories become empty.
+`addIcon`, `removeIcon`, `hasIcon` and `setIconOrder` take the icon category
+`"actor"` or `"workObject"`; any other value throws
+`TypeError("Unknown icon category: …")` before anything changes.
 `addIcon` adds one actor or work-object icon to that selection. Replacing the
 artwork of an icon that is already selected keeps it in its place in the
 order.
@@ -496,7 +502,9 @@ An icon-set edit adds no undo step: undo and redo pass it by. A host that
 wants to take one back applies the earlier icon set again, for example from a
 `getIconConfiguration()` snapshot taken before.
 
-Icon names are preserved verbatim. Icon markup is treated as untrusted input and
+Icon names are preserved verbatim, also names such as `__proto__` or
+`toString` that every JavaScript object inherits: `hasIcon` reports only icons
+of the icon set, and the icon maps keep such a name as their own key. Icon markup is treated as untrusted input and
 may be normalized when stored or exported. Static SVG artwork is supported,
 including shapes, text, transforms, gradients, clipping, masks, presentation
 attributes and a restricted set of inline presentation styles. Scripts, event
@@ -558,7 +566,10 @@ renameLabels(changes: readonly LabelRename[]): readonly string[]
 The dictionary is a detached current snapshot with `activities` and
 `workObjects` arrays. Entries are deduplicated by exact label text and sorted
 case-insensitively. A work-object entry may include representative `icon`
-artwork; missing artwork never hides the label.
+artwork as a data URL that an `<img>` can load: SVG artwork is
+percent-encoded, so a `#` in it, as in `fill="#ff0000"`, stays part of the
+picture; image artwork keeps its own data URL. Missing artwork never hides the
+label.
 
 Each rename is `{ category: "activity" | "workObject", originalName, name }`.
 All matches are resolved before changes begin, so swaps and chains are
@@ -623,6 +634,14 @@ destroy(): void
 Tears down the modeler and releases its resources. Call it before removing the
 container from the DOM. Destruction is idempotent and cancels pending PNG
 exports without delivering later host events.
+
+A destroyed client stays destroyed. Every other method throws
+`Error("EgonClient has been destroyed")` before it does anything, also the
+reads (`export`, `getIcons`, `getViewport`, …) and `on` and `off`;
+`exportSVG` and `exportPNG` reject with that error instead. `destroy()` itself
+may be called again and does nothing. `destroy()` already removes every
+subscription, so a host that also calls `off` in its teardown calls it before
+`destroy()` ([ADR API-5](adr/public-api.md#api-5)).
 
 ## Advanced integration
 

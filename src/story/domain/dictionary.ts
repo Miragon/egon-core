@@ -88,7 +88,7 @@ export class Dictionary<T> {
     toRecord(): Record<string, T> {
         const record: Record<string, T> = {};
         this.entries.forEach((entry) => {
-            record[entry.key] = entry.value;
+            defineRecordEntry(record, entry.key, entry.value);
         });
         return record;
     }
@@ -118,4 +118,29 @@ export class Entry<T> {
         this.key = key;
         this.keyWords = keyWords;
     }
+}
+
+/**
+ * Defines the key instead of assigning it: an assignment to `__proto__` sets
+ * the record's prototype and drops the entry.
+ */
+export function defineRecordEntry<T>(
+    record: Record<string, T>,
+    key: string,
+    value: T,
+): void {
+    Object.defineProperty(record, key, {
+        value,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+    });
+}
+
+/** Own keys only: every record inherits `toString`, `constructor`, … . */
+export function hasRecordEntry(
+    record: Readonly<Record<string, unknown>>,
+    key: string,
+): boolean {
+    return Object.prototype.hasOwnProperty.call(record, key);
 }

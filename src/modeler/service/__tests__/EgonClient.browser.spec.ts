@@ -652,6 +652,59 @@ describe("EgonClient on real adapters (browser)", () => {
             });
         });
 
+        it("knows an icon named __proto__ that the host added, and none named after an inherited property", async () => {
+            diagram = await createTestDiagram();
+            const { client } = diagram;
+            expect(client.hasIcon("actor", "toString")).toBe(false);
+
+            client.addIcon(
+                "actor",
+                "__proto__",
+                TEST_ACTOR_ICONS[TEST_ICON_NAMES.person]!,
+            );
+
+            expect(client.hasIcon("actor", "__proto__")).toBe(true);
+            expect(Object.keys(client.getIcons().actors)).toEqual([
+                "__proto__",
+            ]);
+            expect(client.hasIcon("actor", "constructor")).toBe(false);
+        });
+
+        it.each([
+            [
+                "addIcon",
+                (client: EgonClient) =>
+                    client.addIcon(
+                        "actors" as never,
+                        "Pilot",
+                        TEST_ACTOR_ICONS[TEST_ICON_NAMES.person]!,
+                    ),
+            ],
+            [
+                "removeIcon",
+                (client: EgonClient) =>
+                    client.removeIcon("workObjects" as never, "Document"),
+            ],
+            [
+                "hasIcon",
+                (client: EgonClient) =>
+                    client.hasIcon("workObjects" as never, "Document"),
+            ],
+        ])(
+            "%s rejects an unknown icon category and leaves the icon set as it was",
+            async (_method, call) => {
+                diagram = await createTestDiagram({ defaultIcons });
+                const { client } = diagram;
+                const before = client.getIconConfiguration();
+
+                expect(() => call(client)).toThrow(TypeError);
+                expect(() => call(client)).toThrow(
+                    /^Unknown icon category: (actors|workObjects)$/,
+                );
+                expect(client.getIconConfiguration()).toEqual(before);
+            },
+        );
+
         it("loadIcons publishes the set to getIcons/hasIcon and fires icons.changed", async () => {
             diagram = await createTestDiagram();
             // A fresh canvas has no icon set: the export configuration is built
@@ -1065,6 +1118,18 @@ describe("EgonClient on real adapters (browser)", () => {
 
             expect(storyChanged).not.toHaveBeenCalled();
             expect(viewportChanged).not.toHaveBeenCalled();
+        });
+
+        it("rejects a later import with the destroyed-client error and draws nothing into the container", async () => {
+            diagram = await createTestDiagram();
+            const { client, container } = diagram;
+            diagram = ownDestroy(diagram);
+            client.destroy();
+
+            expect(() => client.import(storyAt({ x: 0, y: 0 }))).toThrow(
+                new Error("EgonClient has been destroyed"),
+            );
+            expect(container.children.length).toBe(0);
         });
 
         it("cancels a story callback that was in flight at destroy() time", async () => {

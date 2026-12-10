@@ -248,6 +248,38 @@ describe("remaining host capabilities", () => {
         ).toEqual(["deliver", "receive", "send"]);
     });
 
+    it("hands out a work-object icon whose color with a # still loads as an image in that color", async () => {
+        diagram = await createTestDiagram({ defaultIcons: TEST_ICON_SET });
+        diagram.client.addIcon(
+            "workObject",
+            "Alarm",
+            '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><rect width="10" height="10" fill="#ff0000"/></svg>',
+        );
+        diagram.client.import(
+            aStory()
+                .workObject("work_alarm", {
+                    icon: "Alarm",
+                    label: "Alarm",
+                    at: { x: 100, y: 100 },
+                })
+                .toDocument({}),
+        );
+        const [entry] = diagram.client.getLabelDictionary().workObjects;
+
+        const image = new Image();
+        image.src = entry!.icon!;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = 10;
+        canvas.height = 10;
+        const context = canvas.getContext("2d")!;
+        context.drawImage(image, 0, 0);
+
+        expect([...context.getImageData(5, 5, 1, 1).data]).toEqual([
+            255, 0, 0, 255,
+        ]);
+    });
+
     it("exposes exact icon ordering and cumulative timer-free replay", async () => {
         diagram = await createTestDiagram();
         diagram.client.import(nestedGroupsStory());

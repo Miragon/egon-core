@@ -159,6 +159,7 @@ export class EditorSessionOwner {
         const previousCanvas = previous.canvas.getContainer();
         const candidateCanvas = candidate.canvas.getContainer();
         const previousMedia = previous.iconStyleElement.media;
+        const previousHadFocus = previous.canvas.isFocused();
 
         try {
             // The two icon sets may reuse class names. Keep exactly one
@@ -197,6 +198,13 @@ export class EditorSessionOwner {
             candidate.canvas.resized();
         } catch (error) {
             reportPostCommitError(error);
+        }
+        // The previous canvas leaves the document with its disposal, which
+        // drops the focus to the body and stops the user's keyboard
+        // shortcuts until they click the canvas again. `Canvas.focus()`
+        // focuses with `preventScroll`, so the host's page stays where it is.
+        if (previousHadFocus) {
+            candidate.canvas.focus();
         }
         return previous;
     }

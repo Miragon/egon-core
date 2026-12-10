@@ -51,7 +51,9 @@ export class LabelDictionaryService {
                 const iconName = getIconId(element.type);
                 let icon = this.iconDictionaryService.getIconSource(iconName);
                 if (icon && !icon.startsWith("data")) {
-                    icon = "data:image/svg+xml," + icon;
+                    // Raw SVG would end the URL at its first `#`, as in a
+                    // color such as `fill="#ff0000"`.
+                    icon = "data:image/svg+xml," + encodeURIComponent(icon);
                 }
                 workObjects.set(name, {
                     name,
