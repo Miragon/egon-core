@@ -18,6 +18,9 @@ const FORBIDDEN_TAGS = [
     "animateMotion",
     "animateTransform",
     "discard",
+    // An SVG font with a color, face or size attribute is an HTML <font> to
+    // the HTML parser, which then leaves SVG for the rest of the icon.
+    "font",
     "set",
 ];
 
@@ -300,7 +303,10 @@ export class DomPurifyIconSanitizer implements IconSanitizerPort {
                     continue;
                 }
 
-                if (URL_FUNCTION.test(attribute.value)) {
+                if (
+                    URL_FUNCTION.test(attribute.value) ||
+                    this.isEscapedUrl(name, attribute.value)
+                ) {
                     const url = attribute.value.match(LOCAL_URL);
                     if (!url || !LOCAL_URL_PROPERTIES.includes(name)) {
                         element.removeAttributeNode(attribute);
@@ -322,6 +328,16 @@ export class DomPurifyIconSanitizer implements IconSanitizerPort {
                 }
             }
         }
+    }
+
+    /** A CSS escape such as `\75 rl(` reads as `url(` to the CSS parser only. */
+    private isEscapedUrl(property: string, value: string): boolean {
+        if (!value.includes("\\")) {
+            return false;
+        }
+        const probe = document.createElementNS(SVG_NAMESPACE, "g");
+        probe.style.setProperty(property, value);
+        return URL_FUNCTION.test(probe.style.getPropertyValue(property));
     }
 
     private sanitizeHref(
