@@ -29,10 +29,11 @@ export function labelPositionX(startPoint: Coordinate, endPoint: Coordinate) {
         // endpoint in upper right quadrant
         offsetX = 5 - angle / 6;
     } else if (angle > 90 && angle < 270) {
-        // endpoint in the left half
-        offsetX =
-            // Stryker disable next-line EqualityOperator: at 180° both quadrants give an offset of 0
-            angle < 180 ? 5 - (angle - 90) / 18 : (angle - 180) / 18;
+        // endpoint in the left half: each quadrant's formula turns negative
+        // in the other quadrant, so the larger one belongs to the endpoint.
+        // Math.abs(angle - 180) / 18 is equal only in exact arithmetic; it
+        // rounds the upper-left quadrant differently.
+        offsetX = Math.max(5 - (angle - 90) / 18, (angle - 180) / 18);
     } else if (angle > 270) {
         // endpoint in lower right quadrant
         offsetX = 5 - (angle - 270) / 6;
@@ -47,13 +48,13 @@ export function labelPositionY(
 ) {
     const angle = angleBetween(startPoint, endPoint);
     let offsetY;
-    // Stryker disable next-line EqualityOperator: at 90° both quadrants give an offset of 0
-    if (angle <= 90) {
-        // endpoint in upper right quadrant, or on an axis next to it
-        offsetY = 15 - angle / 6;
-    } else if (angle < 180) {
-        // endpoint in upper left quadrant
-        offsetY = (-(angle - 90) / 9) * lines;
+    if (angle < 180) {
+        // endpoint in the upper half: the upper-right formula is positive
+        // only up to 90° and the upper-left one negative only beyond it, so
+        // clamping each to its sign leaves the endpoint's quadrant alone.
+        offsetY =
+            Math.max(15 - angle / 6, 0) +
+            Math.min((-(angle - 90) / 9) * lines, 0);
     } else if (angle < 270) {
         // endpoint in lower left quadrant, or due left
         offsetY = 15 - (angle - 180) / 3;
