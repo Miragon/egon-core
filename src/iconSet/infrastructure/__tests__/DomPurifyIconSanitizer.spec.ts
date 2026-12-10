@@ -10,6 +10,8 @@ import {
 } from "../../../__tests__/fixtures/unicodeIcons";
 import {
     EMBEDDED_PNG_BASE64,
+    ILLUSTRATOR_INTERNAL_CSS_ICON,
+    SPRITE_ICON,
     HOSTILE_DOCTYPE_ICONS,
 } from "../../../__tests__/fixtures/editorIcons";
 import {
@@ -18,6 +20,7 @@ import {
 } from "../DomPurifyIconSanitizer";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+const XLINK_NS = "http://www.w3.org/1999/xlink";
 const PNG_1PX =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
@@ -352,5 +355,245 @@ describe("DomPurifyIconSanitizer", () => {
                 ).toBe(INERT_ICON_SVG);
             },
         );
+    });
+
+    describe("editor output with sprites, internal CSS and wrapped base64", () => {
+        it("draws a sprite icon whose use elements refer to symbols by href and by xlink:href", () => {
+            const root = parse(sanitizer.sanitize(SPRITE_ICON.svg));
+            const [byHref, byXlink] = Array.from(root.querySelectorAll("use"));
+
+            expect(
+                root
+                    .querySelector("symbol#icon-person path")
+                    ?.getAttribute("d"),
+            ).toBe("M4 22c0-6 4-9 8-9s8 3 8 9z");
+            expect(
+                root
+                    .querySelector("symbol#icon-badge circle")
+                    ?.getAttribute("r"),
+            ).toBe("4");
+            expect(byHref.getAttribute("href")).toBe("#icon-person");
+            expect(byHref.hasAttributeNS(XLINK_NS, "href")).toBe(false);
+            expect(byXlink.getAttributeNS(XLINK_NS, "href")).toBe(
+                "#icon-badge",
+            );
+            expect(byXlink.hasAttributeNS(null, "href")).toBe(false);
+        });
+
+        it("stores a sprite sheet that draws none of its symbols as the inert SVG", () => {
+            expect(
+                sanitizer.sanitize(
+                    `<svg xmlns="${SVG_NS}"><symbol id="icon-person"><path d="M0 0h1v1z"/></symbol></svg>`,
+                ),
+            ).toBe(INERT_ICON_SVG);
+        });
+
+        // DOMPurify guards against DOM clobbering: an id such as `head` or
+        // `title` would shadow a document property once the icon is drawn.
+        it("removes an id that names a document property, so a use of it refers to nothing", () => {
+            const root = parse(
+                sanitizer.sanitize(
+                    `<svg xmlns="${SVG_NS}"><path id="head" d="M0 0h1v1z"/><use href="#head"/></svg>`,
+                ),
+            );
+
+            expect(root.querySelector("path")?.hasAttribute("id")).toBe(false);
+            expect(root.querySelector("use")?.getAttribute("href")).toBe(
+                "#head",
+            );
+        });
+
+        it("keeps an embedded image referred to by xlink:href in the XLink namespace", () => {
+            const image = parse(
+                sanitizer.sanitize(
+                    `<svg xmlns="${SVG_NS}" xmlns:xlink="${XLINK_NS}"><image xlink:href="data:image/png;base64,${EMBEDDED_PNG_BASE64.slice(0, 40)}&#10;${EMBEDDED_PNG_BASE64.slice(40)}"/></svg>`,
+                ),
+            ).querySelector("image");
+
+            expect(image?.getAttributeNS(XLINK_NS, "href")).toBe(
+                `data:image/png;base64,${EMBEDDED_PNG_BASE64}`,
+            );
+            expect(image?.hasAttributeNS(null, "href")).toBe(false);
+        });
+
+        it("drops Illustrator's internal CSS, so its shapes keep their geometry but not its colours", () => {
+            const safe = sanitizer.sanitize(ILLUSTRATOR_INTERNAL_CSS_ICON.svg);
+            const root = parse(safe);
+
+            expect(root.querySelector("style")).toBeNull();
+            expect(safe).not.toContain(".st0");
+            expect(root.hasAttribute("style")).toBe(false);
+            expect(root.querySelector("rect")?.getAttribute("width")).toBe(
+                "18",
+            );
+            expect(root.querySelector("rect")?.hasAttribute("fill")).toBe(
+                false,
+            );
+            expect(root.querySelector("polygon")?.getAttribute("points")).toBe(
+                "5,7 12,12 19,7",
+            );
+        });
+
+        it("keeps an SVG data URL whose base64 is wrapped at 76 columns", () => {
+            const base64 = encodeUtf8Base64(SPRITE_ICON.svg);
+            const wrapped = base64.match(/.{1,76}/g)!.join("\r\n");
+
+            const safe = sanitizer.sanitize(
+                `data:image/svg+xml;base64,${wrapped}`,
+            );
+
+            expect(safe).toMatch(/^data:image\/svg\+xml;base64,[^\s]+$/);
+            expect(
+                parse(decodeSvgDataUrl(safe))
+                    .querySelector("symbol#icon-person path")
+                    ?.getAttribute("d"),
+            ).toBe("M4 22c0-6 4-9 8-9s8 3 8 9z");
+        });
+    });
+
+    describe("raster data URLs", () => {
+        function bytes(...parts: (string | number)[]): number[] {
+            return parts.flatMap((part) =>
+                typeof part === "string"
+                    ? Array.from(part, (character) => character.charCodeAt(0))
+                    : [part],
+            );
+        }
+
+        // The sanitizer reads only the signature; the zeros stand in for the
+        // image data behind it.
+        function rasterDataUrl(mime: string, signature: number[]): string {
+            const padded = [...signature, ...new Array<number>(12).fill(0)];
+            return `data:${mime};base64,${btoa(String.fromCharCode(...padded))}`;
+        }
+
+        const RIFF_SIZE = [0x24, 0x00, 0x00, 0x00];
+
+        it.each([
+            {
+                image: "a JPEG",
+                mime: "image/jpeg",
+                signature: bytes(0xff, 0xd8, 0xff, 0xe0),
+            },
+            {
+                image: "a GIF87a",
+                mime: "image/gif",
+                signature: bytes("GIF87a"),
+            },
+            {
+                image: "a GIF89a",
+                mime: "image/gif",
+                signature: bytes("GIF89a"),
+            },
+            {
+                image: "a WebP",
+                mime: "image/webp",
+                signature: bytes("RIFF", ...RIFF_SIZE, "WEBP"),
+            },
+        ])(
+            "keeps $image whose signature matches its type",
+            ({ mime, signature }) => {
+                const dataUrl = rasterDataUrl(mime, signature);
+
+                expect(sanitizer.sanitize(dataUrl)).toBe(dataUrl);
+            },
+        );
+
+        it.each([
+            {
+                image: "a JPEG without its third marker byte",
+                mime: "image/jpeg",
+                signature: bytes(0xff, 0xd8, 0x00),
+            },
+            {
+                image: "a GIF of an unknown version",
+                mime: "image/gif",
+                signature: bytes("GIF88a"),
+            },
+            {
+                image: "a GIF87 without its final letter",
+                mime: "image/gif",
+                signature: bytes("GIF87b"),
+            },
+            {
+                image: "a GIF89 without its final letter",
+                mime: "image/gif",
+                signature: bytes("GIF89b"),
+            },
+            ...["XEBP", "WXBP", "WEXP", "WEBX"].map((formType) => ({
+                image: `a RIFF file of form type ${formType}`,
+                mime: "image/webp",
+                signature: bytes("RIFF", ...RIFF_SIZE, formType),
+            })),
+            {
+                image: "a WebP without its RIFF header",
+                mime: "image/webp",
+                signature: bytes("RIFX", ...RIFF_SIZE, "WEBP"),
+            },
+            {
+                image: "a PNG declared as JPEG",
+                mime: "image/jpeg",
+                signature: bytes(0x89, "PNG", 0x0d, 0x0a, 0x1a, 0x0a),
+            },
+            {
+                image: "a JPEG declared as WebP",
+                mime: "image/webp",
+                signature: bytes(0xff, 0xd8, 0xff, 0xe0),
+            },
+        ])("rejects $image", ({ mime, signature }) => {
+            expect(sanitizer.sanitize(rasterDataUrl(mime, signature))).toBe(
+                INERT_ICON_SVG,
+            );
+        });
+    });
+
+    describe("SVG images nested in SVG images", () => {
+        const CIRCLE_ICON = `<svg xmlns="${SVG_NS}"><circle cx="5" cy="5" r="5"/></svg>`;
+
+        function inImage(svg: string): string {
+            return `<svg xmlns="${SVG_NS}"><path d="M0 0h1v1z"/><image href="data:image/svg+xml;base64,${btoa(svg)}"/></svg>`;
+        }
+
+        /** The icon and every SVG its images carry, outermost first. */
+        function imageChain(svg: string): string[] {
+            const chain = [svg];
+            let href = parse(svg).querySelector("image")?.getAttribute("href");
+            while (href) {
+                const nested = decodeSvgDataUrl(href);
+                chain.push(nested);
+                href = parse(nested)
+                    .querySelector("image")
+                    ?.getAttribute("href");
+            }
+            return chain;
+        }
+
+        it("keeps images nested three deep", () => {
+            const chain = imageChain(
+                sanitizer.sanitize(inImage(inImage(inImage(CIRCLE_ICON)))),
+            );
+
+            expect(chain).toHaveLength(4);
+            expect(
+                parse(chain[3]).querySelector("circle")?.getAttribute("r"),
+            ).toBe("5");
+        });
+
+        it("drops the reference of an image nested four deep", () => {
+            const chain = imageChain(
+                sanitizer.sanitize(
+                    inImage(inImage(inImage(inImage(CIRCLE_ICON)))),
+                ),
+            );
+
+            expect(chain).toHaveLength(4);
+            const deepest = parse(chain[3]);
+            expect(deepest.querySelector("path")?.getAttribute("d")).toBe(
+                "M0 0h1v1z",
+            );
+            expect(deepest.querySelector("image")?.hasAttribute("href")).toBe(
+                false,
+            );
+        });
     });
 });

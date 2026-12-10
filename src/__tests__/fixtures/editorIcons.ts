@@ -7,7 +7,9 @@
  * an XML declaration, generator comments, the SVG 1.0 and 1.1 DOCTYPEs (also
  * single-quoted and over two lines), editor namespaces and RDF metadata,
  * `<title>` and `<desc>`, a byte order mark with CRLF line endings, and
- * embedded raster images whose base64 is wrapped over several lines. The
+ * embedded raster images whose base64 is wrapped over several lines,
+ * Illustrator's internal CSS, Inkscape clones and path effects, and
+ * `<symbol>`/`<use>` sprites. The
  * artwork itself is small and deterministic, so a spec can assert that it
  * survived by comparing one attribute with a literal.
  */
@@ -229,6 +231,135 @@ export const BATIK_ICON: EditorIcon = {
 };
 
 /**
+ * Illustrator's "Internal CSS" styling option: colours live in a `<style>`
+ * element and reach the shapes through classes. The sanitizer removes the
+ * stylesheet, so the shapes keep their geometry but lose these colours.
+ */
+export const ILLUSTRATOR_INTERNAL_CSS_ICON: EditorIcon = {
+    editor: "Illustrator with internal CSS",
+    svg: `<?xml version="1.0" encoding="utf-8"?>
+<!-- Generator: Adobe Illustrator 27.0.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
+<svg version="1.1" id="Ebene_1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px"
+\t viewBox="0 0 24 24" style="enable-background:new 0 0 24 24;" xml:space="preserve">
+<style type="text/css">
+\t.st0{fill:#1D1D1B;}
+\t.st1{fill:#FFFFFF;}
+</style>
+<g>
+\t<rect x="3" y="5" class="st0" width="18" height="14"/>
+\t<polygon class="st1" points="5,7 12,12 19,7 "/>
+</g>
+</svg>
+`,
+    artwork: { selector: "rect", attribute: "width", value: "18" },
+};
+
+/**
+ * Inkscape artwork that leans on its own namespaces: a clone (`<use>` with
+ * `xlink:href`), an arc that Inkscape describes in `sodipodi:` attributes,
+ * a path effect in `<defs>`, guides and a grid in the named view, and text
+ * with `xml:space`.
+ */
+export const INKSCAPE_CLONE_ICON: EditorIcon = {
+    editor: "Inkscape with clones and path effects",
+    svg: `<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="24"
+   height="24"
+   viewBox="0 0 24 24"
+   version="1.1"
+   id="svg1"
+   inkscape:version="1.3.2 (091e20e, 2023-11-25)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     showgrid="true">
+    <inkscape:grid
+       id="grid1"
+       units="px"
+       spacingx="1"
+       spacingy="1" />
+    <sodipodi:guide
+       position="12,12"
+       orientation="0,-1"
+       id="guide1" />
+  </sodipodi:namedview>
+  <defs
+     id="defs1">
+    <inkscape:path-effect
+       effect="bspline"
+       id="path-effect1"
+       is_visible="true" />
+  </defs>
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <path
+       sodipodi:type="arc"
+       style="fill:#1a1a1a"
+       id="arc1"
+       sodipodi:cx="6"
+       sodipodi:cy="6"
+       sodipodi:rx="4"
+       sodipodi:ry="4"
+       d="M 10,6 A 4,4 0 0 1 6,10 4,4 0 0 1 2,6 4,4 0 0 1 6,2 4,4 0 0 1 10,6 Z"
+       inkscape:path-effect="#path-effect1"
+       inkscape:original-d="M 10,6 A 4,4 0 0 1 6,10" />
+    <use
+       x="0"
+       y="0"
+       xlink:href="#arc1"
+       id="clone1"
+       transform="translate(12,12)"
+       inkscape:transform-center-x="1" />
+    <text
+       xml:space="preserve"
+       style="font-size:4px;font-family:sans-serif"
+       x="2"
+       y="22"
+       id="text1"
+       inkscape:label="caption"><tspan
+         sodipodi:role="line"
+         id="tspan1"
+         x="2"
+         y="22">Egon</tspan></text>
+  </g>
+</svg>
+`,
+    artwork: {
+        selector: "use",
+        attribute: "transform",
+        value: "translate(12,12)",
+    },
+};
+
+/**
+ * An icon drawn from a sprite: the artwork sits in `<symbol>` elements and
+ * `<use>` draws it, once by `href` and once by the older `xlink:href`.
+ */
+export const SPRITE_ICON: EditorIcon = {
+    editor: "symbol and use sprite",
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24">
+  <defs>
+    <symbol id="icon-person" viewBox="0 0 24 24"><path d="M4 22c0-6 4-9 8-9s8 3 8 9z"/></symbol>
+    <symbol id="icon-badge" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></symbol>
+  </defs>
+  <use href="#icon-person" width="24" height="24"/>
+  <use xlink:href="#icon-badge" x="16" y="0" width="8" height="8"/>
+</svg>`,
+    artwork: {
+        selector: "symbol path",
+        attribute: "d",
+        value: "M4 22c0-6 4-9 8-9s8 3 8 9z",
+    },
+};
+
+/**
  * An icon as a Windows text tool leaves it: a UTF-8 byte order mark first and
  * CRLF line endings throughout, inside the wrapped base64 as well.
  */
@@ -245,9 +376,12 @@ export const EDITOR_ICONS: readonly EditorIcon[] = [
     INKSCAPE_0_92_ICON,
     ILLUSTRATOR_ICON,
     withByteOrderMarkAndCrlf(ILLUSTRATOR_ICON),
+    ILLUSTRATOR_INTERNAL_CSS_ICON,
+    INKSCAPE_CLONE_ICON,
     DRAWIO_ICON,
     SKETCH_ICON,
     BATIK_ICON,
+    SPRITE_ICON,
 ];
 
 const HOSTILE_ARTWORK = '<path d="M2 2h20v20H2z"/>';

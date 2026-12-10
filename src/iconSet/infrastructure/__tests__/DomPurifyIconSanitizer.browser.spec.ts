@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
     EDITOR_ICONS,
     HOSTILE_DOCTYPE_ICONS,
+    INKSCAPE_CLONE_ICON,
     type EditorIcon,
 } from "../../../__tests__/fixtures/editorIcons";
 import {
@@ -77,6 +78,33 @@ describe("DomPurifyIconSanitizer with icons saved by SVG editors (browser)", () 
             );
         },
     );
+
+    it("keeps an Inkscape clone, arc and text without Inkscape's namespaces", () => {
+        const safe = sanitizer.sanitize(INKSCAPE_CLONE_ICON.svg);
+        const root = new DOMParser().parseFromString(safe, "image/svg+xml")
+            .documentElement as Element;
+        const namespaces = Array.from(root.querySelectorAll("*")).flatMap(
+            (element) => [
+                element.namespaceURI,
+                ...Array.from(element.attributes, (a) => a.namespaceURI),
+            ],
+        );
+
+        expect(root.querySelector("path#arc1")?.getAttribute("d")).toBe(
+            "M 10,6 A 4,4 0 0 1 6,10 4,4 0 0 1 2,6 4,4 0 0 1 6,2 4,4 0 0 1 10,6 Z",
+        );
+        expect(
+            root.querySelector("use#clone1")?.getAttributeNS(XLINK_NS, "href"),
+        ).toBe("#arc1");
+        expect(root.querySelector("text tspan")?.textContent).toBe("Egon");
+        expect(root.querySelector("defs")?.children).toHaveLength(0);
+        expect(namespaces).not.toContain(
+            "http://www.inkscape.org/namespaces/inkscape",
+        );
+        expect(namespaces).not.toContain(
+            "http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd",
+        );
+    });
 
     // Chromium's XML parser, not jsdom's, is the one an attacker faces.
     it.each(HOSTILE_DOCTYPE_ICONS)(
