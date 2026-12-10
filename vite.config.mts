@@ -142,8 +142,8 @@ export default defineConfig({
                     lines: 99,
                 },
                 "src/*/infrastructure/**": {
-                    statements: 95,
-                    branches: 87,
+                    statements: 96,
+                    branches: 88,
                     functions: 97,
                     lines: 96,
                 },
