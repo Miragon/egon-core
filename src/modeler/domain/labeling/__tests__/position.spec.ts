@@ -141,6 +141,16 @@ describe("selectPartOfActivity", () => {
         expect(selectPartOfActivity(waypoints, [45, 180])).toBe(1);
     });
 
+    it("does not qualify a slanted segment however wide it is", () => {
+        const waypoints = [
+            { x: 0, y: 0 },
+            { x: 20, y: 0 },
+            { x: 120, y: 40 },
+        ];
+
+        expect(selectPartOfActivity(waypoints, [0, 338.2])).toBe(0);
+    });
+
     it("falls back to segment zero when no segment qualifies", () => {
         const waypoints = [
             { x: 0, y: 0 },

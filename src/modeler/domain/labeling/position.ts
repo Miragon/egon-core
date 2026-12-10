@@ -8,70 +8,35 @@ export function countLines(str: string) {
 }
 
 export function labelPosition(waypoints: readonly Coordinate[], lines = 1) {
-    const amountWaypoints = waypoints.length;
-    let determinedPosition;
-    let xPos;
-    let yPos;
+    const angles = waypoints
+        .slice(1)
+        .map((endPoint, i) => angleBetween(waypoints[i], endPoint));
+    const selected = selectPartOfActivity(waypoints, angles);
+    const startPoint = waypoints[selected];
+    const endPoint = waypoints[selected + 1];
 
-    if (amountWaypoints > 2) {
-        const angleActivity = new Array<number>(amountWaypoints - 1);
-        for (let i = 0; i < amountWaypoints - 1; i++) {
-            angleActivity[i] = angleBetween(waypoints[i], waypoints[i + 1]);
-        }
-
-        const selectedActivity = selectPartOfActivity(waypoints, angleActivity);
-
-        xPos = labelPositionX(
-            waypoints[selectedActivity],
-            waypoints[selectedActivity + 1],
-        );
-        yPos = labelPositionY(
-            waypoints[selectedActivity],
-            waypoints[selectedActivity + 1],
-            lines,
-        );
-
-        determinedPosition = {
-            x: xPos,
-            y: yPos,
-            selected: selectedActivity,
-        };
-
-        return determinedPosition;
-    } else {
-        xPos = labelPositionX(waypoints[0], waypoints[1]);
-        yPos = labelPositionY(waypoints[0], waypoints[1], lines);
-
-        determinedPosition = {
-            x: xPos,
-            y: yPos,
-            selected: 0,
-        };
-
-        return determinedPosition;
-    }
+    return {
+        x: labelPositionX(startPoint, endPoint),
+        y: labelPositionY(startPoint, endPoint, lines),
+        selected,
+    };
 }
 
 export function labelPositionX(startPoint: Coordinate, endPoint: Coordinate) {
     const angle = angleBetween(startPoint, endPoint);
     let offsetX = 0;
-    if (angle === 0 || angle === 180 || angle === 90 || angle === 270) {
-        offsetX = 0;
-    } else if (angle > 0 && angle < 90) {
+    if (angle > 0 && angle < 90) {
         // endpoint in upper right quadrant
         offsetX = 5 - angle / 6;
-    } else if (angle > 90 && angle < 180) {
-        // endpoint in upper left quadrant
-        const scaledAngle = angle - 90;
-        offsetX = 5 - scaledAngle / 18;
-    } else if (angle > 180 && angle < 270) {
-        // endpoint in lower left quadrant
-        const scaledAngle = angle - 180;
-        offsetX = scaledAngle / 18;
+    } else if (angle > 90 && angle < 270) {
+        // endpoint in the left half: each quadrant's formula turns negative
+        // in the other quadrant, so the larger one belongs to the endpoint.
+        // Math.abs(angle - 180) / 18 is equal only in exact arithmetic; it
+        // rounds the upper-left quadrant differently.
+        offsetX = Math.max(5 - (angle - 90) / 18, (angle - 180) / 18);
     } else if (angle > 270) {
         // endpoint in lower right quadrant
-        const scaledAngle = angle - 270;
-        offsetX = 5 - scaledAngle / 6;
+        offsetX = 5 - (angle - 270) / 6;
     }
     return offsetX + (startPoint.x + endPoint.x) / 2;
 }
@@ -82,27 +47,20 @@ export function labelPositionY(
     lines = 1,
 ) {
     const angle = angleBetween(startPoint, endPoint);
-    let offsetY = 0;
-
-    if (angle === 0 || angle === 180) {
-        offsetY = 15;
-    } else if (angle === 90 || angle === 270) {
-        offsetY = 0;
-    } else if (angle > 0 && angle < 90) {
-        // endpoint in upper right quadrant
-        offsetY = 15 - angle / 6;
-    } else if (angle > 90 && angle < 180) {
-        // endpoint in upper left quadrant
-        const scaledAngle = angle - 90;
-        offsetY = (-scaledAngle / 9) * lines;
-    } else if (angle > 180 && angle < 270) {
-        // endpoint in lower left quadrant
-        const scaledAngle = angle - 180;
-        offsetY = 15 - scaledAngle / 3;
-    } else if (angle > 270) {
-        // endpoint in lower right quadrant
-        const scaledAngle = angle - 270;
-        offsetY = (-scaledAngle / 9) * lines;
+    let offsetY;
+    if (angle < 180) {
+        // endpoint in the upper half: the upper-right formula is positive
+        // only up to 90° and the upper-left one negative only beyond it, so
+        // clamping each to its sign leaves the endpoint's quadrant alone.
+        offsetY =
+            Math.max(15 - angle / 6, 0) +
+            Math.min((-(angle - 90) / 9) * lines, 0);
+    } else if (angle < 270) {
+        // endpoint in lower left quadrant, or due left
+        offsetY = 15 - (angle - 180) / 3;
+    } else {
+        // endpoint in lower right quadrant, or straight down
+        offsetY = (-(angle - 270) / 9) * lines;
     }
     return offsetY + (startPoint.y + endPoint.y) / 2;
 }

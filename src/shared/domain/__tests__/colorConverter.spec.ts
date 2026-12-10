@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { hexToRGBA, rgbaToHex, toRgbaHex } from "../colorConverter";
+import {
+    hexToRGBA,
+    isSupportedColor,
+    isValidHex,
+    rgbaToHex,
+    toRgbaHex,
+} from "../colorConverter";
 
 describe("rgbaToHex", () => {
     it.each([
@@ -9,6 +15,8 @@ describe("rgbaToHex", () => {
         ["rgba(12.4, 127.5, 254.6, .5)", "#0c80ff80"],
         ["  RGB( 1 , 2 , 3 )  ", "#010203ff"],
         ["RgBa( 1, 2, 3, 1 )", "#010203ff"],
+        ["rgba(.25, .25, .25 , .25)", "#00000040"],
+        ["rgba(1.25, 2.25, 3.25, 00.25)", "#01020340"],
     ])("converts %s to an eight-digit hex color", (input, expected) => {
         expect(rgbaToHex(input)).toBe(expected);
     });
@@ -34,9 +42,26 @@ describe("rgbaToHex", () => {
         "rgba(0, 0, 0, 1.1)",
         "rgba(0, 0, 0, -0.1)",
         "#1234567",
+        "x rgb(1, 2, 3)",
     ])("preserves unsupported or invalid input %s", (input) => {
         expect(rgbaToHex(input)).toBe(input);
     });
+});
+
+describe("isValidHex", () => {
+    it.each(["#abc", "#abcd", "#aabbcc", "#AABBCCDD"])(
+        "accepts the hex color %s",
+        (input) => {
+            expect(isValidHex(input)).toBe(true);
+        },
+    );
+
+    it.each(["abc", "#ab", "#abcde", "#aabbccd", "#abg", "x#abc", "#abc "])(
+        "rejects %j",
+        (input) => {
+            expect(isValidHex(input)).toBe(false);
+        },
+    );
 });
 
 describe("hexToRGBA", () => {
@@ -84,6 +109,34 @@ describe("toRgbaHex", () => {
         "has no hex form for the unsupported color %j",
         (input) => {
             expect(toRgbaHex(input)).toBeUndefined();
+        },
+    );
+});
+
+describe("isSupportedColor", () => {
+    it.each(["#abc", "#AABBCCDD", "rgb(255, 0, 16)", "rgba(1, 2, 3, .5)"])(
+        "accepts %j",
+        (input) => {
+            expect(isSupportedColor(input)).toBe(true);
+        },
+    );
+
+    it.each([
+        "black",
+        "",
+        "#1234567",
+        "rgb(256, 0, 0)",
+        " #abc",
+        " rgb(1, 2, 3)",
+        "rgb(1, 2, 3) ",
+    ])("rejects %j", (input) => {
+        expect(isSupportedColor(input)).toBe(false);
+    });
+
+    it.each([undefined, null, 0xabc, { color: "#abc" }])(
+        "rejects the non-string %j",
+        (input) => {
+            expect(isSupportedColor(input)).toBe(false);
         },
     );
 });

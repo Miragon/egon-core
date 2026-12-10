@@ -1,8 +1,4 @@
 export function rgbaToHex(rgba: string) {
-    if (isValidHex(rgba)) {
-        return rgba;
-    }
-
     const colorFunction = rgba.match(
         /^\s*(rgb|rgba)\(\s*(\d+(?:\.\d+)?|\.\d+)\s*,\s*(\d+(?:\.\d+)?|\.\d+)\s*,\s*(\d+(?:\.\d+)?|\.\d+)(?:\s*,\s*(\d+(?:\.\d+)?|\.\d+))?\s*\)\s*$/i,
     );
@@ -21,11 +17,8 @@ export function rgbaToHex(rgba: string) {
 
     const channels = [redValue, greenValue, blueValue].map(Number);
     const alphaFloat = alphaValue === undefined ? 1 : Number(alphaValue);
-    if (
-        channels.some((channel) => channel < 0 || channel > 255) ||
-        alphaFloat < 0 ||
-        alphaFloat > 1
-    ) {
+    // The pattern admits no sign, so only the upper bounds can be exceeded.
+    if (channels.some((channel) => channel > 255) || alphaFloat > 1) {
         return rgba;
     }
 
@@ -61,25 +54,24 @@ export function toRgbaHex(color: string): string | undefined {
 /** Public-provider result grammar: short/full hex or comma RGB/RGBA. */
 export function isSupportedColor(color: unknown): color is string {
     if (typeof color !== "string" || color.trim() !== color) return false;
-    if (isValidHex(color)) return true;
-
-    const converted = rgbaToHex(color);
-    return converted !== color && isValidHex(converted);
+    return isValidHex(rgbaToHex(color));
 }
 const getChunksFromString = (st: string, chunkSize: number) =>
-    st.match(new RegExp(`.{${chunkSize}}`, "g")) ?? [];
+    [...st.matchAll(new RegExp(`.{${chunkSize}}`, "g"))].map(
+        ([chunk]) => chunk,
+    );
 const convertHexUnitTo256 = (hexStr: string) =>
     parseInt(hexStr.repeat(2 / hexStr.length), 16);
 const getAlphafloat = (a: number | undefined) => {
     if (typeof a !== "undefined") {
         // Three decimals are the fewest that convert back to the same byte.
-        return Math.round((a / 255 + Number.EPSILON) * 1000) / 1000;
+        return Math.round((a / 255) * 1000) / 1000;
     }
     return 1;
 };
 
 export const isHexWithAlpha = (hex: string | null | undefined) =>
-    hex?.startsWith("#") && (hex?.length === 5 || hex?.length === 9);
+    hex?.startsWith("#") && (hex.length === 5 || hex.length === 9);
 
 export const hexToRGBA = (hex: string) => {
     if (!isValidHex(hex)) {
