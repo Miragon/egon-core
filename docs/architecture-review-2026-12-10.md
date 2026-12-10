@@ -90,13 +90,13 @@ actor. The renderer and the replay restate it too, seven sites in all.
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 480}}}%%
-flowchart LR
+flowchart TB
     E1(["create / reconnect"]) --> S
     E2(["reverse the direction"]) --> S
     E3(["activity popup confirmed"]) --> S
     E4(["import"]) --> S
     S["ActivitySequence · story/domain<br/>numbered when it starts at an actor<br/>lowest free sequence number<br/>cascade on an edit<br/>parallel activities<br/>one value for no sequence number"]:::deep
-    S -->|"sequence number changes"| X["one handler<br/>applies and reverts"]
+    S -->|"sequence number changes"| X["one handler applies and reverts"]
     classDef deep fill:#0969da,stroke:#0550ae,color:#ffffff
 ```
 
@@ -200,13 +200,12 @@ draws.
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 480}}}%%
-flowchart LR
+flowchart TB
     subgraph T["ImportTransaction · 330 lines"]
-        T1["rehearse<br/>hold still<br/>move the followers<br/>release the sessions"]
+        T1["rehearse · hold still<br/>move the followers · release the sessions"]
     end
     subgraph S["PromotionStrategy · a seam with one production adapter"]
-        direction TB
-        IP["InPlacePromotion · 244 lines<br/>apply in place<br/>redraw<br/>last fallback"]
+        IP["InPlacePromotion · 244 lines<br/>apply in place · redraw · last fallback"]
         PC["PromoteCandidate · one call"]
         IP --> PC
     end
@@ -221,8 +220,8 @@ Production wires one strategy. Each spec rebuilds the other side by hand.
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 480}}}%%
-flowchart LR
-    D(["story document"]) --> IM["Import · modeler/service<br/>rehearse<br/>hold still<br/>apply in place<br/>redraw<br/>swap as the fallback<br/>move the followers"]:::deep
+flowchart TB
+    D(["story document"]) --> IM["Import · modeler/service<br/>rehearse · hold still<br/>apply in place · redraw<br/>swap as the fallback<br/>move the followers"]:::deep
     IM --> O(["what the import read:<br/>version, removed connections"])
     IM -. "seam that stays" .-> P["EditorSessionPort<br/>two adapters: diagram-js and the fake"]
     classDef deep fill:#0969da,stroke:#0550ae,color:#ffffff
@@ -315,15 +314,17 @@ story document, hold a session still, fetch what a redraw needs.
 %%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart BT
     subgraph INF["infrastructure · DomainStoryUpdater.ts · 463 lines"]
-        RULES["group rules · lines 144-401<br/>target group, cycle protection, adoption<br/>on live diagram-js parent chains"]:::leak
-        MIRROR["element record mirror · lines 119-142, 403-433"]
         CROP["connection cropping · lines 435-456"]
+        MIRROR["element record mirror · lines 119-142, 403-433"]
+        RULES["group rules · lines 144-401<br/>target group, cycle protection, adoption<br/>on live diagram-js parent chains"]:::leak
+        CROP ~~~ MIRROR ~~~ RULES
     end
     subgraph DOM["domain"]
         GM["groupMembership.ts · 25 lines<br/>one point-in-rectangle test"]
         GR["groupRemoval.ts · 60 lines"]
     end
     RULES -. "asks only this" .-> GM
+    RULES ~~~ GR
     classDef leak fill:#ffebe9,stroke:#cf222e,color:#82071e
 ```
 
@@ -337,9 +338,10 @@ own.
 %%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart BT
     subgraph INF["infrastructure · DomainStoryUpdater"]
-        AP["applies the decision<br/>through modeling.moveShape"]
-        MIRROR["element record mirror"]
         CROP["connection cropping"]
+        MIRROR["element record mirror"]
+        AP["applies the decision through modeling.moveShape"]
+        CROP ~~~ MIRROR ~~~ AP
     end
     subgraph DOM["domain"]
         GT["GroupTree · story/domain<br/>a target group without a cycle<br/>which elements a group adopts<br/>which members a removal keeps"]:::deep
@@ -435,7 +437,7 @@ one decision that a thin class and the adapter only apply.
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 480}}}%%
-flowchart TB
+flowchart LR
     A1["EgonClient.create<br/>lines 165-209"]:::leak
     A2["DiagramJsCollaborativeEngine<br/>lines 70-93"]:::leak
     A3["createTestModeler<br/>lines 64-76 · used by 23 spec files"]:::leak
@@ -619,23 +621,23 @@ command, and the queries become domain functions on it.
 flowchart LR
     U1["updater: 4 shape commands,<br/>executed and reverted"] --> ER
     U2["updater: 6 connection commands"] --> ER
-    U3["the direction change<br/>mirrors by itself"] --> ER
-    U4["replace writes after<br/>the command returned"] --> ER
-    CE["canvas element · diagram-js"] -. "geometry and ends, held twice" .- ER["element record<br/>the type declares 8 fields,<br/>15 are known"]:::leak
-    ER --> EX["the export collects the records"]
+    U3["the direction change mirrors by itself"] --> ER
+    U4["replace writes after the command returned"] --> ER
+    CE["canvas element · diagram-js<br/>holds geometry and ends too"] -.- ER["element record<br/>the type declares 8 fields,<br/>15 are known"]:::leak
     classDef leak fill:#ffebe9,stroke:#cf222e,color:#82071e
 ```
 
-The export is right only if every write path has kept up.
+The export collects the records, so it is right only if every write path
+has kept up.
 
 **After: one place knows the mapping**
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 480}}}%%
-flowchart LR
+flowchart TB
     CE["canvas element<br/>geometry, ends, group"] --> PR
-    RC["live record<br/>label, sequence number,<br/>color, unknown fields"] --> PR
-    PR["projection · story/domain<br/>at export"]:::deep --> SR(["saved element record"])
+    RC["live record<br/>label, sequence number, color, unknown fields"] --> PR
+    PR["projection · story/domain · at export"]:::deep --> SR(["saved element record"])
     classDef deep fill:#0969da,stroke:#0550ae,color:#ffffff
 ```
 
@@ -674,7 +676,7 @@ one projection builds the saved element record from both at export.
 %%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart LR
     subgraph SITES["six sites, each with its own copy of the rule"]
-        direction TB
+        direction LR
         S1["double-click · label editing provider"]:::leak
         S2["double-click · popup service"]:::leak
         S3["after create"]:::leak
