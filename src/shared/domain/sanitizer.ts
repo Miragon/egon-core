@@ -1,21 +1,3 @@
-export function sanitizeTextForSVGExport(str: string): string {
-    return str
-        .replaceAll("--", "––")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;");
-}
-
-/**
- * Reverses `sanitizeTextForSVGExport`. Deliberately narrow and lossy: literal
- * `&lt;`/`&gt;` and en-dash pairs are indistinguishable from sanitized text.
- */
-export function unsanitizeTextForSVGExport(str: string): string {
-    return str
-        .replaceAll("&lt;", "<")
-        .replaceAll("&gt;", ">")
-        .replaceAll("––", "--");
-}
-
 /**
  * Icon names become palette/context-pad class names, and characters with CSS
  * meaning would break the selector: anything outside [a-zA-Z0-9_-] becomes "_",
