@@ -232,18 +232,16 @@ paste state outlives a paste and no write happens outside the command.
 
 Replacement eligibility and what a change of type keeps, semantic label
 fields, label-editing capability, autocomplete eligibility, what a paste
-keeps, the members a group removal keeps, what a recolor changes and every
-sequence number change are now pure domain decisions. The EGN parser and
+keeps, the members a group removal keeps, where a dropped group lands, which
+elements a group takes in, what a recolor changes and every sequence number
+change are now pure domain decisions. The EGN parser and
 `prepareStoryDocument`, with the nesting of a story document in
 `nestInGroups`, live in `story/domain` under the mutation gate.
 
-Two pieces of domain policy are still decided in infrastructure:
-
-- the group rules of the updater: the group a group lands in, cycle
-  protection and adoption, planned as `GroupTree` (ADR ARC-7);
-- which interaction an element opens, the activity popup for an activity and
-  the label editor for every other element, restated at six sites in the
-  label-editing provider, the popup service and the editor actions.
+One piece of domain policy is still decided in infrastructure: which
+interaction an element opens, the activity popup for an activity and the
+label editor for every other element, restated at six sites in the
+label-editing provider, the popup service and the editor actions.
 
 Two candidates carry no policy question: the mirror onto the element record
 that the updater and the direction change write per command, which a
