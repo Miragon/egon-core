@@ -301,6 +301,44 @@ export function describeEditorSessionPortContract<
             port.dispose(candidate);
         });
 
+        it("exports every used icon that is not in the icon set, with the artwork the host registered, after the icon set's own icons (ADR ICO-4)", () => {
+            const port = begin();
+            const candidate = port.createCandidate();
+            port.iconCatalog(candidate).restoreHostRegistrations(
+                registrationsOf({
+                    Robot: artwork("#00aaaa"),
+                    Coin: artwork("#aaaa00"),
+                    Unused: artwork("#aa00aa"),
+                }),
+            );
+            const importer = port.importer(candidate);
+
+            importer.materialize(
+                importer.prepare(
+                    aStory()
+                        .actor("actor_alice", { icon: "Person" })
+                        .actor("actor_bot", { icon: "Robot" })
+                        .workObject("work_coin", { icon: "Coin" })
+                        .toDocument({
+                            name: "contract",
+                            actors: { Person: artwork(NEW_FILL) },
+                            workObjects: { Document: artwork("#0000aa") },
+                        }),
+                ),
+            );
+
+            const { iconSet } = port.exporter(candidate).createDocument();
+            expect(iconSet.name).toBe("contract");
+            expect(Object.keys(iconSet.actors)).toEqual(["Person", "Robot"]);
+            expect(iconSet.actors["Robot"]).toContain("#00aaaa");
+            expect(Object.keys(iconSet.workObjects)).toEqual([
+                "Document",
+                "Coin",
+            ]);
+            expect(iconSet.workObjects["Coin"]).toContain("#aaaa00");
+            port.dispose(candidate);
+        });
+
         it("draws a story document without an icon set with the icon set the host chose last (ADR ICO-7)", () => {
             const port = begin();
             const candidate = port.createCandidate();

@@ -4,12 +4,11 @@ import {
     IconSetExportConfiguration,
 } from "../../story/domain/iconSet";
 import type { ChosenIconSet } from "../domain/HostIconRegistrations";
-import { sameStoryIconSet } from "../domain/storyIconSet";
 import {
-    defineRecordEntry,
-    Dictionary,
-    hasRecordEntry,
-} from "../../story/domain/dictionary";
+    sameStoryIconSet,
+    storyIconSetForExport,
+} from "../domain/storyIconSet";
+import { Dictionary } from "../../story/domain/dictionary";
 import { ElementTypes } from "../../story/domain/elementTypes";
 import { UsedIconList } from "../../story/domain/UsedIconList";
 
@@ -125,28 +124,20 @@ export class IconSetImportExportService {
     getConfigurationForStoryExport(
         usedIcons: UsedIconList,
     ): IconSetExportConfiguration | undefined {
-        const actors = this.iconDictionaryService
-            .getActorsDictionary()
-            .toRecord();
-        const workObjects = this.iconDictionaryService
-            .getWorkObjectsDictionary()
-            .toRecord();
-
-        this.addReferencedIcons(actors, usedIcons.actors);
-        this.addReferencedIcons(workObjects, usedIcons.workObjects);
-
-        if (
-            Object.keys(actors).length === 0 &&
-            Object.keys(workObjects).length === 0
-        ) {
-            return;
-        }
-
-        return {
-            name: this.iconDictionaryService.getIconSetName(),
-            actors,
-            workObjects,
-        };
+        return storyIconSetForExport(
+            {
+                name: this.iconDictionaryService.getIconSetName(),
+                actors: this.iconDictionaryService
+                    .getActorsDictionary()
+                    .toRecord(),
+                workObjects: this.iconDictionaryService
+                    .getWorkObjectsDictionary()
+                    .toRecord(),
+            },
+            usedIcons,
+            (iconName) =>
+                this.iconDictionaryService.getIconSource(iconName) || undefined,
+        );
     }
 
     private getCurrentConfiguration(): IconSet | undefined {
@@ -193,21 +184,5 @@ export class IconSetImportExportService {
             actors: newActors,
             workObjects: newWorkobjects,
         };
-    }
-
-    private addReferencedIcons(
-        selectedIcons: Record<string, string>,
-        usedIconNames: string[],
-    ): void {
-        for (const name of new Set(usedIconNames)) {
-            if (hasRecordEntry(selectedIcons, name)) {
-                continue;
-            }
-
-            const source = this.iconDictionaryService.getIconSource(name);
-            if (source) {
-                defineRecordEntry(selectedIcons, name, source);
-            }
-        }
     }
 }
