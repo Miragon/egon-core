@@ -150,25 +150,17 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         const { sessions } = this.ports;
         const previous = sessions.active();
         const prepared = sessions.importer(previous).prepare(document);
-        const viewport = sessions.viewport(previous).get();
-
-        const candidate = sessions.createCandidate();
-        try {
+        const candidate = sessions.drawInNewSession({
+            story: prepared,
             // Only the host's registrations: the artwork the previous story
             // document brought must not reach this one (ADR ICO-7).
-            sessions
-                .iconCatalog(candidate)
-                .restoreHostRegistrations(
-                    sessions.iconCatalog(previous).readHostRegistrations(),
-                );
-            sessions.importer(candidate).materialize(prepared);
+            hostRegistrations: sessions
+                .iconCatalog(previous)
+                .readHostRegistrations(),
             // A previous session that keeps no view leaves the candidate's
             // own, as a client that has not shown a story yet has it.
-            if (viewport) sessions.viewport(candidate).set(viewport);
-        } catch (error) {
-            this.letGo([candidate]);
-            throw error;
-        }
+            viewport: sessions.viewport(previous).get(),
+        });
         return { previous, candidate, prepared };
     }
 
@@ -316,13 +308,11 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         const { sessions, errors } = this.ports;
         let rebuilt: Session | undefined;
         try {
-            rebuilt = sessions.createCandidate();
-            sessions
-                .iconCatalog(rebuilt)
-                .restoreHostRegistrations(previous.hostRegistrations);
-            sessions.importer(rebuilt).materialize(preparedPrevious);
-            if (previous.viewport)
-                sessions.viewport(rebuilt).set(previous.viewport);
+            rebuilt = sessions.drawInNewSession({
+                story: preparedPrevious,
+                hostRegistrations: previous.hostRegistrations,
+                viewport: previous.viewport,
+            });
             sessions.promote(rebuilt);
         } catch (lastFailure) {
             errors.report(applyFailure);

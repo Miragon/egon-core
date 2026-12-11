@@ -28,6 +28,11 @@ export interface EditorSessionPortUnderTest<
     readonly openColorPickerRequest: (session: Session) => void;
     /** Whether a color-picker request is open in the session. */
     readonly hasOpenColorPickerRequest: (session: Session) => boolean;
+    /**
+     * How many sessions beside the active one are not destroyed: the way a
+     * case sees that a failed drawing left no session behind.
+     */
+    readonly sessionsBesideActive: () => number;
     readonly cleanup: () => void;
 }
 
@@ -164,64 +169,73 @@ export function describeEditorSessionPortContract<
             expect(idsShownBy(port, live)).toEqual([]);
         });
 
+        /** A new session that shows the document, drawn with the host's registrations. */
+        const drawNew = (
+            port: typeof underTest.port,
+            document: DomainStoryDocument,
+            hostRegistrations = HostIconRegistrations.none(),
+        ) =>
+            port.drawInNewSession({
+                story: port.importer(port.active()).prepare(document),
+                hostRegistrations,
+            });
+
         it("repairs an icon name written with a space to the hyphenated icon name the host registered (ADR ICO-7)", () => {
             const port = begin();
-            const candidate = port.createCandidate();
-            port.iconCatalog(candidate).restoreHostRegistrations(
-                registrationsOf({ "Credit-Card": artwork(NEW_FILL) }),
-            );
-            const importer = port.importer(candidate);
-
-            importer.materialize(
-                importer.prepare(
-                    aStory()
-                        .actor("actor_payer", { icon: "Credit Card" })
-                        .toDocument({}),
-                ),
+            const registrations = registrationsOf({
+                "Credit-Card": artwork(NEW_FILL),
+            });
+            port.iconCatalog(port.active()).restoreHostRegistrations(
+                registrations,
             );
 
-            const [payer] = port.exporter(candidate).createDocument()
-                .domainStory.businessObjects as { type: string }[];
+            const session = drawNew(
+                port,
+                aStory()
+                    .actor("actor_payer", { icon: "Credit Card" })
+                    .toDocument({}),
+                registrations,
+            );
+
+            const [payer] = port.exporter(session).createDocument().domainStory
+                .businessObjects as { type: string }[];
             expect(payer!.type).toBe("domainStory:actorCredit-Card");
-            port.dispose(candidate);
+            port.dispose(session);
         });
 
-        it("draws a prepared story into a candidate, which then exports it", () => {
+        it("draws a prepared story into a new session beside the active one, which then exports it", () => {
             const port = begin();
-            const candidate = port.createCandidate();
-            const importer = port.importer(candidate);
+            const active = port.active();
 
-            importer.materialize(importer.prepare(story()));
+            const session = drawNew(port, story());
 
-            expect(idsShownBy(port, candidate)).toEqual([
+            expect(session).not.toBe(active);
+            expect(port.active()).toBe(active);
+            expect(idsShownBy(port, session)).toEqual([
                 "activity_writes",
                 "actor_alice",
                 "work_invoice",
             ]);
             expect(
-                port.exporter(candidate).createDocument().domainStory.title,
+                port.exporter(session).createDocument().domainStory.title,
             ).toBe("contract");
-            expect(idsShownBy(port, port.active())).toEqual([]);
-            port.dispose(candidate);
+            expect(idsShownBy(port, active)).toEqual([]);
+            port.dispose(session);
         });
 
         it("exports the scope and the unknown fields of the story it drew, with the elements in id order (ADR DOC-4)", () => {
             const port = begin();
-            const candidate = port.createCandidate();
-            const importer = port.importer(candidate);
             const document = story();
 
-            importer.materialize(
-                importer.prepare({
-                    ...document,
-                    "x-vendor-envelope": "kept",
-                    domainStory: {
-                        ...document.domainStory,
-                        scope: { pointInTime: PointInTime.TO_BE },
-                        "x-vendor-story": ["kept", 1],
-                    },
-                } as DomainStoryDocument),
-            );
+            const candidate = drawNew(port, {
+                ...document,
+                "x-vendor-envelope": "kept",
+                domainStory: {
+                    ...document.domainStory,
+                    scope: { pointInTime: PointInTime.TO_BE },
+                    "x-vendor-story": ["kept", 1],
+                },
+            } as DomainStoryDocument);
 
             const exported = port
                 .exporter(candidate)
@@ -240,18 +254,44 @@ export function describeEditorSessionPortContract<
             port.dispose(candidate);
         });
 
-        it("shows a viewport set on a candidate, and still shows it once the candidate is promoted", () => {
+        it("shows the view it is given, and still shows it once the session is promoted", () => {
             const port = begin();
-            const candidate = port.createCandidate();
-            const importer = port.importer(candidate);
-            importer.materialize(importer.prepare(story()));
             const view = { x: 50, y: 40, width: 400, height: 300 };
 
-            port.viewport(candidate).set(view);
-            expect(port.viewport(candidate).get()).toEqual(view);
-            port.dispose(port.promote(candidate));
+            const session = port.drawInNewSession({
+                story: port.importer(port.active()).prepare(story()),
+                hostRegistrations: HostIconRegistrations.none(),
+                viewport: view,
+            });
 
+            expect(port.viewport(session).get()).toEqual(view);
+            port.dispose(port.promote(session));
             expect(port.viewport(port.active()).get()).toEqual(view);
+        });
+
+        it("leaves a session given no view the view a new session starts with", () => {
+            const port = begin();
+            const prepared = port.importer(port.active()).prepare(story());
+            const hostRegistrations = HostIconRegistrations.none();
+            const first = port.drawInNewSession({
+                story: prepared,
+                hostRegistrations,
+            });
+            const own = port.viewport(first).get();
+            const shown = port.drawInNewSession({
+                story: prepared,
+                hostRegistrations,
+                viewport: { x: 50, y: 40, width: 400, height: 300 },
+            });
+
+            const second = port.drawInNewSession({
+                story: prepared,
+                hostRegistrations,
+            });
+
+            expect(own).toBeDefined();
+            expect(port.viewport(second).get()).toEqual(own);
+            [first, shown, second].forEach((session) => port.dispose(session));
         });
 
         it.each([
@@ -263,71 +303,70 @@ export function describeEditorSessionPortContract<
                 { x: 0, y: 0, width: Infinity, height: 300 },
             ],
         ])(
-            "rejects a viewport with %s with a TypeError and keeps the view it showed",
+            "rejects a viewport with %s with a TypeError, leaves no session behind and keeps the active one as it was",
             (_case, degenerate) => {
                 const port = begin();
-                const candidate = port.createCandidate();
-                const importer = port.importer(candidate);
-                importer.materialize(importer.prepare(story()));
-                const view = { x: 50, y: 40, width: 400, height: 300 };
-                port.viewport(candidate).set(view);
+                const active = port.active();
+                const prepared = port.importer(active).prepare(story());
+                const before = underTest.sessionsBesideActive();
 
-                expect(() => port.viewport(candidate).set(degenerate)).toThrow(
-                    TypeError,
+                expect(() =>
+                    port.drawInNewSession({
+                        story: prepared,
+                        hostRegistrations: HostIconRegistrations.none(),
+                        viewport: degenerate,
+                    }),
+                ).toThrow(
+                    new TypeError(
+                        "A viewport is { x, y, width, height } with finite numbers and a positive width and height",
+                    ),
                 );
 
-                expect(port.viewport(candidate).get()).toEqual(view);
-                port.dispose(candidate);
+                expect(underTest.sessionsBesideActive()).toBe(before);
+                expect(port.active()).toBe(active);
+                expect(idsShownBy(port, active)).toEqual([]);
             },
         );
 
         it("draws the document's artwork over the host's artwork of the same name, but hands on only the host's (ADR ICO-7)", () => {
             const port = begin();
-            const candidate = port.createCandidate();
-            port.iconCatalog(candidate).restoreHostRegistrations(
+
+            const session = drawNew(
+                port,
+                story(artwork(NEW_FILL)),
                 registrationsOf({ Person: artwork(OLD_FILL) }),
             );
-            const importer = port.importer(candidate);
 
-            importer.materialize(importer.prepare(story(artwork(NEW_FILL))));
-
-            const exported = port.exporter(candidate).createDocument();
+            const exported = port.exporter(session).createDocument();
             expect(exported.iconSet.actors["Person"]).toContain(NEW_FILL);
-            const handedOn = port
-                .iconCatalog(candidate)
-                .readHostRegistrations();
+            const handedOn = port.iconCatalog(session).readHostRegistrations();
             expect(handedOn.artworkFor("Person")).toContain(OLD_FILL);
             expect(handedOn.artworkFor("Document")).toBeUndefined();
-            port.dispose(candidate);
+            port.dispose(session);
         });
 
         it("exports every used icon that is not in the icon set, with the artwork the host registered, after the icon set's own icons (ADR ICO-4)", () => {
             const port = begin();
-            const candidate = port.createCandidate();
-            port.iconCatalog(candidate).restoreHostRegistrations(
+
+            const session = drawNew(
+                port,
+                aStory()
+                    .actor("actor_alice", { icon: "Person" })
+                    .actor("actor_bot", { icon: "Robot" })
+                    .workObject("work_coin", { icon: "Coin" })
+                    .toDocument({
+                        name: "contract",
+                        actors: { Person: artwork(NEW_FILL) },
+                        workObjects: { Document: artwork("#0000aa") },
+                    }),
                 registrationsOf({
                     Robot: artwork("#00aaaa"),
                     Coin: artwork("#aaaa00"),
                     Unused: artwork("#aa00aa"),
                 }),
             );
-            const importer = port.importer(candidate);
 
-            importer.materialize(
-                importer.prepare(
-                    aStory()
-                        .actor("actor_alice", { icon: "Person" })
-                        .actor("actor_bot", { icon: "Robot" })
-                        .workObject("work_coin", { icon: "Coin" })
-                        .toDocument({
-                            name: "contract",
-                            actors: { Person: artwork(NEW_FILL) },
-                            workObjects: { Document: artwork("#0000aa") },
-                        }),
-                ),
-            );
-
-            const { iconSet } = port.exporter(candidate).createDocument();
+            const { iconSet } = port.exporter(session).createDocument();
             expect(iconSet.name).toBe("contract");
             expect(Object.keys(iconSet.actors)).toEqual(["Person", "Robot"]);
             expect(iconSet.actors["Robot"]).toContain("#00aaaa");
@@ -336,13 +375,18 @@ export function describeEditorSessionPortContract<
                 "Coin",
             ]);
             expect(iconSet.workObjects["Coin"]).toContain("#aaaa00");
-            port.dispose(candidate);
+            port.dispose(session);
         });
 
-        it("draws a story document without an icon set with the icon set the host chose last (ADR ICO-7)", () => {
+        it("restores the host's registrations before it draws, so a story document without an icon set gets the icon set the host chose last (ADR ICO-7)", () => {
             const port = begin();
-            const candidate = port.createCandidate();
-            port.iconCatalog(candidate).restoreHostRegistrations(
+            const withoutIconSet = {
+                domainStory: story().domainStory,
+            } as DomainStoryDocument;
+
+            const session = drawNew(
+                port,
+                withoutIconSet,
                 HostIconRegistrations.none().withChosenIconSet({
                     name: "host icons",
                     actors: Dictionary.fromRecord({
@@ -353,27 +397,20 @@ export function describeEditorSessionPortContract<
                     }),
                 }),
             );
-            const importer = port.importer(candidate);
-            const withoutIconSet = {
-                domainStory: story().domainStory,
-            } as DomainStoryDocument;
 
-            importer.materialize(importer.prepare(withoutIconSet));
-
-            const exported = port.exporter(candidate).createDocument();
+            const exported = port.exporter(session).createDocument();
             expect(exported.iconSet.name).toBe("host icons");
             expect(Object.keys(exported.iconSet.actors)).toEqual(["Person"]);
             expect(exported.iconSet.actors["Person"]).toContain(OLD_FILL);
             expect(Object.keys(exported.iconSet.workObjects)).toEqual([
                 "Document",
             ]);
-            port.dispose(candidate);
+            port.dispose(session);
         });
 
         it("restores the host's registrations into a session, which hands them on", () => {
             const port = begin();
-            const candidate = port.createCandidate();
-            const catalog = port.iconCatalog(candidate);
+            const catalog = port.iconCatalog(port.active());
 
             catalog.restoreHostRegistrations(
                 registrationsOf({
@@ -386,30 +423,32 @@ export function describeEditorSessionPortContract<
             expect(handedOn.artwork().keysArray()).toEqual(["Kept", "Person"]);
             expect(handedOn.artworkFor("Kept")).toContain("#123456");
             expect(handedOn.artworkFor("Person")).toContain(NEW_FILL);
-            port.dispose(candidate);
         });
 
-        it("promotes a candidate in one step and returns the session that was active", () => {
+        it("promotes a new session in one step and returns the session that was active", () => {
             const port = begin();
             const previous = port.active();
-            const candidate = port.createCandidate();
-            const importer = port.importer(candidate);
-            importer.materialize(importer.prepare(story()));
+            const session = drawNew(port, story());
 
-            expect(port.promote(candidate)).toBe(previous);
-            expect(port.active()).toBe(candidate);
+            expect(port.promote(session)).toBe(previous);
+            expect(port.active()).toBe(session);
             expect(idsShownBy(port, port.active())).toHaveLength(3);
             port.dispose(previous);
         });
 
-        const showStory = (port: typeof underTest.port) => {
+        const showStory = (
+            port: typeof underTest.port,
+            viewport?: { x: number; y: number; width: number; height: number },
+        ) => {
             const previous = port.active();
-            const candidate = port.createCandidate();
-            const importer = port.importer(candidate);
-            importer.materialize(importer.prepare(story()));
-            port.promote(candidate);
+            const session = port.drawInNewSession({
+                story: port.importer(previous).prepare(story()),
+                hostRegistrations: HostIconRegistrations.none(),
+                ...(viewport ? { viewport } : {}),
+            });
+            port.promote(session);
             port.dispose(previous);
-            return candidate;
+            return session;
         };
 
         describe("a story applied in place (ADR ARC-8)", () => {
@@ -432,9 +471,8 @@ export function describeEditorSessionPortContract<
 
             it("keeps the view of the session it clears", () => {
                 const port = begin();
-                const live = showStory(port);
                 const view = { x: 50, y: 40, width: 400, height: 300 };
-                port.viewport(live).set(view);
+                const live = showStory(port, view);
 
                 port.clear(live);
 
@@ -482,9 +520,11 @@ export function describeEditorSessionPortContract<
                 const untouchedDocument = structuredClone(document);
                 const prepared = port.importer(port.active()).prepare(document);
                 const untouchedStory = structuredClone(prepared);
-                const candidate = port.createCandidate();
 
-                port.importer(candidate).materialize(prepared);
+                const candidate = port.drawInNewSession({
+                    story: prepared,
+                    hostRegistrations: HostIconRegistrations.none(),
+                });
                 port.importer(port.active()).materialize(prepared);
 
                 expect(document).toEqual(untouchedDocument);
@@ -542,7 +582,7 @@ export function describeEditorSessionPortContract<
 
             it("renews only the active session", () => {
                 const port = begin();
-                const candidate = port.createCandidate();
+                const candidate = drawNew(port, story());
 
                 expect(() => port.renew(candidate)).toThrow();
 

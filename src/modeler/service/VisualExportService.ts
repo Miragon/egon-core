@@ -106,21 +106,14 @@ export class VisualExportService<
         const { sessions } = this;
         const live = sessions.active();
         const document = sessions.exporter(live).createDocument();
-        const session = sessions.createCandidate();
-        try {
-            // The exported document carries every used icon, so the capture
-            // draws what the live session shows.
-            sessions
-                .iconCatalog(session)
-                .restoreHostRegistrations(
-                    sessions.iconCatalog(live).readHostRegistrations(),
-                );
-            const importer = sessions.importer(session);
-            importer.materialize(importer.prepare(document));
-            return { document, session };
-        } catch (error) {
-            sessions.dispose(session);
-            throw error;
-        }
+        // The exported document carries every used icon, so the capture
+        // draws what the live session shows.
+        const session = sessions.drawInNewSession({
+            story: sessions.importer(live).prepare(document),
+            hostRegistrations: sessions
+                .iconCatalog(live)
+                .readHostRegistrations(),
+        });
+        return { document, session };
     }
 }

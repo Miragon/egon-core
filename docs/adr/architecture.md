@@ -373,7 +373,12 @@ instance anyway, so clients contaminated each other.
   import prepares each document once, because the rule that a prepared
   story is drawn only once was a fact every caller of the port had to
   know, and the in-memory session port checked it while the diagram-js
-  one did not
+  one did not; 2026-12-11 the session port draws a new session in one
+  operation, which restores the host's registrations, draws a copy of the
+  prepared story and shows the view it is given, and leaves no session
+  behind when it fails; it no longer hands out an empty candidate, because
+  the rehearsal, the last fallback and the visual export each repeated
+  that order and its cleanup
 - Enforced by: architecture rule T ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `AtomicImport.browser.spec.ts`
@@ -406,7 +411,10 @@ The import is an application service, `ImportTransaction` in
 which `DiagramJsEditorSessions` implements over `EditorSessionOwner`, and
 reports errors after a change through the `ErrorReporter` port. Visual
 export, `VisualExportService` in `modeler/service`, builds and destroys its
-candidate through the same port. Only after every step succeeds does the
+candidate through the same port. The port builds a candidate in one
+operation: it restores the host's registrations, then draws the story and
+shows the view it is given, and it destroys a candidate whose drawing
+failed before the failure reaches the caller. Only after every step succeeds does the
 import, synchronously, make the rehearsed document what the user sees. It
 applies the document in place to the live session, which keeps its canvas
 element, its injector and its view, and draws the previous document again

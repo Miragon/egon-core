@@ -100,7 +100,7 @@ describe("EditorSessionOwner promoting a candidate", () => {
                 .importer(session)
                 .materialize(port.importer(session).prepare(document));
         draw(live, story("before", "first"));
-        const candidate = port.createCandidate();
+        const candidate = owner.createCandidate();
         unpromoted = candidate;
         draw(candidate, story("after", "second"));
         return { port, live, candidate };

@@ -4,6 +4,7 @@ import type {
     EditorSessionPort,
     SessionColorPicker,
     SessionCommandStack,
+    SessionDrawing,
     SessionExporter,
     SessionGesture,
     SessionIconCatalog,
@@ -14,6 +15,7 @@ import type {
     SessionViewport,
 } from "../domain/ports/EditorSessionPort";
 import type { FreeAreaInsets } from "../domain/model/FreeArea";
+import type { ViewportData } from "../domain/model/Viewport";
 import type {
     IconDictionaryService,
     IconSetImportExportService,
@@ -51,8 +53,25 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
         return this.owner.getActiveSession();
     }
 
-    createCandidate(): EditorSession {
-        return this.owner.createCandidate();
+    drawInNewSession({
+        story,
+        hostRegistrations,
+        viewport,
+    }: SessionDrawing<PreparedStoryDocument>): EditorSession {
+        const session = this.owner.createCandidate();
+        try {
+            this.iconCatalog(session).restoreHostRegistrations(
+                hostRegistrations,
+            );
+            this.importer(session).materialize(story);
+            if (viewport) this.viewport(session).set(viewport);
+            return session;
+        } catch (failure) {
+            // The owner reports what fails in the session's cleanup, so the
+            // caller gets the failure of the drawing.
+            this.owner.dispose(session);
+            throw failure;
+        }
     }
 
     promote(candidate: EditorSession): EditorSession {
@@ -110,6 +129,12 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
 
     /** Setting and fitting the view are the host's view changes (ADR EDT-7). */
     viewport(session: EditorSession): SessionViewport & {
+        /**
+         * Shows the viewport, or keeps it until the canvas has a size.
+         * Throws a `TypeError` for a viewport without a finite position and
+         * a positive, finite size.
+         */
+        set(viewport: ViewportData): void;
         fit(readInsets?: () => FreeAreaInsets | undefined): void;
     } {
         const viewport = canvasViewportOf(session);

@@ -89,16 +89,15 @@ describe("VisualExportService", () => {
             ]);
         });
 
-        it("disposes the captured session when the story cannot be drawn into it", async () => {
-            const { sessions, exports, captures } = setup();
+        it("rejects, rendering nothing, when the story cannot be drawn into a session of its own", async () => {
+            const { sessions, rendering, exports, captures } = setup();
             const failure = new Error("could not draw");
-            sessions.failNext("materialize", failure);
+            sessions.failNext("drawInNewSession", failure);
 
             await expect(exports.exportSVG()).rejects.toBe(failure);
 
-            expect(captures().map((session) => session.disposed)).toEqual([
-                true,
-            ]);
+            expect(captures()).toEqual([]);
+            expect(rendering.rendered).toEqual([]);
         });
 
         it("rejects once destroyed, without capturing", async () => {
@@ -217,7 +216,7 @@ describe("VisualExportService", () => {
         it("rejects and releases the host's signal when the capture fails", async () => {
             const { sessions, exports } = setup();
             const failure = new Error("could not capture");
-            sessions.failNext("createCandidate", failure);
+            sessions.failNext("drawInNewSession", failure);
             const signal = new HostSignal();
 
             await expect(

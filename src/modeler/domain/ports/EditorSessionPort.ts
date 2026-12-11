@@ -67,13 +67,6 @@ export interface SessionViewport {
      * none was set and the user never navigated: there is nothing to hand on.
      */
     get(): ViewportData | undefined;
-
-    /**
-     * Shows the viewport, or keeps it until the canvas has a size. Throws a
-     * `TypeError` for a viewport without a finite position and a positive,
-     * finite size.
-     */
-    set(viewport: ViewportData): void;
 }
 
 /**
@@ -205,6 +198,23 @@ export interface SessionColorPicker {
     cancelActive(): void;
 }
 
+/** What a new editor session is drawn from. */
+export interface SessionDrawing<Prepared extends PreparedStory> {
+    /** Drawn as a copy, so one prepared story draws any number of times. */
+    readonly story: Prepared;
+    /**
+     * Restored before the story is drawn, so the story's own artwork wins
+     * over the host's of the same name, and a story document without an
+     * icon set gets the icon set the host chose last (ADR ICO-7).
+     */
+    readonly hostRegistrations: HostIconRegistrations;
+    /**
+     * Shown once the story is drawn, or kept until the canvas has a size;
+     * `undefined`: the session keeps the view a new session starts with.
+     */
+    readonly viewport?: ViewportData | undefined;
+}
+
 /**
  * The editor sessions of one client (ADR ARC-6): the active one, and
  * candidates built beside it that are promoted whole or disposed. Every
@@ -218,8 +228,12 @@ export interface EditorSessionPort<
     /** The session the user sees and edits. */
     active(): Session;
 
-    /** A new, empty session, hidden beside the active one. */
-    createCandidate(): Session;
+    /**
+     * A new session, hidden beside the active one, that shows the drawing.
+     * Throws a `TypeError` for a viewport without a finite position and a
+     * positive, finite size. A failure leaves no session behind.
+     */
+    drawInNewSession(drawing: SessionDrawing<Prepared>): Session;
 
     /**
      * Makes a candidate the active session in one synchronous step and

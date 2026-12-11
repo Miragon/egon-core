@@ -12,6 +12,7 @@ import type { Shape } from "diagram-js/lib/model/Types";
 import { describeEditorSessionPortContract } from "../../../__tests__/fakes/editorSessionPortContract";
 import { aStory } from "../../../__tests__/builders/aStory";
 import { clientPointOf, pressOn } from "../../../__tests__/helpers/pointer";
+import { HostIconRegistrations } from "../../../iconSet/domain/HostIconRegistrations";
 import { isBackground } from "../../../story/domain/elementPredicates";
 import type { ColorPickerCoordinator } from "../color-picker/ColorPickerCoordinator";
 import { DiagramJsEditorSessions } from "../DiagramJsEditorSessions";
@@ -57,6 +58,10 @@ describeEditorSessionPortContract("DiagramJsEditorSessions", () => {
         },
         hasOpenColorPickerRequest: (session) =>
             (openRequests.get(session)?.size ?? 0) > 0,
+        // Each session beside the active one is staged in an element of its
+        // own, which its disposal removes.
+        sessionsBesideActive: () =>
+            document.querySelectorAll("[data-egon-import-candidate]").length,
         cleanup: () => {
             owner.destroy();
             container.remove();
@@ -204,8 +209,10 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
     it("draws one prepared story into two sessions that share no element record", () => {
         const { port, live } = begin({ showStory: false });
         const prepared = port.importer(live).prepare(STORY);
-        const candidate = port.createCandidate();
-        port.importer(candidate).materialize(prepared);
+        const candidate = port.drawInNewSession({
+            story: prepared,
+            hostRegistrations: HostIconRegistrations.none(),
+        });
         port.importer(live).materialize(prepared);
 
         candidate.diagram

@@ -13,6 +13,7 @@ import { RecordingErrorReporter } from "../../../__tests__/fakes/RecordingErrorR
 import { Dictionary } from "../../../story/domain/dictionary";
 import type {
     SessionColorPicker,
+    SessionDrawing,
     SessionGesture,
     SessionImporter,
     SessionInteraction,
@@ -100,6 +101,14 @@ class JournalingSessionPort extends FakeEditorSessionPort {
     readonly journal: string[] = [];
     /** The title of every story document prepared, in order. */
     readonly preparations: (string | undefined)[] = [];
+
+    override drawInNewSession(
+        drawing: SessionDrawing<PreparedStoryDocument>,
+    ): FakeSession {
+        const session = super.drawInNewSession(drawing);
+        this.journal.push(`draw in ${session.name}`);
+        return session;
+    }
 
     override promote(candidate: FakeSession): FakeSession {
         const previous = super.promote(candidate);
@@ -794,12 +803,9 @@ describe("ImportTransaction", () => {
     describe("a failure in the rehearsal", () => {
         it.each<FakeSessionStep>([
             "prepare",
-            "readViewport",
-            "createCandidate",
             "readIconCatalog",
-            "restoreIconCatalog",
-            "materialize",
-            "setViewport",
+            "readViewport",
+            "drawInNewSession",
         ])(
             "at %s rejects the import and leaves the live session, its subscriptions, its pending work, its interaction and its gesture untouched",
             (step) => {
@@ -891,22 +897,9 @@ describe("ImportTransaction", () => {
             ).toEqual([]);
         });
 
-        it("reports a candidate that cannot be disposed and still rejects with the original failure", () => {
-            const { sessions, original, errors, transaction } = setup();
-            const failure = new Error("injected materialize failure");
-            const cleanup = new Error("injected dispose failure");
-            sessions.failNext("materialize", failure);
-            sessions.failNext("dispose", cleanup);
-
-            expect(() => transaction.run(story("rejected"))).toThrow(failure);
-
-            expect(errors.reported).toEqual([cleanup]);
-            expect(sessions.active()).toBe(original);
-        });
-
         it("lets the next import run after a rejected one", () => {
             const { sessions, transaction, titleOf } = setup();
-            sessions.failNext("materialize", new Error("injected"));
+            sessions.failNext("drawInNewSession", new Error("injected"));
             expect(() => transaction.run(story("rejected"))).toThrow();
 
             transaction.run(story("accepted"));
@@ -1425,9 +1418,10 @@ describe("ImportTransaction", () => {
 
         describe("when no session can be restored after the clear (ADR ARC-8)", () => {
             it.each<[string, FakeSessionStep]>([
-                ["it cannot be created", "createCandidate"],
-                ["the previous document cannot be drawn in it", "materialize"],
-                ["it cannot show the view", "setViewport"],
+                [
+                    "the previous document cannot be drawn in it",
+                    "drawInNewSession",
+                ],
                 ["it cannot be promoted", "promote"],
             ])(
                 "throws the last failure when %s, reports the earlier ones, leaves no session behind but the broken live one, reopens the interaction on it and changes nothing else",
@@ -1489,7 +1483,7 @@ describe("ImportTransaction", () => {
                     sessions,
                     "materialize",
                     "materialize",
-                    "materialize",
+                    "promote",
                     "dispose",
                 );
 
@@ -1511,7 +1505,10 @@ describe("ImportTransaction", () => {
             [
                 "fails in the rehearsal",
                 ({ sessions }) =>
-                    sessions.failNext("materialize", new Error("injected")),
+                    sessions.failNext(
+                        "drawInNewSession",
+                        new Error("injected"),
+                    ),
             ],
             [
                 "draws the previous document again",
@@ -1554,7 +1551,7 @@ describe("ImportTransaction", () => {
             const transaction = wire({ pendingExports: visualExports });
             const png = visualExports.exportPNG();
 
-            sessions.failNext("materialize", new Error("injected"));
+            sessions.failNext("drawInNewSession", new Error("injected"));
             expect(() => transaction.run(story("rejected"))).toThrow();
             expect(rendering.pendingRasters).toBe(1);
 
