@@ -522,6 +522,31 @@ describe("repairSequenceNumbers", () => {
         expect(elements[1]).not.toHaveProperty("number");
     });
 
+    it("ignores a sequence number an annotation link from an actor records", () => {
+        // Only activities take part in the sequence, so the link reserves
+        // nothing and keeps what it records.
+        const elements = aStory()
+            .actor("alice")
+            .workObject("invoice")
+            .annotation("note", { annotates: "alice" })
+            .activity("alice", "invoice")
+            .build();
+        const annotationLink = elements.find(
+            (element) => element.type === ElementTypes.CONNECTION,
+        )!;
+        Object.assign(annotationLink, { number: 1 });
+
+        repairSequenceNumbers(elements);
+
+        expect(numbers(elements)).toEqual([
+            undefined,
+            undefined,
+            undefined,
+            1,
+            1,
+        ]);
+    });
+
     it.each([
         { invalid: 0, why: "zero" },
         { invalid: -1, why: "negative" },

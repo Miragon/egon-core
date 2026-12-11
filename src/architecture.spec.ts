@@ -1021,6 +1021,53 @@ describe("architecture", () => {
             ).toEqual([]);
         }, 60_000);
     });
+
+    // ─── M. "Numbered when it starts at an actor" is written once (ADR ARC-7)
+    // `ActivitySequence` asks `isNumberedActivity(sourceType)`; a second site
+    // that asks whether an activity's source is an actor restates the rule.
+    // A raw scan, so an alias slips past; it catches the form in which the
+    // rule used to be restated. A bare `isActor(source)`, as in the modeling
+    // rules, judges an element, not an activity, and passes.
+    describe("the numbered-activity rule is written once", () => {
+        const sourceIsActor =
+            /isActor\(\s*[^)]*(\.source\b|\[\s*["']source["']\s*\])/;
+
+        it.each([
+            "isActor(activity.source)",
+            "isActor(element.source as Shape)",
+            'isActor(activity["source"])',
+            "isActor( connection.source )",
+            "isActor(\n    activity.source,\n)",
+        ])("rejects %j", (code) => {
+            expect(sourceIsActor.test(code)).toBe(true);
+        });
+
+        it.each([
+            "isActor(source)",
+            "isActor({ type: sourceType })",
+            "isActor(activity.sourceRef)",
+            "isActor(target) && activity.source",
+        ])("allows %j", (code) => {
+            expect(sourceIsActor.test(code)).toBe(false);
+        });
+
+        // The whole file, not line by line, so a Prettier-wrapped call is
+        // caught too.
+        it("no source file asks whether an activity's source is an actor", () => {
+            const offenders = listSourceFiles().flatMap((file) => {
+                const source = readSource(file);
+                return [...source.matchAll(new RegExp(sourceIsActor, "g"))].map(
+                    (match) =>
+                        `${file}:${source.slice(0, match.index).split("\n").length} → ${match[0]}`,
+                );
+            });
+            expect(
+                offenders,
+                `ask isNumberedActivity(sourceType) or shownSequenceNumber ` +
+                    `from story/domain/activitySequence instead (ADR ARC-7)`,
+            ).toEqual([]);
+        });
+    });
 });
 
 /** Rule F targets. Shared infrastructure leaves are for infrastructure only. */

@@ -176,8 +176,8 @@ Found in `src` on 2026-12-01:
   waypoints, so it is true for every line. The one in
   `story/domain/elementPredicates.ts` is true only for the dashed line of an
   annotation and false for an activity.
-- "Step" means one activity that starts at an actor ("story step" in
-  `activityNumbering.ts`) and also one stop of a replay (`ReplayStep`), which
+- "Step" means one activity that starts at an actor ("story step" in the
+  former `activityNumbering.ts`) and also one stop of a replay (`ReplayStep`), which
   shows every activity that shares a number.
 - One store of icon artwork is `catalog` in the public `IconConfiguration`,
   `customIcons` in the service that holds it, and "pool" in that service's

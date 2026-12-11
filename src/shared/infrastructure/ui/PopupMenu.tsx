@@ -32,7 +32,8 @@ export default function PopupMenu(props: PopupProps) {
         props.isMultiple || false,
     );
     const [label, setLabel] = useState<string>(props.label || "");
-    const [index, setIndex] = useState<number>(props.index || 0);
+    // Undefined only when the popup shows no sequence number field.
+    const [index, setIndex] = useState<number | undefined>(props.index);
 
     const handleUpdate = () => {
         onUpdate(label, index, isMultiple);
@@ -58,6 +59,8 @@ export default function PopupMenu(props: PopupProps) {
 
     const handleNumberChange = (event: any) => {
         const value = event.target.value;
+        // The field's own value for empty; the popup service maps it to no
+        // sequence number.
         setIndex(value === "" ? 0 : Number(value));
     };
 
