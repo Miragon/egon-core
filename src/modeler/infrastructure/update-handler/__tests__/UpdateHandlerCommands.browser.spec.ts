@@ -160,13 +160,9 @@ describe("update-handler commands (browser)", () => {
 
     describe("activity.directionChange", () => {
         /** Mirrors DomainStoryContextPadProvider.changeDirection. */
-        function changeDirection(
-            activity: Connection,
-            newNumber: number | null,
-        ) {
+        function changeDirection(activity: Connection) {
             modeler!.commandStack.execute("activity.directionChange", {
                 businessObject: activity.businessObject,
-                newNumber,
                 element: activity,
             });
         }
@@ -186,7 +182,7 @@ describe("update-handler commands (browser)", () => {
             expect(activity.businessObject.number).toBe(1);
 
             // After the swap the source is a work object, so no number.
-            changeDirection(activity, null);
+            changeDirection(activity);
 
             expect(activity.source).toBe(workObject);
             expect(activity.target).toBe(actor);
@@ -203,20 +199,25 @@ describe("update-handler commands (browser)", () => {
             expect(activity.businessObject.number).toBeNull();
         });
 
-        it("applies the new number when the swap makes an actor the source", () => {
+        it("mints the lowest free sequence number when the swap makes an actor the source", () => {
             modeler = createTestModeler();
             const actor = addActor(modeler, { point: { x: 150, y: 200 } });
             const workObject = addWorkObject(modeler, {
                 point: { x: 550, y: 200 },
             });
+            const otherWorkObject = addWorkObject(modeler, {
+                point: { x: 550, y: 400 },
+            });
+            // Occupies 1, so the swap visibly mints the next one.
+            connect(modeler, actor, otherWorkObject);
             const activity = connect(modeler, workObject, actor)!;
             expect(activity.businessObject.number).toBeNull();
 
-            changeDirection(activity, 7);
+            changeDirection(activity);
 
             expect(activity.source).toBe(actor);
             expect(activity.businessObject.source).toBe(actor.id);
-            expect(activity.businessObject.number).toBe(7);
+            expect(activity.businessObject.number).toBe(2);
         });
 
         it("undo restores ends, waypoints, name and number together", () => {
@@ -235,7 +236,7 @@ describe("update-handler commands (browser)", () => {
             const numberBefore = activity.businessObject.number;
             expect(numberBefore).toBe(1);
 
-            changeDirection(activity, null);
+            changeDirection(activity);
             modeler.commandStack.undo();
 
             expect(activity.source).toBe(actor);

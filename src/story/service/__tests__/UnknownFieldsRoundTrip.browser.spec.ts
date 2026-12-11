@@ -223,7 +223,6 @@ describe("unknown fields round trip (browser)", () => {
             .get<CommandStack>("commandStack")
             .execute("activity.directionChange", {
                 businessObject: activity.businessObject,
-                newNumber: null,
                 element: activity,
             });
 

@@ -29,9 +29,7 @@ import {
     isGroup,
     isWorkObject,
 } from "../../../story/domain/elementPredicates";
-import { DomainStoryNumberingRegistry } from "../popup/DomainStoryNumberingRegistry";
 import { ColorPickerCoordinator } from "../color-picker/ColorPickerCoordinator";
-import { numberingOnDirectionChange } from "../../../story/domain/activityNumbering";
 
 /**
  * Positions the replace menu below the open context pad. Queries the DOM because
@@ -80,7 +78,6 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
         "elementFactory",
         "modeling",
         "domainStoryReplaceMenuProvider",
-        "domainStoryNumberingRegistry",
         "domainStoryIconDictionaryService",
         "rules",
         "connect",
@@ -99,7 +96,6 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
         private readonly elementFactory: DomainStoryElementFactory,
         private readonly modeling: DomainStoryModeling,
         replaceMenuProvider: DomainStoryReplaceMenuProvider,
-        private readonly numberingRegistry: DomainStoryNumberingRegistry,
         private readonly iconDictionaryService: IconDictionaryService,
         private readonly rules: Rules,
         private readonly connect: Connect,
@@ -384,23 +380,14 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
     }
 
     /**
-     * Computes the number the swapped activity needs (`null`, never `0`, when it
-     * will start at a work object); the command writes it so undo can restore it.
+     * The command decides the sequence number once it has swapped the ends,
+     * so undo restores it with the direction.
      */
     private changeDirection(element: Connection) {
-        const businessObject = element.businessObject;
-        // The target becomes the source once the command swaps the ends.
-        const numberingDecision = numberingOnDirectionChange(element.target);
-        const newNumber =
-            numberingDecision === "clear"
-                ? null
-                : this.numberingRegistry.generateAutomaticNumber();
-        const context = {
-            businessObject: businessObject,
-            newNumber: newNumber,
-            element: element,
-        };
-        this.commandStack.execute("activity.directionChange", context);
+        this.commandStack.execute("activity.directionChange", {
+            businessObject: element.businessObject,
+            element,
+        });
     }
 
     private getReplaceMenuPosition() {

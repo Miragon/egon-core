@@ -7,7 +7,6 @@ import {
     DomainStoryContextPadProvider,
 } from "../DomainStoryContextPadProvider";
 import { ElementTypes } from "../../../../story/domain/elementTypes";
-import { DomainStoryNumberingRegistry } from "../../popup/DomainStoryNumberingRegistry";
 
 /**
  * Unit tier on jsdom. jsdom returns all-zero `getBoundingClientRect()`, so the
@@ -128,20 +127,10 @@ function provider(
         }),
     };
 
-    const numberingRegistry = new DomainStoryNumberingRegistry(eventBus, {
-        getActivitiesFromActors: () => [],
-    } as any);
-    const generateAutomaticNumber = vi.spyOn(
-        numberingRegistry,
-        "generateAutomaticNumber",
-    );
-
     const instance = new DomainStoryContextPadProvider(
         {} as any, // elementFactory
         {} as any, // modeling
         {} as any, // replaceMenuProvider
-        // Real registry on an empty canvas, so writes before the command show.
-        numberingRegistry,
         // iconDictionaryService: no icons, so no append entries.
         {
             getIconsAssignedAs: () => ({ keysArray: () => [] }),
@@ -168,7 +157,6 @@ function provider(
         eventBus,
         replaceEntryClick,
         colorPickerCoordinator,
-        generateAutomaticNumber,
         openPadOnSelection: () => {
             padOpen = true;
         },
@@ -349,77 +337,51 @@ describe("DomainStoryContextPadProvider legacy picker events", () => {
     });
 });
 
-/** The number must reach the model only via the command, so undo works. */
+/**
+ * The command decides the sequence number after it swapped the ends, so the
+ * entry only names the activity; a write before the command would escape undo.
+ */
 describe("DomainStoryContextPadProvider change direction", () => {
-    /** A work-object-sourced activity: after the swap it starts at an actor. */
-    function workObjectSourcedActivity() {
-        return {
-            id: "Activity_1",
-            type: ElementTypes.ACTIVITY,
-            businessObject: { id: "Activity_1", number: null },
-            source: { type: ElementTypes.WORKOBJECT + "Document" },
-            target: { type: ElementTypes.ACTOR + "Person" },
-            waypoints: [],
-        } as any;
-    }
+    it.each([
+        {
+            what: "a work-object-sourced activity",
+            source: ElementTypes.WORKOBJECT + "Document",
+            target: ElementTypes.ACTOR + "Person",
+            number: null,
+        },
+        {
+            what: "an actor-sourced activity",
+            source: ElementTypes.ACTOR + "Person",
+            target: ElementTypes.WORKOBJECT + "Document",
+            number: 7,
+        },
+    ])(
+        "hands $what to the command untouched, with nothing but the activity in the context",
+        ({ source, target, number }) => {
+            const { instance, commandStack } = provider();
+            const activity = {
+                id: "Activity_1",
+                type: ElementTypes.ACTIVITY,
+                businessObject: { id: "Activity_1", number },
+                source: { type: source },
+                target: { type: target },
+                waypoints: [],
+            } as any;
+            let numberAtExecute: unknown = "not executed";
+            commandStack.execute.mockImplementation(() => {
+                numberAtExecute = activity.businessObject.number;
+            });
 
-    /** An actor-sourced activity: after the swap it starts at a work object. */
-    function actorSourcedActivity() {
-        return {
-            id: "Activity_2",
-            type: ElementTypes.ACTIVITY,
-            businessObject: { id: "Activity_2", number: 7 },
-            source: { type: ElementTypes.ACTOR + "Person" },
-            target: { type: ElementTypes.WORKOBJECT + "Document" },
-            waypoints: [],
-        } as any;
-    }
+            const entries = instance.getContextPadEntries(activity);
+            (entries["changeDirection"].action as any).click({}, activity);
 
-    it("leaves the number to the command instead of minting it into the model", () => {
-        const { instance, commandStack, generateAutomaticNumber } = provider();
-        const activity = workObjectSourcedActivity();
-        let numberAtExecute: unknown = "not executed";
-        commandStack.execute.mockImplementation(() => {
-            numberAtExecute = activity.businessObject.number;
-        });
-
-        const entries = instance.getContextPadEntries(activity);
-        (entries["changeDirection"].action as any).click({}, activity);
-
-        expect(numberAtExecute).toBeNull();
-        expect(generateAutomaticNumber).toHaveBeenCalledTimes(1);
-        expect(commandStack.execute).toHaveBeenCalledWith(
-            "activity.directionChange",
-            {
-                businessObject: activity.businessObject,
-                newNumber: 1,
-                element: activity,
-            },
-        );
-    });
-
-    it("clears actor-sourced numbering without calling the registry", () => {
-        const { instance, commandStack, generateAutomaticNumber } = provider();
-        const activity = actorSourcedActivity();
-        let numberAtExecute: unknown = "not executed";
-        commandStack.execute.mockImplementation(() => {
-            numberAtExecute = activity.businessObject.number;
-        });
-
-        const entries = instance.getContextPadEntries(activity);
-        (entries["changeDirection"].action as any).click({}, activity);
-
-        expect(numberAtExecute).toBe(7);
-        expect(generateAutomaticNumber).not.toHaveBeenCalled();
-        expect(commandStack.execute).toHaveBeenCalledWith(
-            "activity.directionChange",
-            {
-                businessObject: activity.businessObject,
-                newNumber: null,
-                element: activity,
-            },
-        );
-    });
+            expect(numberAtExecute).toBe(number);
+            expect(commandStack.execute).toHaveBeenCalledWith(
+                "activity.directionChange",
+                { businessObject: activity.businessObject, element: activity },
+            );
+        },
+    );
 });
 
 describe("DomainStoryContextPadProvider connect entry", () => {

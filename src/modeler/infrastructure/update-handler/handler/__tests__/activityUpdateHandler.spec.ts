@@ -5,8 +5,11 @@ import {
 } from "../activityUpdateHandler";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type { CommandContext } from "diagram-js/lib/command/CommandStack";
+import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { Connection, Element } from "diagram-js/lib/model/Types";
-import type { ElementRegistryService } from "../../../../service/ElementRegistryService";
+import { ElementRegistryService } from "../../../../service/ElementRegistryService";
+import type { CanvasObject } from "../../../../../story/domain/canvasObject";
+import { SequenceNumberWriter } from "../../../popup/SequenceNumberWriter";
 import { DomainStoryNumberingRegistry } from "../../../popup/DomainStoryNumberingRegistry";
 
 /**
@@ -300,35 +303,66 @@ type TestWaypoint = {
     original?: { x: number; y: number };
 };
 
-function directionContext(
-    element: Connection,
-    newNumber: number | null,
-): CommandContext {
+function directionContext(element: Connection): CommandContext {
     return {
         businessObject: element.businessObject,
         element,
-        newNumber,
     } as unknown as CommandContext;
 }
 
-function directionActivity(waypoints: TestWaypoint[]): Connection {
-    const source = { id: "actor_1" } as Element;
-    const target = { id: "work_object_1" } as Element;
+const ACTOR_TYPE = "domainStory:actorPerson";
+const WORK_OBJECT_TYPE = "domainStory:workObjectDocument";
+
+/** Starts at an actor unless `startsAt` says otherwise. */
+function directionActivity(
+    waypoints: TestWaypoint[],
+    startsAt: "actor" | "workObject" = "actor",
+): Connection {
+    const actor = { id: "actor_1", type: ACTOR_TYPE } as unknown as Element;
+    const workObject = {
+        id: "work_object_1",
+        type: WORK_OBJECT_TYPE,
+    } as unknown as Element;
+    const [source, target] =
+        startsAt === "actor" ? [actor, workObject] : [workObject, actor];
     const businessObject = {
         id: "activity_1",
         source: source.id,
         target: target.id,
-        number: 1,
+        number: startsAt === "actor" ? 1 : null,
         waypoints,
     };
 
     return {
         id: businessObject.id,
+        type: "domainStory:activity",
         source,
         target,
         waypoints,
         businessObject,
     } as unknown as Connection;
+}
+
+/**
+ * A real `SequenceNumberWriter` and `ElementRegistryService` over a story that
+ * holds only `element`: the sequence the swap leads to is what is under test.
+ * No canvas, so unit tier (ADR TST-2).
+ */
+function makeDirectionSut(element: Connection) {
+    const eventBus = { fire: vi.fn() } as unknown as EventBus;
+    const writer = new SequenceNumberWriter(
+        { get: () => element } as unknown as ElementRegistry,
+        eventBus,
+    );
+    const elementRegistryService = new ElementRegistryService({
+        getAll: () => [element as unknown as CanvasObject],
+        find: () => undefined,
+    });
+    return new ActivityDirectionChangedHandler(
+        eventBus,
+        writer,
+        elementRegistryService,
+    );
 }
 
 describe("ActivityDirectionChangedHandler", () => {
@@ -352,13 +386,12 @@ describe("ActivityDirectionChangedHandler", () => {
     ])(
         "keeps complete persisted geometry synchronized through execute → undo → redo → undo ($name)",
         ({ waypoints }) => {
-            const eventBus = { fire: vi.fn() } as unknown as EventBus;
-            const handler = new ActivityDirectionChangedHandler(eventBus);
             const element = directionActivity(waypoints);
+            const handler = makeDirectionSut(element);
             const originalArray = element.waypoints;
             const originalPoints = originalArray.map((point) => point);
             const originalGeometry = structuredClone(waypoints);
-            const context = directionContext(element, null);
+            const context = directionContext(element);
 
             handler.preExecute!(context);
             handler.execute!(context);
@@ -415,20 +448,19 @@ describe("ActivityDirectionChangedHandler", () => {
     );
 
     it("restores the original direction after two consecutive changes", () => {
-        const eventBus = { fire: vi.fn() } as unknown as EventBus;
-        const handler = new ActivityDirectionChangedHandler(eventBus);
         const element = directionActivity([
             { x: 150, y: 200, original: { x: 140, y: 200 } },
             { x: 300, y: 320 },
             { x: 550, y: 200, original: { x: 560, y: 200 } },
         ]);
+        const handler = makeDirectionSut(element);
         const expected = structuredClone(element.waypoints);
 
-        const first = directionContext(element, null);
+        const first = directionContext(element);
         handler.preExecute!(first);
         handler.execute!(first);
 
-        const second = directionContext(element, 7);
+        const second = directionContext(element);
         handler.preExecute!(second);
         handler.execute!(second);
 
@@ -442,30 +474,69 @@ describe("ActivityDirectionChangedHandler", () => {
     });
 
     it.each([
-        { what: "a missing number field missing", number: "missing" as const },
-        { what: "a null number null", number: null },
-        { what: "a sequence number as it was", number: 4 },
-    ])("undo leaves $what", ({ number }) => {
-        const handler = new ActivityDirectionChangedHandler({
-            fire: vi.fn(),
-        } as unknown as EventBus);
+        {
+            what: "a missing field missing",
+            number: "missing" as const,
+            startsAt: "workObject" as const,
+            reversed: 1,
+        },
+        {
+            what: "a null sequence number null",
+            number: null,
+            startsAt: "workObject" as const,
+            reversed: 1,
+        },
+        {
+            what: "a sequence number as it was",
+            number: 4,
+            startsAt: "actor" as const,
+            reversed: null,
+        },
+    ])(
+        "asks the sequence after the swap, redo repeats it, and undo leaves $what",
+        ({ number, startsAt, reversed }) => {
+            const element = directionActivity(
+                [
+                    { x: 150, y: 200 },
+                    { x: 550, y: 200 },
+                ],
+                startsAt,
+            );
+            const handler = makeDirectionSut(element);
+            if (number === "missing") {
+                delete element.businessObject.number;
+            } else {
+                element.businessObject.number = number;
+            }
+            const before = structuredClone(element.businessObject);
+            const context = directionContext(element);
+
+            handler.preExecute!(context);
+            handler.execute!(context);
+            expect(element.businessObject.number).toBe(reversed);
+            handler.revert!(context);
+            expect(element.businessObject).toStrictEqual(before);
+            handler.execute!(context);
+            expect(element.businessObject.number).toBe(reversed);
+            handler.revert!(context);
+
+            expect(element.businessObject).toStrictEqual(before);
+        },
+    );
+
+    it("keeps the sequence number of an activity reversed between two actors", () => {
         const element = directionActivity([
             { x: 150, y: 200 },
             { x: 550, y: 200 },
         ]);
-        if (number === "missing") {
-            delete element.businessObject.number;
-        } else {
-            element.businessObject.number = number;
-        }
-        const before = structuredClone(element.businessObject);
-        const context = directionContext(element, 2);
+        (element.target as unknown as { type: string }).type = ACTOR_TYPE;
+        element.businessObject.number = 3;
+        const handler = makeDirectionSut(element);
+        const context = directionContext(element);
 
         handler.preExecute!(context);
         handler.execute!(context);
-        expect(element.businessObject.number).toBe(2);
-        handler.revert!(context);
 
-        expect(element.businessObject).toStrictEqual(before);
+        expect(element.businessObject.number).toBe(3);
     });
 });
