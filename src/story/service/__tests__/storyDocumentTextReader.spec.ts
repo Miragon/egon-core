@@ -128,6 +128,21 @@ describe("reading a story document text for a merge", () => {
             ]),
             'element "files".waypoints: retained connections require at least two waypoints',
         ],
+        ...[0, -1].map((legacyHeight) => [
+            `an annotation without a height whose legacy height is ${legacyHeight}`,
+            withElements([
+                {
+                    id: "note",
+                    type: "domainStory:textAnnotation",
+                    text: "x",
+                    x: 0,
+                    y: 0,
+                    width: 100,
+                    number: legacyHeight,
+                },
+            ]),
+            'element "note".height: expected a positive number',
+        ]),
     ])("rejects %s, as the import does", (_label, value, message) => {
         expect(() => readStoryDocumentText(textOf(value))).toThrow(message);
     });

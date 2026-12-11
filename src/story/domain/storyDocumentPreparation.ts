@@ -138,6 +138,20 @@ export function prepareStoryDocument(
     };
 }
 
+/**
+ * Checks that the import accepts a story document, without preparing it for
+ * drawing. It throws exactly where {@link prepareStoryDocument} throws, with
+ * the same error: icon names never decide acceptance, they only have their
+ * whitespace normalized, so no icon set needs to be known. It never changes
+ * its input.
+ *
+ * @throws Error naming the field path, for a story document the import
+ * rejects; a SyntaxError for JSON text that does not parse.
+ */
+export function assertImportable(documentAsRead: unknown): void {
+    prepareStoryDocument(documentAsRead, () => new Set());
+}
+
 function preparedElement(record: BusinessObject): PreparedElement {
     const defaultSize = isGroup(record)
         ? { width: 300, height: 200 }

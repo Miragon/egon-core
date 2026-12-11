@@ -1,14 +1,15 @@
 import type { DomainStoryDocument } from "../domain/DomainStoryDocument";
-import { pruneUnreferencedConnections } from "../domain/importRepair";
+import { assertImportable } from "../domain/storyDocumentPreparation";
 import { parseStoryDocumentText } from "../domain/storyDocumentText";
-import { parseEgn, validateRetainedGeometry } from "../domain/egnParser";
 
 /**
  * The JSON value of a story document text that the import accepts, in the
  * EGN 4.0.0 shape the collaborative client's export writes (ADR DOC-7). It
- * is checked as the import checks it, connections that the import drops
- * apart, and returned as the text holds it, so a text merge sees every
- * field as written.
+ * is checked with {@link assertImportable}, which rejects what preparing a
+ * story document for the import rejects, so a merge never writes a text the
+ * import refuses. It is returned as the text holds it, unrepaired and with
+ * the connections the import would drop, so a text merge sees every field
+ * as written.
  *
  * @throws Error for a text that is not JSON, not in that shape, or that the
  * import rejects.
@@ -18,10 +19,7 @@ export function readStoryDocumentText(text: string): DomainStoryDocument {
     if (!isEgn4Envelope(parsed)) {
         throw new Error("The text is not an EGN 4.0.0 story document");
     }
-    const { domainStory } = parseEgn(parsed);
-    validateRetainedGeometry(
-        pruneUnreferencedConnections(domainStory.businessObjects).elements,
-    );
+    assertImportable(parsed);
     return parsed;
 }
 

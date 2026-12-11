@@ -87,6 +87,43 @@ describe("mergeDomainStoryText", () => {
         },
     );
 
+    it.each([
+        ["the base", (invalid: string) => [invalid, MERGE_BASE, MERGE_BASE]],
+        [
+            "the outside text",
+            (invalid: string) => [MERGE_BASE, invalid, MERGE_BASE],
+        ],
+        ["the draft", (invalid: string) => [MERGE_BASE, MERGE_BASE, invalid]],
+    ])(
+        "throws a conflict without ids when %s holds an annotation whose legacy height the import rejects",
+        (_which, texts) => {
+            const story = JSON.parse(MERGE_BASE) as {
+                domainStory: { businessObjects: unknown[] };
+            };
+            story.domainStory.businessObjects.push({
+                id: "note",
+                type: "domainStory:textAnnotation",
+                text: "x",
+                x: 0,
+                y: 0,
+                width: 100,
+                number: 0,
+            });
+            const [base, external, draft] = texts(JSON.stringify(story)) as [
+                string,
+                string,
+                string,
+            ];
+            const conflict = conflictOf(() =>
+                mergeDomainStoryText(base, external, draft),
+            );
+            expect(conflict.conflictingIds).toEqual([]);
+            expect(conflict.message).toBe(
+                'element "note".height: expected a positive number',
+            );
+        },
+    );
+
     it("throws a conflict for a text in an older EGN shape, which a merge would rewrite", () => {
         const bareElementArray = JSON.stringify(
             (
