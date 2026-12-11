@@ -658,8 +658,13 @@ new id must not start with an existing short id.
   published ([API-4](public-api.md#api-4)); 2026-12-10 a scope stated as
   `null` stays `null`, because the import accepts such a text now
   ([DOC-2](#doc-2)) and the merge had written it as an empty scope, against
-  M1
+  M1; 2026-12-11 the reader checks acceptance through `assertImportable`,
+  the domain module that prepares a story document for the import, instead
+  of restating part of its order: it had skipped the repairs before the
+  geometry check, so it accepted an annotation whose legacy height the
+  import rejects
 - Enforced by: `storyDocumentMerge.spec.ts` (domain),
+  `storyDocumentPreparation.spec.ts` (domain),
   `storyDocumentTextReader.spec.ts`, `mergeDomainStoryText.spec.ts` with the
   contract's merge cases (M1–M5) over the reviewed texts in
   `collaborative/__tests__/fixtures/merge/`, and `TextMerge.browser.spec.ts`
@@ -743,8 +748,11 @@ the member to the background ([DOC-2](#doc-2)).
   accepts it, connections the import drops apart, and only in the EGN 4.0.0
   shape its export writes. A text that is not JSON, that the import rejects,
   or that has another shape is a `MergeConflictError` without ids; its
-  message says why. The merged document is written by the canonical writer
-  ([DOC-5](#doc-5)).
+  message says why. Whether the import rejects a text is asked of
+  `assertImportable` in `story/domain/storyDocumentPreparation.ts`, which
+  throws where preparing the story document for the import throws; the
+  merge itself never repairs. The merged document is written by the
+  canonical writer ([DOC-5](#doc-5)).
 - **Layers.** The policy is a pure domain function, `mergeStoryDocuments` in
   `story/domain/storyDocumentMerge.ts`, from three parsed story documents to
   the merged document or the conflicting ids. The adapter
