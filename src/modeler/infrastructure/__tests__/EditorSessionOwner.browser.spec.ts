@@ -11,7 +11,9 @@ import {
 import { swapOnNextImport } from "../../../__tests__/helpers/swapOnNextImport";
 import { HostIconRegistrations } from "../../../iconSet/domain/HostIconRegistrations";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
+import { HOST_EVENT_DEBOUNCE_CONFIG } from "../../../shared/infrastructure/debounce";
 import { DiagramJsEditorSessions } from "../DiagramJsEditorSessions";
+import { DiagramJsIconAdapter } from "../DiagramJsIconAdapter";
 import {
     EditorSessionOwner,
     type EditorSession,
@@ -177,13 +179,25 @@ describe("EditorSessionOwner promoting a candidate", () => {
     );
 });
 
+/** Host callbacks are delivered without a debounce window to wait out. */
+const UNDEBOUNCED_HOST_EVENTS: ModuleDeclaration = {
+    [HOST_EVENT_DEBOUNCE_CONFIG]: ["value", { debounceMs: 0 }],
+};
+
+/** Lets a delivery scheduled without a debounce window run. */
+const flushHostEvents = (): Promise<void> =>
+    new Promise((resolve) => setTimeout(resolve, 0));
+
 describe("EditorSessionOwner announcing a change of the live session", () => {
     let container: HTMLElement | undefined;
     let owner: EditorSessionOwner | undefined;
     let replaced: EditorSession[] = [];
+    let followers: { destroy(): void }[] = [];
 
     afterEach(() => {
         vi.unstubAllGlobals();
+        followers.forEach((follower) => follower.destroy());
+        followers = [];
         replaced.forEach((session) => owner?.dispose(session));
         replaced = [];
         owner?.destroy();
@@ -201,7 +215,9 @@ describe("EditorSessionOwner announcing a change of the live session", () => {
         container.style.width = "800px";
         container.style.height = "600px";
         document.body.appendChild(container);
-        owner = new EditorSessionOwner(container, "800px", "600px");
+        owner = new EditorSessionOwner(container, "800px", "600px", [
+            UNDEBOUNCED_HOST_EVENTS,
+        ]);
         const heard: SessionChange[] = [];
         owner.onSessionChanged((change) => heard.push(change));
         return { owner, first: owner.getActiveSession(), heard };
@@ -291,6 +307,46 @@ describe("EditorSessionOwner announcing a change of the live session", () => {
 
         expect(stopped).toEqual([]);
         expect(heard).toHaveLength(1);
+    });
+
+    describe("the host's icon subscriptions", () => {
+        function subscribeToIcons(subject: EditorSessionOwner): unknown[] {
+            const icons = new DiagramJsIconAdapter(subject);
+            followers.push(icons);
+            const delivered: unknown[] = [];
+            icons.onIconsChanged((iconSet) => delivered.push(iconSet));
+            return delivered;
+        }
+
+        it("move to a promoted session once it is announced, not at the promotion", async () => {
+            const { owner, first } = begin();
+            const delivered = subscribeToIcons(owner);
+            const second = promoteNew(owner);
+
+            second.eventBus.fire("dst.config.changed", {});
+            await flushHostEvents();
+            expect(delivered).toHaveLength(0);
+
+            owner.announce(second);
+            first.eventBus.fire("dst.config.changed", {});
+            second.eventBus.fire("dst.config.changed", {});
+            await flushHostEvents();
+            expect(delivered).toHaveLength(1);
+        });
+
+        it("drop the delivery still pending for the document before once a redraw in place is announced (ADR ARC-8)", async () => {
+            const { owner, first } = begin();
+            const delivered = subscribeToIcons(owner);
+
+            first.eventBus.fire("dst.config.changed", {});
+            owner.announce(first);
+            await flushHostEvents();
+            expect(delivered).toHaveLength(0);
+
+            first.eventBus.fire("dst.config.changed", {});
+            await flushHostEvents();
+            expect(delivered).toHaveLength(1);
+        });
     });
 
     it("tells no one once it is destroyed", () => {

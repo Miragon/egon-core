@@ -41,7 +41,10 @@ import {
     prepareStoryDocument,
     type PreparedStoryDocument,
 } from "../../story/domain/storyDocumentPreparation";
-import type { HoldStillStep } from "./editorSessionPortContract";
+import type {
+    HoldStillStep,
+    SessionChangeHeard,
+} from "./editorSessionPortContract";
 import { InjectedFailures } from "./Subscriptions";
 
 /** The view a session starts with, before it shows a story. */
@@ -70,7 +73,7 @@ export type FakeSessionStep =
     | "drawInPlace"
     | "promote"
     | "dispose"
-    | "renew"
+    | "announce"
     | "handOn"
     | "snapshot"
     | "prepare"
@@ -162,8 +165,9 @@ export class FakeSession {
  *   registrations, draws the story and shows the view it is given, or
  *   keeps its own; a drawing that fails leaves the session as it was,
  *   cleared or partly drawn, and it draws in place again (ADR ARC-8);
- * - only the active session can be renewed, and it stays active
- *   (ADR ARC-8);
+ * - only the active session can be announced, together with the session
+ *   announced before, or the first active one; it stays active
+ *   (ADR ARC-6);
  * - drawing a story records the version its document states, while an
  *   export writes the current version (ADR DOC-1);
  * - a suspended interaction reopens only on the element with the same id:
@@ -188,11 +192,14 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     private readonly failures = new InjectedFailures<FakeSessionStep>();
     private readonly hooks = new Map<FakeSessionStep, (() => void)[]>();
     private readonly created: FakeSession[] = [];
-    private readonly renewed: FakeSession[] = [];
+    private readonly announced: SessionChangeHeard<FakeSession>[] = [];
     private live: FakeSession;
+    /** The session announced last, or the first active one. */
+    private followed: FakeSession;
 
     constructor() {
         this.live = this.newSession(false);
+        this.followed = this.live;
     }
 
     // --- Spec controls ---
@@ -212,9 +219,9 @@ export class FakeEditorSessionPort implements EditorSessionPort<
         return [...this.created];
     }
 
-    /** Every session that was renewed, in order. */
-    get renewals(): readonly FakeSession[] {
-        return [...this.renewed];
+    /** Every announcement, in order. */
+    get announcements(): readonly SessionChangeHeard<FakeSession>[] {
+        return [...this.announced];
     }
 
     // --- Sessions ---
@@ -317,14 +324,15 @@ export class FakeEditorSessionPort implements EditorSessionPort<
         if (viewport) show(session, viewport);
     }
 
-    renew(session: FakeSession): void {
-        this.enter("renew");
-        if (session !== this.live) {
+    announce(live: FakeSession): void {
+        this.enter("announce");
+        if (live !== this.live) {
             throw new Error(
-                `${session.name} is not active and cannot be renewed`,
+                `${live.name} is not active and cannot be announced`,
             );
         }
-        this.renewed.push(session);
+        this.announced.push({ previous: this.followed, current: live });
+        this.followed = live;
     }
 
     // --- Per-session access ---

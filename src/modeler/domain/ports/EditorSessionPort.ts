@@ -267,13 +267,13 @@ export interface EditorSessionPort<
     ): void;
 
     /**
-     * Announces to what follows the active session that it was cleared and
-     * drawn again in place, whether an import was applied or the previous
-     * document redrawn: deliveries scheduled before no longer apply. The
-     * session stays the same, so nothing moves, unlike after `promote`.
-     * Throws for any other session.
+     * Tells what follows the live session that it was replaced or drawn
+     * again in place: it moves there and drops what it scheduled before.
+     * The import calls it once per run that changed the live session, after
+     * the previous session's work expired and before anything is published
+     * (ADR ARC-6, step 1). Throws for a session that is not active.
      */
-    renew(session: Session): void;
+    announce(live: Session): void;
 
     /**
      * The host's registrations and the view a new session drawn from this

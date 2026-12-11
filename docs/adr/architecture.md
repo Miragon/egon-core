@@ -96,7 +96,9 @@ Dependency rules:
   membership to one applier, `DomainStoryUpdater` ([ARC-7](#arc-7));
   2026-12-11 the row of rule T names holding a session still and drawing
   into it in place, which the rule has checked since the session port
-  offers them instead of the clear ([ARC-6](#arc-6))
+  offers them instead of the clear ([ARC-6](#arc-6)); 2026-12-11 the row of
+  rule T names announcing a session where it named renewing it, because the
+  session port's renewal became the announcement ([ARC-6](#arc-6))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -134,7 +136,7 @@ decision that owns it.
 | Q    | no package import in any feature's service layer, a ratchet                                                                                                                                                                                    | [ARC-1](#arc-1), [ARC-9](#arc-9)                           |
 | R    | a file over 450 lines may not grow, and no other file exceeds 450, a ratchet                                                                                                                                                                   | [ARC-9](#arc-9)                                            |
 | S    | only `prepareStoryDocument` runs the steps of preparing a story document                                                                                                                                                                       | [DOC-2](documents.md#doc-2)                                |
-| T    | only the import holds a session still, draws into it in place, renews or promotes it                                                                                                                                                           | [ARC-6](#arc-6)                                            |
+| T    | only the import holds a session still, draws into it in place, promotes it or announces it                                                                                                                                                     | [ARC-6](#arc-6)                                            |
 | U    | only `DomainStoryUpdater` moves an element between containers in infrastructure                                                                                                                                                                | [ARC-7](#arc-7)                                            |
 
 **Rejected alternatives.**
@@ -414,7 +416,16 @@ instance anyway, so clients contaminated each other.
   a session promoted before and disposed the live one; the in-memory port
   keeps no rule of its own, and a spec makes one of its operations fail
   rather than a step inside one, except the steps of holding a session
-  still, whose failures the port hands back
+  still, whose failures the port hands back; 2026-12-11 the import
+  announces the live session once per run that changed it, on a commit and
+  on a rejection, a swap and a redraw in place included, after the previous
+  session's work expired and before anything is published; the session
+  port's renewal became that announcement, and the host's icon
+  subscriptions follow it instead of the promotion and the renewal, because
+  on the swap they moved inside the promotion, before the import cancelled
+  the previous session's color-picker request, while the host's other
+  subscriptions moved after it; architecture rule T names announcing a
+  session where it named renewing it
 - Enforced by: architecture rule T ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `editorSessionPortContract.ts` (against both session
@@ -471,7 +482,7 @@ when that fails ([ARC-8](#arc-8)). The swap, which promotes the candidate
 instead, is the import's private fallback: ARC-8 sends an import to it when
 the live session cannot be cleared, and the last fallback promotes a
 candidate built from the previous document the same way. No other service
-holds a session still, draws into it in place, renews or promotes it. A committed import returns what it
+holds a session still, draws into it in place, promotes it or announces it. A committed import returns what it
 read, the EGN version and the connections the import repair dropped
 ([DOC-2](documents.md#doc-2)), taken from the prepared story before
 anything is published, so the collaborative engine reads them from that
@@ -485,7 +496,9 @@ runs, never throws but hands back what failed, and hands out the session
 as still only when every step succeeded and no command runs. After it:
 
 1. Subscriptions follow the live event bus, which an import applied in
-   place keeps.
+   place keeps. The import announces the live session for that once, after
+   the previous session's work expired, also on a rejection after a
+   change; a swap that fails announces nothing.
 2. Pending deliveries that no longer apply are cancelled.
 3. Public notifications are published.
 4. The suspended label editor or activity popup is reopened, uncommitted,

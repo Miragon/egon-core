@@ -350,17 +350,19 @@ describe("FakeEditorSessionPort", () => {
         expect(session.openColorRequest).toBeUndefined();
     });
 
-    it("fails an armed renew once, before it renews anything", () => {
+    it("fails an armed announce once, before it announces anything", () => {
         const port = new FakeEditorSessionPort();
         const session = port.active();
         const failure = new Error("injected");
-        port.failNext("renew", failure);
+        port.failNext("announce", failure);
 
-        expect(() => port.renew(session)).toThrow(failure);
+        expect(() => port.announce(session)).toThrow(failure);
 
-        expect(port.renewals).toEqual([]);
-        port.renew(session);
-        expect(port.renewals).toEqual([session]);
+        expect(port.announcements).toEqual([]);
+        port.announce(session);
+        expect(port.announcements).toEqual([
+            { previous: session, current: session },
+        ]);
     });
 
     it("fails an armed step once, before it changes anything", () => {
@@ -470,7 +472,7 @@ describeEditorSessionPortContract("FakeEditorSessionPort", () => {
     const port = new FakeEditorSessionPort();
     return {
         port,
-        renewalsHeard: () => port.renewals,
+        changesHeard: () => port.announcements,
         openColorPickerRequest: (session) => {
             session.openColorRequest = "request_actor_alice";
         },

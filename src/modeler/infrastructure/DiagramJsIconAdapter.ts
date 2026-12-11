@@ -26,8 +26,7 @@ import {
 export class DiagramJsIconAdapter implements IconPort {
     private readonly sessionOwner?: EditorSessionOwner;
     private readonly fixedDiagram?: Diagram;
-    private readonly stopFollowingPromotions?: () => void;
-    private readonly stopFollowingRenewals?: () => void;
+    private readonly stopFollowingSession?: () => void;
     private readonly hostEvents: HostEventHub<
         ReturnType<typeof iconHostEventChannels>
     >;
@@ -44,15 +43,11 @@ export class DiagramJsIconAdapter implements IconPort {
             iconHostEventChannels(() => this.getIcons()),
             hostEventDebounceMs(diagram),
         );
-        this.stopFollowingPromotions = this.sessionOwner?.onPromotion(
-            (_previous, current) =>
-                this.hostEvents.sessionChanged(current.eventBus),
-        );
-        // The bus stays, but an icons.changed still pending describes the
-        // document before, which a rejected import must not announce
-        // (ADR ARC-8, ADR API-2).
-        this.stopFollowingRenewals = this.sessionOwner?.onRenewal((session) =>
-            this.hostEvents.sessionChanged(session.eventBus),
+        // Also after a redraw in place, whose bus stays: an icons.changed
+        // still pending describes the document before, which the host must
+        // not hear of after a rejected import (ADR ARC-8, ADR API-2).
+        this.stopFollowingSession = this.sessionOwner?.onSessionChanged(
+            ({ current }) => this.hostEvents.sessionChanged(current.eventBus),
         );
     }
 
@@ -193,8 +188,7 @@ export class DiagramJsIconAdapter implements IconPort {
     /** Must run before the injector is destroyed: callbacks read its services. */
     destroy(): void {
         this.hostEvents.destroy();
-        this.stopFollowingPromotions?.();
-        this.stopFollowingRenewals?.();
+        this.stopFollowingSession?.();
     }
 
     /**

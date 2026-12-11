@@ -17,10 +17,10 @@ export interface EditorSessionPortUnderTest<
 > {
     readonly port: EditorSessionPort<Session, Prepared>;
     /**
-     * Every session whose renewal reached what follows the live session,
-     * in order: the way a case observes `renew` from outside the port.
+     * Every announcement that reached what follows the live session, in
+     * order: the way a case observes `announce` from outside the port.
      */
-    readonly renewalsHeard: () => readonly Session[];
+    readonly changesHeard: () => readonly SessionChangeHeard<Session>[];
     /**
      * Opens a color-picker request for the actor `actor_alice` of a session
      * that shows the contract's story, as the user does from the context pad.
@@ -49,6 +49,15 @@ export interface EditorSessionPortUnderTest<
         failure: Error,
     ) => void;
     readonly cleanup: () => void;
+}
+
+/**
+ * What an announcement told what follows the live session: the session it
+ * followed until then, and the one it follows now.
+ */
+export interface SessionChangeHeard<Session> {
+    readonly previous: Session;
+    readonly current: Session;
 }
 
 /** The steps of holding a session still, each of which can throw (ADR ARC-8). */
@@ -695,14 +704,16 @@ export function describeEditorSessionPortContract<
                 ]);
             });
 
-            it("announces the renewal of the live session to what follows it, which keeps the same session", () => {
+            it("announces a session drawn again in place as both the session followed before and the current one, which stays active", () => {
                 const port = begin();
-                const live = showStory(port);
+                const live = port.active();
                 drawHere(port, live, story());
 
-                port.renew(live);
+                port.announce(live);
 
-                expect(underTest.renewalsHeard()).toEqual([live]);
+                expect(underTest.changesHeard()).toEqual([
+                    { previous: live, current: live },
+                ]);
                 expect(port.active()).toBe(live);
             });
 
@@ -847,15 +858,29 @@ export function describeEditorSessionPortContract<
                 ).toThrow(/is disposed/);
             });
 
-            it("renews only the active session, never one beside it or one disposed", () => {
+            it("announces a promoted session together with the session it replaced", () => {
+                const port = begin();
+                const first = port.active();
+                const candidate = drawNew(port, story());
+                port.promote(candidate);
+
+                port.announce(candidate);
+                port.dispose(first);
+
+                expect(underTest.changesHeard()).toEqual([
+                    { previous: first, current: candidate },
+                ]);
+            });
+
+            it("announces only the active session, never one beside it or one disposed", () => {
                 const port = begin();
                 const candidate = drawNew(port, story());
 
-                expect(() => port.renew(candidate)).toThrow();
+                expect(() => port.announce(candidate)).toThrow();
                 port.dispose(candidate);
-                expect(() => port.renew(candidate)).toThrow();
+                expect(() => port.announce(candidate)).toThrow();
 
-                expect(underTest.renewalsHeard()).toEqual([]);
+                expect(underTest.changesHeard()).toEqual([]);
             });
         });
 

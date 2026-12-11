@@ -124,8 +124,8 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
         this.draw(session, drawing);
     }
 
-    renew(session: EditorSession): void {
-        this.owner.renew(session);
+    announce(live: EditorSession): void {
+        this.owner.announce(live);
     }
 
     handOn(session: EditorSession): HandedOn {

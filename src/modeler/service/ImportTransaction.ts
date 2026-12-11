@@ -218,7 +218,6 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         } catch (applyFailure) {
             return this.redraw(ready, applyFailure);
         }
-        this.reportFailureOf(() => this.ports.sessions.renew(live));
         return { path: "inPlace", live };
     }
 
@@ -261,7 +260,6 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
             );
         }
         this.restoreStateOf(live, previous.state);
-        this.reportFailureOf(() => this.ports.sessions.renew(live));
         return { path: "redrawn", live, error: applyFailure };
     }
 
@@ -312,6 +310,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         // The live session has changed, so every step is guarded on its own:
         // one failure must not skip publishing or disposal (ADR ARC-6).
         this.invalidateWorkOf(previous);
+        this.reportFailureOf(() => this.ports.sessions.announce(live));
         this.reportFailureOf(() => hostSubscriptions.sessionChanged(live));
         this.reportFailureOf(() => replay.sessionChanged(live));
         // Published once the host listens to the live session, so it
@@ -336,6 +335,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         const { previous, candidate } = rehearsed;
         const { hostSubscriptions, replay } = this.ports;
         if (live !== previous) this.invalidateWorkOf(previous);
+        this.reportFailureOf(() => this.ports.sessions.announce(live));
         this.reportFailureOf(() => hostSubscriptions.sessionChanged(live));
         this.reportFailureOf(() => replay.sessionChanged(live));
         this.resumeOn(live, suspended);
