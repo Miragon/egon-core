@@ -240,7 +240,7 @@ describe("canvas label editing", () => {
             .poll(() =>
                 Array.from(
                     modeler!.container.querySelectorAll(
-                        "#autocomplete-list > div",
+                        ".autocomplete-items > div",
                     ),
                 ).map((item) => item.textContent),
             )
@@ -277,7 +277,7 @@ describe("canvas label editing", () => {
         editor = await openInlineEditor(modeler, actor);
         await userEvent.type(editor, "Al");
         expect(
-            modeler.container.querySelector("#autocomplete-list"),
+            modeler.container.querySelector(".autocomplete-items"),
         ).toBeNull();
         await userEvent.keyboard("{Enter}");
         expect(actor.businessObject.name).toBe("Al");
@@ -310,7 +310,7 @@ describe("canvas label editing", () => {
             .poll(() =>
                 Array.from(
                     modeler!.container.querySelectorAll(
-                        "#autocomplete-list > div",
+                        ".autocomplete-items > div",
                     ),
                 ).map((item) => item.textContent),
             )
@@ -318,13 +318,13 @@ describe("canvas label editing", () => {
 
         const items = Array.from(
             modeler.container.querySelectorAll<HTMLElement>(
-                "#autocomplete-list > div",
+                ".autocomplete-items > div",
             ),
         );
         const payloadItem = items.find((item) => item.textContent === payload)!;
         expect(payloadItem.childElementCount).toBe(0);
         expect(
-            modeler.container.querySelector("#autocomplete-list img"),
+            modeler.container.querySelector(".autocomplete-items img"),
         ).toBeNull();
         expect(probeWindow.__egonLabelProbe).toBe(0);
 

@@ -30,7 +30,7 @@ import {
     restoreContentSelection,
 } from "./contentSelection";
 
-export function focusElement(element: HTMLDivElement) {
+export function focusElement(element: HTMLElement) {
     // Deferred as a workaround: after a host (Angular) dialog opened, a
     // synchronous focus is lost. The root cause is unknown.
     setTimeout(() => element.focus(), 0);
@@ -123,12 +123,9 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
                 return;
             }
             if (!is(element, ElementTypes.ACTIVITY)) {
+                // Its `directEditing.activate` listener focuses the editor.
                 this.activateDirectEdit(element);
             }
-            const editingBox = document.getElementsByClassName(
-                "djs-direct-editing-content",
-            );
-            focusElement(editingBox.item(0) as HTMLDivElement);
         });
     }
 
@@ -340,12 +337,10 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
     }
 
     private createAutocomplete(element: Element) {
-        const editingBox = document.getElementsByClassName(
-            "djs-direct-editing-content",
-        );
-        focusElement(editingBox.item(0) as HTMLDivElement);
+        const editingBox = this.editorContent();
+        focusElement(editingBox);
         createAutocompleteForEdit(
-            editingBox[0] as HTMLElement,
+            editingBox,
             this.labelDictionaryService.getUniqueWorkObjectNames(),
             element,
             this.eventBus,

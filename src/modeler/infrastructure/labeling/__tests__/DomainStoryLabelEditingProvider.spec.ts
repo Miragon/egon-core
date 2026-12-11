@@ -180,17 +180,8 @@ describe("DomainStoryLabelEditingProvider.activate", () => {
 });
 
 describe("DomainStoryLabelEditingProvider create.end", () => {
-    /** A real node, so `focusElement`'s timer does not call `.focus()` on null. */
-    function withEditingBoxInDom() {
-        const box = document.createElement("div");
-        box.className = "djs-direct-editing-content";
-        document.body.appendChild(box);
-        return () => box.remove();
-    }
-
     function fireCreateEnd(hints?: Record<string, unknown>) {
         const { eventBus, directEditing } = setup();
-        const removeBox = withEditingBoxInDom();
 
         capturedHandler(
             eventBus,
@@ -200,7 +191,6 @@ describe("DomainStoryLabelEditingProvider create.end", () => {
             context: { canExecute: true, hints },
         });
 
-        removeBox();
         return directEditing;
     }
 
