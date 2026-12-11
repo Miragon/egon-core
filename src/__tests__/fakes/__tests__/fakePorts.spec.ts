@@ -232,20 +232,22 @@ describe("FakeEditorSessionPort", () => {
 
         const prepared = port.importer(port.active()).prepare(input);
 
-        expect(prepared.removedConnections).toEqual([{ id: "dangling" }]);
         expect(
-            prepared.document.domainStory.businessObjects.map(
-                (record) => (record as { id: string }).id,
+            prepared.removedConnections.map((removed) => removed.id),
+        ).toEqual(["dangling"]);
+        expect(
+            [...prepared.elements, ...prepared.connections].map(
+                (prepared) => prepared.id,
             ),
         ).toEqual(["alice", "ticket", "buys"]);
         expect(port.active().story).toBeUndefined();
     });
 
-    it("rejects a document without a list of elements", () => {
+    it("rejects a document that is no story document", () => {
         const port = new FakeEditorSessionPort();
 
         expect(() => port.importer(port.active()).prepare({} as never)).toThrow(
-            new TypeError("The document is not a story document"),
+            "Unrecognized domain story file",
         );
     });
 
