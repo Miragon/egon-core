@@ -39,12 +39,8 @@ interface Rehearsed<Session, Prepared> {
     /** The session that was live when the import started. */
     readonly previous: Session;
     readonly candidate: Session;
+    /** Drawn in the candidate, and again in place (ADR ARC-8). */
     readonly prepared: Prepared;
-    /**
-     * The document the candidate was drawn from. A prepared story is drawn
-     * once, so a draw into another session prepares it again from this.
-     */
-    readonly document: DomainStoryDocument;
 }
 
 /** What holding the live session still left behind. */
@@ -73,9 +69,10 @@ interface PreviousDocument {
 /** A rehearsal that the live session is ready to receive in place. */
 interface ReadyToApply<Prepared> {
     readonly previous: PreviousDocument;
-    /** The rehearsed document, prepared again for the live session. */
-    readonly prepared: Prepared;
-    /** The previous document, prepared for a redraw in the live session. */
+    /**
+     * The previous document, prepared for a redraw in the live session and
+     * for the last fallback.
+     */
     readonly preparedPrevious: Prepared;
 }
 
@@ -172,7 +169,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
             this.letGo([candidate]);
             throw error;
         }
-        return { previous, candidate, prepared, document };
+        return { previous, candidate, prepared };
     }
 
     /**
@@ -205,9 +202,11 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         { heldStill, suspended }: Stillness,
     ): Ending<Session> {
         try {
-            const ready = heldStill ? this.readyToApply(rehearsed) : undefined;
+            const ready = heldStill
+                ? this.readyToApply(rehearsed.previous)
+                : undefined;
             return ready
-                ? this.applyInPlace(rehearsed.previous, ready)
+                ? this.applyInPlace(rehearsed, ready)
                 : this.swap(rehearsed.candidate);
         } catch (error) {
             this.resumeOn(this.ports.sessions.active(), suspended);
@@ -220,13 +219,10 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
      * `undefined` when the import is not applied in place. The rest of a
      * running command would act on elements the clear removed (ADR ARC-8).
      * Nothing here changes the live session, so the swap is still open. The
-     * previous document is prepared here too, so a snapshot that cannot be
+     * previous document is prepared here, so a snapshot that cannot be
      * drawn again is found before the clear.
      */
-    private readyToApply({
-        previous: live,
-        document,
-    }: Rehearsed<Session, Prepared>): ReadyToApply<Prepared> | undefined {
+    private readyToApply(live: Session): ReadyToApply<Prepared> | undefined {
         const { sessions, errors } = this.ports;
         try {
             if (sessions.commandStack(live).isRunning()) return undefined;
@@ -238,11 +234,11 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
                 viewport: sessions.viewport(live).get(),
                 state: sessions.storyState(live).read(),
             };
-            const importer = sessions.importer(live);
             return {
                 previous,
-                prepared: importer.prepare(document),
-                preparedPrevious: importer.prepare(previous.document),
+                preparedPrevious: sessions
+                    .importer(live)
+                    .prepare(previous.document),
             };
         } catch (error) {
             errors.report(error);
@@ -251,11 +247,11 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
     }
 
     private applyInPlace(
-        live: Session,
+        { previous: live, prepared }: Rehearsed<Session, Prepared>,
         ready: ReadyToApply<Prepared>,
     ): Ending<Session> {
         try {
-            this.draw(live, ready.previous.hostRegistrations, ready.prepared);
+            this.draw(live, ready.previous.hostRegistrations, prepared);
         } catch (applyFailure) {
             return this.redraw(live, ready, applyFailure);
         }
@@ -294,7 +290,12 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         try {
             this.draw(live, previous.hostRegistrations, preparedPrevious);
         } catch (redrawFailure) {
-            return this.rebuild(previous, applyFailure, redrawFailure);
+            return this.rebuild(
+                previous,
+                preparedPrevious,
+                applyFailure,
+                redrawFailure,
+            );
         }
         this.restoreStateOf(live, previous.state);
         this.reportFailureOf(() => this.ports.sessions.renew(live));
@@ -308,6 +309,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
      */
     private rebuild(
         previous: PreviousDocument,
+        preparedPrevious: Prepared,
         applyFailure: unknown,
         redrawFailure: unknown,
     ): Rejection<Session> {
@@ -318,10 +320,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
             sessions
                 .iconCatalog(rebuilt)
                 .restoreHostRegistrations(previous.hostRegistrations);
-            // A prepared story is drawn only once, so the snapshot is
-            // prepared again.
-            const importer = sessions.importer(rebuilt);
-            importer.materialize(importer.prepare(previous.document));
+            sessions.importer(rebuilt).materialize(preparedPrevious);
             if (previous.viewport)
                 sessions.viewport(rebuilt).set(previous.viewport);
             sessions.promote(rebuilt);

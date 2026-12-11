@@ -368,7 +368,12 @@ instance anyway, so clients contaminated each other.
   returns the EGN version it read and the connections the import repair
   dropped, taken from the prepared story, and the collaborative engine takes
   its import data from that return value instead of listening for the
-  repair
+  repair; 2026-12-11 the session port draws a copy of a prepared story, so
+  one prepared story can be drawn into any number of sessions and the
+  import prepares each document once, because the rule that a prepared
+  story is drawn only once was a fact every caller of the port had to
+  know, and the in-memory session port checked it while the diagram-js
+  one did not
 - Enforced by: architecture rule T ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `AtomicImport.browser.spec.ts`
@@ -493,9 +498,11 @@ change the public surface.
   `AtomicImport.browser.spec.ts` proves the same against real diagram-js.
 - A `ModelerPort` that a host passes to `EgonClient.create` does not run
   through `ImportTransaction`.
-- The rehearsal keeps the document, because a prepared story is drawn only
-  once, and the import clears the live session only when the gesture was
-  cancelled and the interaction suspended. A rejection after the import
+- The import prepares each document once. The session port draws a copy
+  of a prepared story, so the rehearsed one is drawn again in place, and
+  the previous document, prepared before the clear, serves both the redraw
+  and the last fallback. The import clears the live session only when the
+  gesture was cancelled and the interaction suspended. A rejection after the import
   changed or replaced the live session publishes neither the commit nor
   the repair. It still drops the host deliveries the attempt scheduled and
   moves the replay to the session live afterwards, because the clear
@@ -711,7 +718,11 @@ functions to objects that protect an invariant.
   version, because the core keeps no dirty flag any more
   ([API-6](public-api.md#api-6)); 2026-12-11 the apply in place, its
   fallbacks and the swap are steps of `ImportTransaction` itself, no longer
-  a promotion strategy ([ARC-6](#arc-6)); what an import does is unchanged
+  a promotion strategy ([ARC-6](#arc-6)); what an import does is unchanged;
+  2026-12-11 the rehearsed document is no longer prepared a second time
+  before the clear, because the session port draws a copy of a prepared
+  story ([ARC-6](#arc-6)), so its failure no longer sends an import to the
+  swap
 - Enforced by: `InPlaceImport.browser.spec.ts` (through `EgonClient`),
   `CollaborativeKeys.browser.spec.ts`,
   `DiagramJsCollaborativeEngine.browser.spec.ts` and the conformance kit's
@@ -819,8 +830,7 @@ listener with the elements it started on.
 - An import also takes the swap when the live session could not be held
   still, because cancelling the gesture or suspending the interaction
   threw, when the command stack cannot be read, and when the snapshot of
-  the previous document, the second preparation of the rehearsed one or
-  the preparation of the previous one fails. Each of these is a failure
+  the previous document or its preparation fails. Each of these is a failure
   inside the core or an extension module, found before anything changed.
   The swap is what such an import did before ARC-8, so the import goes on
   as it did; a rejection would fail an import the host could not avoid

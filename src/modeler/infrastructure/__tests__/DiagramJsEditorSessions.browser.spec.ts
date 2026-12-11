@@ -201,6 +201,29 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
         ]);
     });
 
+    it("draws one prepared story into two sessions that share no element record", () => {
+        const { port, live } = begin({ showStory: false });
+        const prepared = port.importer(live).prepare(STORY);
+        const candidate = port.createCandidate();
+        port.importer(candidate).materialize(prepared);
+        port.importer(live).materialize(prepared);
+
+        candidate.diagram
+            .get<{ updateLabel(element: Shape, label: string): void }>(
+                "modeling",
+            )
+            .updateLabel(actorOf(candidate), "Bob");
+
+        const alice = port
+            .exporter(live)
+            .createDocument()
+            .domainStory.businessObjects.find(
+                (record) => (record as { id: string }).id === "actor_alice",
+            );
+        expect(alice).toMatchObject({ name: "Alice" });
+        port.dispose(candidate);
+    });
+
     it("cancels a held move, which then moves nothing at its release", () => {
         const { port, live } = begin();
         const actor = actorOf(live);
