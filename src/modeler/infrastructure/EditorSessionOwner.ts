@@ -17,11 +17,6 @@ export interface EditorSession {
     readonly stagingHost?: HTMLDivElement;
 }
 
-type PromotionListener = (
-    previous: EditorSession,
-    current: EditorSession,
-) => void;
-
 /** What an announcement tells what follows the live session. */
 export interface SessionChange {
     /**
@@ -69,7 +64,6 @@ export class EditorSessionOwner {
     private readonly candidates = new WeakSet<EditorSession>();
     private readonly disposed = new WeakSet<EditorSession>();
     private readonly sessionIds = new Ids();
-    private readonly promotionListeners = new Set<PromotionListener>();
     private readonly sessionChangeListeners = new Set<SessionChangeListener>();
     /** The session announced last, or the first active one. */
     private announced: EditorSession;
@@ -92,11 +86,6 @@ export class EditorSessionOwner {
 
     getActiveDiagram(): Diagram {
         return this.active.diagram;
-    }
-
-    onPromotion(listener: PromotionListener): () => void {
-        this.promotionListeners.add(listener);
-        return () => this.promotionListeners.delete(listener);
     }
 
     /**
@@ -188,7 +177,10 @@ export class EditorSessionOwner {
         }
     }
 
-    /** Atomically make a fully materialized candidate the active session. */
+    /**
+     * Atomically make a fully materialized candidate the active session.
+     * What follows the live session hears of it only from `announce`.
+     */
     promote(candidate: EditorSession): EditorSession {
         // A session promoted before keeps its staging element's reference,
         // and a disposed one has no canvas left to move.
@@ -227,13 +219,6 @@ export class EditorSessionOwner {
         this.active = candidate;
         this.candidates.delete(candidate);
 
-        this.promotionListeners.forEach((listener) => {
-            try {
-                listener(previous, candidate);
-            } catch (error) {
-                reportPostCommitError(error);
-            }
-        });
         candidate.stagingHost.remove();
         // The canvas left the staging element for the host's container, which
         // may differ in size or have none; the swap has happened.
@@ -280,7 +265,6 @@ export class EditorSessionOwner {
     }
 
     destroy(reportCleanupError?: (error: unknown) => void): void {
-        this.promotionListeners.clear();
         this.sessionChangeListeners.clear();
         this.release(this.active, reportCleanupError);
     }

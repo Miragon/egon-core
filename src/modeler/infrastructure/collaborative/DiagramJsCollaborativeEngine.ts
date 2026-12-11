@@ -46,9 +46,9 @@ export interface CollaborativeEngineOptions {
  * the same default color picker, plus a story change delivered synchronously
  * from the command stack and from icon-set edits (ADR ICO-6) instead of
  * through `story.changed`'s debounce. Its elements, selection and gestures
- * are those of the active editor session, and follow a promotion
- * (ADR ARC-6), which ADR ARC-8 keeps for its last fallback and for an import
- * inside a running command.
+ * are those of the active editor session, and move with the announcement of
+ * a promoted session (ADR ARC-6), which ADR ARC-8 keeps for its last
+ * fallback and for an import inside a running command.
  */
 export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     readonly extensionPorts: CollaborativeExtensionPorts;
@@ -58,7 +58,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     private readonly storyListeners = new Set<() => void>();
     private readonly selectionListeners = new Set<() => void>();
     private readonly gestureListeners = new Set<(running: boolean) => void>();
-    private readonly stopFollowingPromotions: () => void;
+    private readonly stopFollowingAnnouncements: () => void;
     private stopFollowingSession: () => void;
     private importing = false;
     private selectionReportWaits = false;
@@ -95,9 +95,12 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         );
         // An import that takes the swap or the last fallback replaces the
         // session, and with it the command stack, the selection and the
-        // gesture tracker (ADR ARC-8).
-        this.stopFollowingPromotions = sessionOwner.onPromotion(
-            (previous, current) => {
+        // gesture tracker (ADR ARC-8). A redraw in place keeps all three,
+        // and its clear reported the selection already, so a selection
+        // that was empty is not reported again.
+        this.stopFollowingAnnouncements = sessionOwner.onSessionChanged(
+            ({ previous, current }) => {
+                if (previous === current) return;
                 this.stopFollowingStoryChanges(previous.eventBus);
                 this.followStoryChanges(current.eventBus);
                 this.moveToSession(previous, current);
@@ -193,7 +196,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     }
 
     destroy(reportCleanupError?: (error: unknown) => void): void {
-        this.stopFollowingPromotions();
+        this.stopFollowingAnnouncements();
         this.stopFollowingSession();
         this.selectionListeners.clear();
         this.gestureListeners.clear();
@@ -266,7 +269,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     /**
      * An import applied in place empties the selection while it clears the
      * canvas (ADR ARC-8). The change is reported once the import has drawn
-     * the story, for the reasons a promotion reports it then.
+     * the story, for the reasons a promoted session reports it then.
      */
     private readonly reportSelectionChanged = (): void => {
         if (!this.importing) {

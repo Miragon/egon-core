@@ -431,11 +431,19 @@ instance anyway, so clients contaminated each other.
   the import carries no follower ports any more, because it moved them
   itself through two ports of its own at the moment it already announced;
   the color-picker request of the previous session is still cancelled
-  before the announcement, so the host hears it close
+  before the announcement, so the host hears it close; 2026-12-11 the
+  collaborative engine follows the announcement too and moves only when it
+  names a session other than the one before, and `EditorSessionOwner` no
+  longer tells anyone of a promotion, because the engine was the last to
+  move inside the promotion; a redraw in place still leaves the engine
+  where it is, so a selection that was empty is not reported again
+  ([ARC-8](#arc-8)); every follower of the live session now hears one
+  signal at one moment
 - Enforced by: architecture rule T ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `editorSessionPortContract.ts` (against both session
-  ports), `AtomicImport.browser.spec.ts`
+  ports), `EditorSessionOwner.browser.spec.ts` (one case per follower of
+  the announcement), `AtomicImport.browser.spec.ts`
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -504,8 +512,9 @@ as still only when every step succeeded and no command runs. After it:
 1. Subscriptions follow the live event bus, which an import applied in
    place keeps. The import announces the live session for that once, after
    the previous session's work expired, also on a rejection after a
-   change; a swap that fails announces nothing. The host's subscriptions
-   and the replay hear the announcement from `EditorSessionOwner`.
+   change; a swap that fails announces nothing. The host's subscriptions,
+   the replay and the collaborative engine hear the announcement from
+   `EditorSessionOwner`, and nothing else tells them of a promotion.
 2. Pending deliveries that no longer apply are cancelled.
 3. Public notifications are published.
 4. The suspended label editor or activity popup is reopened, uncommitted,

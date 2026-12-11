@@ -15,6 +15,7 @@ import { HOST_EVENT_DEBOUNCE_CONFIG } from "../../../shared/infrastructure/debou
 import { DiagramJsEditorSessions } from "../DiagramJsEditorSessions";
 import { DiagramJsIconAdapter } from "../DiagramJsIconAdapter";
 import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
+import { DiagramJsCollaborativeEngine } from "../collaborative/DiagramJsCollaborativeEngine";
 import {
     EditorSessionOwner,
     type EditorSession,
@@ -487,6 +488,83 @@ describe("EditorSessionOwner announcing to what follows a modeler's live session
                 [expect.objectContaining({ active: false, showGroups: true })],
             ]);
         });
+    });
+});
+
+describe("EditorSessionOwner announcing to the collaborative engine", () => {
+    let container: HTMLElement | undefined;
+    let engine: DiagramJsCollaborativeEngine | undefined;
+    let owner: EditorSessionOwner | undefined;
+    let replaced: EditorSession[] = [];
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        replaced.forEach((session) => owner?.dispose(session));
+        replaced = [];
+        engine?.destroy();
+        container?.remove();
+        engine = undefined;
+        owner = undefined;
+        container = undefined;
+    });
+
+    function mount(): {
+        owner: EditorSessionOwner;
+        storyChanged: ReturnType<typeof vi.fn>;
+        selectionChanged: ReturnType<typeof vi.fn>;
+    } {
+        container = document.createElement("div");
+        container.style.width = "800px";
+        container.style.height = "600px";
+        document.body.appendChild(container);
+        const sessionOwner = vi.spyOn(
+            DiagramJsModelerAdapter.prototype,
+            "getSessionOwner",
+        );
+        engine = new DiagramJsCollaborativeEngine(container, {
+            undoRedoKeys: true,
+        });
+        owner = sessionOwner.mock.results[0]!.value as EditorSessionOwner;
+        const storyChanged = vi.fn();
+        engine.onStoryChanged(storyChanged);
+        const selectionChanged = vi.fn();
+        engine.onSelectionChanged(selectionChanged);
+        return { owner, storyChanged, selectionChanged };
+    }
+
+    function promoteNew(subject: EditorSessionOwner): EditorSession {
+        const candidate = subject.createCandidate();
+        replaced.push(subject.promote(candidate));
+        return candidate;
+    }
+
+    it("moves to a promoted session once it is announced, not at the promotion, and reports the emptied selection then", () => {
+        const { owner, storyChanged, selectionChanged } = mount();
+        const first = owner.getActiveSession();
+        const second = promoteNew(owner);
+
+        second.eventBus.fire("commandStack.changed", {});
+        expect(storyChanged).not.toHaveBeenCalled();
+        expect(selectionChanged).not.toHaveBeenCalled();
+
+        owner.announce(second);
+        expect(selectionChanged).toHaveBeenCalledTimes(1);
+        first.eventBus.fire("commandStack.changed", {});
+        expect(storyChanged).not.toHaveBeenCalled();
+
+        second.eventBus.fire("commandStack.changed", {});
+        expect(storyChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it("stays on a session drawn again in place once it is announced, and reports no selection again (ADR ARC-8)", () => {
+        const { owner, storyChanged, selectionChanged } = mount();
+        const live = owner.getActiveSession();
+
+        owner.announce(live);
+        expect(selectionChanged).not.toHaveBeenCalled();
+
+        live.eventBus.fire("commandStack.changed", {});
+        expect(storyChanged).toHaveBeenCalledTimes(1);
     });
 });
 
