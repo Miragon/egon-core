@@ -20,6 +20,8 @@ shared harness and the code it exercises (ADR ARC-2).
   and its caller chooses between two (ADR ENG-4).
 - Keep module scope to pure functions and frozen configuration (ADR ARC-5,
   rule H).
+- Type nothing as `any`: use a domain type, or `unknown` with a narrowing
+  guard (ADR ARC-9, rule N).
 - Start every behaviour change with a failing spec, and a bug fix with its
   regression test (ADR TST-5).
 - Specs are unit tier and use no test doubles. Expected values come from a

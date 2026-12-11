@@ -15,7 +15,8 @@ shared harness and the code it exercises (ADR ARC-2).
   `iconSet/service/index.ts` and `story/service/importModule.ts`
   (ADR ARC-1, architecture rule E).
 - In `modeler/service/`, import no package. The only exception is didi types
-  in `EgonClient.ts` (ADR ARC-1, rule D).
+  in `EgonClient.ts` (ADR ARC-1, rule D). Every other service layer adds no
+  package import either; its frozen list only shrinks (ADR ARC-9, rule Q).
 - Import another feature only through its `domain/**` or its `service` barrel
   (ADR ARC-1, rule F).
 - Notation policy and pure geometry belong in the domain, not here

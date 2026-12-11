@@ -153,7 +153,7 @@ A written file follows these element-level rules:
   had been the order of statements in a service and the text merge and a
   test double restated it; the parser lives in `story/domain` too
   ([DOC-1](#doc-1))
-- Enforced by: rule N in `src/architecture.spec.ts` (only
+- Enforced by: rule S in `src/architecture.spec.ts` (only
   `storyDocumentPreparation.ts` imports `egnParser`, `importRepair` and
   `groupNesting`), `storyDocumentPreparation.spec.ts`,
   `importRepair.spec.ts`, `groupNesting.spec.ts` and `egnParser.spec.ts`
