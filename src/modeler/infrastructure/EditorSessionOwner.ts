@@ -171,27 +171,28 @@ export class EditorSessionOwner {
                 previous.iconStyleElement,
             );
             this.container.insertBefore(candidateCanvas, previousCanvas);
-            candidate.iconStyleElement.media = "";
-            this.active = candidate;
-
-            this.promotionListeners.forEach((listener) => {
-                try {
-                    listener(previous, candidate);
-                } catch (error) {
-                    reportPostCommitError(error);
-                }
-            });
-            candidate.stagingHost.remove();
         } catch (error) {
-            this.active = previous;
+            // Only the moves can fail, and before them nothing but the live
+            // stylesheet changed: the candidate's stays out of effect from
+            // its creation on.
             previous.iconStyleElement.media = previousMedia;
-            candidate.iconStyleElement.media = "not all";
             candidate.stagingHost.append(
                 candidate.iconStyleElement,
                 candidateCanvas,
             );
             throw error;
         }
+        candidate.iconStyleElement.media = "";
+        this.active = candidate;
+
+        this.promotionListeners.forEach((listener) => {
+            try {
+                listener(previous, candidate);
+            } catch (error) {
+                reportPostCommitError(error);
+            }
+        });
+        candidate.stagingHost.remove();
         // The canvas left the staging element for the host's container, which
         // may differ in size or have none; the swap has happened.
         try {
