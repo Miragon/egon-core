@@ -268,18 +268,10 @@ export class DomainStoryUpdater extends CommandInterceptor {
             });
 
             if (source) {
-                if (!businessObject.source) {
-                    assign(businessObject, { source: source.id });
-                } else {
-                    businessObject.source = source.id;
-                }
+                businessObject.source = source.id;
             }
             if (target) {
-                if (!businessObject.target) {
-                    assign(businessObject, { target: target.id });
-                } else {
-                    businessObject.target = target.id;
-                }
+                businessObject.target = target.id;
             }
         };
     }

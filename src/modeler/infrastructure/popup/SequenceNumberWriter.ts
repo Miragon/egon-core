@@ -38,10 +38,10 @@ export class SequenceNumberWriter {
     ): void {
         const write = context as SequenceNumberWrite;
         const changes = (write.sequenceNumberChanges ??= decide());
-        const elements = changes.map((change) =>
-            change.activityId === subject.id
-                ? subject
-                : (this.elementRegistry.get(change.activityId) as Element),
+        // The registry holds the subject too, on redo as well: its command
+        // has put it on the canvas before `apply` runs.
+        const elements = changes.map(
+            (change) => this.elementRegistry.get(change.activityId) as Element,
         );
         write.sequenceNumberSubject = subject;
         write.sequenceNumberElements = elements;
