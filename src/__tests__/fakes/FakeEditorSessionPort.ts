@@ -161,13 +161,15 @@ export class FakeSession {
  * The fake exports only the icon set it drew with, without the used icons
  * the real export adds (ADR ICO-4).
  * A step armed with `failNext` throws before it changes anything; armed
- * again, it throws once more.
+ * again, it throws once more. A hook set with `beforeNext` runs before that
+ * throw.
  */
 export class FakeEditorSessionPort implements EditorSessionPort<
     FakeSession,
     PreparedStoryDocument
 > {
     private readonly failures = new InjectedFailures<FakeSessionStep>();
+    private readonly hooks = new Map<FakeSessionStep, (() => void)[]>();
     private readonly created: FakeSession[] = [];
     private readonly drawn = new WeakSet<PreparedStoryDocument>();
     private readonly renewed: FakeSession[] = [];
@@ -182,6 +184,11 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     /** The next call of `step` throws `error`, once. */
     failNext(step: FakeSessionStep, error: unknown): void {
         this.failures.failNext(step, error);
+    }
+
+    /** Runs `run` once, right before the next call of `step`, before a failure armed on that step. */
+    beforeNext(step: FakeSessionStep, run: () => void): void {
+        this.hooks.set(step, [...(this.hooks.get(step) ?? []), run]);
     }
 
     /** Every session this port made, the first active one included. */
@@ -201,12 +208,12 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     }
 
     createCandidate(): FakeSession {
-        this.failures.throwIfArmed("createCandidate");
+        this.enter("createCandidate");
         return this.newSession(true);
     }
 
     promote(candidate: FakeSession): FakeSession {
-        this.failures.throwIfArmed("promote");
+        this.enter("promote");
         if (!candidate.candidate || candidate.disposed) {
             throw new Error(
                 `${candidate.name} is not a candidate that can be promoted`,
@@ -219,7 +226,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     }
 
     dispose(session: FakeSession): void {
-        this.failures.throwIfArmed("dispose");
+        this.enter("dispose");
         if (session === this.live) {
             throw new Error(`${session.name} is active and cannot be disposed`);
         }
@@ -230,7 +237,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     }
 
     clear(session: FakeSession): void {
-        this.failures.throwIfArmed("clear");
+        this.enter("clear");
         this.requireUsable(session);
         if (session.commandRunning) {
             throw new Error(
@@ -252,7 +259,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     }
 
     renew(session: FakeSession): void {
-        this.failures.throwIfArmed("renew");
+        this.enter("renew");
         if (session !== this.live) {
             throw new Error(
                 `${session.name} is not active and cannot be renewed`,
@@ -266,14 +273,14 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     importer(session: FakeSession): SessionImporter<PreparedStoryDocument> {
         return {
             prepare: (document) => {
-                this.failures.throwIfArmed("prepare");
+                this.enter("prepare");
                 const host = session.iconCatalog.hostRegistrations();
                 return prepareStoryDocument(document, (documentIconSet) =>
                     host.resolvableIconNames(toIconSet(documentIconSet)),
                 );
             },
             materialize: (prepared) => {
-                this.failures.throwIfArmed("materialize");
+                this.enter("materialize");
                 this.requireUsable(session);
                 if (session.story) {
                     throw new Error(`${session.name} already shows a story`);
@@ -319,7 +326,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     exporter(session: FakeSession): SessionExporter {
         return {
             createDocument: () => {
-                this.failures.throwIfArmed("createDocument");
+                this.enter("createDocument");
                 const document = structuredClone(session.story ?? emptyStory());
                 return {
                     ...document,
@@ -335,11 +342,11 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     iconCatalog(session: FakeSession): SessionIconCatalog {
         return {
             readHostRegistrations: () => {
-                this.failures.throwIfArmed("readIconCatalog");
+                this.enter("readIconCatalog");
                 return session.iconCatalog.hostRegistrations();
             },
             restoreHostRegistrations: (registrations) => {
-                this.failures.throwIfArmed("restoreIconCatalog");
+                this.enter("restoreIconCatalog");
                 this.requireUsable(session);
                 session.iconCatalog = new IconCatalog(registrations);
             },
@@ -349,11 +356,11 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     viewport(session: FakeSession): SessionViewport {
         return {
             get: () => {
-                this.failures.throwIfArmed("readViewport");
+                this.enter("readViewport");
                 return session.viewport && { ...session.viewport };
             },
             set: (viewport) => {
-                this.failures.throwIfArmed("setViewport");
+                this.enter("setViewport");
                 this.requireUsable(session);
                 if (!Viewport.isShowable(viewport)) {
                     throw new TypeError(
@@ -368,15 +375,15 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     notifications(session: FakeSession): SessionNotifications {
         return {
             iconSetChanged: () => {
-                this.failures.throwIfArmed("iconSetChanged");
+                this.enter("iconSetChanged");
                 session.publish({ name: "iconSetChanged" });
             },
             importCommitted: () => {
-                this.failures.throwIfArmed("importCommitted");
+                this.enter("importCommitted");
                 session.publish({ name: "importCommitted" });
             },
             importRepaired: (removedConnections) => {
-                this.failures.throwIfArmed("importRepaired");
+                this.enter("importRepaired");
                 session.publish({
                     name: "importRepaired",
                     removedConnectionIds: removedConnections.map(
@@ -390,7 +397,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     colorPicker(session: FakeSession): SessionColorPicker {
         return {
             cancelActive: () => {
-                this.failures.throwIfArmed("cancelColorPicker");
+                this.enter("cancelColorPicker");
                 session.openColorRequest = undefined;
             },
         };
@@ -399,13 +406,13 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     interaction(session: FakeSession): SessionInteraction {
         return {
             suspend: () => {
-                this.failures.throwIfArmed("suspendInteraction");
+                this.enter("suspendInteraction");
                 const suspended = session.openInteraction;
                 session.openInteraction = undefined;
                 return suspended;
             },
             resume: (interaction) => {
-                this.failures.throwIfArmed("resumeInteraction");
+                this.enter("resumeInteraction");
                 this.requireUsable(session);
                 const element = (
                     (session.story?.domainStory.businessObjects ??
@@ -421,7 +428,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     gesture(session: FakeSession): SessionGesture {
         return {
             cancelHeld: () => {
-                this.failures.throwIfArmed("cancelGesture");
+                this.enter("cancelGesture");
                 session.heldGesture = false;
             },
         };
@@ -430,11 +437,11 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     storyState(session: FakeSession): SessionStoryState {
         return {
             read: () => {
-                this.failures.throwIfArmed("readStoryState");
+                this.enter("readStoryState");
                 return { importedVersion: session.importedVersion };
             },
             restore: ({ importedVersion }) => {
-                this.failures.throwIfArmed("restoreStoryState");
+                this.enter("restoreStoryState");
                 this.requireUsable(session);
                 session.importedVersion = importedVersion;
             },
@@ -444,10 +451,21 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     commandStack(session: FakeSession): SessionCommandStack {
         return {
             isRunning: () => {
-                this.failures.throwIfArmed("readCommandStack");
+                this.enter("readCommandStack");
                 return session.commandRunning;
             },
         };
+    }
+
+    /**
+     * `failNext` counts calls from the moment it is armed, so a hook lets a
+     * spec arm a failure after calls it does not want to count.
+     */
+    private enter(step: FakeSessionStep): void {
+        const hooks = this.hooks.get(step) ?? [];
+        this.hooks.delete(step);
+        hooks.forEach((run) => run());
+        this.failures.throwIfArmed(step);
     }
 
     private newSession(candidate: boolean): FakeSession {

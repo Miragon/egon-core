@@ -284,10 +284,10 @@ describe("LabelDictionaryService", () => {
             expect(commandStack.execute).toHaveBeenCalledWith(
                 "labels.renameBatch",
                 {
-                    updates: [
-                        { element: first, name: "receive" },
-                        { element: second, name: "send" },
-                        { element: object, name: "stored" },
+                    changes: [
+                        { elementId: "a", label: "receive" },
+                        { elementId: "b", label: "send" },
+                        { elementId: "w", label: "stored" },
                     ],
                 },
             );
@@ -393,7 +393,7 @@ describe("LabelDictionaryService", () => {
             ).toEqual(["a"]);
             expect(commandStack.execute).toHaveBeenCalledWith(
                 "labels.renameBatch",
-                { updates: [{ element: labeled, name: "x" }] },
+                { changes: [{ elementId: "a", label: "x" }] },
             );
         });
 
@@ -415,7 +415,7 @@ describe("LabelDictionaryService", () => {
             ).toEqual(["w"]);
             expect(commandStack.execute).toHaveBeenCalledWith(
                 "labels.renameBatch",
-                { updates: [{ element: empty, name: "invoice" }] },
+                { changes: [{ elementId: "w", label: "invoice" }] },
             );
         });
     });
