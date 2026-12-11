@@ -214,7 +214,10 @@ For all other adapters:
   session ([ARC-8](#arc-8)); 2026-12-10 the dirty flag is gone, because no
   host could read it and its "clean" meant "nothing changed since the
   editor session began", not "saved"; hosts track saved state themselves
-  ([API-6](public-api.md#api-6))
+  ([API-6](public-api.md#api-6)); 2026-12-11 the commands that change an
+  activity's source ask `ActivitySequence` for the sequence numbers and one
+  writer applies them, `activity.directionChange` included, which had its
+  sequence number computed before the command ([ARC-7](#arc-7))
 - Enforced by: architecture rule I; `RendererModelPurity.browser.spec.ts`
 
 **Context.** `DomainStoryRenderer` wrote to the model it painted. Some writes
@@ -244,11 +247,15 @@ previews ([EDT-2](editor-features.md#edt-2)), but never writes it.
 
 - Behavior that existed only because a repaint ran had to move somewhere
   explicit:
-    - Activity numbering is a `CommandInterceptor` on `connection.create`,
-      `connection.reconnect` and `activity.directionChange`.
-    - Missing numbers in hand-made files are filled once, on import.
-    - Any new path that changes an activity's source must also be added to
-      numbering. `popup/__tests__/ActivityNumbering.browser.spec.ts` covers this.
+    - Sequence numbers are written inside the command that changes an
+      activity's source: a `CommandInterceptor` on `connection.create` and
+      `connection.reconnect`, and the `activity.directionChange` handler.
+      Each asks `ActivitySequence` and hands the changes to
+      `SequenceNumberWriter`, which also reverts them.
+    - Missing sequence numbers in hand-made files are filled once, on import.
+    - Any new path that changes an activity's source must also ask the
+      sequence. `popup/__tests__/ActivityNumbering.browser.spec.ts` covers
+      this.
 - The core keeps no dirty flag. Whether a story document is saved is the
   host's to track, through `story.changed` or by comparing the export with
   what it saved last ([API-6](public-api.md#api-6)).

@@ -6,8 +6,8 @@ import { DomainStoryUpdateHandler } from "./DomainStoryUpdateHandler";
 
 export default {
     // `DomainStoryPopup` provides `domainStoryNumberingRegistry` for
-    // `ActivityChangedHandler`; command handlers are created lazily, so a missing
-    // provider would only throw at the first `activity.changed`.
+    // `ActivityChangedHandler` and `sequenceNumberWriter` for both activity
+    // handlers.
     __depends__: [
         DomainStoryModeling,
         DomainStoryPopup,
