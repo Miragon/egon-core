@@ -1615,29 +1615,38 @@ describe("architecture", () => {
     describe("only DomainStoryUpdater moves an element between containers", () => {
         const applier =
             "src/modeler/infrastructure/updater/DomainStoryUpdater.ts";
-        const membershipMove = /\.\s*move(?:Shape|Connection)\s*\(/;
+        // The modeling calls and the commands behind them: either path moves
+        // an element into another container.
+        const membershipMove =
+            /\.\s*(?:move(?:Shape|Connection|Elements)\s*\(|execute\s*\(\s*["'`](?:shape|connection|elements)\.move["'`])/;
 
         it.each([
             "this.modeling.moveShape(member, NO_MOVE, group)",
             "modeling.moveConnection(link, delta, background)",
             "this.modeling\n    .moveShape(member, NO_MOVE)",
             "modeling.moveShape (shape, delta)",
+            "modeling.moveElements([shape], delta, group)",
+            "this.modeling\n    .moveElements(members, NO_MOVE, background)",
+            "commandStack.execute('shape.move', context)",
+            'this.commandStack.execute(\n    "elements.move",\n    context,\n)',
+            "commandStack.execute(`connection.move`, context)",
         ])("rejects %j", (code) => {
             expect(membershipMove.test(code)).toBe(true);
         });
 
         it.each([
-            "modeling.moveElements([shape], delta, group)",
             "function moveShape(shape: Shape) {}",
             "this.moveShapeBy(shape)",
-            "commandStack.execute('shape.move', context)",
+            'this.preExecute("elements.move", (event) => land(event))',
+            'eventBus.on("commandStack.shape.move.postExecute", fn)',
+            'commandStack.execute("shape.resize", context)',
         ])("allows %j", (code) => {
             expect(membershipMove.test(code)).toBe(false);
         });
 
         // The whole file, not line by line, so a Prettier-wrapped call is
         // caught too.
-        it("no other infrastructure file calls moveShape or moveConnection", () => {
+        it("no other infrastructure file moves an element", () => {
             const offenders = listSourceFiles()
                 .filter((file) => file.includes("/infrastructure/"))
                 .filter((file) => file !== applier)

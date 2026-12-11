@@ -542,8 +542,9 @@ change the public surface.
   an element between containers
 - Enforced by: architecture rule M (the rule that an activity is numbered
   when it starts at an actor is written once); architecture rule U (only
-  `DomainStoryUpdater` calls `moveShape` or `moveConnection` in
-  infrastructure); the per-file mutation gate ([TST-4](testing.md#tst-4))
+  `DomainStoryUpdater` calls `moveShape`, `moveConnection` or
+  `moveElements`, or executes a `shape.move`, `connection.move` or
+  `elements.move` command, in infrastructure); the per-file mutation gate ([TST-4](testing.md#tst-4))
 
 **Context.** The domain layers were a functional core of interfaces and free
 functions, and no domain object owned an invariant. An architecture review
