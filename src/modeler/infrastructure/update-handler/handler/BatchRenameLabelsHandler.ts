@@ -1,21 +1,30 @@
 import type { CommandContext } from "diagram-js/lib/command/CommandStack";
+import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { Element } from "diagram-js/lib/model/Types";
 
-import type { ResolvedLabelRename } from "../../../../labelDictionary/domain/LabelDictionary";
+import type { LabelChange } from "../../../../labelDictionary/domain/labeledElement";
 import { DomainStoryModeling } from "../../modeling/DomainStoryModeling";
 
 /** Groups existing label-update commands into one undo/redo action. */
 export class BatchRenameLabelsHandler {
-    static $inject: string[] = ["modeling"];
+    static $inject: string[] = ["modeling", "elementRegistry"];
 
-    constructor(private readonly modeling: DomainStoryModeling) {}
+    constructor(
+        private readonly modeling: DomainStoryModeling,
+        private readonly elementRegistry: ElementRegistry,
+    ) {}
 
     preExecute(context: CommandContext): void {
-        for (const update of context.updates as readonly ResolvedLabelRename[]) {
-            this.modeling.updateLabel(
-                update.element as unknown as Element,
-                update.name,
-            );
+        // Every id resolves before the first write, so an unknown one leaves
+        // no half-applied rename behind.
+        const updates = (context.changes as readonly LabelChange[]).map(
+            ({ elementId, label }) => ({
+                element: this.elementOf(elementId),
+                label,
+            }),
+        );
+        for (const { element, label } of updates) {
+            this.modeling.updateLabel(element, label);
         }
     }
 
@@ -25,5 +34,14 @@ export class BatchRenameLabelsHandler {
 
     revert(): never[] {
         return [];
+    }
+
+    private elementOf(elementId: string): Element {
+        const element = this.elementRegistry.get(elementId) as
+            Element | undefined;
+        if (!element) {
+            throw new Error(`No element ${elementId} to rename`);
+        }
+        return element;
     }
 }
