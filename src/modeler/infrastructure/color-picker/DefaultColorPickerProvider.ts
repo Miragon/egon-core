@@ -6,6 +6,7 @@ import type {
     ColorPickerRequest,
 } from "../../service/ColorPickerProvider";
 import { isValidHex, rgbaToHex } from "../../../shared/domain/colorConverter";
+import { DEFAULT_COLOR } from "../../../story/domain/color";
 
 interface PopoverProps {
     readonly initialColor: string;
@@ -16,7 +17,7 @@ interface PopoverProps {
 function initialHex(color: string): string {
     if (isValidHex(color)) return color;
     const converted = rgbaToHex(color);
-    return isValidHex(converted) ? converted : "#000000";
+    return isValidHex(converted) ? converted : DEFAULT_COLOR;
 }
 
 function ColorPickerPopover({ initialColor, onApply, onCancel }: PopoverProps) {

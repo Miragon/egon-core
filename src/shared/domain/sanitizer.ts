@@ -16,24 +16,6 @@ export function unsanitizeTextForSVGExport(str: string): string {
         .replaceAll("––", "--");
 }
 
-export function sanitizeForDesktop(str: string): string {
-    const map: { [key: string]: string } = {
-        "/": "",
-        "\\": "",
-        ":": "",
-        "*": "",
-        "?": "",
-        '"': "",
-        "<": "",
-        ">": "",
-        "|": "",
-    };
-    const reg = /[/\\:*?"<>|]/gi;
-    return str
-        ? sanitizeTextForSVGExport(str.replace(reg, (match) => map[match]))
-        : "";
-}
-
 /**
  * Icon names become palette/context-pad class names, and characters with CSS
  * meaning would break the selector: anything outside [a-zA-Z0-9_-] becomes "_",
