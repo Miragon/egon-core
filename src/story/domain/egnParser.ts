@@ -1,21 +1,13 @@
-import {
-    DomainStory,
-    ImportedScope,
-    UNKNOWN_EGN_VERSION,
-} from "../domain/domainStory";
-import { BusinessObject } from "../domain/businessObject";
-import { FileConfiguration } from "../../iconSet/service";
-import {
-    isActivity,
-    isConnection,
-    isDomainStoryElement,
-} from "../domain/elementPredicates";
+import { DomainStory, ImportedScope, UNKNOWN_EGN_VERSION } from "./domainStory";
+import { BusinessObject } from "./businessObject";
+import { IconSetExportConfiguration } from "./iconSet";
+import { isActivity, isConnection } from "./elementPredicates";
 import {
     copyImportedElementRecord,
     copyImportedWaypointRecord,
     readUnknownFields,
     StoryDocumentUnknownFields,
-} from "../domain/unknownFields";
+} from "./unknownFields";
 
 interface ImportRecord extends Record<string, unknown> {
     iconSet?: unknown;
@@ -54,8 +46,8 @@ interface ImportRecord extends Record<string, unknown> {
 }
 
 /**
- * Normalizes every on-disk EGN shape into one `{ iconSetConfiguration,
- * domainStory }` pair. The shapes Egon.io has written are:
+ * Normalizes every on-disk EGN shape into one `{ iconSet, domainStory }`
+ * pair. The shapes Egon.io has written are:
  *
  * - v4.0.0: `{ iconSet, domainStory: { businessObjects, … } }`
  * - ≤3.0.0: `{ domain, dst: [ …elements, {info}, {version} ] }`
@@ -72,17 +64,17 @@ function isPresent(value: unknown): boolean {
 }
 
 /**
- * The icon-set configuration is the string-decoded `{ name?, actors,
+ * The icon set is the string-decoded `{ name?, actors,
  * workObjects }` object, or `undefined` for the oldest files, which carry none.
  * The unknown fields are those of every level the file has (ADR DOC-4).
  */
-export function parseExportFile(parsed: unknown): {
-    iconSetConfiguration: FileConfiguration | undefined;
+export function parseEgn(parsed: unknown): {
+    iconSet: IconSetExportConfiguration | undefined;
     domainStory: DomainStory;
     unknownFields: StoryDocumentUnknownFields;
 } {
     const iconSetRecord = readIconSetRecord(parsed);
-    const iconSetConfiguration =
+    const iconSet =
         iconSetRecord && validateIconSetConfiguration(iconSetRecord);
     const domainStory = extractDomainStory(parsed);
 
@@ -90,7 +82,7 @@ export function parseExportFile(parsed: unknown): {
     domainStory.businessObjects = validateElements(domainStory.businessObjects);
 
     return {
-        iconSetConfiguration,
+        iconSet,
         domainStory,
         unknownFields: readStoryDocumentUnknownFields(parsed, iconSetRecord),
     };
@@ -101,13 +93,6 @@ export function parseExportFile(parsed: unknown): {
  * Without `config`, the oldest files would import, and re-export, an empty icon
  * set. Older keys were written as JSON text, so strings are decoded here.
  */
-export function extractIconSetConfiguration(
-    parsed: unknown,
-): FileConfiguration | undefined {
-    const iconSetRecord = readIconSetRecord(parsed);
-    return iconSetRecord && validateIconSetConfiguration(iconSetRecord);
-}
-
 function readIconSetRecord(parsed: unknown): ImportRecord | undefined {
     const envelope = asOptionalRecord(parsed);
     const raw = envelope
@@ -122,7 +107,7 @@ function readIconSetRecord(parsed: unknown): ImportRecord | undefined {
 
 function validateIconSetConfiguration(
     configuration: ImportRecord,
-): FileConfiguration {
+): IconSetExportConfiguration {
     const name = optionalString(configuration, "name", "iconSet.name") ?? "";
     const actors = validateIconDictionary(
         configuration.actors,
@@ -144,7 +129,7 @@ function validateIconSetConfiguration(
  * @throws Error on an unknown shape: a silent empty story would let import wipe
  * the current diagram.
  */
-export function extractDomainStory(parsed: unknown): DomainStory {
+function extractDomainStory(parsed: unknown): DomainStory {
     const domainStory: DomainStory = {
         businessObjects: [],
         version: UNKNOWN_EGN_VERSION,
@@ -287,11 +272,7 @@ function unrecognizedFormatError(): Error {
 }
 
 function hasOwn(value: unknown, key: string): boolean {
-    return (
-        value != null &&
-        typeof value === "object" &&
-        Object.prototype.hasOwnProperty.call(value, key)
-    );
+    return value != null && Object.prototype.hasOwnProperty.call(value, key);
 }
 
 const RESERVED_ID_PREFIX = "__implicitroot";
@@ -361,12 +342,6 @@ function validateElements(elements: readonly unknown[]): BusinessObject[] {
                 `${elementPath}.id: reserved element id ${JSON.stringify(id)}, a name every JavaScript object already has`,
             );
         }
-        if (!isDomainStoryElement({ type })) {
-            throw new Error(
-                `${elementPath}.type: unsupported element family ${JSON.stringify(type)}`,
-            );
-        }
-
         const edge = isActivity({ type }) || isConnection({ type });
         if (!edge && !isSupportedShapeType(type)) {
             throw new Error(
@@ -556,10 +531,10 @@ function requireRecord(value: unknown, path: string): ImportRecord {
     return record;
 }
 
+/** `typeof null` is "object" too; a null value is absent. */
 function asOptionalRecord(value: unknown): ImportRecord | undefined {
-    return value !== null && typeof value === "object" && !Array.isArray(value)
-        ? (value as ImportRecord)
-        : undefined;
+    if (typeof value !== "object" || Array.isArray(value)) return undefined;
+    return (value ?? undefined) as ImportRecord | undefined;
 }
 
 function parseJson(value: string, path: string): unknown {

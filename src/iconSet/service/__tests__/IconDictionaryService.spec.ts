@@ -505,6 +505,17 @@ describe("IconDictionaryService CSS class generation", () => {
                 "Second",
             ]);
         });
+
+        it("rejects a category that is neither actor nor work object", () => {
+            const service = new IconDictionaryService(
+                new RecordingStyleSheetPort(),
+                passThroughIconSanitizer,
+            );
+
+            expect(() => service.setIconOrder("tree" as never, [])).toThrow(
+                new TypeError("Unknown icon category: tree"),
+            );
+        });
     });
 
     describe("type validation", () => {

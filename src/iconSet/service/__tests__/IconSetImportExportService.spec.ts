@@ -475,3 +475,17 @@ describe("IconSetImportExportService icon-set edits", () => {
         ]);
     });
 });
+
+describe("IconSetImportExportService a story document without an icon set", () => {
+    it("creates an empty icon set without a name", () => {
+        const service = new IconSetImportExportService(
+            new IconDictionaryService(noopStyleSheet, passThroughIconSanitizer),
+        );
+
+        const created = service.createIconSetConfiguration(undefined);
+
+        expect(created.name).toBe("");
+        expect(created.actors.keysArray()).toEqual([]);
+        expect(created.workObjects.keysArray()).toEqual([]);
+    });
+});

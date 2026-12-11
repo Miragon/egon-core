@@ -1,8 +1,8 @@
 import type { BusinessObject } from "../domain/businessObject";
+import type { IconSetExportConfiguration } from "../domain/iconSet";
 import type { Scope } from "../domain/scope";
 import type { StoryDocumentUnknownFields } from "../domain/unknownFields";
 import type { LiveWaypoint } from "../domain/waypoint";
-import type { FileConfiguration } from "../../iconSet/service";
 
 /**
  * A point whose position is validated. It reaches diagram-js with its unknown
@@ -40,7 +40,7 @@ export interface PreparedConnection {
 
 /** Everything candidate materialization needs; contains no live editor state. */
 export interface PreparedImport {
-    readonly iconSetConfiguration: FileConfiguration | undefined;
+    readonly iconSetConfiguration: IconSetExportConfiguration | undefined;
     readonly metadata: PreparedMetadata;
     readonly groups: PreparedShape[];
     readonly shapes: PreparedShape[];
