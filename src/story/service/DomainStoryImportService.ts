@@ -95,9 +95,7 @@ export class DomainStoryImportService {
 
         // After the type rename, so these classify against today's type names.
         this.importRepairService.restoreAnnotationHeights(domainStoryElements);
-        this.importRepairService.numberUnnumberedActivitiesFromActors(
-            domainStoryElements,
-        );
+        this.importRepairService.repairSequenceNumbers(domainStoryElements);
 
         validateRetainedGeometry(domainStoryElements);
 

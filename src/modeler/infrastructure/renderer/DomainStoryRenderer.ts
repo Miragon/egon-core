@@ -18,6 +18,7 @@ import {
     numberBoxDefinitions,
 } from "../../../shared/infrastructure/numbering";
 import { getIconId } from "../../../story/domain/elementTypes";
+import { shownSequenceNumber } from "../../../story/domain/activitySequence";
 import {
     isActivity,
     isActor,
@@ -582,19 +583,18 @@ export class DomainStoryRenderer extends BaseRenderer {
         parentGfx: SVGElement,
         element: Element,
         box: Box,
+        sequenceNumber: number,
     ) {
-        const semantic = element.businessObject;
-
         box.x -= 26;
         box.y -= 16;
 
-        if (semantic.number < 10) {
+        if (sequenceNumber < 10) {
             box.x += 3;
         }
 
         this.renderNumber(
             parentGfx,
-            semantic.number,
+            sequenceNumber,
             this.numberStyle(box),
             element["type"],
         );
@@ -639,21 +639,25 @@ export class DomainStoryRenderer extends BaseRenderer {
     }
 
     /**
-     * Only draws an existing number; numbers are minted and cleared by undoable
-     * commands (`DomainStoryActivityNumbering`).
+     * Only draws an existing sequence number; sequence numbers are minted and
+     * cleared by undoable commands (`DomainStoryActivityNumbering`).
      */
     private renderExternalNumber(
         parentGfx: SVGElement,
         element: Connection,
         waypoints: Point[],
     ) {
-        const semantic = element?.businessObject;
+        const shown = shownSequenceNumber(
+            element.source?.["type"],
+            element.businessObject?.number,
+        );
 
-        if (semantic?.number && isActor(element.source)) {
+        if (shown !== null) {
             this.drawActivityNumber(
                 parentGfx,
                 element,
                 numberBoxDefinitions(waypoints),
+                shown,
             );
         }
     }

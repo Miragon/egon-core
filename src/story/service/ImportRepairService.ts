@@ -6,7 +6,7 @@ import type {
 import {
     PrunedStory,
     normalizeIconNameWhitespace,
-    numberActivitiesFromActors,
+    repairSequenceNumbers,
     pruneUnreferencedConnections,
     renameLegacyWorkObjectTypes,
     repairStoryMetadata,
@@ -49,11 +49,12 @@ export class ImportRepairService {
         return useLegacyAnnotationNumberAsHeight(elements);
     }
 
-    /** Run after the prune, so a dropped activity does not reserve a number. */
-    numberUnnumberedActivitiesFromActors(
-        elements: BusinessObject[],
-    ): BusinessObject[] {
-        return numberActivitiesFromActors(elements);
+    /**
+     * Run after the prune, so a dropped activity does not reserve a sequence
+     * number.
+     */
+    repairSequenceNumbers(elements: BusinessObject[]): BusinessObject[] {
+        return repairSequenceNumbers(elements);
     }
 
     /** Repairs nothing that loses data, so nothing here is reported. */

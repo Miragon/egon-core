@@ -63,12 +63,6 @@ export class ElementRegistryService {
         return activitiesFromActors(this.getAllActivities());
     }
 
-    getActivityFromActorById(id: string): ActivityCanvasObject | undefined {
-        return this.getActivitiesFromActors().find(
-            (activity) => activity.id === id,
-        );
-    }
-
     getUsedIcons(): UsedIconList {
         const actors = this.getAllActors();
         const workObjects = this.getAllWorkObjects();
