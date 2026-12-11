@@ -24,6 +24,18 @@ type PromotionListener = (
 
 type RenewalListener = (session: EditorSession) => void;
 
+/** What an announcement tells what follows the live session. */
+export interface SessionChange {
+    /**
+     * The session announced before, which what follows has followed until
+     * now; `current` itself after a redraw in place.
+     */
+    readonly previous: EditorSession;
+    readonly current: EditorSession;
+}
+
+type SessionChangeListener = (change: SessionChange) => void;
+
 /**
  * Fires diagram teardown without allowing one faulty listener to strand the
  * listeners and DOM owned by the remaining services.
@@ -61,6 +73,9 @@ export class EditorSessionOwner {
     private readonly sessionIds = new Ids();
     private readonly promotionListeners = new Set<PromotionListener>();
     private readonly renewalListeners = new Set<RenewalListener>();
+    private readonly sessionChangeListeners = new Set<SessionChangeListener>();
+    /** The session announced last, or the first active one. */
+    private announced: EditorSession;
 
     constructor(
         private readonly container: HTMLElement,
@@ -71,6 +86,7 @@ export class EditorSessionOwner {
         private readonly colorPickerEnabled = true,
     ) {
         this.active = this.createSession();
+        this.announced = this.active;
     }
 
     getActiveSession(): EditorSession {
@@ -95,6 +111,42 @@ export class EditorSessionOwner {
     onRenewal(listener: RenewalListener): () => void {
         this.renewalListeners.add(listener);
         return () => this.renewalListeners.delete(listener);
+    }
+
+    /**
+     * Hears each announcement that the live session was replaced or drawn
+     * again in place, in the order the listeners subscribed. Returns the
+     * unsubscribe.
+     */
+    onSessionChanged(listener: SessionChangeListener): () => void {
+        this.sessionChangeListeners.add(listener);
+        return () => this.sessionChangeListeners.delete(listener);
+    }
+
+    /**
+     * Tells what follows the live session that it was replaced or drawn
+     * again in place, at the one moment the import chooses and not at the
+     * promotion, so the previous session's work can expire while the host
+     * still listens to that session (ADR ARC-6).
+     */
+    announce(session: EditorSession): void {
+        if (session !== this.active) {
+            throw new Error("Only the active editor session can be announced");
+        }
+        const change: SessionChange = {
+            previous: this.announced,
+            current: session,
+        };
+        this.announced = session;
+        // The live session has changed already, so one listener that fails
+        // must not keep the others on the session before.
+        [...this.sessionChangeListeners].forEach((listener) => {
+            try {
+                listener(change);
+            } catch (error) {
+                reportPostCommitError(error);
+            }
+        });
     }
 
     /** Empties a session in place: its canvas, injector and view stay. */
@@ -259,6 +311,7 @@ export class EditorSessionOwner {
     destroy(reportCleanupError?: (error: unknown) => void): void {
         this.promotionListeners.clear();
         this.renewalListeners.clear();
+        this.sessionChangeListeners.clear();
         this.release(this.active, reportCleanupError);
     }
 

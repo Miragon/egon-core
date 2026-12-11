@@ -12,7 +12,11 @@ import { swapOnNextImport } from "../../../__tests__/helpers/swapOnNextImport";
 import { HostIconRegistrations } from "../../../iconSet/domain/HostIconRegistrations";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import { DiagramJsEditorSessions } from "../DiagramJsEditorSessions";
-import { EditorSessionOwner, type EditorSession } from "../EditorSessionOwner";
+import {
+    EditorSessionOwner,
+    type EditorSession,
+    type SessionChange,
+} from "../EditorSessionOwner";
 
 /**
  * Promoting a candidate moves its stylesheet and canvas into the host's
@@ -20,7 +24,12 @@ import { EditorSessionOwner, type EditorSession } from "../EditorSessionOwner";
  * that was live as it was, so the user keeps seeing and editing it, and the
  * next import still runs.
  *
- * Browser tier (ADR TST-2): every case draws a story into a real canvas.
+ * What follows the live session, such as the host's subscriptions, hears
+ * from the owner once the import announces that the live session was
+ * replaced or drawn again in place (ADR ARC-6, ADR ARC-8).
+ *
+ * Browser tier (ADR TST-2): the owner builds real diagram-js sessions, and
+ * the promotion cases draw a story into a real canvas.
  */
 
 function story(title: string, prefix: string): DomainStoryDocument {
@@ -166,6 +175,133 @@ describe("EditorSessionOwner promoting a candidate", () => {
             });
         },
     );
+});
+
+describe("EditorSessionOwner announcing a change of the live session", () => {
+    let container: HTMLElement | undefined;
+    let owner: EditorSessionOwner | undefined;
+    let replaced: EditorSession[] = [];
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        replaced.forEach((session) => owner?.dispose(session));
+        replaced = [];
+        owner?.destroy();
+        container?.remove();
+        owner = undefined;
+        container = undefined;
+    });
+
+    function begin(): {
+        owner: EditorSessionOwner;
+        first: EditorSession;
+        heard: SessionChange[];
+    } {
+        container = document.createElement("div");
+        container.style.width = "800px";
+        container.style.height = "600px";
+        document.body.appendChild(container);
+        owner = new EditorSessionOwner(container, "800px", "600px");
+        const heard: SessionChange[] = [];
+        owner.onSessionChanged((change) => heard.push(change));
+        return { owner, first: owner.getActiveSession(), heard };
+    }
+
+    function promoteNew(subject: EditorSessionOwner): EditorSession {
+        const candidate = subject.createCandidate();
+        replaced.push(subject.promote(candidate));
+        return candidate;
+    }
+
+    it("announces a promoted session together with the session it replaced", () => {
+        const { owner, first, heard } = begin();
+        const second = promoteNew(owner);
+
+        owner.announce(second);
+
+        expect(heard).toEqual([{ previous: first, current: second }]);
+    });
+
+    it("announces a session drawn again in place as both the previous and the current session", () => {
+        const { owner, first, heard } = begin();
+
+        owner.announce(first);
+
+        expect(heard).toEqual([{ previous: first, current: first }]);
+    });
+
+    it("tells no one at the promotion itself", () => {
+        const { owner, heard } = begin();
+
+        promoteNew(owner);
+
+        expect(heard).toEqual([]);
+    });
+
+    it("names as the previous session the one it announced last, not the one promoted last", () => {
+        const { owner, first, heard } = begin();
+        promoteNew(owner);
+        const third = promoteNew(owner);
+
+        owner.announce(third);
+        owner.announce(third);
+
+        expect(heard).toEqual([
+            { previous: first, current: third },
+            { previous: third, current: third },
+        ]);
+    });
+
+    it("refuses to announce a session that is not active, and tells no one", () => {
+        const { owner, heard } = begin();
+        const candidate = owner.createCandidate();
+        replaced.push(candidate);
+
+        expect(() => owner.announce(candidate)).toThrow(
+            "Only the active editor session can be announced",
+        );
+
+        expect(heard).toEqual([]);
+    });
+
+    it("reports a listener that throws, and still tells the listeners after it", () => {
+        const failure = new Error("injected listener failure");
+        const reported = vi.fn();
+        vi.stubGlobal("reportError", reported);
+        const { owner, first } = begin();
+        owner.onSessionChanged(() => {
+            throw failure;
+        });
+        const later: SessionChange[] = [];
+        owner.onSessionChanged((change) => later.push(change));
+
+        owner.announce(first);
+
+        expect(reported).toHaveBeenCalledWith(failure);
+        expect(later).toEqual([{ previous: first, current: first }]);
+    });
+
+    it("tells no listener that stopped listening", () => {
+        const { owner, first, heard } = begin();
+        const stopped: SessionChange[] = [];
+        const stop = owner.onSessionChanged((change) => stopped.push(change));
+
+        stop();
+        owner.announce(first);
+
+        expect(stopped).toEqual([]);
+        expect(heard).toHaveLength(1);
+    });
+
+    it("tells no one once it is destroyed", () => {
+        const { owner: destroyed, first, heard } = begin();
+
+        destroyed.destroy();
+        owner = undefined;
+        destroyed.announce(first);
+
+        expect(heard).toEqual([]);
+    });
 });
 
 /** Counts every editor session the client builds, and those destroyed. */
