@@ -15,8 +15,12 @@ import {
 } from "../../../__tests__/helpers/testIconSet";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import { ElementTypes } from "../../../story/domain/elementTypes";
+import { prepareStoryDocument } from "../../../story/domain/storyDocumentPreparation";
 import type { DomainStoryImportService } from "../../../story/service";
-import type { IconDictionaryService } from "../../../iconSet/service";
+import type {
+    IconDictionaryService,
+    IconSetImportExportService,
+} from "../../../iconSet/service";
 import type { IconStyleSheetConfig } from "../../../iconSet/infrastructure/IconCssInjector";
 import { ELEMENT_ID_RANDOM_INDEX } from "../id-factory/DomainStoryIdFactory";
 
@@ -67,10 +71,16 @@ describe("an editor session cleared for the next story document (browser)", () =
 
     /** Draws a story document into the session, as the import does. */
     function draw(booted: TestModeler, document: DomainStoryDocument): void {
-        const importer = booted.get<DomainStoryImportService>(
-            "domainStoryImportService",
+        const icons = booted.get<IconSetImportExportService>(
+            "domainStoryIconSetImportExportService",
         );
-        importer.materialize(importer.prepare(document));
+        booted
+            .get<DomainStoryImportService>("domainStoryImportService")
+            .materialize(
+                prepareStoryDocument(document, (documentIconSet) =>
+                    icons.resolvableIconNames(documentIconSet),
+                ),
+            );
     }
 
     function iconsOf(booted: TestModeler): IconDictionaryService {

@@ -146,7 +146,19 @@ A written file follows these element-level rules:
   sequence number that kept the parallel-activities allowance is gone, and
   the cascade's cost follows the count of activities, so the bound now
   stands for the files egon.io opens and for keeping a typed number from
-  pushing the cascade far past the story
+  pushing the cascade far past the story; 2026-12-11 the parser, the
+  validation, the repairs and the resolving of group membership run in one
+  fixed order in `prepareStoryDocument` in `story/domain`, before anything
+  is drawn, and the import service only draws its result, because the order
+  had been the order of statements in a service and the text merge and a
+  test double restated it; the parser lives in `story/domain` too
+  ([DOC-1](#doc-1))
+- Enforced by: rule N in `src/architecture.spec.ts` (only
+  `storyDocumentPreparation.ts` imports `egnParser`, `importRepair` and
+  `groupNesting`), `storyDocumentPreparation.spec.ts`,
+  `importRepair.spec.ts`, `groupNesting.spec.ts` and `egnParser.spec.ts`
+  (domain), `DomainStoryImportService.browser.spec.ts`,
+  `ImportAcceptance.browser.spec.ts`
 
 **Context.** Imported files are untrusted and sometimes damaged. Activity
 edges can point at missing elements, which would hand diagram-js connections
@@ -167,7 +179,14 @@ save.
   in the editor. An unknown field is never validated and never makes an import
   fail.
 - Repair and continue instead of rejecting. The pure repair rules live in
-  `story/domain/importRepair.ts`. Import does the following:
+  `story/domain/importRepair.ts`. One domain function,
+  `prepareStoryDocument` in `story/domain/storyDocumentPreparation.ts`,
+  takes the story document as read and the icon names it may resolve to,
+  parses it, validates it, runs the repairs in one fixed order and resolves
+  group membership. It returns the prepared story document, and
+  `DomainStoryImportService` only draws it. The text merge checks a story
+  document through the same function (`assertImportable`) and keeps the
+  text unrepaired ([DOC-7](#doc-7)). Import does the following:
     - drop every connection whose source or target is not a shape in the
       file (`pruneUnreferencedConnections`)
     - sanitize icon content ([ICO-2](icons.md#ico-2))
