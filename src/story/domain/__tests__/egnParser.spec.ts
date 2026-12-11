@@ -400,6 +400,28 @@ describe("the icon set of a story document", () => {
             });
         }
     });
+
+    it("keeps an icon named `__proto__` as an icon", () => {
+        // Assigning a string to `__proto__` does nothing, so such an icon
+        // would vanish from the icon set without an error.
+        const { iconSet } = parseEgn(
+            JSON.parse(
+                '{"iconSet":{"name":"n","actors":{"__proto__":"<svg id=\\"a\\"/>"},' +
+                    '"workObjects":{"__proto__":"<svg id=\\"w\\"/>"}},"dst":[]}',
+            ),
+        );
+
+        expect(Object.keys(iconSet?.actors ?? {})).toEqual(["__proto__"]);
+        expect(Object.keys(iconSet?.workObjects ?? {})).toEqual(["__proto__"]);
+        expect(
+            Object.getOwnPropertyDescriptor(iconSet?.actors, "__proto__")
+                ?.value,
+        ).toBe('<svg id="a"/>');
+        expect(
+            Object.getOwnPropertyDescriptor(iconSet?.workObjects, "__proto__")
+                ?.value,
+        ).toBe('<svg id="w"/>');
+    });
 });
 
 describe("untrusted import validation", () => {
