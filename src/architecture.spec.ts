@@ -1583,6 +1583,30 @@ describe("architecture", () => {
             ).toEqual([preparation]);
         });
     });
+
+    // ─── T. Only the import changes the document a session shows (ADR ARC-6)
+    // The swap and the apply in place are the import's own steps, not a
+    // strategy another service may run: a second caller would show a
+    // document past the rehearsal and the import's rules for a rejection.
+    // `.clear(` alone also matches the clearing of a Set, so only a clear on
+    // the session port counts. Expecting exactly the import also proves the
+    // scan finds it.
+    describe("only the import clears, renews or promotes a session", () => {
+        const SESSION_CHANGE =
+            /\.\s*(?:renew|promote)\s*\(|\bsessions\s*\.\s*clear\s*\(/;
+
+        it("only ImportTransaction.ts calls clear, renew or promote on the session port", () => {
+            const callers = listSourceFiles().filter(
+                (file) =>
+                    isServiceFile(file) &&
+                    SESSION_CHANGE.test(readSource(file)),
+            );
+            expect(
+                callers,
+                `run an import through ImportTransaction instead (ADR ARC-6)`,
+            ).toEqual(["src/modeler/service/ImportTransaction.ts"]);
+        });
+    });
 });
 
 /** Rule F targets. Shared infrastructure leaves are for infrastructure only. */
