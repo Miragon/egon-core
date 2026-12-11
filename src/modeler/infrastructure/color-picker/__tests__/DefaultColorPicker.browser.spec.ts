@@ -13,6 +13,7 @@ import {
 } from "../../../../__tests__/helpers/createTestDiagram";
 import type { DomainStoryDocument } from "../../../../story/domain/DomainStoryDocument";
 import { aStory } from "../../../../__tests__/builders/aStory";
+import { mouseDrag, touchDrag } from "../../../../__tests__/helpers/sliderDrag";
 
 function twoGroupsStory(): DomainStoryDocument {
     const size = { width: 200, height: 150 };
@@ -64,94 +65,6 @@ function slider(dialog: HTMLElement, label: string): HTMLElement {
     return dialog.querySelector<HTMLElement>(
         `[role="slider"][aria-label="${label}"]`,
     )!;
-}
-
-function point(
-    element: HTMLElement,
-    left: number,
-    top: number,
-): { x: number; y: number } {
-    const rect = element.getBoundingClientRect();
-    return {
-        x: rect.left + rect.width * left,
-        y: rect.top + rect.height * top,
-    };
-}
-
-function mouseDrag(
-    element: HTMLElement,
-    from: { left: number; top: number },
-    to: { left: number; top: number },
-): void {
-    const start = point(element, from.left, from.top);
-    const end = point(element, to.left, to.top);
-    element.dispatchEvent(
-        new MouseEvent("mousedown", {
-            bubbles: true,
-            buttons: 1,
-            cancelable: true,
-            clientX: start.x,
-            clientY: start.y,
-        }),
-    );
-    window.dispatchEvent(
-        new MouseEvent("mousemove", {
-            bubbles: true,
-            buttons: 1,
-            cancelable: true,
-            clientX: end.x,
-            clientY: end.y,
-        }),
-    );
-    window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-}
-
-function touchDrag(
-    element: HTMLElement,
-    from: { left: number; top: number },
-    to: { left: number; top: number },
-): void {
-    const touch = (coordinates: { x: number; y: number }) =>
-        new Touch({
-            identifier: 1,
-            target: element,
-            clientX: coordinates.x,
-            clientY: coordinates.y,
-            pageX: coordinates.x,
-            pageY: coordinates.y,
-        });
-    const start = touch(point(element, from.left, from.top));
-    // Preact keeps the prop's casing when desktop Chromium does not expose
-    // ontouchstart; touch-capable browsers register the lowercase DOM event.
-    const startEvent = "ontouchstart" in element ? "touchstart" : "TouchStart";
-    element.dispatchEvent(
-        new TouchEvent(startEvent, {
-            bubbles: true,
-            cancelable: true,
-            changedTouches: [start],
-            targetTouches: [start],
-            touches: [start],
-        }),
-    );
-    const end = touch(point(element, to.left, to.top));
-    window.dispatchEvent(
-        new TouchEvent("touchmove", {
-            bubbles: true,
-            cancelable: true,
-            changedTouches: [end],
-            targetTouches: [end],
-            touches: [end],
-        }),
-    );
-    window.dispatchEvent(
-        new TouchEvent("touchend", {
-            bubbles: true,
-            cancelable: true,
-            changedTouches: [end],
-            targetTouches: [],
-            touches: [],
-        }),
-    );
 }
 
 describe("built-in color picker", () => {

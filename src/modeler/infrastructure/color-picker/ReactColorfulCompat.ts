@@ -1,4 +1,4 @@
-// The React subset react-colorful 5.8.1 needs, taken from diagram-js' UI barrel
+// The React subset react-colorful 5.8.2 needs, taken from diagram-js' UI barrel
 // so both widgets share one Preact runtime even with virtualized peers.
 import {
     createElement as preactCreateElement,
