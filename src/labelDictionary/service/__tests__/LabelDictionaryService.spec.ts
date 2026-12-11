@@ -23,10 +23,15 @@ class NoopStyleSheetPort implements IconStyleSheetPort {
 }
 
 class InMemoryLabels implements LabelSnapshotPort {
-    constructor(private readonly elements: readonly LabeledElement[]) {}
+    constructor(private elements: readonly LabeledElement[]) {}
 
     labeledElements(): readonly LabeledElement[] {
         return this.elements;
+    }
+
+    /** Stands in for the user editing labels between two reads. */
+    replace(elements: readonly LabeledElement[]): void {
+        this.elements = elements;
     }
 }
 
@@ -47,8 +52,9 @@ function makeSut(elements: readonly LabeledElement[]) {
         passThroughIconSanitizer,
     );
     const commandStack = { execute: vi.fn() };
+    const labels = new InMemoryLabels(elements);
     const service = new LabelDictionaryService(
-        new InMemoryLabels(elements),
+        labels,
         iconDictionaryService,
         commandStack as any,
     );
@@ -59,7 +65,7 @@ function makeSut(elements: readonly LabeledElement[]) {
             source,
         );
 
-    return { service, artwork, commandStack };
+    return { service, artwork, commandStack, labels };
 }
 
 describe("LabelDictionaryService", () => {
@@ -167,6 +173,24 @@ describe("LabelDictionaryService", () => {
             expect(first.workObjects[0]).not.toBe(second.workObjects[0]);
         });
 
+        it("reads the labels anew on every call, so a changed label shows up", () => {
+            const { service, labels } = makeSut([
+                activity("a1", "send"),
+                workObject("w1", "Missing", "invoice"),
+            ]);
+            service.getLabelDictionary();
+
+            labels.replace([
+                activity("a1", "receive"),
+                workObject("w1", "Missing", "receipt"),
+            ]);
+
+            expect(service.getLabelDictionary()).toStrictEqual({
+                activities: [{ name: "receive", originalName: "receive" }],
+                workObjects: [{ name: "receipt", originalName: "receipt" }],
+            });
+        });
+
         it("hands out copies so a caller cannot change the next read", () => {
             const { service } = makeSut([
                 activity("a1", "send"),
@@ -201,9 +225,43 @@ describe("LabelDictionaryService", () => {
 
             expect(service.workObjectLabels()).toEqual(["receipt", "invoice"]);
         });
+
+        it("reads the labels anew on every call, so a new label is suggested and a removed one is not", () => {
+            const { service, labels } = makeSut([
+                workObject("w1", "Doc", "receipt"),
+            ]);
+            service.workObjectLabels();
+
+            labels.replace([workObject("w2", "Doc", "invoice")]);
+
+            expect(service.workObjectLabels()).toEqual(["invoice"]);
+        });
     });
 
     describe("renameLabels", () => {
+        it("resolves each rename against the labels as they are now", () => {
+            const { service, labels, commandStack } = makeSut([
+                activity("a", "send"),
+            ]);
+            service.getLabelDictionary();
+
+            labels.replace([activity("b", "send")]);
+
+            expect(
+                service.renameLabels([
+                    {
+                        category: "activity",
+                        originalName: "send",
+                        name: "post",
+                    },
+                ]),
+            ).toEqual(["b"]);
+            expect(commandStack.execute).toHaveBeenCalledWith(
+                "labels.renameBatch",
+                { changes: [{ elementId: "b", label: "post" }] },
+            );
+        });
+
         it("resolves swaps and category-specific mappings against one snapshot, in one command", () => {
             const { service, commandStack } = makeSut([
                 activity("a", "send"),
