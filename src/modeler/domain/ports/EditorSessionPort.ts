@@ -30,28 +30,6 @@ export interface SessionExporter {
 }
 
 /**
- * The icon catalog of one editor session. A session hands on only what the
- * host registered, never the artwork its story document brought
- * (ADR ICO-7).
- */
-export interface SessionIconCatalog {
-    readHostRegistrations(): HostIconRegistrations;
-}
-
-/**
- * The part of the story one editor session's canvas shows. A canvas without
- * a size, because its container is hidden or not in the document, shows
- * nothing: it keeps the last good view and shows it once it has a size again.
- */
-export interface SessionViewport {
-    /**
-     * `undefined` while the canvas has no size and keeps no view, because
-     * none was set and the user never navigated: there is nothing to hand on.
-     */
-    get(): ViewportData | undefined;
-}
-
-/**
  * The caret, or the selected text, as offsets into a field's text: the
  * anchor is where the user started the selection, the focus where it ends.
  */
@@ -137,8 +115,6 @@ export interface StoryState {
 
 /** The imported version of one session's story. */
 export interface SessionStoryState {
-    read(): StoryState;
-
     /**
      * States again what the story had before it was drawn again from its
      * export: an export writes the current version.
@@ -199,6 +175,32 @@ export interface SessionDrawing<Prepared extends PreparedStory> {
      */
     readonly viewport?: ViewportData | undefined;
 }
+
+/**
+ * What drawing a session's story again needs, taken before anything changes
+ * (ADR ARC-8).
+ */
+export interface SessionSnapshot {
+    /** A plain copy that shares nothing with the session (ADR DOC-3). */
+    readonly document: DomainStoryDocument;
+    /**
+     * Only what the host registered, never the artwork the session's story
+     * document brought (ADR ICO-7).
+     */
+    readonly hostRegistrations: HostIconRegistrations;
+    /**
+     * The part of the story the session's canvas shows. A canvas without a
+     * size, because its container is hidden or not in the document, keeps
+     * the last good view; `undefined` while it has no size and keeps no
+     * view, because none was set and the user never navigated: there is
+     * nothing to hand on.
+     */
+    readonly viewport: ViewportData | undefined;
+    readonly state: StoryState;
+}
+
+/** What a session hands on to a new session drawn beside it (ADR ARC-6). */
+export type HandedOn = Pick<SessionSnapshot, "hostRegistrations" | "viewport">;
 
 /**
  * The editor sessions of one client (ADR ARC-6): the active one, and
@@ -267,10 +269,17 @@ export interface EditorSessionPort<
      */
     renew(session: Session): void;
 
+    /**
+     * The host's registrations and the view a new session drawn from this
+     * one takes, as a rehearsal and a visual export draw it.
+     */
+    handOn(session: Session): HandedOn;
+
+    /** Changes nothing in the session. */
+    snapshot(session: Session): SessionSnapshot;
+
     importer(session: Session): SessionImporter<Prepared>;
     exporter(session: Session): SessionExporter;
-    iconCatalog(session: Session): SessionIconCatalog;
-    viewport(session: Session): SessionViewport;
     notifications(session: Session): SessionNotifications;
     colorPicker(session: Session): SessionColorPicker;
     interaction(session: Session): SessionInteraction;

@@ -4,16 +4,16 @@ import {
 } from "../../modeler/domain/model/Viewport";
 import type {
     EditorSessionPort,
+    HandedOn,
     SessionColorPicker,
     SessionDrawing,
     SessionExporter,
     SessionFollower,
-    SessionIconCatalog,
     SessionImporter,
     SessionInteraction,
     SessionNotifications,
+    SessionSnapshot,
     SessionStoryState,
-    SessionViewport,
     StillSession,
     Stillness,
     SuspendedInteraction,
@@ -70,9 +70,9 @@ export type FakeSessionStep =
     | "prepare"
     | "materialize"
     | "createDocument"
-    | "readIconCatalog"
+    | "handOn"
+    | "snapshot"
     | "restoreIconCatalog"
-    | "readViewport"
     | "iconSetChanged"
     | "importCommitted"
     | "importRepaired"
@@ -80,7 +80,6 @@ export type FakeSessionStep =
     | "suspendInteraction"
     | "resumeInteraction"
     | "cancelGesture"
-    | "readStoryState"
     | "restoreStoryState"
     | "readCommandStack";
 
@@ -331,6 +330,20 @@ export class FakeEditorSessionPort implements EditorSessionPort<
 
     // --- Per-session access ---
 
+    handOn(session: FakeSession): HandedOn {
+        this.enter("handOn");
+        return handedOnBy(session);
+    }
+
+    snapshot(session: FakeSession): SessionSnapshot {
+        this.enter("snapshot");
+        return {
+            document: exportOf(session),
+            ...handedOnBy(session),
+            state: { importedVersion: session.importedVersion },
+        };
+    }
+
     importer(session: FakeSession): SessionImporter<PreparedStoryDocument> {
         return {
             prepare: (document) => {
@@ -347,42 +360,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
         return {
             createDocument: () => {
                 this.enter("createDocument");
-                const document = structuredClone(session.story ?? emptyStory());
-                return {
-                    ...document,
-                    iconSet:
-                        storyIconSetForExport(
-                            document.iconSet,
-                            usedIconsOf(
-                                document.domainStory
-                                    .businessObjects as StoryRecord[],
-                            ),
-                            (iconName) =>
-                                session.iconCatalog.artworkFor(iconName),
-                        ) ?? EMPTY_STORY_ICON_SET,
-                    domainStory: {
-                        ...document.domainStory,
-                        version: WRITTEN_EGN_VERSION,
-                    },
-                };
-            },
-        };
-    }
-
-    iconCatalog(session: FakeSession): SessionIconCatalog {
-        return {
-            readHostRegistrations: () => {
-                this.enter("readIconCatalog");
-                return session.iconCatalog.hostRegistrations();
-            },
-        };
-    }
-
-    viewport(session: FakeSession): SessionViewport {
-        return {
-            get: () => {
-                this.enter("readViewport");
-                return session.viewport && { ...session.viewport };
+                return exportOf(session);
             },
         };
     }
@@ -436,10 +414,6 @@ export class FakeEditorSessionPort implements EditorSessionPort<
 
     storyState(session: FakeSession): SessionStoryState {
         return {
-            read: () => {
-                this.enter("readStoryState");
-                return { importedVersion: session.importedVersion };
-            },
             restore: ({ importedVersion }) => {
                 this.enter("restoreStoryState");
                 this.requireUsable(session);
@@ -534,6 +508,37 @@ function draw(session: FakeSession, prepared: PreparedStoryDocument): void {
             unknownFields,
         ),
     );
+}
+
+/**
+ * The story document a session shows, as an export writes it: with the
+ * current version and every used icon (ADR ICO-4).
+ */
+function exportOf(session: FakeSession): DomainStoryDocument {
+    const document = structuredClone(session.story ?? emptyStory());
+    return {
+        ...document,
+        iconSet:
+            storyIconSetForExport(
+                document.iconSet,
+                usedIconsOf(
+                    document.domainStory.businessObjects as StoryRecord[],
+                ),
+                (iconName) => session.iconCatalog.artworkFor(iconName),
+            ) ?? EMPTY_STORY_ICON_SET,
+        domainStory: {
+            ...document.domainStory,
+            version: WRITTEN_EGN_VERSION,
+        },
+    };
+}
+
+/** Only what the host registered, and a copy of the view (ADR ICO-7). */
+function handedOnBy(session: FakeSession): HandedOn {
+    return {
+        hostRegistrations: session.iconCatalog.hostRegistrations(),
+        viewport: session.viewport && { ...session.viewport },
+    };
 }
 
 function show(session: FakeSession, viewport: ViewportData): void {

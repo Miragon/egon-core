@@ -2,15 +2,15 @@ import type CommandStack from "diagram-js/lib/command/CommandStack";
 
 import type {
     EditorSessionPort,
+    HandedOn,
     SessionColorPicker,
     SessionDrawing,
     SessionExporter,
-    SessionIconCatalog,
     SessionImporter,
     SessionInteraction,
     SessionNotifications,
+    SessionSnapshot,
     SessionStoryState,
-    SessionViewport,
     StillSession,
     Stillness,
     SuspendedInteraction,
@@ -128,6 +128,29 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
         this.owner.renew(session);
     }
 
+    handOn(session: EditorSession): HandedOn {
+        return {
+            hostRegistrations: session.diagram
+                .get<IconDictionaryService>("domainStoryIconDictionaryService")
+                .hostRegistrations(),
+            viewport: canvasViewportOf(session).read(),
+        };
+    }
+
+    snapshot(session: EditorSession): SessionSnapshot {
+        return {
+            document: this.exporter(session).createDocument(),
+            ...this.handOn(session),
+            state: {
+                importedVersion: session.diagram
+                    .get<DomainStoryPropertiesService>(
+                        "domainStoryPropertiesService",
+                    )
+                    .getVersion(),
+            },
+        };
+    }
+
     importer(session: EditorSession): SessionImporter<PreparedStoryDocument> {
         const icons = session.diagram.get<IconSetImportExportService>(
             "domainStoryIconSetImportExportService",
@@ -147,15 +170,8 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
         return { createDocument: () => exportService.createDocument() };
     }
 
-    iconCatalog(session: EditorSession): SessionIconCatalog {
-        const icons = session.diagram.get<IconDictionaryService>(
-            "domainStoryIconDictionaryService",
-        );
-        return { readHostRegistrations: () => icons.hostRegistrations() };
-    }
-
     /** Setting and fitting the view are the host's view changes (ADR EDT-7). */
-    viewport(session: EditorSession): SessionViewport & {
+    viewport(session: EditorSession): {
         /**
          * Shows the viewport, or keeps it until the canvas has a size.
          * Throws a `TypeError` for a viewport without a finite position and
@@ -169,7 +185,6 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
             "domainStoryInteractions",
         );
         return {
-            get: () => viewport.read(),
             set: (shown) => {
                 interactions.keepOpenThrough(() => viewport.show(shown));
             },
@@ -207,16 +222,10 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
     }
 
     storyState(session: EditorSession): SessionStoryState {
-        const properties = session.diagram.get<DomainStoryPropertiesService>(
-            "domainStoryPropertiesService",
-        );
         const importService = session.diagram.get<DomainStoryImportService>(
             "domainStoryImportService",
         );
         return {
-            read: () => ({
-                importedVersion: properties.getVersion(),
-            }),
             restore: ({ importedVersion }) =>
                 importService.restoreImportedVersion(importedVersion),
         };

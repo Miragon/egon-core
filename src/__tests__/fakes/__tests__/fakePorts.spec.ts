@@ -460,9 +460,9 @@ describe("FakeEditorSessionPort", () => {
         expect(() => storyState.restore({ importedVersion: "3.0.0" })).toThrow(
             failure,
         );
-        expect(storyState.read()).toEqual({ importedVersion: "" });
+        expect(port.active().importedVersion).toBe("");
         storyState.restore({ importedVersion: "3.0.0" });
-        expect(storyState.read()).toEqual({ importedVersion: "3.0.0" });
+        expect(port.active().importedVersion).toBe("3.0.0");
     });
 
     it("fails an armed drawing of a new session once, before it makes one", () => {
@@ -488,7 +488,7 @@ describe("FakeEditorSessionPort", () => {
         expect(() => storyState.restore(state)).toThrow(first);
         expect(() => storyState.restore(state)).toThrow(second);
         storyState.restore(state);
-        expect(storyState.read()).toEqual(state);
+        expect(port.active().importedVersion).toBe("3.0.0");
     });
 
     describe("with a hook before the next call of a step", () => {
@@ -498,7 +498,7 @@ describe("FakeEditorSessionPort", () => {
             let runs = 0;
             port.beforeNext("cancelGesture", () => runs++);
 
-            port.storyState(session).read();
+            port.snapshot(session);
             expect(runs).toBe(0);
             port.holdStill(session);
             port.holdStill(session);
@@ -549,7 +549,7 @@ describe("FakeEditorSessionPort", () => {
             expect(() =>
                 storyState.restore({ importedVersion: "2.0.0" }),
             ).toThrow(failure);
-            expect(storyState.read()).toEqual({ importedVersion: "3.0.0" });
+            expect(session.importedVersion).toBe("3.0.0");
         });
     });
 });
