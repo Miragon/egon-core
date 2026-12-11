@@ -4,9 +4,10 @@
 - Scope: nine named infrastructure areas
 - Outcome: the pure geometry helper, the deferred notation-policy slices, what
   a paste keeps, what a recolor changes and every sequence number change now
-  live in domain. The group rules of the updater and the choice between the
-  activity popup and the label editor are the domain policy still decided in
-  infrastructure; remaining adapter branches are classified below.
+  live in domain, and so do where a dropped group lands and which elements a
+  group takes in. The choice between the activity popup and the label editor
+  is the domain policy still decided in infrastructure; remaining adapter
+  branches are classified below.
 
 This audit classifies a conditional by what its branch _does_. Domain policy
 decides what the notation means or permits. Pure geometry computes from values
@@ -151,28 +152,31 @@ File:
 File: `src/modeler/infrastructure/updater/DomainStoryUpdater.ts`, a
 diagram-js `CommandInterceptor`.
 
-It holds the largest piece of domain policy left in infrastructure: the
-group a group lands in, cycle protection and adoption, judged on live
-diagram-js `parent` chains. Of these rules only the point-in-rectangle test
-`isTopLeftInsideGroup` (`story/domain/groupMembership.ts`) is domain. The
-nesting of a story document that `prepareStoryDocument` prepares is already
-decided by `nestInGroups` (`story/domain/groupNesting.ts`), and the members a
-group removal keeps by `story/domain/groupRemoval.ts` (ADR EDT-6).
+It no longer decides group nesting. Where a dropped group lands, that a
+group never lands in itself or a group inside it, and which elements a group
+takes in are decided by `GroupTree` (`story/domain/groupTree.ts`, ADR EDT-6,
+ADR ARC-7) over a nested snapshot of the domain story that `placedStoryOf`
+(`modeling/storyTree.ts`) builds afresh for every question. The updater keeps
+the command list, one depth counter, the `preExecute` write-back and the
+private `applying` guard. The nesting of a story document that
+`prepareStoryDocument` prepares is decided by `nestInGroups`
+(`story/domain/groupNesting.ts`), and the members a group removal keeps by
+`story/domain/groupRemoval.ts` (ADR EDT-6).
 
-| Location / condition                                                                                     | Classification        | Rationale                                                                                                                                                                                  | Disposition                                                                                                                                   |
-| -------------------------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `normalizeCreateParent` / `normalizeMoveParent` / `normalizedGroupParent`: a group dropped on an element | Domain policy         | Decides the group a group lands in: the nearest group or the background above the drop target.                                                                                             | Move to `GroupTree` (planned, ADR ARC-7). The updater keeps rewriting the parent in `preExecute`, so diagram-js still provides the inverse.   |
-| `normalizeElementsMoveParent`: the target of a bulk move lies inside a moved group                       | Domain policy         | Keeps that group's current parent as the only cycle-free reading of the drop.                                                                                                              | Move to `GroupTree`.                                                                                                                          |
-| `safeGroupParent` / `isSelfOrDescendant`: a group never lands in itself or a group inside it             | Domain policy         | Cycle protection, walked up live `parent` chains with a guard against loops.                                                                                                               | Move to `GroupTree`; a snapshot of the domain story replaces the walk.                                                                        |
-| `adoptEligibleSiblings`: candidate is the group, an ancestor, a connection, or not top-left inside       | Domain policy         | Decides which elements a group adopts after it was created, moved or resized.                                                                                                              | Move to `GroupTree`; the adoption itself stays a `modeling.moveShape` with the `groupAdoption` hint.                                          |
-| `adoptEligibleSiblings`: the group lies neither in the background nor in a group                         | Framework translation | Guards against a `parent` that is no container; the parent rules above keep a group out of any other element.                                                                              | Keep; it goes once `GroupTree` decides on a snapshot.                                                                                         |
-| `queueGroupsEntered`: a group whose outline the space tool moved an element into                         | Domain policy         | The space tool gives no element a new parent, so a group it leaves in place would not take in the element.                                                                                 | Move to `GroupTree` with adoption.                                                                                                            |
-| `shape.resize`: the resized element is a group                                                           | Type dispatch         | Only a group's resize can change what it adopts.                                                                                                                                           | Keep as the trigger.                                                                                                                          |
-| creation and move counters, `adoptPendingGroupsWhenReady`: an outer command still runs                   | Framework translation | Defers adoption until the outermost `elements.create`, `elements.move` or `spaceTool` has run, so no element is judged at a position it is about to leave.                                 | Keep; the counters and the queue are state of the didi-instantiated service (ADR ARC-5).                                                      |
-| `isInternalMove`: `groupAdoption` or `groupTeardown` hint                                                | Framework translation | Keeps adoption from reacting to its own moves and to the moves `GroupMemberKeeping` makes for a removed group's members.                                                                   | Keep until one domain object decides adoption and removal over one snapshot; the hints then go.                                               |
-| `updateElement`: no `shape`; a group; lies in a group or not                                             | Framework translation | Mirrors position, a group's size and the group the element lies in onto its element record, executed and reverted; clearing `parent` keeps the export from naming a stale group.           | Keep for now; a projection at export could replace the mirror per command (candidate in `docs/architecture-review-2026-12-10.md`; ADR DOC-3). |
-| `updateConnection`: ends present; `source` or `target` missing versus present                            | Framework translation | Mirrors waypoints and ends onto the element record of the connection after six connection commands, executed and reverted; each waypoint keeps its unknown fields (ADR DOC-4).             | Keep with `updateElement`. Both arms of the missing-versus-present branch write the same value, so the branch decides nothing.                |
-| `cropConnection`: already cropped, or a paste                                                            | Framework translation | Crops a created or laid-out connection to the outlines of its ends once per command; a paste (`createElementsBehavior: false`) keeps its copied route. Reverting a layout clears the mark. | Keep; cropping must run before the mirror.                                                                                                    |
+| Location / condition                                                                                       | Classification        | Rationale                                                                                                                                                                                                 | Disposition                                                                                                                                   |
+| ---------------------------------------------------------------------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `land`, in `preExecute` of `shape.create`, and of `shape.move` and `elements.move` with a new parent       | Framework translation | Asks `GroupTree.landingContainer` where a drop with a group lands and writes the answer into the command's parent before diagram-js snapshots the old one, so its handlers keep the inverse.              | Keep. The domain policy, the nearest group or the background above the drop target, is in `story/domain/groupTree.ts`.                        |
+| bulk move whose target lies in a moved group                                                               | Domain policy         | Keeping the container of the group that holds the target is the only cycle-free reading of the drop.                                                                                                      | Moved to `GroupTree.landingContainer`; the updater passes the selection in order and the target.                                              |
+| a group never lands in itself or a group inside it                                                         | Domain policy         | Cycle protection.                                                                                                                                                                                         | Moved to `GroupTree`; its nested snapshot replaces the walk up live `parent` chains with a loop guard.                                        |
+| which elements a group takes in: not the group, not a connection, top-left inside, only from its container | Domain policy         | Decides which elements a group takes in after it was created, moved or resized.                                                                                                                           | Moved to `GroupTree.membersTakenIn`; `apply` moves each element with `modeling.moveShape`, without layout, so undo stays with diagram-js.     |
+| a group that lies in no container takes in nothing                                                         | Domain policy         | A group inside an element other than a group or the background has no contents to judge.                                                                                                                  | Moved to `GroupTree.membersTakenIn`; the snapshot is nested, so no live `parent` is guarded.                                                  |
+| `spaceTool`: the groups whose outline a shifted element entered                                            | Domain policy         | The space tool gives no element a new parent, so a group it leaves in place would not take in the element.                                                                                                | Moved to `GroupTree.membersTakenIn`; the updater records the shifted elements in their order.                                                 |
+| `shape.resize`: the resized element                                                                        | Framework translation | Records every resized element; which of them are groups is the domain's question.                                                                                                                         | Keep as the trigger.                                                                                                                          |
+| `ACTION_COMMANDS` and `depth`: an outer command still runs                                                 | Framework translation | Defers taking in until the outermost `elements.create`, `shape.create`, `elements.move`, `shape.move`, `spaceTool` or `shape.resize` has run, so no element is judged at a position it is about to leave. | Keep; the counter and the recorded ids are state of the didi-instantiated service (ADR ARC-5).                                                |
+| `skip`: the private `applying` guard or the `groupTeardown` hint                                           | Framework translation | Keeps the updater from landing or recording its own take-in moves, and the moves `GroupMemberKeeping` makes for a removed group's members.                                                                | Keep the guard; the hint goes once one domain object decides taking in and removal over one snapshot.                                         |
+| `updateElement`: no `shape`; a group; lies in a group or not                                               | Framework translation | Mirrors position, a group's size and the group the element lies in onto its element record, executed and reverted; clearing `parent` keeps the export from naming a stale group.                          | Keep for now; a projection at export could replace the mirror per command (candidate in `docs/architecture-review-2026-12-10.md`; ADR DOC-3). |
+| `updateConnection`: ends present; `source` or `target` missing versus present                              | Framework translation | Mirrors waypoints and ends onto the element record of the connection after six connection commands, executed and reverted; each waypoint keeps its unknown fields (ADR DOC-4).                            | Keep with `updateElement`. Both arms of the missing-versus-present branch write the same value, so the branch decides nothing.                |
+| `cropConnection`: already cropped, or a paste                                                              | Framework translation | Crops a created or laid-out connection to the outlines of its ends once per command; a paste (`createElementsBehavior: false`) keeps its copied route. Reverting a layout clears the mark.                | Keep; cropping must run before the mirror.                                                                                                    |
 
 ## Interceptor for sequence numbers
 
@@ -228,18 +232,16 @@ paste state outlives a paste and no write happens outside the command.
 
 Replacement eligibility and what a change of type keeps, semantic label
 fields, label-editing capability, autocomplete eligibility, what a paste
-keeps, the members a group removal keeps, what a recolor changes and every
-sequence number change are now pure domain decisions. The EGN parser and
+keeps, the members a group removal keeps, where a dropped group lands, which
+elements a group takes in, what a recolor changes and every sequence number
+change are now pure domain decisions. The EGN parser and
 `prepareStoryDocument`, with the nesting of a story document in
 `nestInGroups`, live in `story/domain` under the mutation gate.
 
-Two pieces of domain policy are still decided in infrastructure:
-
-- the group rules of the updater: the group a group lands in, cycle
-  protection and adoption, planned as `GroupTree` (ADR ARC-7);
-- which interaction an element opens, the activity popup for an activity and
-  the label editor for every other element, restated at six sites in the
-  label-editing provider, the popup service and the editor actions.
+One piece of domain policy is still decided in infrastructure: which
+interaction an element opens, the activity popup for an activity and the
+label editor for every other element, restated at six sites in the
+label-editing provider, the popup service and the editor actions.
 
 Two candidates carry no policy question: the mirror onto the element record
 that the updater and the direction change write per command, which a
