@@ -628,7 +628,7 @@ describe("ImportTransaction", () => {
         },
     );
 
-    describe("a committed import that takes the swap", () => {
+    describe("an import that takes the swap", () => {
         it("gives the live session no viewport when the previous one keeps none", () => {
             const { sessions, original, transaction } = setupFor(
                 "that takes the swap",
