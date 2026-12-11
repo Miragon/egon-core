@@ -1,4 +1,9 @@
 import type { IconSetExportConfiguration } from "../../story/domain/iconSet";
+import type { UsedIconList } from "../../story/domain/UsedIconList";
+import {
+    defineRecordEntry,
+    hasRecordEntry,
+} from "../../story/domain/dictionary";
 
 /** What a story document without any icon carries: no name, no icons. */
 export const EMPTY_STORY_ICON_SET: IconSetExportConfiguration = Object.freeze({
@@ -44,4 +49,45 @@ function sameIcons(
                 afterEntries[index]![1] === artwork,
         )
     );
+}
+
+/**
+ * The icon set a story export writes: the given icon set, then every used
+ * icon it lacks, in the category the icon is used in, with its artwork from
+ * the icon catalog. A used icon without artwork there stays out, and without
+ * any icon there is no icon set to write (ADR ICO-4).
+ */
+export function storyIconSetForExport(
+    iconSet: IconSetExportConfiguration,
+    usedIcons: UsedIconList,
+    artworkFor: (iconName: string) => string | undefined,
+): IconSetExportConfiguration | undefined {
+    const actors = withUsedIcons(iconSet.actors, usedIcons.actors, artworkFor);
+    const workObjects = withUsedIcons(
+        iconSet.workObjects,
+        usedIcons.workObjects,
+        artworkFor,
+    );
+    if (Object.keys(actors).length + Object.keys(workObjects).length === 0) {
+        return undefined;
+    }
+    return { name: iconSet.name, actors, workObjects };
+}
+
+function withUsedIcons(
+    selected: Readonly<Record<string, string>>,
+    usedIconNames: readonly string[],
+    artworkFor: (iconName: string) => string | undefined,
+): Record<string, string> {
+    const icons = { ...selected };
+    for (const iconName of usedIconNames) {
+        if (hasRecordEntry(icons, iconName)) {
+            continue;
+        }
+        const artwork = artworkFor(iconName);
+        if (artwork !== undefined) {
+            defineRecordEntry(icons, iconName, artwork);
+        }
+    }
+    return icons;
 }
