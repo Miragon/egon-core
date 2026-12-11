@@ -1,13 +1,10 @@
-import { DomainStory, UNKNOWN_EGN_VERSION } from "../domain/domainStory";
+import {
+    DomainStory,
+    ImportedScope,
+    UNKNOWN_EGN_VERSION,
+} from "../domain/domainStory";
 import { BusinessObject } from "../domain/businessObject";
 import { FileConfiguration } from "../../iconSet/service";
-import {
-    DomainPurity,
-    Granularity_Goal,
-    Granularity_Grain,
-    PointInTime,
-    Scope,
-} from "../domain/scope";
 import {
     isActivity,
     isConnection,
@@ -180,7 +177,7 @@ export function extractDomainStory(parsed: unknown): DomainStory {
             domainStory.title = contentRecord.title as string;
         }
         if (hasOwn(contentRecord, "scope")) {
-            domainStory.scope = contentRecord.scope as Scope;
+            domainStory.scope = contentRecord.scope as ImportedScope;
         }
         return domainStory;
     }
@@ -243,8 +240,12 @@ function extractFromElementArray(
 ): void {
     content.forEach((element: unknown) => {
         if (hasOwn(element, "type")) {
+            // Not `Object.assign`: it would turn a `__proto__` field into
+            // the record's prototype, and the parser read its fields.
             domainStory.businessObjects.push(
-                Object.assign({} as BusinessObject, element),
+                copyImportedElementRecord(
+                    element as ImportRecord,
+                ) as unknown as BusinessObject,
             );
         }
         if (hasOwn(element, "info")) {
@@ -294,35 +295,44 @@ function hasOwn(value: unknown, key: string): boolean {
 }
 
 const RESERVED_ID_PREFIX = "__implicitroot";
-const VALID_GRANULARITIES: readonly string[] = [
-    ...Object.values(Granularity_Grain),
-    ...Object.values(Granularity_Goal),
-];
-const VALID_POINTS_IN_TIME: readonly string[] = Object.values(PointInTime);
-const VALID_DOMAIN_PURITY: readonly string[] = Object.values(DomainPurity);
+const SCOPE_FIELDS = ["granularity", "pointInTime", "domainPurity"] as const;
 
+/**
+ * `null` for the title, the description, the scope or a scope value, and a
+ * scope value no `Scope` member names, are left for import repair, which
+ * the text merge does not run (ADR DOC-2, DOC-7).
+ */
 function validateMetadata(domainStory: DomainStory): void {
-    assertString(domainStory.title, "domainStory.title");
-    assertString(domainStory.description, "domainStory.description");
+    assertNullableString(domainStory.title, "domainStory.title");
+    assertNullableString(domainStory.description, "domainStory.description");
     assertString(domainStory.version, "domainStory.version");
 
-    if (domainStory.scope === undefined) return;
+    if (domainStory.scope == null) return;
 
     const scope = requireRecord(domainStory.scope, "domainStory.scope");
-    validateEnum(scope, "granularity", VALID_GRANULARITIES);
-    validateEnum(scope, "pointInTime", VALID_POINTS_IN_TIME);
-    validateEnum(scope, "domainPurity", VALID_DOMAIN_PURITY);
-    domainStory.scope = {
-        ...(scope.granularity !== undefined
-            ? { granularity: scope.granularity as Scope["granularity"] }
-            : {}),
-        ...(scope.pointInTime !== undefined
-            ? { pointInTime: scope.pointInTime as PointInTime }
-            : {}),
-        ...(scope.domainPurity !== undefined
-            ? { domainPurity: scope.domainPurity as DomainPurity }
-            : {}),
-    };
+    const knownFields: Record<string, string | null> = {};
+    for (const field of SCOPE_FIELDS) {
+        const value = scope[field];
+        if (value === undefined) continue;
+        assertNullableString(value, `domainStory.scope.${field}`);
+        knownFields[field] = value;
+    }
+    domainStory.scope = knownFields;
+}
+
+function assertNullableString(
+    value: unknown,
+    path: string,
+): asserts value is string | null {
+    if (value !== null) assertString(value, path);
+}
+
+/**
+ * diagram-js keeps its elements in a plain object and finds any name such an
+ * object inherits already taken, so its own error would name no cause.
+ */
+function isInheritedPropertyName(id: string): boolean {
+    return id in Object.prototype;
 }
 
 function validateElements(elements: readonly unknown[]): BusinessObject[] {
@@ -344,6 +354,11 @@ function validateElements(elements: readonly unknown[]): BusinessObject[] {
         if (id.startsWith(RESERVED_ID_PREFIX)) {
             throw new Error(
                 `${elementPath}.id: reserved element id ${JSON.stringify(id)}`,
+            );
+        }
+        if (isInheritedPropertyName(id)) {
+            throw new Error(
+                `${elementPath}.id: reserved element id ${JSON.stringify(id)}, a name every JavaScript object already has`,
             );
         }
         if (!isDomainStoryElement({ type })) {
@@ -487,22 +502,6 @@ function validateIconDictionary(
         });
     }
     return result;
-}
-
-function validateEnum(
-    record: ImportRecord,
-    key: string,
-    accepted: readonly string[],
-): void {
-    const value = record[key];
-    if (
-        value !== undefined &&
-        (typeof value !== "string" || !accepted.includes(value))
-    ) {
-        throw new Error(
-            `domainStory.scope.${key}: invalid value ${JSON.stringify(value)}`,
-        );
-    }
 }
 
 function positiveOptionalNumber(

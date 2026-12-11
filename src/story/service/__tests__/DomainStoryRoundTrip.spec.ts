@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseExportFile } from "../ExportFileParser";
+import { repairStoryMetadata } from "../../domain/importRepair";
 import { importFixture } from "../../../__tests__/helpers/importFixture";
 import { DomainStoryExportService } from "../DomainStoryExportService";
 import { DomainStoryPropertiesService } from "../../../modeler/service/DomainStoryPropertiesService";
@@ -36,12 +37,13 @@ describe("v4.0.0 open→save round-trip", () => {
             iconService.createIconSetConfiguration(iconSetConfiguration),
         );
 
+        const metadata = repairStoryMetadata(domainStory);
         const properties = new DomainStoryPropertiesService();
         properties.setProperties(
-            domainStory.title,
-            domainStory.description,
-            domainStory.scope,
-            domainStory.version,
+            metadata.title,
+            metadata.description,
+            metadata.scope,
+            metadata.version,
         );
 
         // --- export side ---
@@ -102,12 +104,13 @@ describe("v4.0.0 open→save round-trip", () => {
             iconService.createIconSetConfiguration(iconSetConfiguration),
         );
 
+        const metadata = repairStoryMetadata(domainStory);
         const properties = new DomainStoryPropertiesService();
         properties.setProperties(
-            domainStory.title,
-            domainStory.description,
-            domainStory.scope,
-            domainStory.version,
+            metadata.title,
+            metadata.description,
+            metadata.scope,
+            metadata.version,
         );
 
         const registry = {

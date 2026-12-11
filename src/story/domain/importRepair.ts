@@ -11,6 +11,12 @@ import {
 import { nextAvailableActivityNumber } from "./activityNumbering";
 import { isSequenceNumber } from "./sequenceNumber";
 import { BPMN_PROPERTIES } from "./unknownFields";
+import type {
+    ImportedScope,
+    ImportedStoryMetadata,
+    StoryMetadata,
+} from "./domainStory";
+import type { Scope } from "./scope";
 
 /**
  * Repairs that make historical EGN files renderable. Egon.io has written
@@ -216,4 +222,35 @@ export function stripBpmnProperties(
 export function needsPreV050Repair(version: string): boolean {
     const majorMinor = +version.substring(0, version.lastIndexOf("."));
     return majorMinor <= 0.5;
+}
+
+const SCOPE_FIELDS = ["granularity", "pointInTime", "domainPurity"] as const;
+
+/**
+ * A story document may state `null` for its title, description, scope or a
+ * scope value; the editor reads each as not stated. That loses nothing the
+ * user could see, so no repair here is reported. A scope value the core does
+ * not know is kept as it stands, because the editor never reads one and a
+ * newer egon.io may write it (ADR DOC-4). Returns a new record.
+ */
+export function repairStoryMetadata(
+    metadata: ImportedStoryMetadata,
+): StoryMetadata {
+    const { scope } = metadata;
+    return {
+        title: metadata.title ?? "",
+        description: metadata.description ?? "",
+        version: metadata.version,
+        ...(scope != null ? { scope: withoutNullValues(scope) } : {}),
+    };
+}
+
+function withoutNullValues(scope: ImportedScope): Scope {
+    const repaired: Record<string, string> = {};
+    for (const field of SCOPE_FIELDS) {
+        const value = scope[field];
+        if (value != null) repaired[field] = value;
+    }
+    // A value no `Scope` member names stays a string (ADR DOC-4).
+    return repaired as Scope;
 }
