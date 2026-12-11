@@ -14,24 +14,13 @@ export interface PreparedStory {
     readonly removedConnections: readonly { readonly id: string }[];
 }
 
-/** Draws story documents in one editor session. */
+/** Prepares story documents against one editor session's icons. */
 export interface SessionImporter<Prepared extends PreparedStory> {
     /**
      * Parses, validates and repairs a document. Changes nothing in the
      * session, so the result can be drawn in another one.
      */
     prepare(document: DomainStoryDocument): Prepared;
-
-    /**
-     * Draws a prepared story into a session that shows nothing yet, or
-     * nothing since `clear`, and adds
-     * the document's artwork to that session's icon catalog (ADR ICO-7). A
-     * story document without an icon set is drawn with the icon set the host
-     * chose last, as restored into the session. It draws a copy, so one
-     * prepared story can be drawn into any number of sessions, and stays as
-     * it was.
-     */
-    materialize(prepared: Prepared): void;
 }
 
 /** Reads the story document one editor session shows. */
@@ -47,13 +36,6 @@ export interface SessionExporter {
  */
 export interface SessionIconCatalog {
     readHostRegistrations(): HostIconRegistrations;
-
-    /**
-     * Gives a session that shows nothing yet, or nothing since `clear`, the
-     * host's registrations, sanitized: its catalog and the icon set a story
-     * document without one gets.
-     */
-    restoreHostRegistrations(registrations: HostIconRegistrations): void;
 }
 
 /**
@@ -175,8 +157,8 @@ export declare const heldStill: unique symbol;
 
 /**
  * A session whose held gesture was cancelled and whose open interaction was
- * suspended, and in which no command runs, so that it may be cleared
- * (ADR ARC-8).
+ * suspended, and in which no command runs, so that it may be drawn into in
+ * place (ADR ARC-8).
  */
 export interface StillSession<Session> {
     readonly session: Session;
@@ -192,26 +174,28 @@ export interface Stillness<Session> {
     readonly suspended: SuspendedInteraction | undefined;
     /**
      * `undefined` when a step failed or a command runs: the session must
-     * not be cleared, and an import takes the swap (ADR ARC-8).
+     * not be drawn into in place, and an import takes the swap (ADR ARC-8).
      */
     readonly still: StillSession<Session> | undefined;
     /** What the steps threw, in order, for the caller to report. */
     readonly failures: readonly unknown[];
 }
 
-/** What a new editor session is drawn from. */
+/** What an editor session is drawn from, new or in place. */
 export interface SessionDrawing<Prepared extends PreparedStory> {
     /** Drawn as a copy, so one prepared story draws any number of times. */
     readonly story: Prepared;
     /**
-     * Restored before the story is drawn, so the story's own artwork wins
-     * over the host's of the same name, and a story document without an
-     * icon set gets the icon set the host chose last (ADR ICO-7).
+     * Restored before the story is drawn, sanitized, so the story's own
+     * artwork wins over the host's of the same name, a story document
+     * without an icon set gets the icon set the host chose last, and the
+     * artwork the story shown before brought is gone (ADR ICO-7).
      */
     readonly hostRegistrations: HostIconRegistrations;
     /**
      * Shown once the story is drawn, or kept until the canvas has a size;
-     * `undefined`: the session keeps the view a new session starts with.
+     * `undefined`: the session keeps its own view, a new one the view a new
+     * session starts with.
      */
     readonly viewport?: ViewportData | undefined;
 }
@@ -259,13 +243,20 @@ export interface EditorSessionPort<
     holdStill(session: Session): Stillness<Session>;
 
     /**
-     * Empties a session so that it shows nothing and can draw a story again
-     * (ADR ARC-8). Its canvas element, its services and its view stay, and
-     * its undo history is emptied without announcing a change of it. It also
-     * retires the open color-picker request, and the host hears that request
-     * close before `clear` returns.
+     * Clears a session held still and draws into it (ADR ARC-8). The clear
+     * keeps its canvas element, its services and its view, empties its undo
+     * history without announcing a change of it, and retires the open
+     * color-picker request, which the host hears close before this returns.
+     * Throws a `TypeError` for a viewport without a finite position and a
+     * positive, finite size. A failure leaves the session as it was,
+     * cleared or partly drawn: what it shows can no longer be told, so the
+     * caller draws it in place again or replaces it. It can always be drawn
+     * in place again.
      */
-    clear(session: Session): void;
+    drawInPlace(
+        still: StillSession<Session>,
+        drawing: SessionDrawing<Prepared>,
+    ): void;
 
     /**
      * Announces to what follows the active session that it was cleared and

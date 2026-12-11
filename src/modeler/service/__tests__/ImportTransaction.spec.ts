@@ -11,12 +11,14 @@ import {
 import { FakeVisualRenderingPort } from "../../../__tests__/fakes/FakeVisualRenderingPort";
 import { RecordingErrorReporter } from "../../../__tests__/fakes/RecordingErrorReporter";
 import { Dictionary } from "../../../story/domain/dictionary";
+import { HostIconRegistrations } from "../../../iconSet/domain/HostIconRegistrations";
 import type {
     SessionColorPicker,
     SessionDrawing,
     SessionImporter,
     SessionInteraction,
     SessionNotifications,
+    StillSession,
     Stillness,
     SuspendedInteraction,
 } from "../../domain/ports/EditorSessionPort";
@@ -121,9 +123,19 @@ class JournalingSessionPort extends FakeEditorSessionPort {
         this.journal.push(`dispose ${session.name}`);
     }
 
-    override clear(session: FakeSession): void {
-        super.clear(session);
-        this.journal.push(`clear ${session.name}`);
+    override drawInPlace(
+        still: StillSession<FakeSession>,
+        drawing: SessionDrawing<PreparedStoryDocument>,
+    ): void {
+        // A failed drawing is journaled too: the redraw and the rebuild are
+        // told apart by the drawings in place that failed before them.
+        try {
+            super.drawInPlace(still, drawing);
+        } catch (failure) {
+            this.journal.push(`fail to draw in ${still.session.name} in place`);
+            throw failure;
+        }
+        this.journal.push(`draw in ${still.session.name} in place`);
     }
 
     override renew(session: FakeSession): void {
@@ -140,10 +152,6 @@ class JournalingSessionPort extends FakeEditorSessionPort {
                 // A document that is no story document has no title.
                 this.preparations.push(document.domainStory?.title);
                 return importer.prepare(document);
-            },
-            materialize: (prepared) => {
-                importer.materialize(prepared);
-                this.journal.push(`draw in ${session.name}`);
             },
         };
     }
@@ -255,8 +263,10 @@ function setup(
     const sessions = new JournalingSessionPort();
     const original = sessions.active();
     if (document) {
-        const importer = sessions.importer(original);
-        importer.materialize(importer.prepare(document));
+        sessions.drawInPlace(sessions.holdStill(original).still!, {
+            story: sessions.importer(original).prepare(document),
+            hostRegistrations: HostIconRegistrations.none(),
+        });
     }
     original.iconCatalog.registerByHost("Kept", hostArtwork);
     original.viewport = { ...LIVE_VIEW };
@@ -308,9 +318,9 @@ const setupOnPrevious = () =>
 type Path = "applied in place" | "that takes the swap";
 
 /**
- * On the swap path a command runs in the live session, so the import takes
- * ADR ARC-6's swap. The fake refuses to clear a session while a command
- * runs, so a clear on this path fails loudly.
+ * On the swap path a command runs in the live session, so holding it still
+ * hands out no still session, and the import takes ADR ARC-6's swap: it
+ * cannot draw into the live session in place without one.
  */
 function setupFor(path: Path) {
     const fixture = setup();
@@ -351,8 +361,7 @@ const COMMIT_JOURNAL: Record<Path, readonly string[]> = {
     "applied in place": [
         "draw in session_2",
         "hold session_1 still",
-        "clear session_1",
-        "draw in session_1",
+        "draw in session_1 in place",
         "renew session_1",
         "abort pending exports",
         "cancel color picker in session_1",
@@ -919,9 +928,8 @@ describe("ImportTransaction", () => {
             expect(journal).toEqual([
                 "draw in session_2",
                 "hold session_1 still",
-                "clear session_1",
-                "clear session_1",
-                "draw in session_1",
+                "fail to draw in session_1 in place",
+                "draw in session_1 in place",
                 "renew session_1",
                 "move host subscriptions to session_1",
                 "move replay to session_1",
@@ -972,8 +980,8 @@ describe("ImportTransaction", () => {
             expect(journal).toEqual([
                 "draw in session_2",
                 "hold session_1 still",
-                "clear session_1",
-                "clear session_1",
+                "fail to draw in session_1 in place",
+                "fail to draw in session_1 in place",
                 "draw in session_3",
                 "promote session_3",
                 "abort pending exports",
@@ -1181,7 +1189,7 @@ describe("ImportTransaction", () => {
                 expect(live).not.toBe(original);
                 expect(titleOf(live)).toBe("imported");
                 expect(
-                    journal.filter((entry) => entry.startsWith("clear ")),
+                    journal.filter((entry) => entry.endsWith(" in place")),
                 ).toEqual([]);
                 expect(original.story).toEqual(shown);
                 expect(original.disposed).toBe(true);

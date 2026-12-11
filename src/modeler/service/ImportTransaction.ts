@@ -233,7 +233,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
     ): Ending<Session> {
         const live = ready.still.session;
         try {
-            this.draw(ready.still, ready.previous.hostRegistrations, prepared);
+            this.drawInPlace(ready, prepared);
         } catch (applyFailure) {
             return this.redraw(ready, applyFailure);
         }
@@ -248,29 +248,29 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
     }
 
     /**
-     * The host's registrations come back before the drawing, so the artwork
-     * the previous story document brought is gone (ADR ICO-7).
+     * Only the host's registrations come back, so the artwork the previous
+     * story document brought is gone (ADR ICO-7). The live session keeps
+     * its view. A failure leaves it showing what can no longer be told, so
+     * the caller draws it again or replaces it (ADR ARC-8).
      */
-    private draw(
-        { session }: StillSession<Session>,
-        hostRegistrations: HostIconRegistrations,
-        prepared: Prepared,
+    private drawInPlace(
+        { still, previous }: ReadyToApply<Session, Prepared>,
+        story: Prepared,
     ): void {
-        const { sessions } = this.ports;
-        sessions.clear(session);
-        sessions
-            .iconCatalog(session)
-            .restoreHostRegistrations(hostRegistrations);
-        sessions.importer(session).materialize(prepared);
+        this.ports.sessions.drawInPlace(still, {
+            story,
+            hostRegistrations: previous.hostRegistrations,
+        });
     }
 
     private redraw(
-        { still, previous, preparedPrevious }: ReadyToApply<Session, Prepared>,
+        ready: ReadyToApply<Session, Prepared>,
         applyFailure: unknown,
     ): Rejection<Session> {
+        const { still, previous, preparedPrevious } = ready;
         const live = still.session;
         try {
-            this.draw(still, previous.hostRegistrations, preparedPrevious);
+            this.drawInPlace(ready, preparedPrevious);
         } catch (redrawFailure) {
             return this.rebuild(
                 previous,

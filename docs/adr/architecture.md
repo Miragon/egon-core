@@ -385,7 +385,17 @@ instance anyway, so clients contaminated each other.
   the command stack, nor suspending an interaction on its own, because the
   import repeated that order and its failure handling itself, and
   architecture rule T now keeps holding a session still to the import too,
-  because only the import reopens the interaction it suspends
+  because only the import reopens the interaction it suspends; 2026-12-11
+  the session port draws into a session held still in place in one
+  operation, which clears it, restores the host's registrations and draws
+  a copy of the prepared story, and takes only a session that holding it
+  still handed out; it no longer offers clearing a session, drawing a story
+  or restoring the host's registrations on their own, because the apply in
+  place and the redraw repeated that order, and the in-memory session port
+  had to check that a session was cleared only once held still and drawn
+  into only once empty, which the operation now makes impossible to get
+  wrong; architecture rule T names drawing in place where it named the
+  clear
 - Enforced by: architecture rule T ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `AtomicImport.browser.spec.ts`
@@ -421,7 +431,11 @@ export, `VisualExportService` in `modeler/service`, builds and destroys its
 candidate through the same port. The port builds a candidate in one
 operation: it restores the host's registrations, then draws the story and
 shows the view it is given, and it destroys a candidate whose drawing
-failed before the failure reaches the caller. Only after every step succeeds does the
+failed before the failure reaches the caller. It draws into the live
+session in place the same way, in one operation that clears the session
+first and takes only a session held still (below). A failure there leaves
+the session as it was, cleared or partly drawn, so the import draws it
+again or replaces it ([ARC-8](#arc-8)). Only after every step succeeds does the
 import, synchronously, make the rehearsed document what the user sees. It
 applies the document in place to the live session, which keeps its canvas
 element, its injector and its view, and draws the previous document again
@@ -429,7 +443,7 @@ when that fails ([ARC-8](#arc-8)). The swap, which promotes the candidate
 instead, is the import's private fallback: ARC-8 sends an import to it when
 the live session cannot be cleared, and the last fallback promotes a
 candidate built from the previous document the same way. No other service
-holds a session still, clears, renews or promotes it. A committed import returns what it
+holds a session still, draws into it in place, renews or promotes it. A committed import returns what it
 read, the EGN version and the connections the import repair dropped
 ([DOC-2](documents.md#doc-2)), taken from the prepared story before
 anything is published, so the collaborative engine reads them from that

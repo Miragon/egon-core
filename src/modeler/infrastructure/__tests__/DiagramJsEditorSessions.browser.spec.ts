@@ -17,6 +17,7 @@ import {
     pressOn,
 } from "../../../__tests__/helpers/pointer";
 import { HostIconRegistrations } from "../../../iconSet/domain/HostIconRegistrations";
+import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import { isBackground } from "../../../story/domain/elementPredicates";
 import type { ColorPickerCoordinator } from "../color-picker/ColorPickerCoordinator";
 import { DiagramJsEditorSessions } from "../DiagramJsEditorSessions";
@@ -182,11 +183,20 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
         owner = new EditorSessionOwner(container, "800px", "600px");
         const port = new DiagramJsEditorSessions(owner);
         const live = port.active();
-        if (showStory) {
-            const importer = port.importer(live);
-            importer.materialize(importer.prepare(STORY));
-        }
+        if (showStory) drawInPlace(port, live, STORY);
         return { port, live };
+    }
+
+    /** Holds the session still and draws the document into it in place. */
+    function drawInPlace(
+        port: DiagramJsEditorSessions,
+        session: EditorSession,
+        document: DomainStoryDocument,
+    ): void {
+        port.drawInPlace(port.holdStill(session).still!, {
+            story: port.importer(session).prepare(document),
+            hostRegistrations: HostIconRegistrations.none(),
+        });
     }
 
     afterEach(() => {
@@ -212,7 +222,7 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
             .sort();
     }
 
-    it("clears without a commandStack.changed event and leaves nothing to undo or redo", () => {
+    it("draws in place without a commandStack.changed event and leaves nothing to undo or redo", () => {
         const { port, live } = begin();
         const commandStack = live.diagram.get<CommandStack>("commandStack");
         const modeling = live.diagram.get<Modeling>("modeling");
@@ -224,14 +234,14 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
             changes.push(event),
         );
 
-        port.clear(live);
+        drawInPlace(port, live, STORY);
 
         expect(changes).toEqual([]);
         expect(commandStack.canUndo()).toBe(false);
         expect(commandStack.canRedo()).toBe(false);
     });
 
-    it("closes an open color-picker request exactly once, before the clear returns", () => {
+    it("closes an open color-picker request exactly once, before drawing in place returns", () => {
         const { port, live } = begin();
         const actor = actorOf(live);
         live.diagram.get<Selection>("selection").select(actor);
@@ -245,20 +255,20 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
             (event: { requestId: string }) => closed.push(event.requestId),
         );
 
-        port.clear(live);
+        drawInPlace(port, live, STORY);
         expect(closed).toHaveLength(1);
         port.colorPicker(live).cancelActive();
 
         expect(closed).toHaveLength(1);
     });
 
-    it("keeps the canvas element, its container and the injector of the session it clears", () => {
+    it("keeps the canvas element, its container and the injector of the session it draws into in place", () => {
         const { port, live } = begin();
         const svg = container!.querySelector("svg");
         const canvasContainer = live.canvas.getContainer();
         const injector = live.diagram.get("injector");
 
-        port.clear(live);
+        drawInPlace(port, live, STORY);
 
         expect(container!.querySelector("svg")).toBe(svg);
         expect(live.canvas.getContainer()).toBe(canvasContainer);
@@ -270,9 +280,7 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
         const { port, live } = begin();
         const rootBefore = live.canvas.getRootElement();
 
-        port.clear(live);
-        const importer = port.importer(live);
-        importer.materialize(importer.prepare(STORY));
+        drawInPlace(port, live, STORY);
 
         const root = live.canvas.getRootElement();
         expect(root.id).not.toBe(rootBefore.id);
@@ -292,7 +300,10 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
             story: prepared,
             hostRegistrations: HostIconRegistrations.none(),
         });
-        port.importer(live).materialize(prepared);
+        port.drawInPlace(port.holdStill(live).still!, {
+            story: prepared,
+            hostRegistrations: HostIconRegistrations.none(),
+        });
 
         candidate.diagram
             .get<{ updateLabel(element: Shape, label: string): void }>(
@@ -339,10 +350,7 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
 
     it("restores the imported version, which the version banner shows again", () => {
         const { port, live } = begin();
-        const snapshot = port.exporter(live).createDocument();
-        port.clear(live);
-        const importer = port.importer(live);
-        importer.materialize(importer.prepare(snapshot));
+        drawInPlace(port, live, port.exporter(live).createDocument());
         expect(container!.textContent).toContain("Version 4.0.0");
 
         port.storyState(live).restore({ importedVersion: "3.0.0" });
@@ -354,10 +362,7 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
     it("shows no version banner again in a session that had imported no story document and is drawn again from its export", () => {
         const { port, live } = begin({ showStory: false });
         const before = port.storyState(live).read();
-        const snapshot = port.exporter(live).createDocument();
-        port.clear(live);
-        const importer = port.importer(live);
-        importer.materialize(importer.prepare(snapshot));
+        drawInPlace(port, live, port.exporter(live).createDocument());
 
         port.storyState(live).restore(before);
 

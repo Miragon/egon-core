@@ -214,6 +214,13 @@ describe("FakeEditorSessionPort", () => {
             story: port.importer(port.active()).prepare(document()),
             hostRegistrations: HostIconRegistrations.none(),
         });
+    const drawing = (
+        port: FakeEditorSessionPort,
+        hostRegistrations = HostIconRegistrations.none(),
+    ) => ({
+        story: port.importer(port.active()).prepare(document()),
+        hostRegistrations,
+    });
 
     it("drops and reports a connection whose end is not in the document, without touching a session", () => {
         const port = new FakeEditorSessionPort();
@@ -255,23 +262,10 @@ describe("FakeEditorSessionPort", () => {
         );
     });
 
-    it("draws a story only into a session that shows nothing yet", () => {
-        const port = new FakeEditorSessionPort();
-        const importer = port.importer(port.active());
-        importer.materialize(importer.prepare(document()));
-
-        expect(() =>
-            importer.materialize(importer.prepare(document())),
-        ).toThrow("session_1 already shows a story");
-    });
-
     it("adds the document's artwork to the catalog it draws into, over artwork of the same name and with actors first", () => {
         const port = new FakeEditorSessionPort();
         const session = port.active();
-        session.iconCatalog.registerByHost("Kept", "<kept/>");
-        session.iconCatalog.registerByHost("Person", "<old person/>");
-        const importer = port.importer(session);
-        const prepared = importer.prepare({
+        const prepared = port.importer(session).prepare({
             ...document(),
             iconSet: {
                 name: "imported",
@@ -280,7 +274,12 @@ describe("FakeEditorSessionPort", () => {
             },
         });
 
-        importer.materialize(prepared);
+        port.drawInPlace(port.holdStill(session).still!, {
+            story: prepared,
+            hostRegistrations: HostIconRegistrations.none()
+                .withArtwork("Kept", "<kept/>")
+                .withArtwork("Person", "<old person/>"),
+        });
 
         expect(session.iconCatalog.toDictionary().toRecord()).toEqual({
             Kept: "<kept/>",
@@ -290,31 +289,68 @@ describe("FakeEditorSessionPort", () => {
         });
     });
 
-    it("restores the host's registrations only into a session that shows nothing yet, or nothing since it was cleared", () => {
-        const port = new FakeEditorSessionPort();
-        const session = port.active();
-        session.iconCatalog.registerByHost("Kept", "<kept/>");
-        const importer = port.importer(session);
-        importer.materialize(importer.prepare(document()));
-        const restored = HostIconRegistrations.none().withArtwork(
-            "Restored",
-            "<restored/>",
-        );
-        const catalog = port.iconCatalog(session);
+    it.each<{
+        step: FakeSessionStep;
+        story: string | undefined;
+        colorRequest: string | undefined;
+        catalog: readonly string[];
+    }>([
+        {
+            step: "clear",
+            story: "story",
+            colorRequest: "request_1",
+            catalog: ["Former"],
+        },
+        {
+            step: "restoreIconCatalog",
+            story: undefined,
+            colorRequest: undefined,
+            catalog: ["Former"],
+        },
+        {
+            step: "materialize",
+            story: undefined,
+            colorRequest: undefined,
+            catalog: ["Restored"],
+        },
+    ])(
+        "fails drawing in place at an armed $step once, which leaves the session it reached, and then draws in place again",
+        ({ step, story, colorRequest, catalog }) => {
+            const port = new FakeEditorSessionPort();
+            const session = port.active();
+            const { still } = port.holdStill(session);
+            port.drawInPlace(
+                still!,
+                drawing(
+                    port,
+                    HostIconRegistrations.none().withArtwork(
+                        "Former",
+                        "<former/>",
+                    ),
+                ),
+            );
+            session.openColorRequest = "request_1";
+            const restored = drawing(
+                port,
+                HostIconRegistrations.none().withArtwork(
+                    "Restored",
+                    "<restored/>",
+                ),
+            );
+            const failure = new Error("injected");
+            port.failNext(step, failure);
 
-        expect(() => catalog.restoreHostRegistrations(restored)).toThrow(
-            "session_1 shows a story and cannot take the host's registrations",
-        );
-        expect(session.iconCatalog.toDictionary().keysArray()).toContain(
-            "Kept",
-        );
+            expect(() => port.drawInPlace(still!, restored)).toThrow(failure);
 
-        port.clear(session);
-        catalog.restoreHostRegistrations(restored);
-        expect(session.iconCatalog.toDictionary().toRecord()).toEqual({
-            Restored: "<restored/>",
-        });
-    });
+            expect(session.story?.domainStory.title).toBe(story);
+            expect(session.openColorRequest).toBe(colorRequest);
+            expect(session.iconCatalog.toDictionary().keysArray()).toEqual(
+                catalog,
+            );
+            port.drawInPlace(still!, restored);
+            expect(session.story?.domainStory.title).toBe("story");
+        },
+    );
 
     it("promotes only a live candidate, and disposes only an inactive session once", () => {
         const port = new FakeEditorSessionPort();
@@ -349,16 +385,11 @@ describe("FakeEditorSessionPort", () => {
         const port = new FakeEditorSessionPort();
         const candidate = drawNew(port);
         port.dispose(candidate);
-        const importer = port.importer(candidate);
+        const { still } = port.holdStill(candidate);
 
-        expect(() =>
-            importer.materialize(importer.prepare(document())),
-        ).toThrow("session_2 is disposed");
-        expect(() =>
-            port
-                .iconCatalog(candidate)
-                .restoreHostRegistrations(HostIconRegistrations.none()),
-        ).toThrow("session_2 is disposed");
+        expect(() => port.drawInPlace(still!, drawing(port))).toThrow(
+            "session_2 is disposed",
+        );
         expect(() =>
             port.storyState(candidate).restore({ importedVersion: "3.0.0" }),
         ).toThrow("session_2 is disposed");
@@ -372,8 +403,7 @@ describe("FakeEditorSessionPort", () => {
             port.exporter(session).createDocument().domainStory.businessObjects,
         ).toEqual([]);
 
-        const importer = port.importer(session);
-        importer.materialize(importer.prepare(document()));
+        port.drawInPlace(port.holdStill(session).still!, drawing(port));
         const exported = port.exporter(session).createDocument();
         expect(exported).toEqual(session.story);
         expect(exported).not.toBe(session.story);
@@ -397,59 +427,28 @@ describe("FakeEditorSessionPort", () => {
         expect(session.openColorRequest).toBeUndefined();
     });
 
-    it("clears a session only once its interaction is suspended and its gesture cancelled (ADR ARC-8)", () => {
-        const port = new FakeEditorSessionPort();
-        const session = port.active();
-        const importer = port.importer(session);
-        importer.materialize(importer.prepare(document()));
-        session.heldGesture = true;
-        session.openInteraction = {
-            interaction: "labelEditor",
-            elementId: "alice",
-            text: "Alice",
-            openedWith: { text: "" },
-            selection: undefined,
-        };
-
-        expect(() => port.clear(session)).toThrow(
-            "session_1 holds a gesture and cannot be cleared",
-        );
-        session.heldGesture = false;
-        expect(() => port.clear(session)).toThrow(
-            "session_1 has an open interaction and cannot be cleared",
-        );
-        port.holdStill(session);
-        port.clear(session);
-        expect(session.story).toBeUndefined();
-    });
-
-    it("refuses to clear or renew a disposed session", () => {
+    it("refuses to renew a disposed session", () => {
         const port = new FakeEditorSessionPort();
         const candidate = drawNew(port);
         port.dispose(candidate);
 
-        expect(() => port.clear(candidate)).toThrow("session_2 is disposed");
         expect(() => port.renew(candidate)).toThrow(
             "session_2 is not active and cannot be renewed",
         );
         expect(port.renewals).toEqual([]);
     });
 
-    it.each<[FakeSessionStep, (port: FakeEditorSessionPort) => void]>([
-        ["clear", (port) => port.clear(port.active())],
-        ["renew", (port) => port.renew(port.active())],
-    ])("fails an armed %s once, before it changes anything", (step, call) => {
+    it("fails an armed renew once, before it renews anything", () => {
         const port = new FakeEditorSessionPort();
         const session = port.active();
-        const importer = port.importer(session);
-        importer.materialize(importer.prepare(document()));
         const failure = new Error("injected");
-        port.failNext(step, failure);
+        port.failNext("renew", failure);
 
-        expect(() => call(port)).toThrow(failure);
+        expect(() => port.renew(session)).toThrow(failure);
 
-        expect(session.story?.domainStory.title).toBe("story");
         expect(port.renewals).toEqual([]);
+        port.renew(session);
+        expect(port.renewals).toEqual([session]);
     });
 
     it("fails an armed step once, before it changes anything", () => {
@@ -553,20 +552,6 @@ describe("FakeEditorSessionPort", () => {
             expect(storyState.read()).toEqual({ importedVersion: "3.0.0" });
         });
     });
-
-    it("clears a session only while no command runs in it (ADR ARC-8)", () => {
-        const port = new FakeEditorSessionPort();
-        const session = port.active();
-        const importer = port.importer(session);
-        importer.materialize(importer.prepare(document()));
-        session.commandRunning = true;
-
-        expect(port.holdStill(session).still).toBeUndefined();
-        expect(() => port.clear(session)).toThrow(
-            "session_1 runs a command and cannot be cleared",
-        );
-        expect(session.story?.domainStory.title).toBe("story");
-    });
 });
 
 describeEditorSessionPortContract("FakeEditorSessionPort", () => {
@@ -642,8 +627,10 @@ describe("FakeVisualRenderingPort", () => {
         for (let index = 0; index < elementCount; index++) {
             builder = builder.actor(`actor_${index}`);
         }
-        const importer = port.importer(session);
-        importer.materialize(importer.prepare(builder.toDocument({})));
+        port.drawInPlace(port.holdStill(session).still!, {
+            story: port.importer(session).prepare(builder.toDocument({})),
+            hostRegistrations: HostIconRegistrations.none(),
+        });
         return { port, session, document: session.story! };
     }
 

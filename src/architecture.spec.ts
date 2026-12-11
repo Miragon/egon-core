@@ -1585,16 +1585,15 @@ describe("architecture", () => {
     // The swap and the apply in place are the import's own steps, not a
     // strategy another service may run: a second caller would show a
     // document past the rehearsal and the import's rules for a rejection.
-    // Holding a session still is the import's step before the clear, and
-    // only the import reopens the interaction it suspends (ADR EDT-7).
-    // `.clear(` alone also matches the clearing of a Set, so only a clear on
-    // the session port counts. Expecting exactly the import also proves the
-    // scan finds it.
-    describe("only the import holds still, clears, renews or promotes a session", () => {
+    // Holding a session still is the import's step before it draws in
+    // place, and only the import reopens the interaction it suspends
+    // (ADR EDT-7). Expecting exactly the import also proves the scan finds
+    // it.
+    describe("only the import holds still, draws in place, renews or promotes a session", () => {
         const SESSION_CHANGE =
-            /\.\s*(?:holdStill|renew|promote)\s*\(|\bsessions\s*\.\s*clear\s*\(/;
+            /\.\s*(?:holdStill|drawInPlace|renew|promote)\s*\(/;
 
-        it("only ImportTransaction.ts calls holdStill, clear, renew or promote on the session port", () => {
+        it("only ImportTransaction.ts calls holdStill, drawInPlace, renew or promote on the session port", () => {
             const callers = listSourceFiles().filter(
                 (file) =>
                     isServiceFile(file) &&

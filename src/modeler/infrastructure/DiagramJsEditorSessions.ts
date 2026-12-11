@@ -54,18 +54,12 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
         return this.owner.getActiveSession();
     }
 
-    drawInNewSession({
-        story,
-        hostRegistrations,
-        viewport,
-    }: SessionDrawing<PreparedStoryDocument>): EditorSession {
+    drawInNewSession(
+        drawing: SessionDrawing<PreparedStoryDocument>,
+    ): EditorSession {
         const session = this.owner.createCandidate();
         try {
-            this.iconCatalog(session).restoreHostRegistrations(
-                hostRegistrations,
-            );
-            this.importer(session).materialize(story);
-            if (viewport) this.viewport(session).set(viewport);
+            this.draw(session, drawing);
             return session;
         } catch (failure) {
             // The owner reports what fails in the session's cleanup, so the
@@ -122,8 +116,12 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
         };
     }
 
-    clear(session: EditorSession): void {
+    drawInPlace(
+        { session }: StillSession<EditorSession>,
+        drawing: SessionDrawing<PreparedStoryDocument>,
+    ): void {
         this.owner.clear(session);
+        this.draw(session, drawing);
     }
 
     renew(session: EditorSession): void {
@@ -131,9 +129,6 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
     }
 
     importer(session: EditorSession): SessionImporter<PreparedStoryDocument> {
-        const importService = session.diagram.get<DomainStoryImportService>(
-            "domainStoryImportService",
-        );
         const icons = session.diagram.get<IconSetImportExportService>(
             "domainStoryIconSetImportExportService",
         );
@@ -142,10 +137,6 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
                 prepareStoryDocument(document, (documentIconSet) =>
                     icons.resolvableIconNames(documentIconSet),
                 ),
-            // The drawn elements take their records as they are, and
-            // diagram-js writes into them, so each session gets a copy.
-            materialize: (prepared) =>
-                importService.materialize(structuredClone(prepared)),
         };
     }
 
@@ -160,11 +151,7 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
         const icons = session.diagram.get<IconDictionaryService>(
             "domainStoryIconDictionaryService",
         );
-        return {
-            readHostRegistrations: () => icons.hostRegistrations(),
-            restoreHostRegistrations: (registrations) =>
-                icons.restoreHostRegistrations(registrations),
-        };
+        return { readHostRegistrations: () => icons.hostRegistrations() };
     }
 
     /** Setting and fitting the view are the host's view changes (ADR EDT-7). */
@@ -233,5 +220,28 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
             restore: ({ importedVersion }) =>
                 importService.restoreImportedVersion(importedVersion),
         };
+    }
+
+    /**
+     * Draws into a session that shows nothing: the host's registrations
+     * first (ADR ICO-7), then a copy of the story, because the drawn
+     * elements take their records as they are and diagram-js writes into
+     * them, then the view.
+     */
+    private draw(
+        session: EditorSession,
+        {
+            story,
+            hostRegistrations,
+            viewport,
+        }: SessionDrawing<PreparedStoryDocument>,
+    ): void {
+        session.diagram
+            .get<IconDictionaryService>("domainStoryIconDictionaryService")
+            .restoreHostRegistrations(hostRegistrations);
+        session.diagram
+            .get<DomainStoryImportService>("domainStoryImportService")
+            .materialize(structuredClone(story));
+        if (viewport) this.viewport(session).set(viewport);
     }
 }

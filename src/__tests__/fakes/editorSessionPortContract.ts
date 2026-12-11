@@ -199,12 +199,30 @@ export function describeEditorSessionPortContract<
                 hostRegistrations,
             });
 
+        /** Holds the session still and draws the document into it in place. */
+        const drawHere = (
+            port: typeof underTest.port,
+            session: Session,
+            document: DomainStoryDocument,
+            hostRegistrations = HostIconRegistrations.none(),
+        ) => {
+            const { still } = port.holdStill(session);
+            expect(still).toBeDefined();
+            port.drawInPlace(still!, {
+                story: port.importer(session).prepare(document),
+                hostRegistrations,
+            });
+        };
+
         it("repairs an icon name written with a space to the hyphenated icon name the host registered (ADR ICO-7)", () => {
             const port = begin();
             const registrations = registrationsOf({
                 "Credit-Card": artwork(NEW_FILL),
             });
-            port.iconCatalog(port.active()).restoreHostRegistrations(
+            drawHere(
+                port,
+                port.active(),
+                aStory().toDocument({}),
                 registrations,
             );
 
@@ -427,21 +445,24 @@ export function describeEditorSessionPortContract<
             port.dispose(session);
         });
 
-        it("restores the host's registrations into a session, which hands them on", () => {
+        it("draws in place with the host's registrations, which the session hands on", () => {
             const port = begin();
-            const catalog = port.iconCatalog(port.active());
+            const live = port.active();
 
-            catalog.restoreHostRegistrations(
+            drawHere(
+                port,
+                live,
+                story(),
                 registrationsOf({
                     Kept: artwork("#123456"),
-                    Person: artwork(NEW_FILL),
+                    Person: artwork(OLD_FILL),
                 }),
             );
 
-            const handedOn = catalog.readHostRegistrations();
+            const handedOn = port.iconCatalog(live).readHostRegistrations();
             expect(handedOn.artwork().keysArray()).toEqual(["Kept", "Person"]);
             expect(handedOn.artworkFor("Kept")).toContain("#123456");
-            expect(handedOn.artworkFor("Person")).toContain(NEW_FILL);
+            expect(handedOn.artworkFor("Person")).toContain(OLD_FILL);
         });
 
         it("promotes a new session in one step and returns the session that was active", () => {
@@ -471,15 +492,134 @@ export function describeEditorSessionPortContract<
         };
 
         describe("a story applied in place (ADR ARC-8)", () => {
-            it("clears the live session, which then shows nothing and draws a story prepared again", () => {
+            /** The live session holds still, as only the import holds it. */
+            const stillOf = (port: typeof underTest.port, session: Session) => {
+                const { still } = port.holdStill(session);
+                expect(still).toBeDefined();
+                return still!;
+            };
+
+            it("draws a story into the live session in place, which then shows only that story", () => {
                 const port = begin();
                 const live = showStory(port);
 
-                port.clear(live);
+                port.drawInPlace(stillOf(port, live), {
+                    story: port
+                        .importer(live)
+                        .prepare(aStory().actor("actor_bob").toDocument({})),
+                    hostRegistrations: HostIconRegistrations.none(),
+                });
 
-                expect(idsShownBy(port, live)).toEqual([]);
-                const importer = port.importer(live);
-                importer.materialize(importer.prepare(story()));
+                expect(port.active()).toBe(live);
+                expect(idsShownBy(port, live)).toEqual(["actor_bob"]);
+            });
+
+            it("keeps the view of the session it draws into when given none", () => {
+                const port = begin();
+                const view = { x: 50, y: 40, width: 400, height: 300 };
+                const live = showStory(port, view);
+
+                drawHere(port, live, story());
+
+                expect(port.viewport(live).get()).toEqual(view);
+            });
+
+            it("shows the view it is given", () => {
+                const port = begin();
+                const live = showStory(port);
+                const view = { x: 50, y: 40, width: 400, height: 300 };
+
+                port.drawInPlace(stillOf(port, live), {
+                    story: port.importer(live).prepare(story()),
+                    hostRegistrations: HostIconRegistrations.none(),
+                    viewport: view,
+                });
+
+                expect(port.viewport(live).get()).toEqual(view);
+            });
+
+            it("retires the open color-picker request of the session it draws into, and does not bring it back", () => {
+                const port = begin();
+                const live = showStory(port);
+                underTest.openColorPickerRequest(live);
+                expect(underTest.hasOpenColorPickerRequest(live)).toBe(true);
+
+                drawHere(port, live, story());
+
+                expect(underTest.hasOpenColorPickerRequest(live)).toBe(false);
+            });
+
+            it("restores the host's registrations before it draws, so the artwork the story shown before brought is gone and a story document without an icon set gets the icon set the host chose last (ADR ICO-7)", () => {
+                const port = begin();
+                const live = showStory(port);
+                const withoutIconSet = {
+                    domainStory: story().domainStory,
+                } as DomainStoryDocument;
+
+                drawHere(
+                    port,
+                    live,
+                    withoutIconSet,
+                    HostIconRegistrations.none().withChosenIconSet({
+                        name: "host icons",
+                        actors: Dictionary.fromRecord({
+                            Person: artwork(OLD_FILL),
+                        }),
+                        workObjects: Dictionary.fromRecord({
+                            Document: artwork("#0000aa"),
+                        }),
+                    }),
+                );
+
+                const exported = port.exporter(live).createDocument();
+                expect(exported.iconSet.name).toBe("host icons");
+                expect(exported.iconSet.actors["Person"]).toContain(OLD_FILL);
+                expect(exported.iconSet.actors["Person"]).not.toContain(
+                    NEW_FILL,
+                );
+            });
+
+            it("draws a story prepared once into the same session again", () => {
+                const port = begin();
+                const live = showStory(port);
+                const still = stillOf(port, live);
+                const drawing = {
+                    story: port.importer(live).prepare(story()),
+                    hostRegistrations: HostIconRegistrations.none(),
+                };
+
+                port.drawInPlace(still, drawing);
+                port.drawInPlace(still, drawing);
+
+                expect(idsShownBy(port, live)).toEqual([
+                    "activity_writes",
+                    "actor_alice",
+                    "work_invoice",
+                ]);
+            });
+
+            it("draws again in place after a drawing that failed, which it rejects with a TypeError for a degenerate viewport", () => {
+                const port = begin();
+                const live = showStory(port);
+                const still = stillOf(port, live);
+                const prepared = port.importer(live).prepare(story());
+
+                expect(() =>
+                    port.drawInPlace(still, {
+                        story: port
+                            .importer(live)
+                            .prepare(
+                                aStory().actor("actor_bob").toDocument({}),
+                            ),
+                        hostRegistrations: HostIconRegistrations.none(),
+                        viewport: { x: 0, y: 0, width: 0, height: 300 },
+                    }),
+                ).toThrow(TypeError);
+                port.drawInPlace(still, {
+                    story: prepared,
+                    hostRegistrations: HostIconRegistrations.none(),
+                });
+
                 expect(port.active()).toBe(live);
                 expect(idsShownBy(port, live)).toEqual([
                     "activity_writes",
@@ -488,35 +628,10 @@ export function describeEditorSessionPortContract<
                 ]);
             });
 
-            it("keeps the view of the session it clears", () => {
-                const port = begin();
-                const view = { x: 50, y: 40, width: 400, height: 300 };
-                const live = showStory(port, view);
-
-                port.clear(live);
-
-                expect(port.viewport(live).get()).toEqual(view);
-            });
-
-            it("retires the open color-picker request of the session it clears, which drawing again does not bring back", () => {
-                const port = begin();
-                const live = showStory(port);
-                underTest.openColorPickerRequest(live);
-                expect(underTest.hasOpenColorPickerRequest(live)).toBe(true);
-
-                port.clear(live);
-                const importer = port.importer(live);
-                importer.materialize(importer.prepare(story()));
-
-                expect(underTest.hasOpenColorPickerRequest(live)).toBe(false);
-            });
-
             it("announces the renewal of the live session to what follows it, which keeps the same session", () => {
                 const port = begin();
                 const live = showStory(port);
-                port.clear(live);
-                const importer = port.importer(live);
-                importer.materialize(importer.prepare(story()));
+                drawHere(port, live, story());
 
                 port.renew(live);
 
@@ -524,7 +639,7 @@ export function describeEditorSessionPortContract<
                 expect(port.active()).toBe(live);
             });
 
-            it("draws one prepared story into two sessions and leaves it, and the document it was prepared from, as they were", () => {
+            it("draws one prepared story into a new session and in place, and leaves it, and the document it was prepared from, as they were", () => {
                 const port = begin();
                 const document = withDanglingActivity(story());
                 const untouchedDocument = structuredClone(document);
@@ -535,7 +650,10 @@ export function describeEditorSessionPortContract<
                     story: prepared,
                     hostRegistrations: HostIconRegistrations.none(),
                 });
-                port.importer(port.active()).materialize(prepared);
+                port.drawInPlace(stillOf(port, port.active()), {
+                    story: prepared,
+                    hostRegistrations: HostIconRegistrations.none(),
+                });
 
                 expect(document).toEqual(untouchedDocument);
                 expect(prepared).toEqual(untouchedStory);
@@ -556,9 +674,8 @@ export function describeEditorSessionPortContract<
             it("reads the version a story was imported with, while its export writes the current one", () => {
                 const port = begin();
                 const live = port.active();
-                const importer = port.importer(live);
 
-                importer.materialize(importer.prepare(storyOfVersion("3.0.0")));
+                drawHere(port, live, storyOfVersion("3.0.0"));
 
                 expect(port.storyState(live).read()).toEqual({
                     importedVersion: "3.0.0",
@@ -571,10 +688,7 @@ export function describeEditorSessionPortContract<
             it("restores the imported version of a story drawn again from its export", () => {
                 const port = begin();
                 const live = showStory(port);
-                const snapshot = port.exporter(live).createDocument();
-                port.clear(live);
-                const importer = port.importer(live);
-                importer.materialize(importer.prepare(snapshot));
+                drawHere(port, live, port.exporter(live).createDocument());
 
                 port.storyState(live).restore({ importedVersion: "3.0.0" });
 
