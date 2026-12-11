@@ -4,7 +4,6 @@ import {
 } from "../../modeler/domain/model/Viewport";
 import type {
     EditorSessionPort,
-    PreparedStory,
     SessionColorPicker,
     SessionCommandStack,
     SessionExporter,
@@ -21,9 +20,20 @@ import type {
 import { IconCatalog } from "../../iconSet/domain/IconCatalog";
 import { reopenInput } from "../../modeler/domain/model/InteractionInput";
 import { Dictionary } from "../../story/domain/dictionary";
-import type { IconSet } from "../../story/domain/iconSet";
+import { compareElementIds } from "../../story/domain/elementId";
+import type {
+    IconSet,
+    IconSetExportConfiguration,
+} from "../../story/domain/iconSet";
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
-import { WRITTEN_EGN_VERSION } from "../../story/domain/storyDocument";
+import {
+    createStoryDocument,
+    WRITTEN_EGN_VERSION,
+} from "../../story/domain/storyDocument";
+import {
+    prepareStoryDocument,
+    type PreparedStoryDocument,
+} from "../../story/domain/storyDocumentPreparation";
 import { InjectedFailures } from "./Subscriptions";
 
 /** The view a session starts with, before it shows a story. */
@@ -67,10 +77,6 @@ export type FakeSessionStep =
     | "readStoryState"
     | "restoreStoryState"
     | "readCommandStack";
-
-export interface FakePreparedStory extends PreparedStory {
-    readonly document: DomainStoryDocument;
-}
 
 interface StoryRecord {
     readonly id?: unknown;
@@ -118,10 +124,11 @@ export class FakeSession {
 /**
  * An in-memory `EditorSessionPort` for service specs (ADR TST-5). It shares
  * these rules with `DiagramJsEditorSessions` (ADR ARC-6):
- * - preparing parses and repairs without touching a session: a document
- *   without a `domainStory.businessObjects` list is rejected, and every
- *   connection whose source or target is not an element of the document is
- *   dropped and reported (ADR DOC-2);
+ * - preparing is `prepareStoryDocument`, without touching a session: it
+ *   rejects what the import rejects, repairs in the import's order and
+ *   reports only the connections it dropped (ADR DOC-2); an icon name
+ *   resolves to the host's registrations and the icon set the document
+ *   gets (ADR ICO-7);
  * - drawing a story adds the document's actor and work-object artwork to the
  *   session's icon catalog, over artwork of the same name; an actor wins
  *   over a work object of the same name;
@@ -151,19 +158,18 @@ export class FakeSession {
  *   held gesture cancelled, as ADR ARC-8 orders, because the real port
  *   would go on dragging elements the clear removed, and only while no
  *   command runs in it, whose rest would act on the emptied session.
- * Preparing ignores the host's registrations, which the real port reads to
- * repair icon names with whitespace, and the fake exports only the icon set
- * it drew with, without the used icons the real export adds (ADR ICO-4).
+ * The fake exports only the icon set it drew with, without the used icons
+ * the real export adds (ADR ICO-4).
  * A step armed with `failNext` throws before it changes anything; armed
  * again, it throws once more.
  */
 export class FakeEditorSessionPort implements EditorSessionPort<
     FakeSession,
-    FakePreparedStory
+    PreparedStoryDocument
 > {
     private readonly failures = new InjectedFailures<FakeSessionStep>();
     private readonly created: FakeSession[] = [];
-    private readonly drawn = new WeakSet<FakePreparedStory>();
+    private readonly drawn = new WeakSet<PreparedStoryDocument>();
     private readonly renewed: FakeSession[] = [];
     private live: FakeSession;
 
@@ -257,11 +263,14 @@ export class FakeEditorSessionPort implements EditorSessionPort<
 
     // --- Per-session access ---
 
-    importer(session: FakeSession): SessionImporter<FakePreparedStory> {
+    importer(session: FakeSession): SessionImporter<PreparedStoryDocument> {
         return {
             prepare: (document) => {
                 this.failures.throwIfArmed("prepare");
-                return prepareStory(document);
+                const host = session.iconCatalog.hostRegistrations();
+                return prepareStoryDocument(document, (documentIconSet) =>
+                    host.resolvableIconNames(toIconSet(documentIconSet)),
+                );
             },
             materialize: (prepared) => {
                 this.failures.throwIfArmed("materialize");
@@ -275,17 +284,34 @@ export class FakeEditorSessionPort implements EditorSessionPort<
                 this.drawn.add(prepared);
                 const iconSet = session.iconCatalog
                     .hostRegistrations()
-                    .iconSetFor(documentIconSet(prepared.document));
+                    .iconSetFor(toIconSet(prepared.iconSet));
                 session.iconCatalog.receiveDocumentIconSet(iconSet);
-                session.importedVersion = prepared.document.domainStory.version;
-                session.story = {
-                    ...structuredClone(prepared.document),
-                    iconSet: {
-                        name: iconSet.name,
-                        actors: iconSet.actors.toRecord(),
-                        workObjects: iconSet.workObjects.toRecord(),
-                    },
-                };
+                const { title, description, version, scope, unknownFields } =
+                    prepared.metadata;
+                session.importedVersion = version;
+                session.story = structuredClone(
+                    createStoryDocument(
+                        {
+                            iconSet: {
+                                name: iconSet.name,
+                                actors: iconSet.actors.toRecord(),
+                                workObjects: iconSet.workObjects.toRecord(),
+                            },
+                            businessObjects: [
+                                ...prepared.elements,
+                                ...prepared.connections,
+                            ]
+                                .map(({ record }) => record)
+                                .sort((left, right) =>
+                                    compareElementIds(left.id, right.id),
+                                ),
+                            title,
+                            description,
+                            scope,
+                        },
+                        unknownFields,
+                    ),
+                );
             },
         };
     }
@@ -507,16 +533,16 @@ function reopenedOn(
     return { ...interaction, ...input, openedWith };
 }
 
-function documentIconSet(document: DomainStoryDocument): IconSet | undefined {
-    if (!document.iconSet) {
-        return undefined;
-    }
-    const { name = "", actors = {}, workObjects = {} } = document.iconSet;
-    return {
-        name,
-        actors: Dictionary.fromRecord(actors),
-        workObjects: Dictionary.fromRecord(workObjects),
-    };
+function toIconSet(
+    iconSet: IconSetExportConfiguration | undefined,
+): IconSet | undefined {
+    return (
+        iconSet && {
+            name: iconSet.name,
+            actors: Dictionary.fromRecord(iconSet.actors),
+            workObjects: Dictionary.fromRecord(iconSet.workObjects),
+        }
+    );
 }
 
 function emptyStory(): DomainStoryDocument {
@@ -528,34 +554,5 @@ function emptyStory(): DomainStoryDocument {
             description: "",
             version: "4.0.0",
         },
-    };
-}
-
-function prepareStory(document: DomainStoryDocument): FakePreparedStory {
-    const records = (
-        document as { domainStory?: { businessObjects?: unknown } }
-    )?.domainStory?.businessObjects;
-    if (!Array.isArray(records)) {
-        throw new TypeError("The document is not a story document");
-    }
-    const ids = new Set((records as StoryRecord[]).map((record) => record.id));
-    const isDangling = (record: StoryRecord) =>
-        ("source" in record || "target" in record) &&
-        !(ids.has(record.source) && ids.has(record.target));
-    const removed = (records as StoryRecord[]).filter(isDangling);
-    const repaired = structuredClone(document);
-    return {
-        document: {
-            ...repaired,
-            domainStory: {
-                ...repaired.domainStory,
-                businessObjects: (
-                    repaired.domainStory.businessObjects as StoryRecord[]
-                ).filter((record) => !isDangling(record)),
-            },
-        },
-        removedConnections: removed.map((record) => ({
-            id: String(record.id),
-        })),
     };
 }

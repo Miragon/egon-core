@@ -5,13 +5,13 @@ import {
     FakeEditorSessionPort,
     FakeSessionFollower,
     INITIAL_SESSION_VIEWPORT,
-    type FakePreparedStory,
     type FakeSession,
     type FakeSessionStep,
 } from "../../../__tests__/fakes/FakeEditorSessionPort";
 import { RecordingErrorReporter } from "../../../__tests__/fakes/RecordingErrorReporter";
 import type { SuspendedInteraction } from "../../domain/ports/EditorSessionPort";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
+import type { PreparedStoryDocument } from "../../../story/domain/storyDocumentPreparation";
 import { ImportTransaction, type Rehearsal } from "../ImportTransaction";
 import { InPlacePromotion } from "../InPlacePromotion";
 
@@ -91,7 +91,7 @@ class CountingDrawingsPort extends FakeEditorSessionPort {
                 }
                 return importer.prepare(document);
             },
-            materialize: (prepared: FakePreparedStory) => {
+            materialize: (prepared: PreparedStoryDocument) => {
                 this.drawings += 1;
                 if (this.drawings === this.failing?.drawing) {
                     throw this.failing.error;
@@ -119,7 +119,7 @@ function setup() {
      */
     function rehearse(
         heldStill = true,
-    ): Rehearsal<FakeSession, FakePreparedStory> {
+    ): Rehearsal<FakeSession, PreparedStoryDocument> {
         const document = importedStory();
         const candidate = sessions.createCandidate();
         sessions
@@ -204,7 +204,7 @@ describe("InPlacePromotion", () => {
     describe("an import that is not applied in place takes the swap of ADR ARC-6, before anything changes", () => {
         function expectSwapped(
             { sessions, live, titleOf }: ReturnType<typeof setup>,
-            rehearsal: Rehearsal<FakeSession, FakePreparedStory>,
+            rehearsal: Rehearsal<FakeSession, PreparedStoryDocument>,
             outcome: unknown,
         ) {
             expect(outcome).toEqual({

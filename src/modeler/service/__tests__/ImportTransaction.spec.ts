@@ -6,7 +6,6 @@ import {
     FakeSession,
     FakeSessionFollower,
     INITIAL_SESSION_VIEWPORT,
-    type FakePreparedStory,
     type FakeSessionStep,
 } from "../../../__tests__/fakes/FakeEditorSessionPort";
 import { FakeVisualRenderingPort } from "../../../__tests__/fakes/FakeVisualRenderingPort";
@@ -21,6 +20,7 @@ import type {
     SuspendedInteraction,
 } from "../../domain/ports/EditorSessionPort";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
+import type { PreparedStoryDocument } from "../../../story/domain/storyDocumentPreparation";
 import {
     ImportTransaction,
     type PromotionOutcome,
@@ -103,7 +103,7 @@ class JournalingSessionPort extends FakeEditorSessionPort {
 
     override importer(
         session: FakeSession,
-    ): SessionImporter<FakePreparedStory> {
+    ): SessionImporter<PreparedStoryDocument> {
         const importer = super.importer(session);
         return {
             prepare: (document) => importer.prepare(document),
@@ -202,7 +202,7 @@ class CountingPendingExports {
 
 type StrategyFor = (
     sessions: JournalingSessionPort,
-) => PromotionStrategy<FakeSession, FakePreparedStory>;
+) => PromotionStrategy<FakeSession, PreparedStoryDocument>;
 
 function setup(
     promotionFor: StrategyFor = (sessions) => new PromoteCandidate(sessions),
@@ -328,7 +328,7 @@ function promotePreviousDocument(
 /** A strategy that changes nothing and hands back the outcome built here. */
 function outcomeOf(
     build: (
-        rehearsal: Rehearsal<FakeSession, FakePreparedStory>,
+        rehearsal: Rehearsal<FakeSession, PreparedStoryDocument>,
     ) => PromotionOutcome<FakeSession>,
 ): StrategyFor {
     return () => ({ promote: build });
@@ -691,9 +691,40 @@ describe("ImportTransaction", () => {
 
             expect(() =>
                 transaction.run({} as unknown as DomainStoryDocument),
-            ).toThrow(TypeError);
+            ).toThrow("Unrecognized domain story file");
 
             expect(sessions.sessions).toHaveLength(1);
+        });
+
+        it("rejects a story document whose element has no position, and leaves the live session's story, imported version and notifications as they were", () => {
+            const { sessions, original, transaction } = setup();
+            original.importedVersion = "3.0.0";
+            const shown = structuredClone(original.story);
+            const document = story("rejected");
+            const [alice, ...rest] = document.domainStory.businessObjects;
+            const aliceWithoutX: Record<string, unknown> = {
+                ...(alice as object),
+            };
+            delete aliceWithoutX["x"];
+
+            expect(() =>
+                transaction.run({
+                    ...document,
+                    domainStory: {
+                        ...document.domainStory,
+                        businessObjects: [aliceWithoutX, ...rest],
+                    },
+                }),
+            ).toThrow(
+                'domainStory.businessObjects[0] (element "shape_alice").x: expected a finite number',
+            );
+
+            expect(sessions.active()).toBe(original);
+            expect(original.story).toEqual(shown);
+            expect(original.importedVersion).toBe("3.0.0");
+            expect(
+                sessions.sessions.flatMap((session) => session.notifications),
+            ).toEqual([]);
         });
 
         it("reports a candidate that cannot be disposed and still rejects with the original failure", () => {
@@ -1098,7 +1129,7 @@ describe("ImportTransaction", () => {
             })(original);
             const transaction: ImportTransaction<
                 FakeSession,
-                FakePreparedStory
+                PreparedStoryDocument
             > = new ImportTransaction({
                 sessions,
                 promotion: new PromoteCandidate(sessions),

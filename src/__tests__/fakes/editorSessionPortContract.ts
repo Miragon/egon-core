@@ -139,6 +139,52 @@ export function describeEditorSessionPortContract<
             expect(idsShownBy(port, live)).toEqual([]);
         });
 
+        it("rejects a story document whose element has no position, naming the field, without changing the session", () => {
+            const port = begin();
+            const live = port.active();
+            const document = story();
+            const [alice, ...rest] = document.domainStory.businessObjects;
+            const aliceWithoutX: Record<string, unknown> = {
+                ...(alice as object),
+            };
+            delete aliceWithoutX["x"];
+
+            expect(() =>
+                port.importer(live).prepare({
+                    ...document,
+                    domainStory: {
+                        ...document.domainStory,
+                        businessObjects: [aliceWithoutX, ...rest],
+                    },
+                }),
+            ).toThrow(
+                'domainStory.businessObjects[0] (element "actor_alice").x: expected a finite number',
+            );
+            expect(idsShownBy(port, live)).toEqual([]);
+        });
+
+        it("repairs an icon name written with a space to the hyphenated icon name the host registered (ADR ICO-7)", () => {
+            const port = begin();
+            const candidate = port.createCandidate();
+            port.iconCatalog(candidate).restoreHostRegistrations(
+                registrationsOf({ "Credit-Card": artwork(NEW_FILL) }),
+            );
+            const importer = port.importer(candidate);
+
+            importer.materialize(
+                importer.prepare(
+                    aStory()
+                        .actor("actor_payer", { icon: "Credit Card" })
+                        .toDocument({}),
+                ),
+            );
+
+            const [payer] = port.exporter(candidate).createDocument()
+                .domainStory.businessObjects as { type: string }[];
+            expect(payer!.type).toBe("domainStory:actorCredit-Card");
+            port.dispose(candidate);
+        });
+
         it("draws a prepared story into a candidate, which then exports it", () => {
             const port = begin();
             const candidate = port.createCandidate();
