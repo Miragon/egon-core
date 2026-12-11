@@ -18,7 +18,6 @@ import { ElementTypes } from "../../../story/domain/elementTypes";
 import type { DomainStoryImportService } from "../../../story/service";
 import type { IconDictionaryService } from "../../../iconSet/service";
 import type { IconStyleSheetConfig } from "../../../iconSet/infrastructure/IconCssInjector";
-import type { DomainStoryNumberingRegistry } from "../popup/DomainStoryNumberingRegistry";
 import { ELEMENT_ID_RANDOM_INDEX } from "../id-factory/DomainStoryIdFactory";
 
 /**
@@ -189,19 +188,6 @@ describe("an editor session cleared for the next story document (browser)", () =
                     (id) => activity(booted, id).businessObject.number,
                 ),
             ).toEqual([1, 2, 3]);
-        });
-
-        it("forgets which numbers the previous story let parallel activities share", () => {
-            const booted = shareInAThenRenumberB();
-
-            // Without the reset, the cascade moves story A's shared number 1
-            // up to number 2 of story B.
-            const numbering = booted.get<DomainStoryNumberingRegistry>(
-                "domainStoryNumberingRegistry",
-            );
-            expect([1, 2, 3].map((n) => numbering.isNumberMultiple(n))).toEqual(
-                [false, false, false],
-            );
         });
     });
 

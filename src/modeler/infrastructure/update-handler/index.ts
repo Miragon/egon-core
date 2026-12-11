@@ -5,8 +5,7 @@ import ElementRegistryService from "../../service";
 import { DomainStoryUpdateHandler } from "./DomainStoryUpdateHandler";
 
 export default {
-    // `DomainStoryPopup` provides `domainStoryNumberingRegistry` for
-    // `ActivityChangedHandler` and `sequenceNumberWriter` for both activity
+    // `DomainStoryPopup` provides `sequenceNumberWriter` for both activity
     // handlers.
     __depends__: [
         DomainStoryModeling,
