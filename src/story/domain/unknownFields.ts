@@ -21,6 +21,15 @@ export type StoryDocumentLevel =
 
 type FieldRecord = Readonly<Record<string, unknown>>;
 
+/** Which fields of a record a copy takes over, by name. */
+type FieldFilter = (name: string) => boolean;
+
+const EVERY_FIELD: FieldFilter = () => true;
+
+function fieldsExcept(excluded: readonly string[]): FieldFilter {
+    return (name) => !excluded.includes(name);
+}
+
 /**
  * Every field the parser reads at a level, in any EGN version, in the order
  * the canonical text writes them (ADR DOC-5). The legacy envelope keys are
@@ -121,7 +130,7 @@ export function readUnknownFields(
     level: StoryDocumentLevel,
     record: FieldRecord | undefined,
 ): UnknownFields {
-    return copyFieldsExcept(record ?? {}, KNOWN_FIELDS[level]);
+    return copyFields(record ?? {}, fieldsExcept(KNOWN_FIELDS[level]));
 }
 
 /**
@@ -135,7 +144,11 @@ export function writeUnknownFields<T extends object>(
     knownFields: T,
     unknownFields: UnknownFields,
 ): T {
-    return appendFields(knownFields, unknownFields, KNOWN_FIELDS[level]);
+    return appendFields(
+        knownFields,
+        unknownFields,
+        fieldsExcept(KNOWN_FIELDS[level]),
+    );
 }
 
 /**
@@ -147,23 +160,27 @@ export function replacementElementRecord<T extends object>(
     knownFields: T,
     replacedRecord: FieldRecord,
 ): T {
-    const unknownFields = copyFieldsExcept(replacedRecord, [
-        ...KNOWN_ELEMENT_FIELDS,
-        ...STRIPPED_ELEMENT_FIELDS,
-        ...BOOKKEEPING_FIELDS,
-    ]);
-    return appendFields(knownFields, unknownFields, []);
+    const unknownFields = copyFields(
+        replacedRecord,
+        fieldsExcept([
+            ...KNOWN_ELEMENT_FIELDS,
+            ...STRIPPED_ELEMENT_FIELDS,
+            ...BOOKKEEPING_FIELDS,
+        ]),
+    );
+    return appendFields(knownFields, unknownFields, EVERY_FIELD);
 }
 
+/** The unknown fields that `appended` lets through, after the known fields. */
 function appendFields<T extends object>(
     knownFields: T,
     unknownFields: UnknownFields,
-    knownNames: readonly string[],
+    appended: FieldFilter,
 ): T {
     const written = { ...knownFields } as Record<string, unknown>;
     for (const name of Object.keys(unknownFields)) {
         if (
-            !knownNames.includes(name) &&
+            appended(name) &&
             !Object.prototype.hasOwnProperty.call(written, name)
         ) {
             defineField(written, name, unknownFields[name]);
@@ -179,7 +196,7 @@ function appendFields<T extends object>(
 export function copyImportedElementRecord(
     record: FieldRecord,
 ): Record<string, unknown> {
-    return copyFieldsExcept(record, BOOKKEEPING_FIELDS);
+    return copyFields(record, fieldsExcept(BOOKKEEPING_FIELDS));
 }
 
 /**
@@ -190,7 +207,7 @@ export function copyImportedElementRecord(
 export function copyImportedWaypointRecord(
     record: FieldRecord,
 ): Record<string, unknown> {
-    return copyFieldsExcept(record, []);
+    return copyFields(record, EVERY_FIELD);
 }
 
 /** A shallow copy of a live record, as an export writes it (ADR DOC-1). */
@@ -209,13 +226,14 @@ export function exportedElementRecord(
     return exported;
 }
 
-function copyFieldsExcept(
+/** A deep copy of the fields of `record` that `copied` lets through. */
+function copyFields(
     record: FieldRecord,
-    excluded: readonly string[],
+    copied: FieldFilter,
 ): Record<string, unknown> {
     const copy: Record<string, unknown> = {};
     for (const name of Object.keys(record)) {
-        if (!excluded.includes(name)) {
+        if (copied(name)) {
             defineField(copy, name, deepCopy(record[name]));
         }
     }
@@ -225,7 +243,7 @@ function copyFieldsExcept(
 function deepCopy(value: unknown): unknown {
     if (Array.isArray(value)) return value.map(deepCopy);
     if (value === null || typeof value !== "object") return value;
-    return copyFieldsExcept(value as FieldRecord, []);
+    return copyFields(value as FieldRecord, EVERY_FIELD);
 }
 
 /** Assignment would turn a `__proto__` field into a prototype change. */

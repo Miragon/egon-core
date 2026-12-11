@@ -5,6 +5,7 @@ import {
     repairSequenceNumbers,
     pruneUnreferencedConnections,
     renameLegacyWorkObjectTypes,
+    repairStoryMetadata,
     stripBpmnProperties,
     useLegacyAnnotationNumberAsHeight,
 } from "../importRepair";
@@ -580,5 +581,103 @@ describe("repairSequenceNumbers", () => {
         repairSequenceNumbers(elements);
 
         expect(numbers(elements)).toEqual([undefined, undefined, 1, 2]);
+    });
+});
+
+describe("repairStoryMetadata", () => {
+    const stated = {
+        title: "Invoicing",
+        description: "How an invoice is paid",
+        version: "4.0.0",
+    };
+
+    it("keeps the metadata a story document states", () => {
+        expect(
+            repairStoryMetadata({
+                ...stated,
+                scope: {
+                    granularity: "coarse-grained",
+                    pointInTime: "to-be",
+                    domainPurity: "pure",
+                },
+            }),
+        ).toEqual({
+            ...stated,
+            scope: {
+                granularity: "coarse-grained",
+                pointInTime: "to-be",
+                domainPurity: "pure",
+            },
+        });
+    });
+
+    it("reads a null title as an empty one", () => {
+        expect(repairStoryMetadata({ ...stated, title: null })).toEqual({
+            ...stated,
+            title: "",
+        });
+    });
+
+    it("reads a null description as an empty one", () => {
+        expect(repairStoryMetadata({ ...stated, description: null })).toEqual({
+            ...stated,
+            description: "",
+        });
+    });
+
+    it("reads a null scope as no scope", () => {
+        const repaired = repairStoryMetadata({ ...stated, scope: null });
+
+        expect(repaired).toEqual(stated);
+        expect("scope" in repaired).toBe(false);
+    });
+
+    it("leaves a story document without a scope without one", () => {
+        expect("scope" in repairStoryMetadata(stated)).toBe(false);
+    });
+
+    it("reads a null scope value as no value, and keeps the scope", () => {
+        const repaired = repairStoryMetadata({
+            ...stated,
+            scope: { granularity: null, pointInTime: null, domainPurity: null },
+        });
+
+        expect(repaired.scope).toEqual({});
+        expect(Object.keys(repaired.scope ?? { missing: true })).toEqual([]);
+    });
+
+    it("keeps a scope value it does not know as it stands", () => {
+        expect(
+            repairStoryMetadata({
+                ...stated,
+                scope: {
+                    granularity: "space-level",
+                    pointInTime: "as-was",
+                    domainPurity: "hybrid",
+                },
+            }).scope,
+        ).toEqual({
+            granularity: "space-level",
+            pointInTime: "as-was",
+            domainPurity: "hybrid",
+        });
+    });
+
+    it("leaves the story document it repairs untouched", () => {
+        const metadata = {
+            title: null,
+            description: null,
+            version: "4.0.0",
+            scope: { granularity: null },
+        };
+
+        repairStoryMetadata(metadata);
+
+        expect(metadata).toEqual({
+            title: null,
+            description: null,
+            version: "4.0.0",
+            scope: { granularity: null },
+        });
     });
 });

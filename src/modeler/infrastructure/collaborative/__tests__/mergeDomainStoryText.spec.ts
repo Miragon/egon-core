@@ -3,9 +3,11 @@ import { registerMergeConformance } from "@miragon/modeler-api/conformance";
 import { describe, expect, it } from "vitest";
 
 import { mergeDomainStoryText } from "../mergeDomainStoryText";
+import { readStoryDocumentText } from "../../../../story/service";
 import {
     CONFLICTING_MERGES,
     DISJOINT_MERGES,
+    INVALID_TEXTS,
     MERGE_BASE,
     MERGE_FIXTURES,
 } from "./fixtures/mergeFixtures";
@@ -34,6 +36,13 @@ function compact(text: string): string {
 
 describe("mergeDomainStoryText", () => {
     registerMergeConformance(mergeDomainStoryText, MERGE_FIXTURES, it);
+
+    it.each(INVALID_TEXTS.map((text, index) => [index, text]))(
+        "law M4 is checked with texts the import rejects: invalid text %i",
+        (_index, text) => {
+            expect(() => readStoryDocumentText(text)).toThrow();
+        },
+    );
 
     it.each(CONFLICTING_MERGES.map((fixture) => [fixture.name, fixture]))(
         "names what conflicts, whichever side is the draft: %s",
@@ -91,6 +100,20 @@ describe("mergeDomainStoryText", () => {
                 mergeDomainStoryText(MERGE_BASE, bareElementArray, MERGE_BASE),
             ).message,
         ).toBe("The text is not an EGN 4.0.0 story document");
+    });
+
+    it("M1: keeps a draft that states its scope as null when the outside is unchanged", () => {
+        const story = JSON.parse(MERGE_BASE) as {
+            domainStory: { scope?: unknown };
+        };
+        story.domainStory.scope = null;
+        const draft = JSON.stringify(story, null, 4);
+        expect(
+            compact(mergeDomainStoryText(MERGE_BASE, MERGE_BASE, draft)),
+        ).toBe(compact(draft));
+        expect(compact(mergeDomainStoryText(draft, draft, draft))).toBe(
+            compact(draft),
+        );
     });
 
     it("writes the canonical text also for texts in another layout", () => {

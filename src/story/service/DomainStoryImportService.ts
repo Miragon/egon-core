@@ -110,15 +110,12 @@ export class DomainStoryImportService {
             }
         });
 
+        const { title, description, version, scope } =
+            this.importRepairService.repairStoryMetadata(domainStory);
+
         return {
             iconSetConfiguration,
-            metadata: {
-                title: domainStory.title,
-                description: domainStory.description,
-                version: domainStory.version,
-                scope: domainStory.scope,
-                unknownFields,
-            },
+            metadata: { title, description, version, scope, unknownFields },
             groups,
             shapes,
             connections,

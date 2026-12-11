@@ -20,6 +20,15 @@ describe("the icon set a story document carries", () => {
         ).toBe(true);
     });
 
+    it("differs when an icon is renamed but keeps its artwork", () => {
+        expect(
+            sameStoryIconSet(HOST_ICONS, {
+                ...HOST_ICONS,
+                actors: { Pupil: "<person/>", Robot: "<robot/>" },
+            }),
+        ).toBe(false);
+    });
+
     it("differs when the name differs", () => {
         expect(
             sameStoryIconSet(HOST_ICONS, { ...HOST_ICONS, name: "renamed" }),

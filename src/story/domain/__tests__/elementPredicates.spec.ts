@@ -13,6 +13,15 @@ import {
 
 const SUFFIXED_ACTOR = ElementTypes.ACTOR + "Person";
 const SUFFIXED_WORKOBJECT = ElementTypes.WORKOBJECT + "Document";
+/**
+ * The import accepts these types with a suffix and the renderer draws them by
+ * their prefix, so every predicate matches by prefix, not only for actors and
+ * work objects.
+ */
+const SUFFIXED_ACTIVITY = ElementTypes.ACTIVITY + "X";
+const SUFFIXED_CONNECTION = ElementTypes.CONNECTION + "X";
+const SUFFIXED_ANNOTATION = ElementTypes.TEXTANNOTATION + "X";
+const SUFFIXED_GROUP = ElementTypes.GROUP + "X";
 
 type TypePredicate = (element: { type?: string } | null | undefined) => boolean;
 
@@ -35,22 +44,22 @@ const TYPE_PREDICATES: ReadonlyArray<{
     {
         name: "isActivity",
         predicate: isActivity,
-        matches: [ElementTypes.ACTIVITY],
+        matches: [ElementTypes.ACTIVITY, SUFFIXED_ACTIVITY],
     },
     {
         name: "isConnection",
         predicate: isConnection,
-        matches: [ElementTypes.CONNECTION],
+        matches: [ElementTypes.CONNECTION, SUFFIXED_CONNECTION],
     },
     {
         name: "isAnnotation",
         predicate: isAnnotation,
-        matches: [ElementTypes.TEXTANNOTATION],
+        matches: [ElementTypes.TEXTANNOTATION, SUFFIXED_ANNOTATION],
     },
     {
         name: "isGroup",
         predicate: isGroup,
-        matches: [ElementTypes.GROUP],
+        matches: [ElementTypes.GROUP, SUFFIXED_GROUP],
     },
     {
         name: "isDomainStoryElement",
@@ -61,9 +70,13 @@ const TYPE_PREDICATES: ReadonlyArray<{
             ElementTypes.WORKOBJECT,
             SUFFIXED_WORKOBJECT,
             ElementTypes.ACTIVITY,
+            SUFFIXED_ACTIVITY,
             ElementTypes.CONNECTION,
+            SUFFIXED_CONNECTION,
             ElementTypes.TEXTANNOTATION,
+            SUFFIXED_ANNOTATION,
             ElementTypes.GROUP,
+            SUFFIXED_GROUP,
         ],
     },
 ];
@@ -74,9 +87,13 @@ const ALL_TYPES = [
     ElementTypes.WORKOBJECT,
     SUFFIXED_WORKOBJECT,
     ElementTypes.ACTIVITY,
+    SUFFIXED_ACTIVITY,
     ElementTypes.CONNECTION,
+    SUFFIXED_CONNECTION,
     ElementTypes.TEXTANNOTATION,
+    SUFFIXED_ANNOTATION,
     ElementTypes.GROUP,
+    SUFFIXED_GROUP,
     "bpmn:task",
 ];
 

@@ -75,7 +75,9 @@ describe("fieldsAChangeOfTypeKeeps", () => {
     });
 
     it("gives an element without a label an empty label and no color", () => {
-        expect(fieldsAChangeOfTypeKeeps("domainStory:actorGroup", {})).toEqual({
+        expect(
+            fieldsAChangeOfTypeKeeps("domainStory:actorGroup", {}),
+        ).toStrictEqual({
             type: "domainStory:actorGroup",
             name: "",
         });

@@ -105,7 +105,7 @@ function traceActivity(
     activity: ActivityCanvasObject,
     visited: Set<string>,
 ): void {
-    if (!activity?.id || visited.has(activity.id)) return;
+    if (!activity.id || visited.has(activity.id)) return;
 
     addElementAndAnnotations(activity.source, visited);
     visited.add(activity.id);
@@ -137,9 +137,9 @@ function addElementAndAnnotations(
         }
     }
 
-    for (const attacher of Array.isArray(element.attachers)
-        ? element.attachers
-        : []) {
-        if (attacher?.id) visited.add(attacher.id);
+    // `attachers` is untyped, and only a diagram-js shape holds it as a list.
+    if (!Array.isArray(element.attachers)) return;
+    for (const attacher of element.attachers) {
+        if (attacher.id) visited.add(attacher.id);
     }
 }

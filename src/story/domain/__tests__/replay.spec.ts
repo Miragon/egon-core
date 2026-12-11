@@ -99,19 +99,6 @@ describe("createReplayStory", () => {
         expect(createReplayStory([actor, orphan, work], []).steps).toEqual([]);
     });
 
-    it("starts no replay step at an annotation link, even one that records a sequence number", () => {
-        const actor = shape("actor", ElementTypes.ACTOR + "Person");
-        const note = shape("note", ElementTypes.TEXTANNOTATION);
-        const annotationLink = {
-            ...activity("annotation-link", actor, note, 1),
-            type: ElementTypes.CONNECTION,
-        } as unknown as ActivityCanvasObject;
-
-        expect(
-            createReplayStory([actor, annotationLink, note], []).steps,
-        ).toEqual([]);
-    });
-
     it("sorts roots numerically, groups equal numbers, and accumulates", () => {
         const graph = aStory()
             .actor("actor")
@@ -258,6 +245,76 @@ describe("createReplayStory", () => {
             visibleElementIds: ["actor", "root"],
             highlightedElementIds: ["actor", "root"],
         });
+    });
+
+    it("tells no sentence for an annotation link from an actor, even one whose record carries a number", () => {
+        const actor = shape("actor", ElementTypes.ACTOR + "Person");
+        const note = shape("note", ElementTypes.TEXTANNOTATION);
+        const noteLink = {
+            id: "note-link",
+            type: ElementTypes.CONNECTION,
+            source: actor,
+            target: note,
+            businessObject: {
+                id: "note-link",
+                type: ElementTypes.CONNECTION,
+                number: 1,
+            },
+        } as unknown as ActivityCanvasObject;
+        actor.outgoing = [noteLink];
+
+        expect(createReplayStory([actor, noteLink, note], [])).toEqual({
+            steps: [],
+            groupElementIds: [],
+        });
+    });
+
+    // The grammar denies both connections, but a story document can hold them.
+    it("continues a sentence only along activities, not along a connection into an actor", () => {
+        const actor = shape("actor", ElementTypes.ACTOR + "Person");
+        const receiver = shape("receiver", ElementTypes.ACTOR + "Person");
+        const work = shape("work", ElementTypes.WORKOBJECT + "Document");
+        const root = activity("root", actor, work, 1);
+        work.outgoing = [
+            {
+                id: "stray-link",
+                type: ElementTypes.CONNECTION,
+                target: receiver,
+            } as unknown as ActivityCanvasObject,
+        ];
+
+        expect(
+            createReplayStory([actor, root, work, receiver], []).steps,
+        ).toEqual([
+            {
+                activityNumber: 1,
+                visibleElementIds: ["actor", "root", "work"],
+                highlightedElementIds: ["actor", "root", "work"],
+            },
+        ]);
+    });
+
+    it("counts an activity into an annotation as no annotation of its actor", () => {
+        const actor = shape("actor", ElementTypes.ACTOR + "Person");
+        const work = shape("work", ElementTypes.WORKOBJECT + "Document");
+        const note = shape("note", ElementTypes.TEXTANNOTATION);
+        const first = activity("first", actor, work, 1);
+        const second = activity("second", actor, note, 2);
+
+        expect(
+            createReplayStory([actor, first, work, second, note], []).steps,
+        ).toEqual([
+            {
+                activityNumber: 1,
+                visibleElementIds: ["actor", "first", "work"],
+                highlightedElementIds: ["actor", "first", "work"],
+            },
+            {
+                activityNumber: 2,
+                visibleElementIds: ["actor", "first", "work", "second", "note"],
+                highlightedElementIds: ["actor", "second", "note"],
+            },
+        ]);
     });
 
     it("includes group annotations but ignores non-groups and unrelated connections", () => {

@@ -211,28 +211,35 @@ function mergeElements(
 }
 
 /**
- * Value by value, like a level. A scope that one side removed and the other
- * gave a new value is a change against a removal.
+ * Value by value, like a level. Whether a story document has a scope, states
+ * it as null, or has none is one value of its own, so a null scope stays null
+ * (law M1). A scope that one side removed or set to null and the other gave
+ * a new value is a change against a removal.
  */
 function mergeScope(
     sides: Sides<unknown>,
     path: string,
     context: MergeContext,
-): Record<string, unknown> | undefined {
+): Record<string, unknown> | null | undefined {
     const fields = mergeLevel(
         mapSides(sides, (scope) => asFieldRecord(scope ?? {})),
         path,
         context,
         {},
     );
-    const presence = mapSides(sides, (scope) => scope !== undefined);
-    const present =
-        presence.external === presence.base
-            ? presence.draft
-            : presence.external;
-    if (present) return fields;
+    const form = mergeValue(mapSides(sides, formOfScope));
+    if (form.conflict) {
+        context.conflicts.add(path);
+        return undefined;
+    }
+    if (form.value === "fields") return fields;
     if (Object.keys(fields).length > 0) context.conflicts.add(path);
-    return undefined;
+    return form.value === "null" ? null : undefined;
+}
+
+function formOfScope(scope: unknown): "fields" | "null" | "absent" {
+    if (scope === undefined) return "absent";
+    return scope === null ? "null" : "fields";
 }
 
 /**
@@ -344,16 +351,15 @@ function checkGroupCycles(
         if (typeof parent === "string") parentOf.set(element.id, parent);
     }
     for (const start of parentOf.keys()) {
-        const chain: string[] = [];
+        const chain = new Set<string>();
         let current: string | undefined = start;
-        while (current !== undefined && !chain.includes(current)) {
-            chain.push(current);
+        while (current !== undefined && !chain.has(current)) {
+            chain.add(current);
             current = parentOf.get(current);
         }
         if (current !== undefined) {
-            chain
-                .slice(chain.indexOf(current))
-                .forEach((id) => conflicts.add(id));
+            const ids = [...chain];
+            ids.slice(ids.indexOf(current)).forEach((id) => conflicts.add(id));
         }
     }
 }
@@ -375,8 +381,10 @@ function checkUsedIcons(
     const documents = [sides.base, sides.external, sides.draft];
     for (const element of elements) {
         const category = iconCategoryOf(element);
-        const palette = category && mergedIconSet[category];
-        if (!category || palette === undefined) continue;
+        if (category === undefined) continue;
+        const palette = mergedIconSet[category];
+        // A palette that could not be merged is named under its own path.
+        if (palette === undefined) continue;
         const iconName = getIconId(element.type);
         if (hasOwnField(asFieldRecord(palette), iconName)) continue;
         const documentsWithoutIcon = documents.filter(
@@ -435,18 +443,14 @@ function iconCategoryOf(element: ElementRecord): IconCategory | undefined {
     return undefined;
 }
 
-/** Structural equality of JSON values: the order of an object's keys does not count. */
+/**
+ * Structural equality of JSON values: the order of an object's keys does not
+ * count. A list compares by its indexes, like a record, but never equals one.
+ */
 function sameJsonValue(left: unknown, right: unknown): boolean {
     if (left === right) return true;
-    if (Array.isArray(left) || Array.isArray(right)) {
-        return (
-            Array.isArray(left) &&
-            Array.isArray(right) &&
-            left.length === right.length &&
-            left.every((item, index) => sameJsonValue(item, right[index]))
-        );
-    }
-    if (!isFieldRecord(left) || !isFieldRecord(right)) return false;
+    if (!isRecordOrList(left) || !isRecordOrList(right)) return false;
+    if (Array.isArray(left) !== Array.isArray(right)) return false;
     const names = Object.keys(left);
     return (
         names.length === Object.keys(right).length &&
@@ -458,13 +462,12 @@ function sameJsonValue(left: unknown, right: unknown): boolean {
     );
 }
 
-function namesOf(sides: Sides<FieldRecord>): string[] {
-    const names = new Set([
+function namesOf(sides: Sides<FieldRecord>): ReadonlySet<string> {
+    return new Set([
         ...Object.keys(sides.base),
         ...Object.keys(sides.external),
         ...Object.keys(sides.draft),
     ]);
-    return [...names].sort(compareByCodePoint);
 }
 
 function indexById(
@@ -504,8 +507,9 @@ function defineField(
     });
 }
 
-function isFieldRecord(value: unknown): value is FieldRecord {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
+/** A list is read by its indexes, as a record of them. */
+function isRecordOrList(value: unknown): value is FieldRecord {
+    return typeof value === "object" && value !== null;
 }
 
 /** The levels a story document always has (ADR DOC-1). */

@@ -29,10 +29,12 @@ describe("fieldsAPasteKeeps", () => {
         ).toEqual({ text: "" });
     });
 
+    // Strict: a field present but undefined would still become a field of the
+    // pasted element record.
     it("leaves out what the copied element does not have", () => {
         expect(
             fieldsAPasteKeeps({ type: "domainStory:workObjectDocument" }),
-        ).toEqual({});
+        ).toStrictEqual({});
     });
 
     it("keeps no text on an element other than an annotation", () => {

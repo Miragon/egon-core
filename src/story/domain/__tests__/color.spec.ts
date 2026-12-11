@@ -8,6 +8,13 @@ import {
     isSameColor,
 } from "../color";
 import { ElementTypes } from "../elementTypes";
+import { toRgbaHex } from "../../../shared/domain/colorConverter";
+
+describe("DEFAULT_COLOR", () => {
+    it("is opaque black, the color of the notation", () => {
+        expect(toRgbaHex(DEFAULT_COLOR)).toBe("#000000ff");
+    });
+});
 
 describe("isDefaultColor", () => {
     it("treats every literal historical versions wrote for the default as default", () => {

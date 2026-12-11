@@ -192,7 +192,7 @@ export const INVALID_TEXTS: readonly string[] = [
     storyText([VALID_ELEMENT, VALID_ELEMENT]),
     storyText([{ ...VALID_ELEMENT, type: "bpmn:Task" }]),
     storyText([{ ...VALID_ELEMENT, x: "100" }]),
-    storyText([VALID_ELEMENT], { pointInTime: "yesterday" }),
+    storyText([VALID_ELEMENT], { pointInTime: 2026 }),
 ];
 
 export const MERGE_FIXTURES: MergeFixtures = {

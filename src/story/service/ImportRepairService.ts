@@ -1,10 +1,15 @@
 import { BusinessObject } from "../domain/businessObject";
+import type {
+    ImportedStoryMetadata,
+    StoryMetadata,
+} from "../domain/domainStory";
 import {
     PrunedStory,
     normalizeIconNameWhitespace,
     repairSequenceNumbers,
     pruneUnreferencedConnections,
     renameLegacyWorkObjectTypes,
+    repairStoryMetadata,
     stripBpmnProperties,
     useLegacyAnnotationNumberAsHeight,
 } from "../domain/importRepair";
@@ -50,5 +55,10 @@ export class ImportRepairService {
      */
     repairSequenceNumbers(elements: BusinessObject[]): BusinessObject[] {
         return repairSequenceNumbers(elements);
+    }
+
+    /** Repairs nothing that loses data, so nothing here is reported. */
+    repairStoryMetadata(metadata: ImportedStoryMetadata): StoryMetadata {
+        return repairStoryMetadata(metadata);
     }
 }

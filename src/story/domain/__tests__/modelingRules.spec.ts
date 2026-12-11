@@ -363,6 +363,61 @@ describe("modelingRules", () => {
             expect(clampGroupBounds(current, requested)).toEqual(requested);
         });
 
+        it.each([
+            ["a lower-left corner", { x: 50, y: 0, width: 250, height: 300 }],
+            ["an upper-right corner", { x: 0, y: 50, width: 300, height: 250 }],
+        ])(
+            "passes %s dragged within range through untouched",
+            (_corner, requested) => {
+                expect(clampGroupBounds(current, requested)).toEqual(requested);
+            },
+        );
+
+        /**
+         * A group can be smaller than the minimum size, for example in a story
+         * document from an older egon.io. Resizing it grows it to the minimum
+         * and keeps the corner opposite the dragged one where it was: here
+         * the corners lie at x 40 and 140 and at y 60 and 160.
+         */
+        describe("a group smaller than the minimum size", () => {
+            const undersized: Bounds = {
+                x: 40,
+                y: 60,
+                width: 100,
+                height: 100,
+            };
+
+            it.each([
+                [
+                    "lower-right",
+                    { x: 40, y: 60, width: 80, height: 90 },
+                    { x: 40, y: 60, width: 125, height: 125 },
+                ],
+                [
+                    "lower-left",
+                    { x: 70, y: 60, width: 70, height: 100 },
+                    { x: 15, y: 60, width: 125, height: 125 },
+                ],
+                [
+                    "upper-right",
+                    { x: 40, y: 90, width: 100, height: 70 },
+                    { x: 40, y: 35, width: 125, height: 125 },
+                ],
+                [
+                    "upper-left",
+                    { x: 70, y: 90, width: 70, height: 70 },
+                    { x: 15, y: 35, width: 125, height: 125 },
+                ],
+            ])(
+                "grows to the minimum when its %s corner is dragged inwards",
+                (_corner, requested, expected) => {
+                    expect(clampGroupBounds(undersized, requested)).toEqual(
+                        expected,
+                    );
+                },
+            );
+        });
+
         it("is pure: returns a new object and never mutates its inputs", () => {
             const requested: Bounds = { x: 250, y: 250, width: 50, height: 50 };
             const requestedSnapshot = { ...requested };
