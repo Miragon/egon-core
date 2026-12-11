@@ -190,6 +190,10 @@ export default defineConfig({
             },
             {
                 extends: true,
+                // Served from source rather than pre-bundled, so the React
+                // adapter it imports through the alias stays a module of its
+                // own that coverage instruments.
+                optimizeDeps: { exclude: ["react-colorful"] },
                 test: {
                     name: "browser",
                     include: ["src/**/*.browser.spec.ts"],
