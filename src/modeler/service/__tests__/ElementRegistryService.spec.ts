@@ -106,4 +106,72 @@ describe("ElementRegistryService", () => {
             ]);
         });
     });
+
+    describe("labeledElements", () => {
+        it("lists the activities and work objects in registry order, each work object with its icon name", () => {
+            const graph = aStory()
+                .actor("actor_alice", { label: "Alice" })
+                .workObject("work_invoice", {
+                    icon: "Document",
+                    label: "invoice",
+                })
+                .activity("actor_alice", "work_invoice", {
+                    id: "activity_sends",
+                    label: "sends",
+                })
+                .workObject("work_parcel", { icon: "Parcel", label: "parcel" })
+                .annotation("annotation_note", {
+                    text: "a note",
+                    annotates: "actor_alice",
+                })
+                .group(["actor_alice"], { id: "group_team", label: "team" })
+                .buildGraph();
+
+            expect(serviceOver(graph).labeledElements()).toEqual([
+                {
+                    id: "work_invoice",
+                    category: "workObject",
+                    label: "invoice",
+                    iconName: "Document",
+                },
+                { id: "activity_sends", category: "activity", label: "sends" },
+                {
+                    id: "work_parcel",
+                    category: "workObject",
+                    label: "parcel",
+                    iconName: "Parcel",
+                },
+            ]);
+        });
+
+        it("copies a label verbatim, so an empty label stays empty and a missing one stays undefined", () => {
+            const graph = aStory()
+                .actor("actor_alice")
+                .workObject("work_invoice")
+                .workObject("work_receipt")
+                .activity("actor_alice", "work_invoice", {
+                    id: "activity_sends",
+                })
+                .buildGraph();
+            delete (
+                graph.element("work_receipt").businessObject as {
+                    name?: string;
+                }
+            ).name;
+            delete (
+                graph.element("activity_sends").businessObject as {
+                    name?: string;
+                }
+            ).name;
+
+            const snapshot = serviceOver(graph).labeledElements();
+
+            expect(snapshot.map((element) => element.label)).toEqual([
+                "",
+                undefined,
+                undefined,
+            ]);
+            expect(snapshot.every((element) => "label" in element)).toBe(true);
+        });
+    });
 });
