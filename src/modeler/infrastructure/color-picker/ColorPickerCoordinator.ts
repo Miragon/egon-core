@@ -13,6 +13,7 @@ import {
     colorIncludesIncomingConnection,
     colorToStore,
     decideRecoloring,
+    DEFAULT_COLOR,
     type RecolorTarget,
 } from "../../../story/domain/color";
 import { reportPostCommitError } from "../../../shared/infrastructure/reportError";
@@ -85,7 +86,7 @@ export class ColorPickerCoordinator {
         };
         this.active = request;
 
-        let color = "#000000";
+        let color = DEFAULT_COLOR;
         if (elements.length === 1) {
             color = elements[0].businessObject.pickedColor ?? color;
             if (isHexWithAlpha(color)) color = hexToRGBA(color);
