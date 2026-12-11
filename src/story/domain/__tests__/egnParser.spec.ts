@@ -237,6 +237,22 @@ describe("the shapes of a domain story", () => {
         });
     });
 
+    it("skips the entries of a bare array that carry no type, version or info", () => {
+        const { domainStory } = parseEgn([
+            null,
+            5,
+            { note: "kept nowhere" },
+            actorRecord("1"),
+        ]);
+
+        expect(domainStory).toEqual({
+            businessObjects: [parsedActor("1")],
+            version: "?",
+            title: "",
+            description: "",
+        });
+    });
+
     it.each([
         ["a legacy dst array", { dst: [] }],
         ["a v4 domainStory", { domainStory: { businessObjects: [] } }],
