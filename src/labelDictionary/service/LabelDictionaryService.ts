@@ -83,8 +83,8 @@ export class LabelDictionaryService {
 
             const originalName: unknown = element.businessObject.name;
             // An element without a label is in no label dictionary, so no
-            // host can mean it; its name would otherwise stringify into a
-            // key such as "undefined".
+            // host can mean it; its businessObject.name field would otherwise
+            // stringify into a key such as "undefined".
             if (typeof originalName !== "string") continue;
             const replacement = replacements.get(
                 `${category}\u0000${originalName}`,
