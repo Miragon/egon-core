@@ -358,7 +358,11 @@ instance anyway, so clients contaminated each other.
   `ImportTransaction` applies in place itself, the swap is its private
   fallback, and architecture rule T keeps the clear, the renewal and the
   promotion of a session to the import; `EditorSessionPort` stays the seam,
-  with the diagram-js and the in-memory adapter
+  with the diagram-js and the in-memory adapter; 2026-12-11 the import
+  returns the EGN version it read and the connections the import repair
+  dropped, taken from the prepared story, and the collaborative engine takes
+  its import data from that return value instead of listening for the
+  repair
 - Enforced by: architecture rule T ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `AtomicImport.browser.spec.ts`
@@ -399,11 +403,15 @@ when that fails ([ARC-8](#arc-8)). The swap, which promotes the candidate
 instead, is the import's private fallback: ARC-8 sends an import to it when
 the live session cannot be cleared, and the last fallback promotes a
 candidate built from the previous document the same way. No other service
-clears, renews or promotes a session. Before the import changes the live
-session, a gesture the user holds is cancelled, and the label editor or
-activity popup the user had open is suspended without committing;
-`ImportDuringGesture.browser.spec.ts` pins what an `EgonClient` host sees
-of the cancel. After it:
+clears, renews or promotes a session. A committed import returns what it
+read, the EGN version and the connections the import repair dropped
+([DOC-2](documents.md#doc-2)), taken from the prepared story before
+anything is published, so the collaborative engine reads them from that
+return value and not from a session a host callback may have destroyed.
+Before the import changes the live session, a gesture the user holds is
+cancelled, and the label editor or activity popup the user had open is
+suspended without committing; `ImportDuringGesture.browser.spec.ts` pins
+what an `EgonClient` host sees of the cancel. After it:
 
 1. Subscriptions follow the live event bus, which an import applied in
    place keeps.

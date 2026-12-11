@@ -23,6 +23,7 @@ import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocum
 import type { PreparedStoryDocument } from "../../../story/domain/storyDocumentPreparation";
 import {
     ImportTransaction,
+    type ImportReading,
     type ImportTransactionPorts,
 } from "../ImportTransaction";
 import { VisualExportService } from "../VisualExportService";
@@ -564,6 +565,41 @@ describe("ImportTransaction", () => {
                         removedConnectionIds: ["connection_dangling"],
                     },
                 ]);
+            });
+
+            it.each<[string, () => DomainStoryDocument, ImportReading]>([
+                [
+                    "a story document stating version 3.0.0",
+                    previousStory,
+                    { importedVersion: "3.0.0", removedConnectionIds: [] },
+                ],
+                [
+                    "the damaged story",
+                    () => damagedStory("damaged"),
+                    {
+                        importedVersion: "4.0.0",
+                        removedConnectionIds: ["connection_dangling"],
+                    },
+                ],
+            ])(
+                "returns the EGN version it read and the connections it dropped, for %s",
+                (_case, document, reading) => {
+                    const { transaction } = setupFor(path);
+
+                    expect(transaction.run(document())).toEqual(reading);
+                },
+            );
+
+            it("still returns the connections it dropped when publishing the repair fails", () => {
+                const { sessions, errors, transaction } = setupFor(path);
+                const failure = new Error("injected failure at importRepaired");
+                sessions.failNext("importRepaired", failure);
+
+                expect(transaction.run(damagedStory("damaged"))).toEqual({
+                    importedVersion: "4.0.0",
+                    removedConnectionIds: ["connection_dangling"],
+                });
+                expect(errors.reported).toEqual([failure]);
             });
 
             it("cancels the color-picker request while the host still listens to the previous session, then moves, publishes and disposes", () => {
@@ -1472,6 +1508,46 @@ describe("ImportTransaction", () => {
                     disposeFailure,
                 ]);
             });
+        });
+    });
+
+    describe("a rejected import", () => {
+        it.each<[string, (fixture: Fixture) => void]>([
+            [
+                "fails in the rehearsal",
+                ({ sessions }) =>
+                    sessions.failNext("materialize", new Error("injected")),
+            ],
+            [
+                "draws the previous document again",
+                ({ sessions }) =>
+                    afterRehearsal(sessions, [
+                        "materialize",
+                        new Error("injected"),
+                    ]),
+            ],
+            [
+                "promotes a session rebuilt from the previous document",
+                ({ sessions }) =>
+                    failAfterRehearsal(sessions, "materialize", "materialize"),
+            ],
+            [
+                "fails at the swap's promotion",
+                ({ sessions, original }) => {
+                    original.commandRunning = true;
+                    sessions.failNext("promote", new Error("injected"));
+                },
+            ],
+        ])("that %s throws and returns no reading", (_case, arm) => {
+            const fixture = setup();
+            arm(fixture);
+            let reading: ImportReading | undefined;
+
+            expect(() => {
+                reading = fixture.transaction.run(damagedStory("rejected"));
+            }).toThrow("injected");
+
+            expect(reading).toBeUndefined();
         });
     });
 

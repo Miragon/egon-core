@@ -6,14 +6,12 @@ import type {
     CollaborativeExtensionPorts,
     CollaborativeImportData,
 } from "../../domain/ports/CollaborativeEnginePort";
-import type { ImportRepairData } from "../../domain/ports";
 import type { DomainStoryDocument, ViewportData } from "../../domain";
 import type {
     ContentBoundsData,
     FreeAreaInsets,
 } from "../../domain/model/FreeArea";
 import type { CanvasItemSnapshot } from "../../../story/domain/listedElement";
-import type { DomainStoryPropertiesService } from "../../service/DomainStoryPropertiesService";
 import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
 import { DiagramJsIconAdapter } from "../DiagramJsIconAdapter";
 import { ColorPickerController } from "../../service/ColorPickerController";
@@ -108,23 +106,19 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     }
 
     import(document: unknown): CollaborativeImportData {
-        let removedConnectionIds: string[] = [];
-        const captureRepair = (repair: ImportRepairData): void => {
-            removedConnectionIds = repair.removedConnectionIds;
-        };
-        this.modelerAdapter.onImportRepaired(captureRepair);
         this.importing = true;
         let imported: CollaborativeImportData;
         try {
             // The parser reads every historical EGN shape, not only the v4
             // document the port's type names (ADR DOC-1).
-            this.modelerAdapter.import(document as DomainStoryDocument);
+            const read = this.modelerAdapter.import(
+                document as DomainStoryDocument,
+            );
             imported = {
-                removedConnectionIds,
-                importedVersion: this.importedVersion(),
+                importedVersion: read.importedVersion,
+                removedConnectionIds: [...read.removedConnectionIds],
             };
         } finally {
-            this.modelerAdapter.offImportRepaired(captureRepair);
             this.importing = false;
             // Last, since a listener may destroy the engine.
             this.afterImport.splice(0).forEach((run) => run());
@@ -291,17 +285,6 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     private readonly deliverGestureChanged = (running: boolean): void => {
         [...this.gestureListeners].forEach((listener) => listener(running));
     };
-
-    /** The version the parser read, which the import stored for the export. */
-    private importedVersion(): string {
-        return this.modelerAdapter
-            .getSessionOwner()
-            .getActiveSession()
-            .diagram.get<DomainStoryPropertiesService>(
-                "domainStoryPropertiesService",
-            )
-            .getVersion();
-    }
 
     /**
      * After every listener of the default priority, so the editor has

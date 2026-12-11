@@ -8,6 +8,8 @@ import type {
 
 /** A story document that an import checked and repaired, not yet drawn. */
 export interface PreparedStory {
+    /** The EGN version the parser read the story document as (ADR DOC-1). */
+    readonly metadata: { readonly version: string };
     /** The activities the import repair dropped (ADR DOC-2). */
     readonly removedConnections: readonly { readonly id: string }[];
 }
