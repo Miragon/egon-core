@@ -1,94 +1,14 @@
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
+import type { HostIconRegistrations } from "../../iconSet/domain/HostIconRegistrations";
+import type { ViewportData } from "../domain/model/Viewport";
 import type { ErrorReporter } from "../domain/ports/ErrorReporter";
 import type {
     EditorSessionPort,
     PreparedStory,
     SessionFollower,
+    StoryState,
     SuspendedInteraction,
 } from "../domain/ports/EditorSessionPort";
-
-/** A document built completely in a candidate beside the live session. */
-export interface Rehearsal<Session, Prepared> {
-    /** The session that was live when the import started. */
-    readonly previous: Session;
-    readonly candidate: Session;
-    readonly prepared: Prepared;
-    /**
-     * The document the candidate was drawn from. A prepared story is drawn
-     * once, so a strategy that draws it into another session prepares it
-     * again from this.
-     */
-    readonly document: DomainStoryDocument;
-    /**
-     * Whether the gesture the user held was cancelled and the interaction
-     * the user had open suspended. Only a session held still may be cleared
-     * (ADR ARC-8); a failure in either step was reported.
-     */
-    readonly heldStill: boolean;
-}
-
-/** A successful rehearsal, before the live session was held still. */
-type RehearsedDocument<Session, Prepared> = Omit<
-    Rehearsal<Session, Prepared>,
-    "heldStill"
->;
-
-/** What holding the live session still left behind. */
-interface Stillness {
-    readonly heldStill: boolean;
-    readonly suspended: SuspendedInteraction | undefined;
-}
-
-/** The rehearsed document is what the user sees now. */
-export interface CommittedPromotion<Session> {
-    readonly outcome: "committed";
-    readonly live: Session;
-    /**
-     * The sessions to let go, never the live one. The previous session and
-     * the rehearsal's candidate are let go whenever they are not live, also
-     * when the list leaves them out.
-     */
-    readonly retired: readonly Session[];
-}
-
-/**
- * The rehearsed document could not be shown, but the attempt changed the
- * live session or replaced it (ADR ARC-8), so the import is completed as a
- * rejection: nothing is published.
- */
-export interface RejectedPromotion<Session> {
-    readonly outcome: "rejected";
-    /** What the import rejects with. */
-    readonly error: unknown;
-    readonly live: Session;
-    /** As for a commit: the previous session and the candidate go too. */
-    readonly retired: readonly Session[];
-    /** Whether color-picker requests and pending visual exports expire. */
-    readonly invalidatesWork: boolean;
-    /**
-     * Whether a replay on the session that stays live stops, because the
-     * clear removed the elements its steps name (ADR EDT-4). A replay always
-     * follows a session that replaced the live one.
-     */
-    readonly stopsReplay: boolean;
-}
-
-export type PromotionOutcome<Session> =
-    CommittedPromotion<Session> | RejectedPromotion<Session>;
-
-/** How a successful rehearsal becomes what the user sees. */
-export interface PromotionStrategy<Session, Prepared> {
-    /**
-     * Commits the rehearsal, or rejects it after a change it reports in the
-     * outcome. Throws in two cases, and the transaction then only reopens
-     * the interaction on the active session and lets the candidate go:
-     * - it rejects before it changed anything, with the live session
-     *   unchanged and the candidate still undisposed;
-     * - it can restore no session after the clear, and the host has to
-     *   destroy the client (ADR ARC-8).
-     */
-    promote(rehearsal: Rehearsal<Session, Prepared>): PromotionOutcome<Session>;
-}
 
 /** Visual exports still running, which no longer apply after an import. */
 export interface PendingExports {
@@ -100,29 +20,85 @@ export interface ImportTransactionPorts<
     Prepared extends PreparedStory,
 > {
     readonly sessions: EditorSessionPort<Session, Prepared>;
-    readonly promotion: PromotionStrategy<Session, Prepared>;
     readonly pendingExports: PendingExports;
     readonly hostSubscriptions: SessionFollower<Session>;
     readonly replay: SessionFollower<Session>;
     readonly errors: ErrorReporter;
 }
 
+/** A document built completely in a candidate beside the live session. */
+interface Rehearsed<Session, Prepared> {
+    /** The session that was live when the import started. */
+    readonly previous: Session;
+    readonly candidate: Session;
+    readonly prepared: Prepared;
+    /**
+     * The document the candidate was drawn from. A prepared story is drawn
+     * once, so a draw into another session prepares it again from this.
+     */
+    readonly document: DomainStoryDocument;
+}
+
+/** What holding the live session still left behind. */
+interface Stillness {
+    /**
+     * Whether the held gesture was cancelled and the open interaction
+     * suspended, so that the live session may be cleared (ADR ARC-8).
+     */
+    readonly heldStill: boolean;
+    readonly suspended: SuspendedInteraction | undefined;
+}
+
+/** What drawing the previous document again needs, taken before the clear. */
+interface PreviousDocument {
+    readonly document: DomainStoryDocument;
+    readonly hostRegistrations: HostIconRegistrations;
+    /** `undefined` when the live canvas keeps no view (ADR ARC-6). */
+    readonly viewport: ViewportData | undefined;
+    /**
+     * Restored after a redraw, which drew the export and so states the
+     * current version; a failure leaves the document shown and is reported.
+     */
+    readonly state: StoryState;
+}
+
+/** A rehearsal that the live session is ready to receive in place. */
+interface ReadyToApply<Prepared> {
+    readonly previous: PreviousDocument;
+    /** The rehearsed document, prepared again for the live session. */
+    readonly prepared: Prepared;
+    /** The previous document, prepared for a redraw in the live session. */
+    readonly preparedPrevious: Prepared;
+}
+
+/**
+ * The previous document is shown again, and the import rejects with the
+ * failure of the apply in place.
+ */
+type Rejection<S> = {
+    readonly path: "redrawn" | "rebuilt";
+    readonly live: S;
+    readonly error: unknown;
+};
+
+/** Where an import ended that may have changed the live session. */
+type Ending<S> =
+    { readonly path: "inPlace" | "swap"; readonly live: S } | Rejection<S>;
+
 /**
  * The import of ADR ARC-6, synchronous and atomic. It rehearses the document
- * in a candidate session. Once the rehearsal succeeded, it cancels the
- * gesture the user holds and suspends the interaction the user has open,
- * because the promotion strategy may clear the live session (ADR ARC-8).
- * Then it lets the strategy commit, and runs the steps every commit needs:
- * it invalidates the work bound to the previous session, moves the host's
- * subscriptions and the replay, publishes the commit, reopens the
- * interaction and lets the retired sessions go.
+ * in a candidate session, holds the live session still, and applies the
+ * document in place to it, which keeps its canvas element, its injector and
+ * its view (ADR ARC-8). An import that cannot be applied in place swaps the
+ * candidate in instead, before anything changes (ADR ARC-6). Applying that
+ * throws draws the previous document again in place, and a redraw that
+ * throws too promotes a session rebuilt from it; both reject the import.
  *
- * A rehearsal that fails rejects the import and leaves the live session,
- * its subscriptions, its pending work, its interaction and its gesture
- * untouched. A strategy that rejects reopens the interaction on the session
- * that is live afterwards, and publishes nothing; the cancelled gesture does
- * not come back. After the commit, a failure is reported and never turns the
- * import into a failure.
+ * A rehearsal that fails leaves the live session, its subscriptions, its
+ * pending work, its interaction and its gesture untouched. A rejection after
+ * a change reopens the interaction on the session live afterwards and
+ * publishes nothing; the cancelled gesture does not come back. After the
+ * commit, a failure is reported and never turns the import into a failure.
  */
 export class ImportTransaction<Session, Prepared extends PreparedStory> {
     private running = false;
@@ -138,13 +114,12 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         this.running = true;
         try {
             const rehearsed = this.rehearse(document);
-            const { heldStill, suspended } = this.holdStill(rehearsed.previous);
-            const rehearsal = { ...rehearsed, heldStill };
-            const outcome = this.promote(rehearsal, suspended);
-            if (outcome.outcome === "committed") {
-                this.completeCommit(rehearsal, outcome, suspended);
+            const stillness = this.holdStill(rehearsed.previous);
+            const ending = this.show(rehearsed, stillness);
+            if ("error" in ending) {
+                this.completeRejection(rehearsed, ending, stillness);
             } else {
-                this.completeRejection(rehearsal, outcome, suspended);
+                this.completeCommit(rehearsed, ending.live, stillness);
             }
         } finally {
             this.running = false;
@@ -153,7 +128,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
 
     private rehearse(
         document: DomainStoryDocument,
-    ): RehearsedDocument<Session, Prepared> {
+    ): Rehearsed<Session, Prepared> {
         const { sessions } = this.ports;
         const previous = sessions.active();
         const prepared = sessions.importer(previous).prepare(document);
@@ -173,7 +148,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
             // own, as a client that has not shown a story yet has it.
             if (viewport) sessions.viewport(candidate).set(viewport);
         } catch (error) {
-            this.disposeRejected(candidate);
+            this.letGo([candidate]);
             throw error;
         }
         return { previous, candidate, prepared, document };
@@ -183,8 +158,8 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
      * Only an import whose rehearsal succeeded touches what the user is
      * doing, and it never commits the interaction: a remote re-import must
      * not cost the user what they were typing (ADR EDT-7). Both must stop
-     * before a strategy clears the live session, which diagram-js would
-     * otherwise go on dragging or editing (ADR ARC-8).
+     * before the live session is cleared, which diagram-js would otherwise
+     * go on dragging or editing (ADR ARC-8).
      */
     private holdStill(previous: Session): Stillness {
         const { sessions } = this.ports;
@@ -198,26 +173,160 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         return { heldStill: cancelled && suspendedAll, suspended };
     }
 
-    private promote(
-        rehearsal: Rehearsal<Session, Prepared>,
-        suspended: SuspendedInteraction | undefined,
-    ): PromotionOutcome<Session> {
+    /**
+     * Throws when the swap fails, which changed nothing, and when the last
+     * fallback can restore no session, so that the host has to destroy the
+     * client (ADR ARC-8). Either way the interaction reopens on the active
+     * session and the candidate goes.
+     */
+    private show(
+        rehearsed: Rehearsed<Session, Prepared>,
+        { heldStill, suspended }: Stillness,
+    ): Ending<Session> {
         try {
-            return this.ports.promotion.promote(rehearsal);
+            const ready = heldStill ? this.readyToApply(rehearsed) : undefined;
+            return ready
+                ? this.applyInPlace(rehearsed.previous, ready)
+                : this.swap(rehearsed.candidate);
         } catch (error) {
             this.resumeOn(this.ports.sessions.active(), suspended);
-            this.disposeRejected(rehearsal.candidate);
+            this.letGo([rehearsed.candidate]);
             throw error;
         }
     }
 
-    private completeCommit(
-        rehearsal: Rehearsal<Session, Prepared>,
-        outcome: CommittedPromotion<Session>,
-        suspended: SuspendedInteraction | undefined,
+    /**
+     * `undefined` when the import is not applied in place. The rest of a
+     * running command would act on elements the clear removed (ADR ARC-8).
+     * Nothing here changes the live session, so the swap is still open. The
+     * previous document is prepared here too, so a snapshot that cannot be
+     * drawn again is found before the clear.
+     */
+    private readyToApply({
+        previous: live,
+        document,
+    }: Rehearsed<Session, Prepared>): ReadyToApply<Prepared> | undefined {
+        const { sessions, errors } = this.ports;
+        try {
+            if (sessions.commandStack(live).isRunning()) return undefined;
+            const previous: PreviousDocument = {
+                document: sessions.exporter(live).createDocument(),
+                hostRegistrations: sessions
+                    .iconCatalog(live)
+                    .readHostRegistrations(),
+                viewport: sessions.viewport(live).get(),
+                state: sessions.storyState(live).read(),
+            };
+            const importer = sessions.importer(live);
+            return {
+                previous,
+                prepared: importer.prepare(document),
+                preparedPrevious: importer.prepare(previous.document),
+            };
+        } catch (error) {
+            errors.report(error);
+            return undefined;
+        }
+    }
+
+    private applyInPlace(
+        live: Session,
+        ready: ReadyToApply<Prepared>,
+    ): Ending<Session> {
+        try {
+            this.draw(live, ready.previous.hostRegistrations, ready.prepared);
+        } catch (applyFailure) {
+            return this.redraw(live, ready, applyFailure);
+        }
+        this.reportFailureOf(() => this.ports.sessions.renew(live));
+        return { path: "inPlace", live };
+    }
+
+    /** ADR ARC-6's swap: the rehearsed candidate becomes the live session. */
+    private swap(candidate: Session): Ending<Session> {
+        this.ports.sessions.promote(candidate);
+        return { path: "swap", live: candidate };
+    }
+
+    /**
+     * The host's registrations come back before the drawing, so the artwork
+     * the previous story document brought is gone (ADR ICO-7).
+     */
+    private draw(
+        session: Session,
+        hostRegistrations: HostIconRegistrations,
+        prepared: Prepared,
     ): void {
-        const { previous, prepared } = rehearsal;
-        const { live } = outcome;
+        const { sessions } = this.ports;
+        sessions.clear(session);
+        sessions
+            .iconCatalog(session)
+            .restoreHostRegistrations(hostRegistrations);
+        sessions.importer(session).materialize(prepared);
+    }
+
+    private redraw(
+        live: Session,
+        { previous, preparedPrevious }: ReadyToApply<Prepared>,
+        applyFailure: unknown,
+    ): Rejection<Session> {
+        try {
+            this.draw(live, previous.hostRegistrations, preparedPrevious);
+        } catch (redrawFailure) {
+            return this.rebuild(previous, applyFailure, redrawFailure);
+        }
+        this.restoreStateOf(live, previous.state);
+        this.reportFailureOf(() => this.ports.sessions.renew(live));
+        return { path: "redrawn", live, error: applyFailure };
+    }
+
+    /**
+     * The last fallback: the canvas element is replaced (ADR ARC-8). The
+     * import rejects with the apply failure, and the redraw failure is
+     * reported, because nothing else would tell of it.
+     */
+    private rebuild(
+        previous: PreviousDocument,
+        applyFailure: unknown,
+        redrawFailure: unknown,
+    ): Rejection<Session> {
+        const { sessions, errors } = this.ports;
+        let rebuilt: Session | undefined;
+        try {
+            rebuilt = sessions.createCandidate();
+            sessions
+                .iconCatalog(rebuilt)
+                .restoreHostRegistrations(previous.hostRegistrations);
+            // A prepared story is drawn only once, so the snapshot is
+            // prepared again.
+            const importer = sessions.importer(rebuilt);
+            importer.materialize(importer.prepare(previous.document));
+            if (previous.viewport)
+                sessions.viewport(rebuilt).set(previous.viewport);
+            sessions.promote(rebuilt);
+        } catch (lastFailure) {
+            errors.report(applyFailure);
+            errors.report(redrawFailure);
+            if (rebuilt !== undefined) this.letGo([rebuilt]);
+            throw lastFailure;
+        }
+        errors.report(redrawFailure);
+        this.restoreStateOf(rebuilt, previous.state);
+        return { path: "rebuilt", live: rebuilt, error: applyFailure };
+    }
+
+    private restoreStateOf(session: Session, state: StoryState): void {
+        this.reportFailureOf(() =>
+            this.ports.sessions.storyState(session).restore(state),
+        );
+    }
+
+    private completeCommit(
+        rehearsed: Rehearsed<Session, Prepared>,
+        live: Session,
+        { suspended }: Stillness,
+    ): void {
+        const { previous, prepared } = rehearsed;
         const { hostSubscriptions, replay } = this.ports;
         // The live session has changed, so every step is guarded on its own:
         // one failure must not skip publishing or disposal (ADR ARC-6).
@@ -228,31 +337,29 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         // hears them before `import()` returns (ADR API-2, ADR DOC-2).
         this.publishCommit(live, prepared.removedConnections);
         this.resumeOn(live, suspended);
-        this.disposeAll(sessionsToLetGo(rehearsal, outcome));
+        this.letGo([previous, rehearsed.candidate], live);
     }
 
     /**
-     * Nothing is published for a rejected document, but deliveries the
-     * attempt scheduled describe a document the user no longer sees
-     * (ADR ARC-8).
+     * Nothing is published for a rejected document. A redraw keeps pending
+     * visual exports, and its clear closed the color-picker request; only a
+     * rebuilt session expires the previous one's work. The clear removed
+     * the elements the replay's steps name (ADR EDT-4), and deliveries the
+     * attempt scheduled describe a document no longer shown (ADR ARC-8).
      */
     private completeRejection(
-        rehearsal: Rehearsal<Session, Prepared>,
-        rejection: RejectedPromotion<Session>,
-        suspended: SuspendedInteraction | undefined,
+        rehearsed: Rehearsed<Session, Prepared>,
+        { live, error }: Rejection<Session>,
+        { suspended }: Stillness,
     ): never {
+        const { previous, candidate } = rehearsed;
         const { hostSubscriptions, replay } = this.ports;
-        const { previous } = rehearsal;
-        const { live } = rejection;
-        if (rejection.invalidatesWork) this.invalidateWorkOf(previous);
+        if (live !== previous) this.invalidateWorkOf(previous);
         this.reportFailureOf(() => hostSubscriptions.sessionChanged(live));
-        // A replay left on a replaced session would run on a disposed one.
-        if (live !== previous || rejection.stopsReplay) {
-            this.reportFailureOf(() => replay.sessionChanged(live));
-        }
+        this.reportFailureOf(() => replay.sessionChanged(live));
         this.resumeOn(live, suspended);
-        this.disposeAll(sessionsToLetGo(rehearsal, rejection));
-        throw rejection.error;
+        this.letGo([previous, candidate], live);
+        throw error;
     }
 
     /**
@@ -293,14 +400,15 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         }
     }
 
-    private disposeAll(retired: readonly Session[]): void {
-        retired.forEach((session) =>
-            this.reportFailureOf(() => this.ports.sessions.dispose(session)),
-        );
-    }
-
-    private disposeRejected(candidate: Session): void {
-        this.reportFailureOf(() => this.ports.sessions.dispose(candidate));
+    /** Disposes each session but the live one. */
+    private letGo(sessions: readonly Session[], live?: Session): void {
+        sessions
+            .filter((session) => session !== live)
+            .forEach((session) =>
+                this.reportFailureOf(() =>
+                    this.ports.sessions.dispose(session),
+                ),
+            );
     }
 
     /** Whether the step succeeded; a failure is reported. */
@@ -313,18 +421,4 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
             return false;
         }
     }
-}
-
-/**
- * The sessions an outcome retires, and the previous session and the
- * candidate when neither is live, so that a strategy that leaves one out
- * leaks no canvas.
- */
-function sessionsToLetGo<Session>(
-    { previous, candidate }: Rehearsal<Session, unknown>,
-    { live, retired }: PromotionOutcome<Session>,
-): Session[] {
-    return [...new Set([...retired, previous, candidate])].filter(
-        (session) => session !== live,
-    );
 }
