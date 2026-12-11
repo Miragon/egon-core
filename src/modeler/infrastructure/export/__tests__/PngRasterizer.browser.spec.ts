@@ -116,6 +116,26 @@ function onceEncoded(withBlob: () => void): void {
     );
 }
 
+/** Runs `onceDecoded` right after the SVG image's own load handler. */
+function afterDecoding(onceDecoded: () => void): void {
+    const onload = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        "onload",
+    )!;
+    vi.spyOn(HTMLElement.prototype, "onload", "set").mockImplementation(
+        function (this: HTMLElement, handler) {
+            const decoded =
+                handler && this instanceof HTMLImageElement
+                    ? function (this: HTMLElement, event: Event) {
+                          handler.call(this, event);
+                          onceDecoded();
+                      }
+                    : handler;
+            onload.set!.call(this, decoded);
+        },
+    );
+}
+
 const ABORT_ERROR = { name: "AbortError" };
 
 describe("rasterizePng", () => {
@@ -218,6 +238,18 @@ describe("rasterizePng", () => {
             rasterizePng(anSvg(4, 2), 1, cancellation),
         ).rejects.toMatchObject(ABORT_ERROR);
         expect(toBlob).not.toHaveBeenCalled();
+        expect(cancellation.liveSubscriptions).toBe(0);
+    });
+
+    it("rejects a cancellation that arrives as the SVG finishes decoding, without drawing", async () => {
+        const cancellation = new SpecCancellation();
+        afterDecoding(() => cancellation.cancel());
+        const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext");
+
+        await expect(
+            rasterizePng(anSvg(4, 2), 1, cancellation),
+        ).rejects.toMatchObject(ABORT_ERROR);
+        expect(getContext).not.toHaveBeenCalled();
         expect(cancellation.liveSubscriptions).toBe(0);
     });
 

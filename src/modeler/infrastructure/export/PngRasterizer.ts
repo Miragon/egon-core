@@ -26,6 +26,10 @@ export async function rasterizePng(
 
     try {
         await loadImage(image, url, cancellation);
+        // Decoding has already released its subscription, so a cancel that
+        // lands before this continuation runs is seen only here, before the
+        // costly draw.
+        throwIfCancelled(cancellation);
         const context = canvas.getContext("2d");
         if (!context) throw new Error("Could not create a 2D canvas context");
         context.drawImage(image, 0, 0, width, height);
