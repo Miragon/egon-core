@@ -8,6 +8,7 @@ import LabelDictionaryService from "../../../labelDictionary/service";
 
 import { DomainStoryLabelEditingProvider } from "./DomainStoryLabelEditingProvider";
 import { DomainStoryLabelEditingPreview } from "./DomainStoryLabelEditingPreview";
+import { CommandStackLabelRenamer } from "./CommandStackLabelRenamer";
 
 export default {
     __depends__: [
@@ -24,4 +25,5 @@ export default {
     ],
     domainStoryLabelEditingProvider: ["type", DomainStoryLabelEditingProvider],
     domainStoryLabelEditingPreview: ["type", DomainStoryLabelEditingPreview],
+    domainStoryLabelRenamer: ["type", CommandStackLabelRenamer],
 };

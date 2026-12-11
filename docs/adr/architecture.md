@@ -10,7 +10,8 @@ invariants that every feature relies on.
   flat feature layout (ADR 0010); 2026-10-26 features named as modules of one
   bounded context (ADR 0040); 2026-12-11 no service layer adds a package
   import, and the `story` and `labelDictionary` services' imports of the day
-  are frozen to shrink ([ARC-9](#arc-9))
+  are frozen to shrink ([ARC-9](#arc-9)); 2026-12-11 the `labelDictionary`
+  service imports no package any more, so only the `story` service is left
 - Enforced by: architecture rules B–F and Q ([ARC-2](#arc-2))
 
 **Context.** The extraction inherited two structures side by side:
@@ -50,9 +51,9 @@ Dependency rules:
   `iconSet/service/index.ts`, and `story/service/importModule.ts`.
 - `modeler/service` is also framework-free: the only framework reference it
   may make is didi types in the composition root. No other service layer adds
-  a package import either. The `story` and `labelDictionary` services still
-  import diagram-js types; those imports are frozen as the offenders of their
-  day and only shrink ([ARC-9](#arc-9)).
+  a package import either. The `story` service still imports diagram-js
+  types; those imports are frozen as the offenders of their day and only
+  shrink ([ARC-9](#arc-9)).
 - A feature's public surface is its `domain/**` plus exactly its `service`
   barrel. Another feature's `infrastructure/` and concrete `service/<file>`
   are off-limits. Nothing inside `src/` imports `src/index.ts`.
@@ -534,17 +535,20 @@ change the public surface.
   for no sequence number in every input and output of the domain;
   2026-12-11 the label-dictionary projection exists: it owns deduplication,
   empty labels, ordering and rename resolution, and the label dictionary
-  service only gathers its snapshot and adds the artwork; 2026-12-11
-  `GroupTree` exists and decides where a group lands, which members a group
-  takes in and which members a removal keeps; `DomainStoryUpdater` applies
-  its decisions, and the hint flags between it and a second interceptor are
-  gone; architecture rule U keeps it the only infrastructure file that moves
-  an element between containers
+  service only gathers its snapshot and adds the artwork; 2026-12-11 the
+  service has a rename applied through `LabelRenamePort`, which
+  `labels.renameBatch` implements on the canvas; 2026-12-11 `GroupTree`
+  exists and decides where a group lands, which members a group takes in and
+  which members a removal keeps; `DomainStoryUpdater` applies its decisions,
+  and the hint flags between it and a second interceptor are gone;
+  architecture rule U keeps it the only infrastructure file that moves an
+  element between containers
 - Enforced by: architecture rule M (the rule that an activity is numbered
   when it starts at an actor is written once); architecture rule U (only
   `DomainStoryUpdater` calls `moveShape`, `moveConnection` or
   `moveElements`, or executes a `shape.move`, `connection.move` or
-  `elements.move` command, in infrastructure); the per-file mutation gate ([TST-4](testing.md#tst-4))
+  `elements.move` command, in infrastructure); the per-file mutation gate
+  ([TST-4](testing.md#tst-4))
 
 **Context.** The domain layers were a functional core of interfaces and free
 functions, and no domain object owned an invariant. An architecture review
@@ -595,8 +599,8 @@ functions to objects that protect an invariant.
   activities and work objects through `LabelSnapshotPort`. It decides which
   labels the label dictionary lists, in which order, and which elements a
   rename changes, by element id. The label dictionary service adds the
-  artwork, and the `labels.renameBatch` command applies the changes as one
-  undo step.
+  artwork and hands the changes to `LabelRenamePort`, whose adapter applies
+  them as one `labels.renameBatch` command, one undo step.
 - **Group decisions over a nested snapshot.** `GroupTree` gets the domain
   story nested from the background, in drawing order, and answers where a
   dropped group lands without a cycle, which elements a group takes in and
