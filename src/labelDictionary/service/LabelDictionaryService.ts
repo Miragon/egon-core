@@ -3,8 +3,8 @@ import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type {
     LabelDictionary,
     LabelRenameBatch,
-    ResolvedLabelRename,
 } from "../domain/LabelDictionary";
+import type { LabelChange } from "../domain/labeledElement";
 import { IconDictionaryService } from "../../iconSet/service";
 import { getIconId } from "../../story/domain/elementTypes";
 import { isActivity, isWorkObject } from "../../story/domain/elementPredicates";
@@ -69,9 +69,9 @@ export class LabelDictionaryService {
         };
     }
 
-    renameLabels(changes: LabelRenameBatch): readonly string[] {
-        const replacements = validatedReplacements(changes);
-        const updates: ResolvedLabelRename[] = [];
+    renameLabels(batch: LabelRenameBatch): readonly string[] {
+        const replacements = validatedReplacements(batch);
+        const changes: LabelChange[] = [];
 
         for (const element of this.elementRegistryService.getAllCanvasObjects()) {
             const category = isActivity(element)
@@ -90,15 +90,15 @@ export class LabelDictionaryService {
                 `${category}\u0000${originalName}`,
             );
             if (replacement !== undefined && replacement !== originalName) {
-                updates.push({ element, name: replacement });
+                changes.push({ elementId: element.id, label: replacement });
             }
         }
 
-        if (updates.length > 0) {
-            this.commandStack.execute("labels.renameBatch", { updates });
+        if (changes.length > 0) {
+            this.commandStack.execute("labels.renameBatch", { changes });
         }
 
-        return updates.map(({ element }) => element.id);
+        return changes.map(({ elementId }) => elementId);
     }
 
     getUniqueWorkObjectNames(): string[] {
