@@ -103,11 +103,9 @@ export class DomainStoryImportService {
         element: PreparedElement,
         drawn: ReadonlyMap<string, ShapeLike>,
     ): ShapeLike {
+        // The record already carries `parent` exactly where the element is
+        // nested, which is the group id EGN persists.
         const record = element.record as unknown as Record<string, unknown>;
-        // diagram-js reads `parent` as the live parent shape, so the group id
-        // stays off the record until the shape is on the canvas.
-        delete record["parent"];
-
         const shape = this.elementFactory.create("shape", {
             businessObject: record,
             id: element.id,
@@ -127,10 +125,7 @@ export class DomainStoryImportService {
         }
         // No `parentIndex`, so diagram-js appends. A NaN index (from an id
         // like "shape_1683") would splice at 0 and reverse the members.
-        const added = this.canvas.addShape(shape, drawn.get(element.groupId));
-        // EGN persists the group's id on the record.
-        record["parent"] = element.groupId;
-        return added;
+        return this.canvas.addShape(shape, drawn.get(element.groupId));
     }
 
     private addConnection(prepared: PreparedConnection): void {
