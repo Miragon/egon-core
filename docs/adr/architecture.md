@@ -521,10 +521,16 @@ change the public surface.
   for no sequence number in every input and output of the domain;
   2026-12-11 the label-dictionary projection exists: it owns deduplication,
   empty labels, ordering and rename resolution, and the label dictionary
-  service only gathers its snapshot and adds the artwork
+  service only gathers its snapshot and adds the artwork; 2026-12-11
+  `GroupTree` exists and decides where a group lands, which members a group
+  takes in and which members a removal keeps; `DomainStoryUpdater` applies
+  its decisions, and the hint flags between it and a second interceptor are
+  gone; architecture rule U keeps it the only infrastructure file that moves
+  an element between containers
 - Enforced by: architecture rule M (the rule that an activity is numbered
-  when it starts at an actor is written once); the per-file mutation gate
-  ([TST-4](testing.md#tst-4))
+  when it starts at an actor is written once); architecture rule U (only
+  `DomainStoryUpdater` calls `moveShape` or `moveConnection` in
+  infrastructure); the per-file mutation gate ([TST-4](testing.md#tst-4))
 
 **Context.** The domain layers were a functional core of interfaces and free
 functions, and no domain object owned an invariant. An architecture review
@@ -577,8 +583,16 @@ functions to objects that protect an invariant.
   rename changes, by element id. The label dictionary service adds the
   artwork, and the `labels.renameBatch` command applies the changes as one
   undo step.
-- **Planned objects:** `ElementType`, `GroupTree`, the icon set inside
-  `IconCatalog`, and `StoryGraph`.
+- **Group decisions over a nested snapshot.** `GroupTree` gets the domain
+  story nested from the background, in drawing order, and answers where a
+  dropped group lands without a cycle, which elements a group takes in and
+  which members a removal keeps ([EDT-6](editor-features.md#edt-6)). It
+  holds no state between questions. `DomainStoryUpdater` asks it afresh for
+  each question and applies the answers through `modeling.moveShape` and
+  `modeling.moveConnection`, inside the user action's command, so undo
+  reverts them with it ([EDT-5](editor-features.md#edt-5)).
+- **Planned objects:** `ElementType`, the icon set inside `IconCatalog`, and
+  `StoryGraph`.
 - **Classes only for invariants.** Pure functions that own no invariant stay
   functions.
 - **Names follow the domain language.** A domain object, and the logic that

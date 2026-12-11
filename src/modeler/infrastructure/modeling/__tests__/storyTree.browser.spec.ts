@@ -1,4 +1,3 @@
-import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { Element, Shape } from "diagram-js/lib/model/Types";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -14,7 +13,7 @@ import {
 } from "../../../../__tests__/helpers/storyBuilder";
 import { TEST_ICON_NAMES } from "../../../../__tests__/helpers/testIconSet";
 import { ElementTypes } from "../../../../story/domain/elementTypes";
-import { placedStoryOf, storyTreeOf } from "../storyTree";
+import { placedStoryOf } from "../storyTree";
 
 /**
  * The story tree as a removal reads it, and the stacking a removal keeps:
@@ -123,19 +122,6 @@ describe("story tree (browser)", () => {
         expect(
             background.children.filter((element) => lifted.includes(element)),
         ).toEqual([a, c, d, b]);
-    });
-
-    it("lists the members of a group in the order the group draws them", () => {
-        modeler = createTestModeler();
-        const { first, second, group } = membersOutOfCreationOrder(modeler);
-
-        const memberIds = storyTreeOf(
-            modeler.get<ElementRegistry>("elementRegistry"),
-        )
-            .filter((node) => node.containerId === group.id)
-            .map((node) => node.id);
-
-        expect(memberIds).toEqual([second.id, first.id]);
     });
 
     describe("placed story", () => {

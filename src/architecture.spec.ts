@@ -1582,6 +1582,61 @@ describe("architecture", () => {
             ).toEqual([preparation]);
         });
     });
+
+    // ─── U. Group membership has one applier (ADR ARC-7) ────────────────────
+    // `DomainStoryUpdater` tells its own membership moves from a user action
+    // by a private guard. A second interceptor that moved elements between
+    // containers would be a user action to it, and the two would need hint
+    // flags on the command context again to tell each other apart.
+    describe("only DomainStoryUpdater moves an element between containers", () => {
+        const applier =
+            "src/modeler/infrastructure/updater/DomainStoryUpdater.ts";
+        const membershipMove = /\.\s*move(?:Shape|Connection)\s*\(/;
+
+        it.each([
+            "this.modeling.moveShape(member, NO_MOVE, group)",
+            "modeling.moveConnection(link, delta, background)",
+            "this.modeling\n    .moveShape(member, NO_MOVE)",
+            "modeling.moveShape (shape, delta)",
+        ])("rejects %j", (code) => {
+            expect(membershipMove.test(code)).toBe(true);
+        });
+
+        it.each([
+            "modeling.moveElements([shape], delta, group)",
+            "function moveShape(shape: Shape) {}",
+            "this.moveShapeBy(shape)",
+            "commandStack.execute('shape.move', context)",
+        ])("allows %j", (code) => {
+            expect(membershipMove.test(code)).toBe(false);
+        });
+
+        // The whole file, not line by line, so a Prettier-wrapped call is
+        // caught too.
+        it("no other infrastructure file calls moveShape or moveConnection", () => {
+            const offenders = listSourceFiles()
+                .filter((file) => file.includes("/infrastructure/"))
+                .filter((file) => file !== applier)
+                .flatMap((file) => {
+                    const source = readSource(file);
+                    return [
+                        ...source.matchAll(new RegExp(membershipMove, "g")),
+                    ].map(
+                        (match) =>
+                            `${file}:${source.slice(0, match.index).split("\n").length} → ${match[0]}`,
+                    );
+                });
+            expect(
+                offenders,
+                `group membership has one applier; a second path would ` +
+                    `need hint flags again (ADR ARC-7)`,
+            ).toEqual([]);
+        });
+
+        it("still finds the applier's own moves", () => {
+            expect(readSource(applier)).toMatch(membershipMove);
+        });
+    });
 });
 
 /** Rule F targets. Shared infrastructure leaves are for infrastructure only. */
