@@ -69,7 +69,7 @@ export function approximateArialSize11TextWidthInPixel(text: string) {
  */
 export function createAutocompleteForEdit(
     editingBox: HTMLElement,
-    workObjectNames: string[],
+    workObjectNames: readonly string[],
     businessElement: Element,
     eventBus: EventBus,
 ) {

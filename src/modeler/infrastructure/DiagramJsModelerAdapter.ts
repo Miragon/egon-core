@@ -138,7 +138,7 @@ export class DiagramJsModelerAdapter
     getLabelDictionary(): LabelDictionary {
         const dictionary = this.getDiagram()
             .get<LabelDictionaryService>("domainStoryLabelDictionaryService")
-            .getDictionary();
+            .getLabelDictionary();
         return detachLabels(dictionary);
     }
 

@@ -13,6 +13,7 @@ import {
 import { SequencedActivity } from "../../story/domain/activitySequence";
 import { GroupCanvasObject } from "../../story/domain/groupCanvasObject";
 import { UsedIconList } from "../../story/domain/UsedIconList";
+import type { LabeledElement } from "../../labelDictionary/domain/labeledElement";
 
 export class ElementRegistryService {
     static $inject: string[] = ["elementRegistry"];
@@ -72,6 +73,30 @@ export class ElementRegistryService {
             allowsParallelActivities:
                 activity.businessObject.multipleNumberAllowed,
         }));
+    }
+
+    /**
+     * The snapshot the label dictionary projection reads, built per call
+     * (ADR ARC-7). Verbatim: a missing label stays undefined, because only
+     * the domain decides which labels count.
+     */
+    labeledElements(): LabeledElement[] {
+        const labeledElements: LabeledElement[] = [];
+        for (const element of this.getAllCanvasObjects()) {
+            const id = element.id;
+            const label = element.businessObject.name;
+            if (isActivity(element)) {
+                labeledElements.push({ id, category: "activity", label });
+            } else if (isWorkObject(element)) {
+                labeledElements.push({
+                    id,
+                    category: "workObject",
+                    label,
+                    iconName: getIconId(element.type),
+                });
+            }
+        }
+        return labeledElements;
     }
 
     getUsedIcons(): UsedIconList {

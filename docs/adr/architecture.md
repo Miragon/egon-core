@@ -518,7 +518,10 @@ change the public surface.
   create, reconnect, reversing the direction and the activity popup, while
   import repair applies them to the element records; 2026-12-11 architecture
   rule M locks that rule to `isNumberedActivity`, and null is the one value
-  for no sequence number in every input and output of the domain
+  for no sequence number in every input and output of the domain;
+  2026-12-11 the label-dictionary projection exists: it owns deduplication,
+  empty labels, ordering and rename resolution, and the label dictionary
+  service only gathers its snapshot and adds the artwork
 - Enforced by: architecture rule M (the rule that an activity is numbered
   when it starts at an actor is written once); the per-file mutation gate
   ([TST-4](testing.md#tst-4))
@@ -567,8 +570,15 @@ functions to objects that protect an invariant.
   `shownSequenceNumber`. "No sequence number" is null in every input and
   output of the domain, and undefined only means a field the element record
   leaves out.
-- **Planned objects:** `ElementType`, `GroupTree`, the label-dictionary
-  projection, the icon set inside `IconCatalog`, and `StoryGraph`.
+- **The label-dictionary projection** (`labelDictionaryOf`,
+  `workObjectLabels`, `resolveRename`) gets a snapshot of the labeled
+  activities and work objects through `LabelSnapshotPort`. It decides which
+  labels the label dictionary lists, in which order, and which elements a
+  rename changes, by element id. The label dictionary service adds the
+  artwork, and the `labels.renameBatch` command applies the changes as one
+  undo step.
+- **Planned objects:** `ElementType`, `GroupTree`, the icon set inside
+  `IconCatalog`, and `StoryGraph`.
 - **Classes only for invariants.** Pure functions that own no invariant stay
   functions.
 - **Names follow the domain language.** A domain object, and the logic that
