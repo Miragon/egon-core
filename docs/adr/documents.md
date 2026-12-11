@@ -141,7 +141,12 @@ A written file follows these element-level rules:
   it, because diagram-js failed on it with an error that named no cause;
   a `__proto__` field of an element in a legacy `dst` array stays a field,
   because the copy had made it the prototype of the record, and the parser
-  then read missing fields such as the id from it
+  then read missing fields such as the id from it; 2026-12-11 the bound of
+  9999 stays, but no longer because of the core: the array indexed by
+  sequence number that kept the parallel-activities allowance is gone, and
+  the cascade's cost follows the count of activities, so the bound now
+  stands for the files egon.io opens and for keeping a typed number from
+  pushing the cascade far past the story
 
 **Context.** Imported files are untrusted and sometimes damaged. Activity
 edges can point at missing elements, which would hand diagram-js connections
@@ -238,9 +243,14 @@ save.
   keeps the ids a file states ([DOC-6](#doc-6)), and a renamed id would no
   longer match what other tools hold for the element. diagram-js keeps its
   elements in a plain object and cannot hold the id itself.
-- **No upper bound, only positive safe integers:** the editor keeps the
-  parallel-activities allowance in an array indexed by sequence number, so a
-  number in the billions still costs time and memory where it is copied.
+- **No upper bound, only positive safe integers:** the core no longer keeps
+  anything indexed by sequence number, and its cascade's cost follows the
+  count of activities, not the size of the largest sequence number. But
+  egon.io, whose numbering the core inherited, keeps the parallel-activities
+  allowance in an array indexed by sequence number, and it must open every
+  file the core writes ([FND-3](foundations.md#fnd-3)), so a number in the
+  billions would still cost it time and memory. A story with more than 9999
+  sentences is not a realistic domain story either.
 
 **Consequences.**
 

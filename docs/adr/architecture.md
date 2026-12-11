@@ -498,7 +498,11 @@ change the public surface.
   owns the session's artwork and the host's registrations, while the icon set
   stays planned ([ICO-7](icons.md#ico-7)); 2026-12-04 `ViewportKeeper` owns
   a session's view while its canvas has no size, which diagram-js cannot
-  hold ([ARC-6](#arc-6))
+  hold ([ARC-6](#arc-6)); 2026-12-11 `ActivitySequence` exists and owns the
+  sequence numbers: it alone states that an activity is numbered when it
+  starts at an actor, and one writer applies and reverts its changes for
+  create, reconnect, reversing the direction and the activity popup, while
+  import repair applies them to the element records
 
 **Context.** The domain layers were a functional core of interfaces and free
 functions, and no domain object owned an invariant. An architecture review
@@ -535,9 +539,13 @@ functions to objects that protect an invariant.
   open. `ViewportKeeper` owns the view of a session's canvas while the canvas
   has no size and decides what the canvas shows once it has one again
   ([ARC-6](#arc-6)). Everything element-shaped stays in the registry.
-- **Planned objects:** `ElementType`, `ActivitySequence`, `GroupTree`, the
-  label-dictionary projection, the icon set inside `IconCatalog`, and
-  `StoryGraph`.
+- **Decisions without state.** `ActivitySequence` gets a snapshot of the
+  activities and one event, such as a confirmed activity popup, and returns
+  the sequence number changes. `SequenceNumberWriter` applies them inside the
+  command that asked and reverts them on undo, so no registry beside
+  diagram-js keeps sequence number state.
+- **Planned objects:** `ElementType`, `GroupTree`, the label-dictionary
+  projection, the icon set inside `IconCatalog`, and `StoryGraph`.
 - **Classes only for invariants.** Pure functions that own no invariant stay
   functions.
 - **Names follow the domain language.** A domain object, and the logic that

@@ -21,7 +21,6 @@ import {
     TEST_ICON_NAMES,
     TEST_ICON_SET,
 } from "../../../../__tests__/helpers/testIconSet";
-import type { DomainStoryNumberingRegistry } from "../DomainStoryNumberingRegistry";
 import { ELEMENT_ID_RANDOM_INDEX } from "../../id-factory/DomainStoryIdFactory";
 
 /**
@@ -340,9 +339,6 @@ describe("activity numbering (browser)", () => {
             const [first, second, third] = workObjects.map((workObject) =>
                 connect(modeler, actor, workObject)!,
             );
-            const numberingRegistry = modeler.get<DomainStoryNumberingRegistry>(
-                "domainStoryNumberingRegistry",
-            );
 
             editActivityThroughPopupFlow(modeler, third, {
                 label: "third",
@@ -357,18 +353,15 @@ describe("activity numbering (browser)", () => {
                 numberOf(first),
                 numberOf(second),
             ]).toEqual([1, 1, 2]);
-            expect(numberingRegistry.isNumberMultiple(1)).toBe(true);
 
             modeler.commandStack.undo();
 
-            expect(numberingRegistry.isNumberMultiple(1)).toBe(false);
             // `undefined`, not `false`: undo restores what `preExecute` saw and
             // must not add a key to the exported bytes.
             expect(third.businessObject.multipleNumberAllowed).toBeUndefined();
 
             modeler.commandStack.redo();
 
-            expect(numberingRegistry.isNumberMultiple(1)).toBe(true);
             expect(third.businessObject.multipleNumberAllowed).toBe(true);
         });
 

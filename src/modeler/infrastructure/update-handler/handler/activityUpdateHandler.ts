@@ -4,128 +4,81 @@ import CommandHandler from "diagram-js/lib/command/CommandHandler";
 import { Connection, Element, ElementLike } from "diagram-js/lib/model/Types";
 import type { Point } from "diagram-js/lib/util/Types";
 import { ElementRegistryService } from "../../../service/ElementRegistryService";
-import { ActivityCanvasObject } from "../../../../story/domain/canvasObject";
-import { restoredNumberAssignments } from "../../../../story/domain/activityNumbering";
-import { isActor } from "../../../../story/domain/elementPredicates";
-import { changesNumbering } from "../../../../story/domain/activityEdit";
 import {
     LiveWaypoint,
     waypointRecord,
 } from "../../../../story/domain/waypoint";
 import { ActivitySequence } from "../../../../story/domain/activitySequence";
-import { DomainStoryNumberingRegistry } from "../../popup/DomainStoryNumberingRegistry";
 import { SequenceNumberWriter } from "../../popup/SequenceNumberWriter";
 
 /**
- * The whole activity-edit transaction: label, number, multiple-number allowance
- * and the renumbering cascade. All of it lives here so undo and redo cover every
- * step; the popup only builds the context.
+ * The whole activity edit: label, allowance for parallel activities, and the
+ * sequence number changes `ActivitySequence` decides for it. All of it lives
+ * here so undo and redo cover every step; the popup only builds the context.
  */
 export class ActivityChangedHandler implements CommandHandler {
     static $inject: string[] = [
         "domainStoryElementRegistryService",
         "eventBus",
-        "domainStoryNumberingRegistry",
+        "sequenceNumberWriter",
     ];
 
     constructor(
         private readonly elementRegistryService: ElementRegistryService,
         private readonly eventBus: EventBus,
-        private readonly numberingRegistry: DomainStoryNumberingRegistry,
+        private readonly writer: SequenceNumberWriter,
     ) {}
 
     /** Snapshots only: skipped on redo, so a mutation here breaks redo. */
     preExecute(context: CommandContext) {
         context.oldLabel = context.businessObject.name;
-        context.oldNumber = context.businessObject.number;
         context.oldMultipleNumberAllowed =
             context.businessObject.multipleNumberAllowed;
-        context.oldNumbersWithIDs = this.numberingRegistry.getNumbersAndIDs();
-        context.oldMultipleNumberRegistry =
-            this.numberingRegistry.snapshotMultipleNumberRegistry();
     }
 
     /**
-     * Also the redo path (diagram-js re-runs `execute` alone), so the cascade must
-     * run here. It may not use the command stack: `CommandStack._atomicDo` throws
-     * "illegal invocation" on nested actions.
-     *
-     * The truthiness guard on `newNumber` matters: `PopupMenu` maps an empty field
-     * to `0`, and cascading from `0` would renumber everything from the registry's
-     * `[false]` sentinel slot. Clearing an actor-sourced activity's number mints a
-     * new one so the step stays in the sequence.
+     * Also the redo path (diagram-js re-runs `execute` alone). It may not use
+     * the command stack: `CommandStack._atomicDo` throws "illegal invocation"
+     * on nested actions.
      */
     execute(context: CommandContext): ElementLike[] {
         const businessObject = context.businessObject;
         const element: Element = context.element;
 
-        // Read pre-mutation: the cascade must see the numbers it has to move.
-        const activities =
-            this.elementRegistryService.getActivitiesFromActors();
+        // Before any write: the sequence decides on the activity as it was,
+        // so a label-only edit renumbers nothing (ADR EDT-8). A cleared field
+        // arrives as undefined.
+        this.writer.apply(context, element, () =>
+            new ActivitySequence(
+                this.elementRegistryService.sequencedActivities(),
+            ).changesFor({
+                type: "edited",
+                activityId: businessObject.id,
+                sequenceNumber: context.newNumber ?? null,
+                allowsParallelActivities:
+                    context.newMultipleNumberAllowed ?? false,
+            }),
+        );
 
         businessObject.name = context.newLabel;
-        // `null`, never `undefined`: `JSON.stringify` drops `undefined`, and every
-        // fixture persists `"number": null` for an unnumbered activity.
-        businessObject.number = context.newNumber ?? null;
         businessObject.multipleNumberAllowed =
             context.newMultipleNumberAllowed ?? false;
 
-        // After the clear above, so the new number cannot collide with this
-        // activity's old one.
-        if (!context.newNumber && isActor(element["source"])) {
-            businessObject.number =
-                this.numberingRegistry.generateAutomaticNumber();
-        }
-
-        // Compares with the `preExecute` snapshot, which redo keeps, because
-        // the cascade compacts gaps above the number even when it stays.
-        if (
-            context.newNumber &&
-            changesNumbering(
-                {
-                    number: context.oldNumber,
-                    multipleNumberAllowed: context.oldMultipleNumberAllowed,
-                },
-                {
-                    label: context.newLabel,
-                    sequenceNumber: context.newNumber,
-                    allowsParallelActivities:
-                        businessObject.multipleNumberAllowed,
-                },
-            )
-        ) {
-            this.numberingRegistry.updateExistingNumbersAtEditing(activities, {
-                id: businessObject.id,
-                number: context.newNumber,
-                multipleAllowed: businessObject.multipleNumberAllowed,
-            });
-        }
-
-        // Only this element: the registry already fired `element.changed` for the
-        // cascaded ones, and returning them would redraw them twice.
         this.eventBus.fire("element.changed", { element });
 
         return [element];
     }
 
+    /**
+     * Restores verbatim, so undo never adds a key to a record from an older
+     * story document.
+     */
     revert(context: CommandContext): ElementLike[] {
-        const semantic = context.businessObject;
+        const businessObject = context.businessObject;
         const element = context.element;
-        semantic.name = context.oldLabel;
-        semantic.number = context.oldNumber;
-        semantic.multipleNumberAllowed = context.oldMultipleNumberAllowed;
-
-        this.numberingRegistry.restoreMultipleNumberRegistry(
-            context.oldMultipleNumberRegistry,
-        );
-
-        // Re-assigns an actor-sourced activity's number again. Harmless; the line
-        // above covers work-object-sourced ones, which the snapshot lacks.
-        revertAutomaticNumberGenerationChange(
-            context.oldNumbersWithIDs,
-            this.elementRegistryService.getActivitiesFromActors(),
-            this.eventBus,
-        );
+        businessObject.name = context.oldLabel;
+        businessObject.multipleNumberAllowed = context.oldMultipleNumberAllowed;
+        this.writer.revert(context);
 
         this.eventBus.fire("element.changed", { element });
 
@@ -210,26 +163,4 @@ function copyWaypoints(waypoints: readonly Point[]): Record<string, unknown>[] {
     return waypoints.map((point) =>
         waypointRecord(point as unknown as LiveWaypoint),
     );
-}
-
-function revertAutomaticNumberGenerationChange(
-    iDWithNumber: { id: string; number?: number }[],
-    activities: ActivityCanvasObject[],
-    eventBus: EventBus,
-) {
-    const activitiesById = new Map(
-        activities.map((activity) => [activity.businessObject.id, activity]),
-    );
-
-    restoredNumberAssignments(
-        iDWithNumber,
-        activities.map((activity) => activity.businessObject.id),
-    ).forEach(({ id, number }) => {
-        const element = activitiesById.get(id);
-        if (!element) {
-            return;
-        }
-        element.businessObject.number = number;
-        eventBus.fire("element.changed", { element });
-    });
 }

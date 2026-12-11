@@ -483,7 +483,8 @@ input.
   activities, a replay left the popup open, and `E` opened the label editor
   on an activity
 - Enforced by: `ActivityPopupConfirm.browser.spec.ts`,
-  `ActivityPopupFocus.browser.spec.ts`, `activityEdit.spec.ts`
+  `ActivityPopupFocus.browser.spec.ts`, `activityEdit.spec.ts`,
+  `activitySequence.spec.ts`
 
 **Context.** The activity popup is the only place where the user sets the
 sequence number of an activity and whether parallel activities may share
