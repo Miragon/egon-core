@@ -1,7 +1,6 @@
 import CopyPaste from "diagram-js/lib/features/copy-paste/CopyPaste";
 import type Canvas from "diagram-js/lib/core/Canvas";
 import type ElementFactory from "diagram-js/lib/core/ElementFactory";
-import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type Clipboard from "diagram-js/lib/features/clipboard/Clipboard";
 import type Create from "diagram-js/lib/features/create/Create";
@@ -11,8 +10,8 @@ import type Rules from "diagram-js/lib/features/rules/Rules";
 import type { Element } from "diagram-js/lib/model/Types";
 import type { Tree } from "diagram-js/lib/features/copy-paste/CopyPaste";
 
-import { membersKeptOnRemoval } from "../../../story/domain/groupRemoval";
-import { storyTreeOf } from "../modeling/storyTree";
+import { GroupTree } from "../../../story/domain/groupTree";
+import { placedStoryOf } from "../modeling/storyTree";
 
 /** A cut while it builds its clipboard tree. */
 interface ActiveCut {
@@ -38,13 +37,12 @@ export class CutKeepingGroupMembers extends CopyPaste {
         "modeling",
         "mouse",
         "rules",
-        "elementRegistry",
     ];
 
     private activeCut: ActiveCut | undefined;
 
     constructor(
-        canvas: Canvas,
+        private readonly canvas: Canvas,
         create: Create,
         clipboard: Clipboard,
         elementFactory: ElementFactory,
@@ -52,7 +50,6 @@ export class CutKeepingGroupMembers extends CopyPaste {
         modeling: Modeling,
         mouse: Mouse,
         rules: Rules,
-        private readonly elementRegistry: ElementRegistry,
     ) {
         super(
             canvas,
@@ -83,13 +80,14 @@ export class CutKeepingGroupMembers extends CopyPaste {
     }
 
     override cut(elements: Element[]): Tree {
-        const keptMembers = membersKeptOnRemoval(
-            elements.map(({ id }) => id),
-            storyTreeOf(this.elementRegistry),
-        );
+        const keptMembers = new GroupTree(
+            placedStoryOf(this.canvas),
+        ).membersKeptOnRemoval(elements.map(({ id }) => id));
         this.activeCut = {
             cutElements: new Set(elements),
-            keptMemberIds: new Set(keptMembers.map(({ memberId }) => memberId)),
+            keptMemberIds: new Set(
+                keptMembers.map(({ elementId }) => elementId),
+            ),
         };
         try {
             return super.cut(elements);

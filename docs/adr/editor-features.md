@@ -331,7 +331,12 @@ follows:
 
 - Status: accepted
 - History: 2026-12-02 decided; 2026-12-04 accepted: every removal keeps the
-  members of removed groups, and cut leaves those members off the clipboard
+  members of removed groups, and cut leaves those members off the clipboard;
+  2026-12-11 `GroupTree` decides which members a removal keeps, over the same
+  snapshot it decides landing and taking in on, and `DomainStoryUpdater`
+  applies the lifts, so one interceptor moves elements between containers
+  and needs no hint flag to tell its moves from another's
+  ([ARC-7](architecture.md#arc-7))
 - Enforced by: `GroupRemoval.browser.spec.ts`,
   `GroupMemberKeeping.browser.spec.ts`
 
@@ -345,9 +350,10 @@ pad, the Delete key or cut. To remove the members, the user selects them.
 - A member that is not removed itself moves to the nearest ancestor of its
   group that stays: the background, or an enclosing group. A nested group
   that stays keeps its own members. The domain decides the moves
-  (`story/domain/groupRemoval.ts`); a command interceptor applies them in
-  the `preExecute` of every `elements.delete`, so the removal stays one undo
-  step ([EDT-5](#edt-5)).
+  (`GroupTree.membersKeptOnRemoval` in `story/domain/groupTree.ts`);
+  `DomainStoryUpdater`, the interceptor that applies every group decision,
+  applies them in the `preExecute` of every `elements.delete`, so the
+  removal stays one undo step ([EDT-5](#edt-5)).
 - Cut copies what it removes, minus activities and annotation links that
   lose an end, as diagram-js does for any cut. The members a cut group leaves
   behind are not copied with it; the same domain decision names them, so

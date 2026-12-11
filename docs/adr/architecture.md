@@ -92,7 +92,8 @@ Dependency rules:
   rules L and M, which it had left out, and the semantic ratchets N–R
   ([ARC-9](#arc-9)); 2026-12-11 the table lists rule S, which it had left
   out, and rule T, which keeps the clear, the renewal and the promotion of a
-  session to the import ([ARC-6](#arc-6))
+  session to the import ([ARC-6](#arc-6)); 2026-12-11 rule U keeps group
+  membership to one applier, `DomainStoryUpdater` ([ARC-7](#arc-7))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -131,6 +132,7 @@ decision that owns it.
 | R    | a file over 450 lines may not grow, and no other file exceeds 450, a ratchet                                                                                                                                                                   | [ARC-9](#arc-9)                                            |
 | S    | only `prepareStoryDocument` runs the steps of preparing a story document                                                                                                                                                                       | [DOC-2](documents.md#doc-2)                                |
 | T    | only the import clears, renews or promotes a session                                                                                                                                                                                           | [ARC-6](#arc-6)                                            |
+| U    | only `DomainStoryUpdater` moves an element between containers in infrastructure                                                                                                                                                                | [ARC-7](#arc-7)                                            |
 
 **Rejected alternatives.**
 
@@ -543,9 +545,17 @@ change the public surface.
   empty labels, ordering and rename resolution, and the label dictionary
   service only gathers its snapshot and adds the artwork; 2026-12-11 the
   service has a rename applied through `LabelRenamePort`, which
-  `labels.renameBatch` implements on the canvas
+  `labels.renameBatch` implements on the canvas; 2026-12-11 `GroupTree`
+  exists and decides where a group lands, which members a group takes in and
+  which members a removal keeps; `DomainStoryUpdater` applies its decisions,
+  and the hint flags between it and a second interceptor are gone;
+  architecture rule U keeps it the only infrastructure file that moves an
+  element between containers
 - Enforced by: architecture rule M (the rule that an activity is numbered
-  when it starts at an actor is written once); the per-file mutation gate
+  when it starts at an actor is written once); architecture rule U (only
+  `DomainStoryUpdater` calls `moveShape`, `moveConnection` or
+  `moveElements`, or executes a `shape.move`, `connection.move` or
+  `elements.move` command, in infrastructure); the per-file mutation gate
   ([TST-4](testing.md#tst-4))
 
 **Context.** The domain layers were a functional core of interfaces and free
@@ -599,8 +609,16 @@ functions to objects that protect an invariant.
   rename changes, by element id. The label dictionary service adds the
   artwork and hands the changes to `LabelRenamePort`, whose adapter applies
   them as one `labels.renameBatch` command, one undo step.
-- **Planned objects:** `ElementType`, `GroupTree`, the icon set inside
-  `IconCatalog`, and `StoryGraph`.
+- **Group decisions over a nested snapshot.** `GroupTree` gets the domain
+  story nested from the background, in drawing order, and answers where a
+  dropped group lands without a cycle, which elements a group takes in and
+  which members a removal keeps ([EDT-6](editor-features.md#edt-6)). It
+  holds no state between questions. `DomainStoryUpdater` asks it afresh for
+  each question and applies the answers through `modeling.moveShape` and
+  `modeling.moveConnection`, inside the user action's command, so undo
+  reverts them with it ([EDT-5](editor-features.md#edt-5)).
+- **Planned objects:** `ElementType`, the icon set inside `IconCatalog`, and
+  `StoryGraph`.
 - **Classes only for invariants.** Pure functions that own no invariant stay
   functions.
 - **Names follow the domain language.** A domain object, and the logic that

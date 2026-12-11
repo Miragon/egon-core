@@ -5,7 +5,8 @@ import EventBus from "diagram-js/lib/core/EventBus";
 import CroppingConnectionDocking from "diagram-js/lib/layout/CroppingConnectionDocking";
 import { Point } from "diagram-js/lib/util/Types";
 import { assign, pick } from "min-dash";
-import { Connection, Shape } from "diagram-js/lib/model/Types";
+import { Connection, Element, Shape } from "diagram-js/lib/model/Types";
+import { isConnection } from "diagram-js/lib/util/ModelUtil";
 import { isGroup } from "../../../story/domain/elementPredicates";
 import {
     GroupTree,
@@ -33,10 +34,6 @@ const ACTION_COMMANDS = [
     "spaceTool",
     "shape.resize",
 ];
-
-interface AdoptionHints {
-    groupTeardown?: boolean;
-}
 
 type LandingKey = "parent" | "newParent";
 
@@ -80,8 +77,8 @@ export class DomainStoryUpdater extends CommandInterceptor {
         });
 
         this.preExecute(ACTION_COMMANDS, (event: any) => {
+            if (this.applying) return;
             const context = event.context;
-            if (this.skip(context)) return;
             this.depth++;
             if (event.command === "elements.move") {
                 this.changedIds.push(
@@ -95,8 +92,8 @@ export class DomainStoryUpdater extends CommandInterceptor {
             }
         });
         this.postExecuted(ACTION_COMMANDS, (event: any) => {
+            if (this.applying) return;
             const context = event.context;
-            if (this.skip(context)) return;
             if (event.command === "shape.resize") {
                 this.changedIds.push(context.shape.id);
             } else if (event.command === "spaceTool") {
@@ -112,6 +109,17 @@ export class DomainStoryUpdater extends CommandInterceptor {
                     }),
                 );
             }
+        });
+
+        // Which members a removed group keeps (ADR EDT-6). They move out
+        // before `DeleteShapeHandler` removes a group's members with it, and
+        // inside the removal, so it stays one undo step (ADR EDT-5).
+        this.preExecute("elements.delete", (event: any) => {
+            this.apply(
+                this.tree().membersKeptOnRemoval(
+                    event.context.elements.map(({ id }: Element) => id),
+                ),
+            );
         });
 
         // Order matters: cropping must run before updateElement.
@@ -185,22 +193,12 @@ export class DomainStoryUpdater extends CommandInterceptor {
         };
     }
 
-    /**
-     * A move that takes an element in, or that `GroupMemberKeeping` makes for
-     * a removed group's members, is no user action of its own.
-     */
-    private skip(context: { hints?: AdoptionHints }): boolean {
-        return this.applying || !!context.hints?.groupTeardown;
-    }
-
     private land(
-        context: Record<LandingKey, Shape | undefined> & {
-            hints?: AdoptionHints;
-        },
+        context: Record<LandingKey, Shape | undefined>,
         key: LandingKey,
         shapes: Shape[],
     ): void {
-        if (this.skip(context)) return;
+        if (this.applying) return;
         const id = this.tree().landingContainer({
             elements: shapes.map(({ id, type }) => ({ id, type })),
             targetId: context[key]?.id,
@@ -210,18 +208,39 @@ export class DomainStoryUpdater extends CommandInterceptor {
         }
     }
 
+    /**
+     * A membership move is no user action of its own, so `applying` keeps the
+     * updater from landing or recording it.
+     * - `layout: false`: `BaseLayouter` would flatten every bendpoint.
+     * - `recurse: false`: a group that changes container keeps its members.
+     * - A connection moves on its own: `MoveHelper` never moves a connection
+     *   into another container. diagram-js' `isConnection` is used, because
+     *   activities and annotation links are both connections to it.
+     */
     private apply(changes: readonly MembershipChange[]): void {
         const applying = this.applying;
         this.applying = true;
         try {
             changes.forEach(({ elementId, containerId }) => {
-                this.modeling.moveShape(
-                    this.elementRegistry.get(elementId) as Shape,
-                    NO_MOVE,
-                    this.elementRegistry.get(containerId) as Shape,
-                    undefined,
-                    { recurse: false, layout: false },
-                );
+                const element = this.elementRegistry.get(elementId) as Element;
+                const container = this.elementRegistry.get(
+                    containerId,
+                ) as Shape;
+                if (isConnection(element)) {
+                    this.modeling.moveConnection(
+                        element as Connection,
+                        NO_MOVE,
+                        container,
+                    );
+                } else {
+                    this.modeling.moveShape(
+                        element as Shape,
+                        NO_MOVE,
+                        container,
+                        undefined,
+                        { recurse: false, layout: false },
+                    );
+                }
             });
         } finally {
             this.applying = applying;
