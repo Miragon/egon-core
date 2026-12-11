@@ -7,7 +7,6 @@ import { FakeModelerPort } from "../FakeModelerPort";
 import {
     FakeEditorSessionPort,
     FakeSessionFollower,
-    INITIAL_SESSION_VIEWPORT,
     type FakeSessionStep,
 } from "../FakeEditorSessionPort";
 import { FakeVisualRenderingPort } from "../FakeVisualRenderingPort";
@@ -210,6 +209,11 @@ describe("FakeEditorSessionPort", () => {
             .workObject("ticket")
             .activity("alice", "ticket", { id: "buys" })
             .toDocument({});
+    const drawNew = (port: FakeEditorSessionPort) =>
+        port.drawInNewSession({
+            story: port.importer(port.active()).prepare(document()),
+            hostRegistrations: HostIconRegistrations.none(),
+        });
 
     it("drops and reports a connection whose end is not in the document, without touching a session", () => {
         const port = new FakeEditorSessionPort();
@@ -315,7 +319,7 @@ describe("FakeEditorSessionPort", () => {
     it("promotes only a live candidate, and disposes only an inactive session once", () => {
         const port = new FakeEditorSessionPort();
         const first = port.active();
-        const candidate = port.createCandidate();
+        const candidate = drawNew(port);
 
         expect(() => port.promote(first)).toThrow(
             "session_1 is not a candidate that can be promoted",
@@ -334,7 +338,7 @@ describe("FakeEditorSessionPort", () => {
         expect(() => port.dispose(first)).toThrow(
             "session_1 is already disposed",
         );
-        const disposedCandidate = port.createCandidate();
+        const disposedCandidate = drawNew(port);
         port.dispose(disposedCandidate);
         expect(() => port.promote(disposedCandidate)).toThrow(
             "session_3 is not a candidate that can be promoted",
@@ -343,7 +347,7 @@ describe("FakeEditorSessionPort", () => {
 
     it("refuses every change to a disposed session", () => {
         const port = new FakeEditorSessionPort();
-        const candidate = port.createCandidate();
+        const candidate = drawNew(port);
         port.dispose(candidate);
         const importer = port.importer(candidate);
 
@@ -356,7 +360,7 @@ describe("FakeEditorSessionPort", () => {
                 .restoreHostRegistrations(HostIconRegistrations.none()),
         ).toThrow("session_2 is disposed");
         expect(() =>
-            port.viewport(candidate).set({ x: 1, y: 2, width: 3, height: 4 }),
+            port.storyState(candidate).restore({ importedVersion: "3.0.0" }),
         ).toThrow("session_2 is disposed");
     });
 
@@ -422,7 +426,7 @@ describe("FakeEditorSessionPort", () => {
 
     it("refuses to clear or renew a disposed session", () => {
         const port = new FakeEditorSessionPort();
-        const candidate = port.createCandidate();
+        const candidate = drawNew(port);
         port.dispose(candidate);
 
         expect(() => port.clear(candidate)).toThrow("session_2 is disposed");
@@ -455,30 +459,41 @@ describe("FakeEditorSessionPort", () => {
     it("fails an armed step once, before it changes anything", () => {
         const port = new FakeEditorSessionPort();
         const failure = new Error("injected");
-        port.failNext("setViewport", failure);
-        const viewport = port.viewport(port.active());
+        port.failNext("restoreStoryState", failure);
+        const storyState = port.storyState(port.active());
 
-        expect(() => viewport.set({ x: 1, y: 2, width: 3, height: 4 })).toThrow(
+        expect(() => storyState.restore({ importedVersion: "3.0.0" })).toThrow(
             failure,
         );
-        expect(viewport.get()).toEqual(INITIAL_SESSION_VIEWPORT);
-        viewport.set({ x: 1, y: 2, width: 3, height: 4 });
-        expect(viewport.get()).toEqual({ x: 1, y: 2, width: 3, height: 4 });
+        expect(storyState.read()).toEqual({ importedVersion: "" });
+        storyState.restore({ importedVersion: "3.0.0" });
+        expect(storyState.read()).toEqual({ importedVersion: "3.0.0" });
+    });
+
+    it("fails an armed drawing of a new session once, before it makes one", () => {
+        const port = new FakeEditorSessionPort();
+        const failure = new Error("injected");
+        port.failNext("drawInNewSession", failure);
+
+        expect(() => drawNew(port)).toThrow(failure);
+
+        expect(port.sessions).toEqual([port.active()]);
+        expect(drawNew(port).story?.domainStory.title).toBe("story");
     });
 
     it("fails a step armed twice twice, in the order the failures were armed, and then works", () => {
         const port = new FakeEditorSessionPort();
         const first = new Error("first");
         const second = new Error("second");
-        port.failNext("setViewport", first);
-        port.failNext("setViewport", second);
-        const viewport = port.viewport(port.active());
-        const view = { x: 1, y: 2, width: 3, height: 4 };
+        port.failNext("restoreStoryState", first);
+        port.failNext("restoreStoryState", second);
+        const storyState = port.storyState(port.active());
+        const state = { importedVersion: "3.0.0" };
 
-        expect(() => viewport.set(view)).toThrow(first);
-        expect(() => viewport.set(view)).toThrow(second);
-        viewport.set(view);
-        expect(viewport.get()).toEqual(view);
+        expect(() => storyState.restore(state)).toThrow(first);
+        expect(() => storyState.restore(state)).toThrow(second);
+        storyState.restore(state);
+        expect(storyState.read()).toEqual(state);
     });
 
     describe("with a hook before the next call of a step", () => {
@@ -527,20 +542,19 @@ describe("FakeEditorSessionPort", () => {
         it("lets a failure armed inside the hook hit the next call of its step, not an earlier one", () => {
             const port = new FakeEditorSessionPort();
             const session = port.active();
-            const viewport = port.viewport(session);
+            const storyState = port.storyState(session);
             const failure = new Error("injected");
-            const view = { x: 1, y: 2, width: 3, height: 4 };
             port.beforeNext("cancelGesture", () =>
-                port.failNext("setViewport", failure),
+                port.failNext("restoreStoryState", failure),
             );
 
-            viewport.set(view);
+            storyState.restore({ importedVersion: "3.0.0" });
             port.gesture(session).cancelHeld();
 
             expect(() =>
-                viewport.set({ x: 5, y: 6, width: 7, height: 8 }),
+                storyState.restore({ importedVersion: "2.0.0" }),
             ).toThrow(failure);
-            expect(viewport.get()).toEqual(view);
+            expect(storyState.read()).toEqual({ importedVersion: "3.0.0" });
         });
     });
 
@@ -569,6 +583,10 @@ describeEditorSessionPortContract("FakeEditorSessionPort", () => {
         },
         hasOpenColorPickerRequest: (session) =>
             session.openColorRequest !== undefined,
+        sessionsBesideActive: () =>
+            port.sessions.filter(
+                (session) => session !== port.active() && !session.disposed,
+            ).length,
         cleanup: () => undefined,
     };
 });
@@ -577,7 +595,10 @@ describe("FakeSessionFollower", () => {
     it("follows every session it is moved to, and stays put when an armed move fails", () => {
         const port = new FakeEditorSessionPort();
         const first = port.active();
-        const second = port.createCandidate();
+        const second = port.drawInNewSession({
+            story: port.importer(first).prepare(aStory().toDocument({})),
+            hostRegistrations: HostIconRegistrations.none(),
+        });
         const follower = new FakeSessionFollower(first);
         const failure = new Error("injected");
 
@@ -651,7 +672,10 @@ describe("FakeVisualRenderingPort", () => {
 
     it("refuses to render a disposed session", () => {
         const { port, document } = sessionShowing(1);
-        const candidate = port.createCandidate();
+        const candidate = port.drawInNewSession({
+            story: port.importer(port.active()).prepare(document),
+            hostRegistrations: HostIconRegistrations.none(),
+        });
         port.dispose(candidate);
 
         expect(() =>

@@ -6,6 +6,7 @@ import type {
     EditorSessionPort,
     SessionColorPicker,
     SessionCommandStack,
+    SessionDrawing,
     SessionExporter,
     SessionFollower,
     SessionGesture,
@@ -61,7 +62,7 @@ export type FakeSessionNotification =
 
 /** Every step of the port a spec can make fail, once. */
 export type FakeSessionStep =
-    | "createCandidate"
+    | "drawInNewSession"
     | "promote"
     | "dispose"
     | "clear"
@@ -72,7 +73,6 @@ export type FakeSessionStep =
     | "readIconCatalog"
     | "restoreIconCatalog"
     | "readViewport"
-    | "setViewport"
     | "iconSetChanged"
     | "importCommitted"
     | "importRepaired"
@@ -140,6 +140,9 @@ export class FakeSession {
  *   over a work object of the same name;
  * - drawing a story leaves the prepared story as it was, so it can be drawn
  *   into another session too;
+ * - a new session takes the host's registrations before its story is drawn,
+ *   then shows the view it is given; a drawing that fails leaves it
+ *   disposed (ADR ICO-7);
  * - a story document without an icon set is drawn with, and exports, the
  *   icon set the host chose last (ADR ICO-7);
  * - a session hands on only what the host registered, never the artwork its
@@ -217,9 +220,22 @@ export class FakeEditorSessionPort implements EditorSessionPort<
         return this.live;
     }
 
-    createCandidate(): FakeSession {
-        this.enter("createCandidate");
-        return this.newSession(true);
+    drawInNewSession({
+        story,
+        hostRegistrations,
+        viewport,
+    }: SessionDrawing<PreparedStoryDocument>): FakeSession {
+        this.enter("drawInNewSession");
+        const session = this.newSession(true);
+        try {
+            session.iconCatalog = new IconCatalog(hostRegistrations);
+            draw(session, story);
+            if (viewport) show(session, viewport);
+        } catch (failure) {
+            session.disposed = true;
+            throw failure;
+        }
+        return session;
     }
 
     promote(candidate: FakeSession): FakeSession {
@@ -295,36 +311,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
                 if (session.story) {
                     throw new Error(`${session.name} already shows a story`);
                 }
-                const iconSet = session.iconCatalog
-                    .hostRegistrations()
-                    .iconSetFor(toIconSet(prepared.iconSet));
-                session.iconCatalog.receiveDocumentIconSet(iconSet);
-                const { title, description, version, scope, unknownFields } =
-                    prepared.metadata;
-                session.importedVersion = version;
-                session.story = structuredClone(
-                    createStoryDocument(
-                        {
-                            iconSet: {
-                                name: iconSet.name,
-                                actors: iconSet.actors.toRecord(),
-                                workObjects: iconSet.workObjects.toRecord(),
-                            },
-                            businessObjects: [
-                                ...prepared.elements,
-                                ...prepared.connections,
-                            ]
-                                .map(({ record }) => record)
-                                .sort((left, right) =>
-                                    compareElementIds(left.id, right.id),
-                                ),
-                            title,
-                            description,
-                            scope,
-                        },
-                        unknownFields,
-                    ),
-                );
+                draw(session, prepared);
             },
         };
     }
@@ -379,16 +366,6 @@ export class FakeEditorSessionPort implements EditorSessionPort<
             get: () => {
                 this.enter("readViewport");
                 return session.viewport && { ...session.viewport };
-            },
-            set: (viewport) => {
-                this.enter("setViewport");
-                this.requireUsable(session);
-                if (!Viewport.isShowable(viewport)) {
-                    throw new TypeError(
-                        "A viewport is { x, y, width, height } with finite numbers and a positive width and height",
-                    );
-                }
-                session.viewport = { ...viewport };
             },
         };
     }
@@ -530,6 +507,49 @@ export class FakeSessionFollower implements SessionFollower<FakeSession> {
         this.changes.push(session);
         this.following = session;
     }
+}
+
+/**
+ * Draws a copy of the prepared story into a session that shows nothing, and
+ * adds the document's artwork to its icon catalog.
+ */
+function draw(session: FakeSession, prepared: PreparedStoryDocument): void {
+    const iconSet = session.iconCatalog
+        .hostRegistrations()
+        .iconSetFor(toIconSet(prepared.iconSet));
+    session.iconCatalog.receiveDocumentIconSet(iconSet);
+    const { title, description, version, scope, unknownFields } =
+        prepared.metadata;
+    session.importedVersion = version;
+    session.story = structuredClone(
+        createStoryDocument(
+            {
+                iconSet: {
+                    name: iconSet.name,
+                    actors: iconSet.actors.toRecord(),
+                    workObjects: iconSet.workObjects.toRecord(),
+                },
+                businessObjects: [...prepared.elements, ...prepared.connections]
+                    .map(({ record }) => record)
+                    .sort((left, right) =>
+                        compareElementIds(left.id, right.id),
+                    ),
+                title,
+                description,
+                scope,
+            },
+            unknownFields,
+        ),
+    );
+}
+
+function show(session: FakeSession, viewport: ViewportData): void {
+    if (!Viewport.isShowable(viewport)) {
+        throw new TypeError(
+            "A viewport is { x, y, width, height } with finite numbers and a positive width and height",
+        );
+    }
+    session.viewport = { ...viewport };
 }
 
 function takes(
