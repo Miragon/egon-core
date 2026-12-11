@@ -128,14 +128,12 @@ describe("standalone module composition", () => {
         expect(diagram.get("domainStoryUpdateHandler")).toBeDefined();
         // `registerHandler` instantiates handlers during `__init__`, so booting
         // at all proves the providers are there.
-        expect(diagram.get("domainStoryNumberingRegistry")).toBeDefined();
         expect(diagram.get("sequenceNumberWriter")).toBeDefined();
     });
 
     it("boots popup alone", () => {
         const diagram = bootStandalone(PopupModule);
 
-        expect(diagram.get("domainStoryNumberingRegistry")).toBeDefined();
         expect(diagram.get("sequenceNumberWriter")).toBeDefined();
         expect(diagram.get("domainStoryActivityNumbering")).toBeDefined();
         expect(diagram.get("domainStoryNumberingUi")).toBeDefined();

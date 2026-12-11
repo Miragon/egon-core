@@ -10,54 +10,76 @@ import type { Connection, Element } from "diagram-js/lib/model/Types";
 import { ElementRegistryService } from "../../../../service/ElementRegistryService";
 import type { CanvasObject } from "../../../../../story/domain/canvasObject";
 import { SequenceNumberWriter } from "../../../popup/SequenceNumberWriter";
-import { DomainStoryNumberingRegistry } from "../../../popup/DomainStoryNumberingRegistry";
+
+const ACTOR_TYPE = "domainStory:actorPerson";
+const WORK_OBJECT_TYPE = "domainStory:workObjectDocument";
+
+interface EditedRecord {
+    id: string;
+    name: string;
+    number?: number | null;
+    multipleNumberAllowed?: boolean;
+}
+
+/** Starts at an actor, and so is a numbered activity, unless `startsAt` says otherwise. */
+function editedActivity(
+    id: string,
+    number: number | null | "missing",
+    options: {
+        name?: string;
+        startsAt?: "actor" | "workObject";
+        allowsParallelActivities?: boolean;
+    } = {},
+): Connection {
+    const businessObject: EditedRecord = {
+        id,
+        name: options.name ?? "",
+        multipleNumberAllowed: options.allowsParallelActivities ?? false,
+    };
+    if (number !== "missing") {
+        businessObject.number = number;
+    }
+    return {
+        id,
+        type: "domainStory:activity",
+        source: {
+            type:
+                (options.startsAt ?? "actor") === "actor"
+                    ? ACTOR_TYPE
+                    : WORK_OBJECT_TYPE,
+        },
+        businessObject,
+    } as unknown as Connection;
+}
 
 /**
- * A real `DomainStoryNumberingRegistry`, not a mock: the cascade between handler
- * and registry is what is under test. No canvas, so unit tier (ADR TST-2).
+ * A real `SequenceNumberWriter` and `ElementRegistryService` over the given
+ * activities: the edit and the sequence numbers it leads to are what is under
+ * test, and the event bus is the only collaborator stubbed. No canvas, so
+ * unit tier (ADR TST-2).
  */
-const activity = (
-    id: string,
-    number: number | undefined,
-    name = "",
-    // An activity is a numbered step only when its source is an actor; undefined
-    // by default so nothing re-mints a number.
-    source?: { type: string },
-) => ({
-    id,
-    source,
-    businessObject: { id, number, name, multipleNumberAllowed: false },
-});
-
-/** A source shape that makes its activity a numbered story step. */
-const ACTOR_SOURCE = { type: "domainStory:actorPerson" };
-
-/** The stub re-sorts on every call, like the real `activitiesFromActors`. */
-function makeSut(activitiesFromActors: ReturnType<typeof activity>[]) {
-    const eventBus = { fire: vi.fn(), on: vi.fn() } as unknown as EventBus;
-    const elementRegistryService = {
-        getActivitiesFromActors: () =>
-            [...activitiesFromActors].sort(
-                (activityA, activityB) =>
-                    Number(activityA.businessObject.number) -
-                    Number(activityB.businessObject.number),
-            ),
-    } as unknown as ElementRegistryService;
-    const numberingRegistry = new DomainStoryNumberingRegistry(
+function makeEditSut(activities: Connection[]) {
+    const eventBus = { fire: vi.fn() } as unknown as EventBus;
+    const byId = new Map(activities.map((each) => [each.id, each]));
+    const writer = new SequenceNumberWriter(
+        { get: (id: string) => byId.get(id) } as unknown as ElementRegistry,
         eventBus,
-        elementRegistryService,
     );
+    const elementRegistryService = new ElementRegistryService({
+        getAll: () => activities as unknown as CanvasObject[],
+        find: () => undefined,
+    });
     const handler = new ActivityChangedHandler(
         elementRegistryService,
         eventBus,
-        numberingRegistry,
+        writer,
     );
-    return { handler, eventBus, numberingRegistry };
+    return { handler, eventBus };
 }
 
 /** The context `DomainStoryPopupService.handleUpdate` builds, nothing more. */
 function editContext(
-    edited: ReturnType<typeof activity>,
+    edited: Connection,
     options: {
         newLabel: string;
         newNumber?: number;
@@ -69,230 +91,294 @@ function editContext(
         element: edited,
         newLabel: options.newLabel,
         newNumber: options.newNumber,
-        newMultipleNumberAllowed: options.newMultipleNumberAllowed ?? false,
+        newMultipleNumberAllowed: options.newMultipleNumberAllowed,
     } as unknown as CommandContext;
 }
 
-const numbersOf = (activities: ReturnType<typeof activity>[]) =>
+const sequenceNumbersOf = (activities: Connection[]) =>
     activities.map((each) => each.businessObject.number);
+
+function run(handler: ActivityChangedHandler, context: CommandContext): void {
+    handler.preExecute!(context);
+    handler.execute!(context);
+}
 
 describe("ActivityChangedHandler", () => {
     describe("preExecute", () => {
-        it("snapshots the number the activity had before the edit", () => {
-            const edited = activity("a3", 3);
-            const { handler } = makeSut([activity("a1", 1), edited]);
-            const context = editContext(edited, {
-                newLabel: "third",
-                newNumber: 1,
-            });
-
-            handler.preExecute!(context);
-
-            expect(context.oldNumber).toBe(3);
-        });
-
         it("leaves the model untouched", () => {
-            const edited = activity("a3", 3, "old label");
-            const { handler } = makeSut([edited]);
+            const edited = editedActivity("a3", 3, { name: "old label" });
+            const { handler } = makeEditSut([edited]);
 
             handler.preExecute!(
                 editContext(edited, { newLabel: "third", newNumber: 1 }),
             );
 
-            expect(edited.businessObject.name).toBe("old label");
-            expect(edited.businessObject.number).toBe(3);
+            expect(edited.businessObject).toStrictEqual({
+                id: "a3",
+                name: "old label",
+                number: 3,
+                multipleNumberAllowed: false,
+            });
         });
     });
 
     describe("execute", () => {
-        it("claims the number and moves the other activities out of the way", () => {
-            const first = activity("a1", 1);
-            const second = activity("a2", 2);
-            const edited = activity("a3", 3);
-            const { handler } = makeSut([first, second, edited]);
+        it("claims the sequence number and moves the other activities out of the way", () => {
+            const first = editedActivity("a1", 1);
+            const second = editedActivity("a2", 2);
+            const edited = editedActivity("a3", 3);
+            const { handler } = makeEditSut([first, second, edited]);
+
+            run(
+                handler,
+                editContext(edited, { newLabel: "third", newNumber: 1 }),
+            );
+
+            expect(sequenceNumbersOf([edited, first, second])).toEqual([
+                1, 2, 3,
+            ]);
+            expect(edited.businessObject.name).toBe("third");
+        });
+
+        it("redraws the edited activity and each moved one once", () => {
+            const first = editedActivity("a1", 1);
+            const untouched = editedActivity("a2", 5, {
+                startsAt: "workObject",
+            });
+            const edited = editedActivity("a3", 3);
+            const { handler, eventBus } = makeEditSut([
+                first,
+                untouched,
+                edited,
+            ]);
+
+            run(
+                handler,
+                editContext(edited, { newLabel: "third", newNumber: 1 }),
+            );
+
+            expect(vi.mocked(eventBus.fire).mock.calls).toEqual([
+                ["element.changed", { element: first }],
+                ["element.changed", { element: edited }],
+            ]);
+        });
+
+        it("returns only the edited activity", () => {
+            const first = editedActivity("a1", 1);
+            const edited = editedActivity("a2", 2);
+            const { handler } = makeEditSut([first, edited]);
             const context = editContext(edited, {
-                newLabel: "third",
+                newLabel: "second",
                 newNumber: 1,
             });
 
             handler.preExecute!(context);
-            handler.execute!(context);
 
-            expect(numbersOf([edited, first, second])).toEqual([1, 2, 3]);
-            expect(edited.businessObject.name).toBe("third");
+            expect(handler.execute!(context)).toEqual([edited]);
         });
 
         // diagram-js' redo re-runs `execute` alone, so the cascade must live there.
         it("re-applies the whole cascade on redo", () => {
-            const first = activity("a1", 1);
-            const second = activity("a2", 2);
-            const edited = activity("a3", 3);
-            const { handler } = makeSut([first, second, edited]);
+            const first = editedActivity("a1", 1);
+            const second = editedActivity("a2", 2);
+            const edited = editedActivity("a3", 3);
+            const { handler } = makeEditSut([first, second, edited]);
             const context = editContext(edited, {
                 newLabel: "third",
                 newNumber: 1,
             });
 
-            handler.preExecute!(context);
-            handler.execute!(context);
-            const afterFirstExecute = numbersOf([edited, first, second]);
-
+            run(handler, context);
             handler.revert!(context);
             // The same context object, as the command stack replays it.
             handler.execute!(context);
 
-            expect(numbersOf([edited, first, second])).toEqual(
-                afterFirstExecute,
+            expect(sequenceNumbersOf([edited, first, second])).toEqual([
+                1, 2, 3,
+            ]);
+            expect(edited.businessObject.name).toBe("third");
+        });
+
+        it("renumbers nothing on a label-only edit, not even across a gap", () => {
+            const first = editedActivity("a1", 1);
+            const edited = editedActivity("a2", 2);
+            const afterGap = editedActivity("a5", 5);
+            const { handler } = makeEditSut([first, edited, afterGap]);
+
+            run(
+                handler,
+                editContext(edited, { newLabel: "renamed", newNumber: 2 }),
             );
+
+            expect(sequenceNumbersOf([first, edited, afterGap])).toEqual([
+                1, 2, 5,
+            ]);
+            expect(edited.businessObject.name).toBe("renamed");
         });
 
-        it("returns the registry flags to their pre-edit values across undo→redo→undo", () => {
-            const first = activity("a1", 1);
-            const edited = activity("a2", 2);
-            const { handler, numberingRegistry } = makeSut([first, edited]);
-            numberingRegistry.setNumberIsMultiple(1, true);
-            const context = editContext(edited, {
-                newLabel: "second",
-                newNumber: 1,
+        // The allowance is written after the decision, so the gate sees the
+        // allowance the activity had before the edit.
+        it("cascades when only the allowance is withdrawn", () => {
+            const sharing = editedActivity("a1", 1, {
+                allowsParallelActivities: true,
             });
+            const edited = editedActivity("a2", 1, {
+                allowsParallelActivities: true,
+            });
+            const { handler } = makeEditSut([sharing, edited]);
 
-            handler.preExecute!(context);
-            handler.execute!(context);
-            handler.revert!(context);
-            handler.execute!(context);
-            handler.revert!(context);
+            run(
+                handler,
+                editContext(edited, {
+                    newLabel: "",
+                    newNumber: 1,
+                    newMultipleNumberAllowed: false,
+                }),
+            );
 
-            expect(numberingRegistry.isNumberMultiple(1)).toBe(true);
-            expect(numberingRegistry.isNumberMultiple(2)).toBe(false);
+            expect(sequenceNumbersOf([edited, sharing])).toEqual([1, 2]);
+            expect(edited.businessObject.multipleNumberAllowed).toBe(false);
         });
 
-        // A cascade from a falsy number would start at the sentinel slot.
-        it("runs no cascade when the edit carries no number", () => {
-            const first = activity("a1", 1);
-            const edited = activity("a2", 2);
-            const { handler, numberingRegistry } = makeSut([first, edited]);
-            const before = numberingRegistry.snapshotMultipleNumberRegistry();
-            const context = editContext(edited, { newLabel: "second" });
+        it("re-mints the lowest free sequence number when the field of a numbered activity is cleared", () => {
+            const first = editedActivity("a1", 1);
+            const edited = editedActivity("a3", 3);
+            const { handler } = makeEditSut([first, edited]);
+            const context = editContext(edited, { newLabel: "third" });
 
-            handler.preExecute!(context);
-            handler.execute!(context);
+            run(handler, context);
 
-            expect(first.businessObject.number).toBe(1);
-            // `null`, not `undefined`: `JSON.stringify` drops `undefined`, and
-            // every file writes `"number": null` for an unnumbered activity.
+            expect(sequenceNumbersOf([first, edited])).toEqual([1, 2]);
+
+            handler.revert!(context);
+
+            expect(edited.businessObject.number).toBe(3);
+        });
+
+        it("keeps an unnumbered activity without a sequence number when its field is cleared", () => {
+            const first = editedActivity("a1", 1);
+            const edited = editedActivity("a2", null, {
+                startsAt: "workObject",
+            });
+            const { handler } = makeEditSut([first, edited]);
+
+            run(handler, editContext(edited, { newLabel: "response" }));
+
+            expect(sequenceNumbersOf([first, edited])).toEqual([1, null]);
+            expect(edited.businessObject.name).toBe("response");
+        });
+
+        it("writes no typed sequence number onto an unnumbered activity", () => {
+            const edited = editedActivity("a2", null, {
+                startsAt: "workObject",
+            });
+            const { handler } = makeEditSut([edited]);
+
+            run(handler, editContext(edited, { newLabel: "x", newNumber: 4 }));
+
             expect(edited.businessObject.number).toBeNull();
-            expect(numberingRegistry.snapshotMultipleNumberRegistry()).toEqual(
-                before,
+        });
+
+        it("records the allowance and lets parallel activities share the sequence number", () => {
+            const first = editedActivity("a1", 1);
+            const edited = editedActivity("a2", 2);
+            const { handler } = makeEditSut([first, edited]);
+
+            run(
+                handler,
+                editContext(edited, {
+                    newLabel: "second",
+                    newNumber: 1,
+                    newMultipleNumberAllowed: true,
+                }),
             );
-        });
 
-        it("re-mints a number when an actor-sourced activity's field is cleared", () => {
-            const first = activity("a1", 1, "", ACTOR_SOURCE);
-            const third = activity("a3", 3, "", ACTOR_SOURCE);
-            const edited = activity("a2", 2, "", ACTOR_SOURCE);
-            const { handler } = makeSut([first, edited, third]);
-            const context = editContext(edited, { newLabel: "second" });
-
-            handler.preExecute!(context);
-            handler.execute!(context);
-
-            // Clearing frees 2, so getting 2 back proves the mint read the
-            // registry after the clear.
-            expect(edited.businessObject.number).toBe(2);
-            expect(numbersOf([first, third])).toEqual([1, 3]);
-
-            handler.revert!(context);
-
-            expect(edited.businessObject.number).toBe(2);
-        });
-
-        it("records the multiple-number allowance on the model and the registry", () => {
-            const first = activity("a1", 1);
-            const edited = activity("a2", 2);
-            const { handler, numberingRegistry } = makeSut([first, edited]);
-            const context = editContext(edited, {
-                newLabel: "second",
-                newNumber: 1,
-                newMultipleNumberAllowed: true,
-            });
-
-            handler.preExecute!(context);
-            handler.execute!(context);
-
-            // Sharing a number is the point of the allowance, so nothing moves.
-            expect(numbersOf([edited, first])).toEqual([1, 1]);
+            expect(sequenceNumbersOf([edited, first])).toEqual([1, 1]);
             expect(edited.businessObject.multipleNumberAllowed).toBe(true);
-            expect(numberingRegistry.isNumberMultiple(1)).toBe(true);
+        });
+
+        // `false`, not `undefined`: `JSON.stringify` drops `undefined`, and
+        // every element record persists the key, so a command that leaves the
+        // allowance out still has to write one.
+        it("records a missing allowance as false", () => {
+            const edited = editedActivity("a1", 1, {
+                allowsParallelActivities: true,
+            });
+            const { handler } = makeEditSut([edited]);
+
+            run(handler, editContext(edited, { newLabel: "", newNumber: 1 }));
+
+            expect(edited.businessObject.multipleNumberAllowed).toBe(false);
         });
     });
 
     describe("revert", () => {
-        it("restores the edited activity's own number, label and allowance", () => {
-            const first = activity("a1", 1);
-            const second = activity("a2", 2);
-            const edited = activity("a3", 3, "third");
-            const { handler } = makeSut([first, second, edited]);
+        it("restores every sequence number, the label and the allowance", () => {
+            const first = editedActivity("a1", 1);
+            const second = editedActivity("a2", 2);
+            const edited = editedActivity("a3", 3, { name: "third" });
+            const { handler } = makeEditSut([first, second, edited]);
             const context = editContext(edited, {
                 newLabel: "edited",
                 newNumber: 1,
                 newMultipleNumberAllowed: true,
             });
 
-            handler.preExecute!(context);
-            handler.execute!(context);
+            run(handler, context);
             handler.revert!(context);
 
-            expect(numbersOf([first, second, edited])).toEqual([1, 2, 3]);
+            expect(sequenceNumbersOf([first, second, edited])).toEqual([
+                1, 2, 3,
+            ]);
             expect(edited.businessObject.name).toBe("third");
             expect(edited.businessObject.multipleNumberAllowed).toBe(false);
         });
 
-        it("restores snapshot numbers even when one activity id prefixes another", () => {
-            const short = activity("activity_1", 7);
-            const long = activity("activity_12", 8);
-            const edited = activity("activity_edited", 9);
-            const { handler, eventBus } = makeSut([short, long]);
-
-            handler.revert!({
-                businessObject: edited.businessObject,
-                element: edited,
-                oldLabel: "label",
-                oldNumber: 3,
-                oldMultipleNumberAllowed: false,
-                oldMultipleNumberRegistry: [false],
-                oldNumbersWithIDs: [
-                    { id: "activity_12", number: 2 },
-                    { id: "activity_1", number: 1 },
-                ],
-            } as unknown as CommandContext);
-
-            expect(short.businessObject.number).toBe(1);
-            expect(long.businessObject.number).toBe(2);
-            expect(edited.businessObject.number).toBe(3);
-            expect(eventBus.fire).toHaveBeenCalledWith("element.changed", {
-                element: short,
+        it("redraws the edited activity and each restored one once", () => {
+            const first = editedActivity("a1", 1);
+            const edited = editedActivity("a3", 3);
+            const { handler, eventBus } = makeEditSut([first, edited]);
+            const context = editContext(edited, {
+                newLabel: "third",
+                newNumber: 1,
             });
-            expect(eventBus.fire).toHaveBeenCalledWith("element.changed", {
-                element: long,
-            });
+            run(handler, context);
+            vi.mocked(eventBus.fire).mockClear();
+
+            handler.revert!(context);
+
+            expect(vi.mocked(eventBus.fire).mock.calls).toEqual([
+                ["element.changed", { element: first }],
+                ["element.changed", { element: edited }],
+            ]);
         });
 
-        it("leaves activities without a snapshot entry untouched", () => {
-            const unrelated = activity("activity_new", 5);
-            const edited = activity("activity_edited", 9);
-            const { handler } = makeSut([unrelated]);
+        it("returns only the edited activity", () => {
+            const edited = editedActivity("a1", 1);
+            const { handler } = makeEditSut([edited]);
+            const context = editContext(edited, { newLabel: "renamed" });
+            run(handler, context);
 
-            handler.revert!({
-                businessObject: edited.businessObject,
-                element: edited,
-                oldLabel: "label",
-                oldNumber: 9,
-                oldMultipleNumberAllowed: false,
-                oldMultipleNumberRegistry: [false],
-                oldNumbersWithIDs: [],
-            } as unknown as CommandContext);
+            expect(handler.revert!(context)).toEqual([edited]);
+        });
 
-            expect(unrelated.businessObject.number).toBe(5);
+        // Undo must not add a key to a record from an older story document.
+        it("leaves a missing sequence number missing", () => {
+            const edited = editedActivity("a2", "missing", {
+                startsAt: "workObject",
+            });
+            const before = structuredClone(edited.businessObject);
+            const { handler } = makeEditSut([edited]);
+            const context = editContext(edited, { newLabel: "x" });
+
+            run(handler, context);
+            expect(edited.businessObject.number).toBeNull();
+            handler.revert!(context);
+            expect(edited.businessObject).toStrictEqual(before);
+            handler.execute!(context);
+            handler.revert!(context);
+
+            expect(edited.businessObject).toStrictEqual(before);
         });
     });
 });
@@ -309,9 +395,6 @@ function directionContext(element: Connection): CommandContext {
         element,
     } as unknown as CommandContext;
 }
-
-const ACTOR_TYPE = "domainStory:actorPerson";
-const WORK_OBJECT_TYPE = "domainStory:workObjectDocument";
 
 /** Starts at an actor unless `startsAt` says otherwise. */
 function directionActivity(

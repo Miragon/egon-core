@@ -10,7 +10,6 @@ import {
     isGroup,
     isWorkObject,
 } from "../../story/domain/elementPredicates";
-import { activitiesFromActors } from "../../story/domain/activityNumbering";
 import { SequencedActivity } from "../../story/domain/activitySequence";
 import { GroupCanvasObject } from "../../story/domain/groupCanvasObject";
 import { UsedIconList } from "../../story/domain/UsedIconList";
@@ -58,10 +57,6 @@ export class ElementRegistryService {
         this.checkChildForGroup(groupObjects, allObjects);
 
         return groupObjects;
-    }
-
-    getActivitiesFromActors(): ActivityCanvasObject[] {
-        return activitiesFromActors(this.getAllActivities());
     }
 
     /**
