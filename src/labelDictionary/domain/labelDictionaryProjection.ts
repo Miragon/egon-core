@@ -17,7 +17,7 @@ export function labelDictionaryOf(elements: readonly LabeledElement[]): {
     const workObjects = new Map<string, string>();
     for (const element of elements) {
         const label = element.label;
-        if (!isDictionaryLabel(label)) continue;
+        if (!belongsInLabelDictionary(label)) continue;
         if (element.category === "activity") {
             activities.add(label);
         } else if (!workObjects.has(label)) {
@@ -40,7 +40,7 @@ export function workObjectLabels(
     for (const element of elements) {
         if (
             element.category === "workObject" &&
-            isDictionaryLabel(element.label)
+            belongsInLabelDictionary(element.label)
         ) {
             labels.add(element.label);
         }
@@ -99,7 +99,7 @@ function isLabelCategory(category: unknown): category is LabelCategory {
     return category === "activity" || category === "workObject";
 }
 
-function isDictionaryLabel(label: unknown): label is string {
+function belongsInLabelDictionary(label: unknown): label is string {
     return typeof label === "string" && label !== "";
 }
 
