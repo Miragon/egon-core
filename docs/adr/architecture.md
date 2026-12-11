@@ -91,7 +91,8 @@ Dependency rules:
   rules L and M, which it had left out, and the semantic ratchets N–R
   ([ARC-9](#arc-9)); 2026-12-11 the table lists rule S, which it had left
   out, and rule T, which keeps the clear, the renewal and the promotion of a
-  session to the import ([ARC-6](#arc-6))
+  session to the import ([ARC-6](#arc-6)); 2026-12-11 rule U keeps group
+  membership to one applier, `DomainStoryUpdater` ([ARC-7](#arc-7))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -130,6 +131,7 @@ decision that owns it.
 | R    | a file over 450 lines may not grow, and no other file exceeds 450, a ratchet                                                                                                                                                                   | [ARC-9](#arc-9)                                            |
 | S    | only `prepareStoryDocument` runs the steps of preparing a story document                                                                                                                                                                       | [DOC-2](documents.md#doc-2)                                |
 | T    | only the import clears, renews or promotes a session                                                                                                                                                                                           | [ARC-6](#arc-6)                                            |
+| U    | only `DomainStoryUpdater` moves an element between containers in infrastructure                                                                                                                                                                | [ARC-7](#arc-7)                                            |
 
 **Rejected alternatives.**
 
