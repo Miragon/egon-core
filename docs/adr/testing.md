@@ -319,7 +319,11 @@ also pass while the package itself is broken, for example through:
   equivalent mutants of the label geometry and the color conversion raised
   the score; 2026-12-10 the surviving mutants outside the files then under
   refactoring are killed or simplified away, the full run scores 99.5%, and
-  `break` rises from 95 to 98 with `high` at 99 and `low` at 98
+  `break` rises from 95 to 98 with `high` at 99 and `low` at 98;
+  2026-12-11 the last floor below 100% goes, because the unused filename
+  sanitizer, a host concern under [ICO-1](icons.md#ico-1), is deleted; the
+  full run scores 100%, and `break` rises from 98 to 99 with `high` at
+  100 and `low` at 99
 - Enforced by: `scripts/mutation-gate.mjs` against `mutation-baseline.json`,
   run after a full Stryker run (`stryker.config.mjs`) by the CI job
   `mutation-domain`; a raw-source rule for disable comments in
