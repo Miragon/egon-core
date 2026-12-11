@@ -50,8 +50,8 @@ const BASE: DomainStoryDocument = aStory()
     .titled("Buying a cinema ticket")
     .described("At the box office")
     .scoped({
-        granularity: "coarse-grained" as never,
-        pointInTime: "as-is" as never,
+        granularity: "coarse-grained",
+        pointInTime: "as-is",
     })
     .actor("customer", { label: "Customer" })
     .actor("cashier", { label: "Cashier" })

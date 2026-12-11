@@ -170,8 +170,8 @@ describe("replace element (browser)", () => {
             expect(outgoing.source).toBe(restored);
             expect(incoming.target).toBe(restored);
 
-            // `DomainStoryReplace` writes these ids outside a command; they are
-            // only safe because the updater also handles `reverted` reconnects.
+            // The updater records the ends on the reconnects nested in
+            // `shape.replace`, so undo takes them back with the command.
             expect(outgoing.businessObject.source).toBe(oldId);
             expect(incoming.businessObject.target).toBe(oldId);
             expect(outgoing.businessObject.source).not.toBe(replacedId);

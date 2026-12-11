@@ -18,14 +18,20 @@ import type {
     SuspendedInteraction,
 } from "../../modeler/domain/ports/EditorSessionPort";
 import { IconCatalog } from "../../iconSet/domain/IconCatalog";
+import {
+    EMPTY_STORY_ICON_SET,
+    storyIconSetForExport,
+} from "../../iconSet/domain/storyIconSet";
 import { reopenInput } from "../../modeler/domain/model/InteractionInput";
 import { Dictionary } from "../../story/domain/dictionary";
 import { compareElementIds } from "../../story/domain/elementId";
+import { ElementTypes, getIconId } from "../../story/domain/elementTypes";
 import type {
     IconSet,
     IconSetExportConfiguration,
 } from "../../story/domain/iconSet";
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
+import type { UsedIconList } from "../../story/domain/UsedIconList";
 import {
     createStoryDocument,
     WRITTEN_EGN_VERSION,
@@ -136,6 +142,9 @@ export class FakeSession {
  *   icon set the host chose last (ADR ICO-7);
  * - a session hands on only what the host registered, never the artwork its
  *   story document brought (ADR ICO-7);
+ * - exporting is `storyIconSetForExport`: the icon set it drew with, then
+ *   every used icon not in it, with its artwork from the session's icon
+ *   catalog (ADR ICO-4);
  * - promoting returns the session that was active;
  * - clearing a session empties its story, retires its open color-picker
  *   request and keeps its view, so it draws a story again; only the active session can be renewed, and it
@@ -151,6 +160,9 @@ export class FakeSession {
  *   nothing since it was cleared, and a
  *   prepared story is drawn only once, because the real port hands its
  *   element records to the elements it draws;
+ * - the host's registrations are restored only into such a session too,
+ *   because the real port would strip the artwork of the story it still
+ *   shows from that session's catalog and stylesheet;
  * - only a candidate that is neither disposed nor active can be promoted,
  *   and only a session that is not active can be disposed, once;
  * - a disposed session refuses every change;
@@ -158,8 +170,6 @@ export class FakeSession {
  *   held gesture cancelled, as ADR ARC-8 orders, because the real port
  *   would go on dragging elements the clear removed, and only while no
  *   command runs in it, whose rest would act on the emptied session.
- * The fake exports only the icon set it drew with, without the used icons
- * the real export adds (ADR ICO-4).
  * A step armed with `failNext` throws before it changes anything; armed
  * again, it throws once more. A hook set with `beforeNext` runs before that
  * throw.
@@ -330,6 +340,16 @@ export class FakeEditorSessionPort implements EditorSessionPort<
                 const document = structuredClone(session.story ?? emptyStory());
                 return {
                     ...document,
+                    iconSet:
+                        storyIconSetForExport(
+                            document.iconSet,
+                            usedIconsOf(
+                                document.domainStory
+                                    .businessObjects as StoryRecord[],
+                            ),
+                            (iconName) =>
+                                session.iconCatalog.artworkFor(iconName),
+                        ) ?? EMPTY_STORY_ICON_SET,
                     domainStory: {
                         ...document.domainStory,
                         version: WRITTEN_EGN_VERSION,
@@ -348,6 +368,11 @@ export class FakeEditorSessionPort implements EditorSessionPort<
             restoreHostRegistrations: (registrations) => {
                 this.enter("restoreIconCatalog");
                 this.requireUsable(session);
+                if (session.story) {
+                    throw new Error(
+                        `${session.name} shows a story and cannot take the host's registrations`,
+                    );
+                }
                 session.iconCatalog = new IconCatalog(registrations);
             },
         };
@@ -549,6 +574,18 @@ function reopenedOn(
         },
     );
     return { ...interaction, ...input, openedWith };
+}
+
+function usedIconsOf(records: readonly StoryRecord[]): UsedIconList {
+    const iconNamesOf = (elementType: ElementTypes) =>
+        records
+            .map(({ type }) => String(type))
+            .filter((type) => type.startsWith(elementType))
+            .map(getIconId);
+    return {
+        actors: iconNamesOf(ElementTypes.ACTOR),
+        workObjects: iconNamesOf(ElementTypes.WORKOBJECT),
+    };
 }
 
 function toIconSet(
