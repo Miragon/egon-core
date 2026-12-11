@@ -138,6 +138,8 @@ export class FakeSession {
  * - drawing a story adds the document's actor and work-object artwork to the
  *   session's icon catalog, over artwork of the same name; an actor wins
  *   over a work object of the same name;
+ * - drawing a story leaves the prepared story as it was, so it can be drawn
+ *   into another session too;
  * - a story document without an icon set is drawn with, and exports, the
  *   icon set the host chose last (ADR ICO-7);
  * - a session hands on only what the host registered, never the artwork its
@@ -157,9 +159,8 @@ export class FakeSession {
  * It is stricter than the real port on purpose, so a service that misuses
  * sessions fails its unit spec instead of leaking a canvas:
  * - a story is drawn only into a session that shows nothing yet, or
- *   nothing since it was cleared, and a
- *   prepared story is drawn only once, because the real port hands its
- *   element records to the elements it draws;
+ *   nothing since it was cleared, because the real port would draw it
+ *   over the story the session shows;
  * - the host's registrations are restored only into such a session too,
  *   because the real port would strip the artwork of the story it still
  *   shows from that session's catalog and stylesheet;
@@ -181,7 +182,6 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     private readonly failures = new InjectedFailures<FakeSessionStep>();
     private readonly hooks = new Map<FakeSessionStep, (() => void)[]>();
     private readonly created: FakeSession[] = [];
-    private readonly drawn = new WeakSet<PreparedStoryDocument>();
     private readonly renewed: FakeSession[] = [];
     private live: FakeSession;
 
@@ -295,10 +295,6 @@ export class FakeEditorSessionPort implements EditorSessionPort<
                 if (session.story) {
                     throw new Error(`${session.name} already shows a story`);
                 }
-                if (this.drawn.has(prepared)) {
-                    throw new Error("A prepared story is drawn only once");
-                }
-                this.drawn.add(prepared);
                 const iconSet = session.iconCatalog
                     .hostRegistrations()
                     .iconSetFor(toIconSet(prepared.iconSet));

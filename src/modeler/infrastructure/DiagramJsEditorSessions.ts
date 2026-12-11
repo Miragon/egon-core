@@ -83,7 +83,10 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
                 prepareStoryDocument(document, (documentIconSet) =>
                     icons.resolvableIconNames(documentIconSet),
                 ),
-            materialize: (prepared) => importService.materialize(prepared),
+            // The drawn elements take their records as they are, and
+            // diagram-js writes into them, so each session gets a copy.
+            materialize: (prepared) =>
+                importService.materialize(structuredClone(prepared)),
         };
     }
 

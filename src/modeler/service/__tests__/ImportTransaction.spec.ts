@@ -98,17 +98,8 @@ function damagedStory(title: string): DomainStoryDocument {
  */
 class JournalingSessionPort extends FakeEditorSessionPort {
     readonly journal: string[] = [];
-    private failingPreparation:
-        { readonly title: string; readonly error: unknown } | undefined;
-
-    /**
-     * Fails every preparation of a story document with this title. A failure
-     * armed by step would hit the rehearsed document, which is prepared
-     * again first.
-     */
-    failPreparing(title: string, error: unknown): void {
-        this.failingPreparation = { title, error };
-    }
+    /** The title of every story document prepared, in order. */
+    readonly preparations: (string | undefined)[] = [];
 
     override promote(candidate: FakeSession): FakeSession {
         const previous = super.promote(candidate);
@@ -137,10 +128,8 @@ class JournalingSessionPort extends FakeEditorSessionPort {
         const importer = super.importer(session);
         return {
             prepare: (document) => {
-                const failing = this.failingPreparation;
-                if (failing && document.domainStory.title === failing.title) {
-                    throw failing.error;
-                }
+                // A document that is no story document has no title.
+                this.preparations.push(document.domainStory?.title);
                 return importer.prepare(document);
             },
             materialize: (prepared) => {
@@ -276,6 +265,7 @@ function setup(
     original.heldGesture = true;
     const { journal } = sessions;
     journal.length = 0;
+    sessions.preparations.length = 0;
 
     const hostSubscriptions = new JournalingFollower(
         "host subscriptions",
@@ -1172,6 +1162,14 @@ describe("ImportTransaction", () => {
                 });
             });
 
+            it("prepares the imported document once, and the previous one once for a redraw", () => {
+                const { sessions, transaction } = setupOnPrevious();
+
+                transaction.run(importedStory());
+
+                expect(sessions.preparations).toEqual(["imported", "previous"]);
+            });
+
             it("reports a renewal that fails and still commits", () => {
                 const { sessions, original, errors, transaction, titleOf } =
                     setupOnPrevious();
@@ -1231,18 +1229,6 @@ describe("ImportTransaction", () => {
             ])("when %s fails, which it reports", (step) => {
                 const fixture = setupOnPrevious();
                 const [failure] = failAfterRehearsal(fixture.sessions, step);
-
-                runExpectingSwap(fixture);
-
-                expect(fixture.errors.reported).toEqual([failure]);
-            });
-
-            it("when the previous document cannot be prepared again from its export, which it reports", () => {
-                const fixture = setupOnPrevious();
-                const failure = new Error(
-                    "injected failure preparing the export",
-                );
-                fixture.sessions.failPreparing("previous", failure);
 
                 runExpectingSwap(fixture);
 
@@ -1395,6 +1381,15 @@ describe("ImportTransaction", () => {
                     ]);
                 },
             );
+
+            it("draws that session from the previous document prepared before the clear", () => {
+                const { sessions, transaction } = setupOnPrevious();
+                failAfterRehearsal(sessions, "materialize", "materialize");
+
+                expect(() => transaction.run(importedStory())).toThrow();
+
+                expect(sessions.preparations).toEqual(["imported", "previous"]);
+            });
 
             it("gives that session the view, the host's artwork and the imported version of the previous one", () => {
                 const { sessions, transaction } = setupOnPrevious();

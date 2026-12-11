@@ -476,23 +476,29 @@ export function describeEditorSessionPortContract<
                 expect(port.active()).toBe(live);
             });
 
-            it("prepares one document twice without changing it, and both prepared stories draw the same story", () => {
+            it("draws one prepared story into two sessions and leaves it, and the document it was prepared from, as they were", () => {
                 const port = begin();
                 const document = withDanglingActivity(story());
-                const untouched = structuredClone(document);
+                const untouchedDocument = structuredClone(document);
+                const prepared = port.importer(port.active()).prepare(document);
+                const untouchedStory = structuredClone(prepared);
                 const candidate = port.createCandidate();
-                const first = port.importer(candidate).prepare(document);
-                port.importer(candidate).materialize(first);
 
-                const second = port.importer(port.active()).prepare(document);
-                port.importer(port.active()).materialize(second);
+                port.importer(candidate).materialize(prepared);
+                port.importer(port.active()).materialize(prepared);
 
-                expect(document).toEqual(untouched);
-                expect(idsShownBy(port, port.active())).toEqual(
-                    idsShownBy(port, candidate),
+                expect(document).toEqual(untouchedDocument);
+                expect(prepared).toEqual(untouchedStory);
+                expect(idsShownBy(port, port.active())).toEqual([
+                    "activity_writes",
+                    "actor_alice",
+                    "work_invoice",
+                ]);
+                expect(idsShownBy(port, candidate)).toEqual(
+                    idsShownBy(port, port.active()),
                 );
                 expect(
-                    second.removedConnections.map((removed) => removed.id),
+                    prepared.removedConnections.map((removed) => removed.id),
                 ).toEqual(["activity_dangling"]);
                 port.dispose(candidate);
             });

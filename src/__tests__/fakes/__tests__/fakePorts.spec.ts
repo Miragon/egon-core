@@ -312,18 +312,6 @@ describe("FakeEditorSessionPort", () => {
         });
     });
 
-    it("draws a prepared story once; another session needs its own", () => {
-        const port = new FakeEditorSessionPort();
-        const prepared = port.importer(port.active()).prepare(document());
-        port.importer(port.active()).materialize(prepared);
-        const candidate = port.createCandidate();
-
-        expect(() => port.importer(candidate).materialize(prepared)).toThrow(
-            "A prepared story is drawn only once",
-        );
-        expect(candidate.story).toBeUndefined();
-    });
-
     it("promotes only a live candidate, and disposes only an inactive session once", () => {
         const port = new FakeEditorSessionPort();
         const first = port.active();
