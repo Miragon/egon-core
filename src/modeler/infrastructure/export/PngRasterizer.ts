@@ -26,12 +26,10 @@ export async function rasterizePng(
 
     try {
         await loadImage(image, url, cancellation);
-        throwIfCancelled(cancellation);
         const context = canvas.getContext("2d");
         if (!context) throw new Error("Could not create a 2D canvas context");
         context.drawImage(image, 0, 0, width, height);
         const blob = await encodePng(canvas, cancellation);
-        throwIfCancelled(cancellation);
         const buffer = await blob.arrayBuffer();
         throwIfCancelled(cancellation);
         return {
@@ -54,21 +52,11 @@ function loadImage(
     url: string,
     cancellation?: CancellationSignal,
 ): Promise<void> {
-    return new Promise((resolve, reject) => {
-        let settled = false;
-        const removeCancel = cancellation?.onCancel(() => finish(abortError()));
-        const finish = (error?: Error) => {
-            if (settled) return;
-            settled = true;
-            removeCancel?.();
-            if (error) reject(error);
-            else resolve();
-        };
-        image.onload = () => finish();
+    return cancellable<void>(cancellation, (resolve, reject) => {
+        image.onload = () => resolve();
         image.onerror = () =>
-            finish(new Error("Could not decode exported SVG"));
+            reject(new Error("Could not decode exported SVG"));
         image.src = url;
-        if (cancellation?.aborted) finish(abortError());
     });
 }
 
@@ -76,21 +64,48 @@ function encodePng(
     canvas: HTMLCanvasElement,
     cancellation?: CancellationSignal,
 ): Promise<Blob> {
-    return new Promise((resolve, reject) => {
+    return cancellable<Blob>(cancellation, (resolve, reject) => {
+        canvas.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error("Could not encode PNG"));
+        }, "image/png");
+    });
+}
+
+/**
+ * Runs one browser step that the signal can cancel. The step settles once,
+ * and the subscription ends when it does. A signal may call back while it
+ * is being subscribed to, so everything that callback reaches is declared
+ * before the subscription, and the step does not start once it is cancelled.
+ */
+function cancellable<T>(
+    cancellation: CancellationSignal | undefined,
+    start: (
+        resolve: (value: T) => void,
+        reject: (error: Error) => void,
+    ) => void,
+): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
         let settled = false;
-        const removeCancel = cancellation?.onCancel(() =>
-            finish(undefined, abortError()),
-        );
-        const finish = (blob?: Blob | null, error?: Error) => {
+        let unsubscribe = (): void => undefined;
+        const settle = (outcome: () => void) => {
             if (settled) return;
             settled = true;
-            removeCancel?.();
-            if (error) reject(error);
-            else if (blob) resolve(blob);
-            else reject(new Error("Could not encode PNG"));
+            unsubscribe();
+            outcome();
         };
-        canvas.toBlob((blob) => finish(blob), "image/png");
-        if (cancellation?.aborted) finish(undefined, abortError());
+        const cancel = () => settle(() => reject(abortError()));
+        if (cancellation) unsubscribe = cancellation.onCancel(cancel);
+        if (cancellation?.aborted) cancel();
+        if (settled) {
+            // A callback during the subscription ran before it was stored.
+            unsubscribe();
+            return;
+        }
+        start(
+            (value) => settle(() => resolve(value)),
+            (error) => settle(() => reject(error)),
+        );
     });
 }
 
