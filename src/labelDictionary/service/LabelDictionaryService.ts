@@ -1,10 +1,9 @@
-import type CommandStack from "diagram-js/lib/command/CommandStack";
-
 import type {
     LabelDictionary,
     LabelRenameBatch,
     WorkObjectLabelEntry,
 } from "../domain/LabelDictionary";
+import type { LabelRenamePort } from "../domain/ports/LabelRenamePort";
 import type { LabelSnapshotPort } from "../domain/ports/LabelSnapshotPort";
 import {
     labelDictionaryOf,
@@ -17,13 +16,13 @@ export class LabelDictionaryService {
     static $inject: string[] = [
         "domainStoryElementRegistryService",
         "domainStoryIconDictionaryService",
-        "commandStack",
+        "domainStoryLabelRenamer",
     ];
 
     constructor(
         private readonly labels: LabelSnapshotPort,
         private readonly icons: Pick<IconDictionaryService, "getIconSource">,
-        private readonly commandStack: CommandStack,
+        private readonly renamer: LabelRenamePort,
     ) {}
 
     getLabelDictionary(): LabelDictionary {
@@ -53,7 +52,7 @@ export class LabelDictionaryService {
     renameLabels(batch: LabelRenameBatch): readonly string[] {
         const changes = resolveRename(this.labels.labeledElements(), batch);
         if (changes.length > 0) {
-            this.commandStack.execute("labels.renameBatch", { changes });
+            this.renamer.rename(changes);
         }
         return changes.map(({ elementId }) => elementId);
     }

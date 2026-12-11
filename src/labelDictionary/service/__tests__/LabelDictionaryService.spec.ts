@@ -1,15 +1,17 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { LabelDictionaryService } from "../LabelDictionaryService";
 import { IconDictionaryService } from "../../../iconSet/service";
 import { IconStyleSheetPort } from "../../../iconSet/domain/ports/IconStyleSheetPort";
 import { ElementTypes } from "../../../story/domain/elementTypes";
-import type { LabeledElement } from "../../domain/labeledElement";
+import type { LabelChange, LabeledElement } from "../../domain/labeledElement";
+import type { LabelRenamePort } from "../../domain/ports/LabelRenamePort";
 import type { LabelSnapshotPort } from "../../domain/ports/LabelSnapshotPort";
 import { passThroughIconSanitizer } from "../../../__tests__/helpers/passThroughIconSanitizer";
 
 /**
- * No canvas: the service reads its snapshot through `LabelSnapshotPort`, so
- * literal labeled elements stand in for the canvas (ADR TST-2, TST-5).
+ * No canvas: the service reads its snapshot through `LabelSnapshotPort` and
+ * has a rename applied through `LabelRenamePort`, so one in-memory story
+ * stands in for the canvas behind both ports (ADR TST-2, TST-5).
  * `IconDictionaryService` is real because turning artwork into a
  * `data:image/svg+xml,` URL depends on its ""-on-miss contract. The
  * projection's rules are pinned in the domain spec; one case each here shows
@@ -22,11 +24,36 @@ class NoopStyleSheetPort implements IconStyleSheetPort {
     clearIconStyles(): void {}
 }
 
-class InMemoryLabels implements LabelSnapshotPort {
+/**
+ * The labels of a story, which a rename changes as the canvas would: every
+ * change of one call lands together, and an unknown element id changes
+ * nothing.
+ */
+class InMemoryLabels implements LabelSnapshotPort, LabelRenamePort {
+    /** One entry per rename the service had applied, i.e. per undo step. */
+    readonly renames: (readonly LabelChange[])[] = [];
+
     constructor(private elements: readonly LabeledElement[]) {}
 
     labeledElements(): readonly LabeledElement[] {
         return this.elements;
+    }
+
+    rename(changes: readonly LabelChange[]): void {
+        const known = new Set(this.elements.map(({ id }) => id));
+        const unknown = changes.find(({ elementId }) => !known.has(elementId));
+        if (unknown) {
+            throw new Error(`No element ${unknown.elementId} to rename`);
+        }
+        const labelById = new Map(
+            changes.map(({ elementId, label }) => [elementId, label]),
+        );
+        this.elements = this.elements.map((element) =>
+            labelById.has(element.id)
+                ? { ...element, label: labelById.get(element.id) }
+                : element,
+        );
+        this.renames.push(changes);
     }
 
     /** Stands in for the user editing labels between two reads. */
@@ -51,12 +78,11 @@ function makeSut(elements: readonly LabeledElement[]) {
         new NoopStyleSheetPort(),
         passThroughIconSanitizer,
     );
-    const commandStack = { execute: vi.fn() };
     const labels = new InMemoryLabels(elements);
     const service = new LabelDictionaryService(
         labels,
         iconDictionaryService,
-        commandStack as any,
+        labels,
     );
     const artwork = (iconName: string, source: string) =>
         iconDictionaryService.upsertIconForType(
@@ -65,7 +91,7 @@ function makeSut(elements: readonly LabeledElement[]) {
             source,
         );
 
-    return { service, artwork, commandStack, labels };
+    return { service, artwork, labels };
 }
 
 describe("LabelDictionaryService", () => {
@@ -239,10 +265,30 @@ describe("LabelDictionaryService", () => {
     });
 
     describe("renameLabels", () => {
-        it("resolves each rename against the labels as they are now", () => {
-            const { service, labels, commandStack } = makeSut([
+        it("applies the new labels, so the label dictionary shows them", () => {
+            const { service, labels } = makeSut([
                 activity("a", "send"),
+                workObject("w", "Missing", "invoice"),
             ]);
+
+            service.renameLabels([
+                { category: "activity", originalName: "send", name: "post" },
+                {
+                    category: "workObject",
+                    originalName: "invoice",
+                    name: "bill",
+                },
+            ]);
+
+            expect(service.getLabelDictionary()).toStrictEqual({
+                activities: [{ name: "post", originalName: "post" }],
+                workObjects: [{ name: "bill", originalName: "bill" }],
+            });
+            expect(labels.renames).toHaveLength(1);
+        });
+
+        it("resolves each rename against the labels as they are now", () => {
+            const { service, labels } = makeSut([activity("a", "send")]);
             service.getLabelDictionary();
 
             labels.replace([activity("b", "send")]);
@@ -256,14 +302,11 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toEqual(["b"]);
-            expect(commandStack.execute).toHaveBeenCalledWith(
-                "labels.renameBatch",
-                { changes: [{ elementId: "b", label: "post" }] },
-            );
+            expect(labels.labeledElements()).toEqual([activity("b", "post")]);
         });
 
-        it("resolves swaps and category-specific mappings against one snapshot, in one command", () => {
-            const { service, commandStack } = makeSut([
+        it("resolves swaps and category-specific mappings against one snapshot, as one rename", () => {
+            const { service, labels } = makeSut([
                 activity("a", "send"),
                 activity("b", "receive"),
                 workObject("w", "Doc", "send"),
@@ -288,21 +331,54 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toEqual(["a", "b", "w"]);
-            expect(commandStack.execute).toHaveBeenCalledTimes(1);
-            expect(commandStack.execute).toHaveBeenCalledWith(
-                "labels.renameBatch",
-                {
-                    changes: [
-                        { elementId: "a", label: "receive" },
-                        { elementId: "b", label: "send" },
-                        { elementId: "w", label: "stored" },
-                    ],
-                },
-            );
+            expect(labels.labeledElements()).toEqual([
+                activity("a", "receive"),
+                activity("b", "send"),
+                workObject("w", "Doc", "stored"),
+            ]);
+            expect(labels.renames).toHaveLength(1);
         });
 
-        it("rejects conflicting replacements before starting a command", () => {
-            const { service, commandStack } = makeSut([activity("a", "send")]);
+        it("returns the renamed element ids in the order of the story, not of the batch", () => {
+            const { service } = makeSut([
+                workObject("w", "Doc", "send"),
+                activity("a", "send"),
+            ]);
+
+            expect(
+                service.renameLabels([
+                    {
+                        category: "activity",
+                        originalName: "send",
+                        name: "post",
+                    },
+                    {
+                        category: "workObject",
+                        originalName: "send",
+                        name: "letter",
+                    },
+                ]),
+            ).toEqual(["w", "a"]);
+        });
+
+        it("applies one rename per batch", () => {
+            const { service, labels } = makeSut([activity("a", "send")]);
+
+            service.renameLabels([
+                { category: "activity", originalName: "send", name: "post" },
+            ]);
+            service.renameLabels([
+                { category: "activity", originalName: "post", name: "mail" },
+            ]);
+
+            expect(labels.renames).toEqual([
+                [{ elementId: "a", label: "post" }],
+                [{ elementId: "a", label: "mail" }],
+            ]);
+        });
+
+        it("rejects conflicting replacements before any label changes", () => {
+            const { service, labels } = makeSut([activity("a", "send")]);
 
             expect(() =>
                 service.renameLabels([
@@ -320,11 +396,12 @@ describe("LabelDictionaryService", () => {
             ).toThrow(
                 new Error("Conflicting replacements for activity label send"),
             );
-            expect(commandStack.execute).not.toHaveBeenCalled();
+            expect(labels.renames).toEqual([]);
+            expect(labels.labeledElements()).toEqual([activity("a", "send")]);
         });
 
-        it("rejects an unknown category before starting a command", () => {
-            const { service, commandStack } = makeSut([activity("a", "send")]);
+        it("rejects an unknown category before any label changes", () => {
+            const { service, labels } = makeSut([activity("a", "send")]);
 
             expect(() =>
                 service.renameLabels([
@@ -335,11 +412,12 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toThrow(new TypeError("Unknown label category: actor"));
-            expect(commandStack.execute).not.toHaveBeenCalled();
+            expect(labels.renames).toEqual([]);
+            expect(labels.labeledElements()).toEqual([activity("a", "send")]);
         });
 
-        it("does not create history for unchanged or unmatched entries", () => {
-            const { service, commandStack } = makeSut([activity("a", "send")]);
+        it("applies no rename for unchanged or unmatched entries", () => {
+            const { service, labels } = makeSut([activity("a", "send")]);
 
             expect(
                 service.renameLabels([
@@ -355,11 +433,11 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toEqual([]);
-            expect(commandStack.execute).not.toHaveBeenCalled();
+            expect(labels.renames).toEqual([]);
         });
 
         it('never reaches an activity or a work object without a label when renaming "undefined"', () => {
-            const { service, commandStack } = makeSut([
+            const { service, labels } = makeSut([
                 activity("a", undefined),
                 workObject("w", "Doc", undefined),
             ]);
@@ -378,12 +456,12 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toEqual([]);
-            expect(commandStack.execute).not.toHaveBeenCalled();
+            expect(labels.renames).toEqual([]);
         });
 
         it('never reaches an element whose label is null when renaming "null"', () => {
             // An untyped host can leave null where the type says a string.
-            const { service, commandStack } = makeSut([
+            const { service, labels } = makeSut([
                 activity("a", null as unknown as string),
             ]);
 
@@ -396,11 +474,11 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toEqual([]);
-            expect(commandStack.execute).not.toHaveBeenCalled();
+            expect(labels.renames).toEqual([]);
         });
 
         it('renames an element whose label is the text "undefined"', () => {
-            const { service, commandStack } = makeSut([
+            const { service, labels } = makeSut([
                 activity("a", "undefined"),
                 activity("b", undefined),
             ]);
@@ -414,14 +492,14 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toEqual(["a"]);
-            expect(commandStack.execute).toHaveBeenCalledWith(
-                "labels.renameBatch",
-                { changes: [{ elementId: "a", label: "x" }] },
-            );
+            expect(labels.labeledElements()).toEqual([
+                activity("a", "x"),
+                activity("b", undefined),
+            ]);
         });
 
         it("renames an element whose label is empty, but not one without a label", () => {
-            const { service, commandStack } = makeSut([
+            const { service, labels } = makeSut([
                 workObject("w", "Doc", ""),
                 workObject("u", "Doc", undefined),
             ]);
@@ -435,10 +513,10 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toEqual(["w"]);
-            expect(commandStack.execute).toHaveBeenCalledWith(
-                "labels.renameBatch",
-                { changes: [{ elementId: "w", label: "invoice" }] },
-            );
+            expect(labels.labeledElements()).toEqual([
+                workObject("w", "Doc", "invoice"),
+                workObject("u", "Doc", undefined),
+            ]);
         });
     });
 });
