@@ -6,8 +6,15 @@ import {
     createTestModeler,
     type TestModeler,
 } from "../../../../__tests__/helpers/createTestModeler";
-import { addActor, addGroup } from "../../../../__tests__/helpers/storyBuilder";
-import { storyTreeOf } from "../storyTree";
+import {
+    addActor,
+    addGroup,
+    addWorkObject,
+    connect,
+} from "../../../../__tests__/helpers/storyBuilder";
+import { TEST_ICON_NAMES } from "../../../../__tests__/helpers/testIconSet";
+import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { placedStoryOf, storyTreeOf } from "../storyTree";
 
 /**
  * The story tree as a removal reads it, and the stacking a removal keeps:
@@ -129,5 +136,121 @@ describe("story tree (browser)", () => {
             .map((node) => node.id);
 
         expect(memberIds).toEqual([second.id, first.id]);
+    });
+
+    describe("placed story", () => {
+        const ACTOR_TYPE = `${ElementTypes.ACTOR}${TEST_ICON_NAMES.person}`;
+
+        it("starts at the background, which has no outline", () => {
+            modeler = createTestModeler();
+
+            expect(placedStoryOf(modeler.canvas)).toStrictEqual({
+                id: modeler.root.id,
+                type: "",
+                contents: [],
+            });
+        });
+
+        it("lists the members of a group in the order the group draws them", () => {
+            modeler = createTestModeler();
+            const { first, second, group } = membersOutOfCreationOrder(modeler);
+
+            const placedGroup = placedStoryOf(modeler.canvas).contents.find(
+                (element) => element.id === group.id,
+            );
+
+            expect(placedGroup?.contents.map((member) => member.id)).toEqual([
+                second.id,
+                first.id,
+            ]);
+        });
+
+        it("nests a group in the group it lies in, each with its outline", () => {
+            modeler = createTestModeler();
+            // Centred on (600, 400): spans (250, 150) to (950, 650).
+            const outer = addGroup(modeler, {
+                point: { x: 600, y: 400 },
+                width: 700,
+                height: 500,
+            });
+            // Centred on (600, 450): spans (450, 325) to (750, 575).
+            const inner = addGroup(modeler, {
+                point: { x: 600, y: 450 },
+                width: 300,
+                height: 250,
+                parent: outer,
+            });
+            // 75 by 75, centred on (530, 450): its top-left is (492, 412).
+            const alice = addActor(modeler, {
+                point: { x: 530, y: 450 },
+                parent: inner,
+            });
+
+            expect(placedStoryOf(modeler.canvas).contents).toStrictEqual([
+                {
+                    id: outer.id,
+                    type: ElementTypes.GROUP,
+                    bounds: { x: 250, y: 150, width: 700, height: 500 },
+                    contents: [
+                        {
+                            id: inner.id,
+                            type: ElementTypes.GROUP,
+                            bounds: { x: 450, y: 325, width: 300, height: 250 },
+                            contents: [
+                                {
+                                    id: alice.id,
+                                    type: ACTOR_TYPE,
+                                    bounds: {
+                                        x: 492,
+                                        y: 412,
+                                        width: 75,
+                                        height: 75,
+                                    },
+                                    contents: [],
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ]);
+        });
+
+        it("lists an activity without an outline in the group it lies in", () => {
+            modeler = createTestModeler();
+            const billing = addGroup(modeler, {
+                point: { x: 400, y: 300 },
+                width: 600,
+                height: 400,
+            });
+            const alice = addActor(modeler, {
+                point: { x: 250, y: 250 },
+                parent: billing,
+            });
+            const invoice = addWorkObject(modeler, {
+                point: { x: 500, y: 300 },
+                parent: billing,
+            });
+            const writes = connect(modeler, alice, invoice)!;
+            expect(writes.parent).toBe(billing);
+
+            const placedBilling = placedStoryOf(modeler.canvas).contents.find(
+                (element) => element.id === billing.id,
+            );
+
+            expect(placedBilling?.contents.map((member) => member.id)).toEqual([
+                alice.id,
+                invoice.id,
+                writes.id,
+            ]);
+            expect(
+                placedBilling?.contents.find(
+                    (member) => member.id === writes.id,
+                ),
+            ).toStrictEqual({
+                id: writes.id,
+                type: ElementTypes.ACTIVITY,
+                contents: [],
+            });
+        });
     });
 });
