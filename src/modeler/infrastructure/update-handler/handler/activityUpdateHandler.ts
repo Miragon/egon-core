@@ -12,7 +12,9 @@ import {
     LiveWaypoint,
     waypointRecord,
 } from "../../../../story/domain/waypoint";
+import { ActivitySequence } from "../../../../story/domain/activitySequence";
 import { DomainStoryNumberingRegistry } from "../../popup/DomainStoryNumberingRegistry";
+import { SequenceNumberWriter } from "../../popup/SequenceNumberWriter";
 
 /**
  * The whole activity-edit transaction: label, number, multiple-number allowance
@@ -131,19 +133,25 @@ export class ActivityChangedHandler implements CommandHandler {
     }
 }
 
+/**
+ * Reverses an activity and asks `ActivitySequence` for the sequence number
+ * its new source leads to, so the swap and the sequence number undo as one.
+ */
 export class ActivityDirectionChangedHandler implements CommandHandler {
-    static $inject: string[] = ["eventBus"];
+    static $inject: string[] = [
+        "eventBus",
+        "sequenceNumberWriter",
+        "domainStoryElementRegistryService",
+    ];
 
-    constructor(private readonly eventBus: EventBus) {}
+    constructor(
+        private readonly eventBus: EventBus,
+        private readonly writer: SequenceNumberWriter,
+        private readonly elementRegistryService: ElementRegistryService,
+    ) {}
 
-    /**
-     * Snapshots only: skipped on redo. Records whether the field was there,
-     * because a record from an older story document may lack it and undo must
-     * not add a `"number": null` to it.
-     */
+    /** Snapshots only: skipped on redo. */
     preExecute(context: CommandContext) {
-        context.hadNumber = "number" in context.businessObject;
-        context.oldNumber = context.businessObject.number;
         context.oldWaypoints = context.element.waypoints;
     }
 
@@ -160,11 +168,15 @@ export class ActivityDirectionChangedHandler implements CommandHandler {
         businessObject.source = businessObject.target;
         element.target = swapSource;
         businessObject.target = swapSource?.id;
-
-        // `null` when the swap makes a work object the source.
-        businessObject.number = context.newNumber ?? null;
         element.waypoints = newWaypoints;
         businessObject.waypoints = copyWaypoints(newWaypoints);
+
+        // After the swap: the sequence decides on the new source.
+        this.writer.apply(context, element, () =>
+            new ActivitySequence(
+                this.elementRegistryService.sequencedActivities(),
+            ).changesFor({ type: "sourceChanged", activityId: element.id }),
+        );
 
         this.eventBus.fire("element.changed", { element });
 
@@ -174,18 +186,13 @@ export class ActivityDirectionChangedHandler implements CommandHandler {
     revert(context: CommandContext): ElementLike[] {
         const semantic = context.businessObject;
         const element: Connection = context.element;
-        const swapSource = element.source;
+        this.writer.revert(context);
 
+        const swapSource = element.source;
         element.source = element.target;
         semantic.source = semantic.target;
         element.target = swapSource;
         semantic.target = swapSource?.id;
-
-        if (context.hadNumber) {
-            semantic.number = context.oldNumber;
-        } else {
-            delete semantic.number;
-        }
         element.waypoints = context.oldWaypoints;
         semantic.waypoints = copyWaypoints(context.oldWaypoints);
 

@@ -113,13 +113,13 @@ describe("standalone module composition", () => {
         expect(selectAll.defaultPrevented).toBe(true);
     });
 
-    it("boots context-pad alone and resolves the numbering registry", () => {
+    it("boots context-pad alone with the command its change-direction entry runs", () => {
         const diagram = bootStandalone(ContextPadModule);
 
         expect(diagram.get("domainStoryContextPadProvider")).toBeDefined();
         expect(diagram.get("contextPad")).toBeDefined();
-        // Provided by the popup module.
-        expect(diagram.get("domainStoryNumberingRegistry")).toBeDefined();
+        // Registers `activity.directionChange`.
+        expect(diagram.get("domainStoryUpdateHandler")).toBeDefined();
     });
 
     it("boots update-handler alone and registers its command handlers", () => {
@@ -127,14 +127,16 @@ describe("standalone module composition", () => {
 
         expect(diagram.get("domainStoryUpdateHandler")).toBeDefined();
         // `registerHandler` instantiates handlers during `__init__`, so booting
-        // at all proves the provider is there.
+        // at all proves the providers are there.
         expect(diagram.get("domainStoryNumberingRegistry")).toBeDefined();
+        expect(diagram.get("sequenceNumberWriter")).toBeDefined();
     });
 
     it("boots popup alone", () => {
         const diagram = bootStandalone(PopupModule);
 
         expect(diagram.get("domainStoryNumberingRegistry")).toBeDefined();
+        expect(diagram.get("sequenceNumberWriter")).toBeDefined();
         expect(diagram.get("domainStoryActivityNumbering")).toBeDefined();
         expect(diagram.get("domainStoryNumberingUi")).toBeDefined();
     });

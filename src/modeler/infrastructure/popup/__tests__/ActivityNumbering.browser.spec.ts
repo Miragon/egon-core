@@ -10,6 +10,17 @@ import {
     addWorkObject,
     connect,
 } from "../../../../__tests__/helpers/storyBuilder";
+import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
+import type CommandStack from "diagram-js/lib/command/CommandStack";
+import { aStory } from "../../../../__tests__/builders/aStory";
+import {
+    createTestDiagram,
+    type TestDiagram,
+} from "../../../../__tests__/helpers/createTestDiagram";
+import {
+    TEST_ICON_NAMES,
+    TEST_ICON_SET,
+} from "../../../../__tests__/helpers/testIconSet";
 import type { DomainStoryNumberingRegistry } from "../DomainStoryNumberingRegistry";
 import { ELEMENT_ID_RANDOM_INDEX } from "../../id-factory/DomainStoryIdFactory";
 
@@ -482,6 +493,72 @@ describe("activity numbering (browser)", () => {
 
             expect(activity.source).toBe(workObjects[0]);
             expect(numberOf(activity)).toBeNull();
+        });
+    });
+
+    /**
+     * New activities between two actors are denied, so only an imported story
+     * holds one; imported through the client like a host does.
+     */
+    describe("activity.directionChange between two actors", () => {
+        let diagram: TestDiagram | undefined;
+
+        afterEach(() => {
+            diagram?.cleanup();
+            diagram = undefined;
+        });
+
+        it("keeps the sequence number of an activity reversed between two actors, across undo and redo", async () => {
+            diagram = await createTestDiagram();
+            diagram.client.import(
+                aStory()
+                    .actor("actor_alice", { icon: TEST_ICON_NAMES.person })
+                    .actor("actor_bob", {
+                        icon: TEST_ICON_NAMES.person,
+                        at: { x: 300, y: 0 },
+                    })
+                    .workObject("work_invoice", {
+                        icon: TEST_ICON_NAMES.document,
+                        at: { x: 600, y: 0 },
+                    })
+                    .activity("actor_alice", "actor_bob", {
+                        id: "activity_asks",
+                        number: 1,
+                    })
+                    .activity("actor_bob", "work_invoice", {
+                        id: "activity_writes",
+                        number: 2,
+                    })
+                    .toDocument(TEST_ICON_SET),
+            );
+            const registry =
+                diagram.services.get<ElementRegistry>("elementRegistry");
+            const commandStack =
+                diagram.services.get<CommandStack>("commandStack");
+            const asks = registry.get("activity_asks") as Connection;
+            const writes = registry.get("activity_writes") as Connection;
+            const provider = diagram.services.get<{
+                getContextPadEntries(element: unknown): Record<string, any>;
+            }>("domainStoryContextPadProvider");
+
+            provider
+                .getContextPadEntries(asks)
+                ["changeDirection"].action.click({}, asks);
+
+            expect(asks.source?.id).toBe("actor_bob");
+            expect(numberOf(asks)).toBe(1);
+            expect(numberOf(writes)).toBe(2);
+
+            commandStack.undo();
+
+            expect(asks.source?.id).toBe("actor_alice");
+            expect(numberOf(asks)).toBe(1);
+
+            commandStack.redo();
+
+            expect(asks.source?.id).toBe("actor_bob");
+            expect(numberOf(asks)).toBe(1);
+            expect(numberOf(writes)).toBe(2);
         });
     });
 

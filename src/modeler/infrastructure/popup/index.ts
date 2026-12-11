@@ -3,6 +3,7 @@ import ElementRegistryService from "../../service";
 import { DomainStoryActivityNumbering } from "./DomainStoryActivityNumbering";
 import { DomainStoryNumberingRegistry } from "./DomainStoryNumberingRegistry";
 import { DomainStoryPopupService } from "./DomainStoryPopupService";
+import { SequenceNumberWriter } from "./SequenceNumberWriter";
 
 export default {
     __depends__: [DomainStoryModeling, ElementRegistryService],
@@ -12,6 +13,7 @@ export default {
         "domainStoryNumberingUi",
     ],
     domainStoryNumberingRegistry: ["type", DomainStoryNumberingRegistry],
+    sequenceNumberWriter: ["type", SequenceNumberWriter],
     // `__init__` is required, not optional: a CommandInterceptor only registers
     // its listeners in the constructor, and nothing injects it.
     domainStoryActivityNumbering: ["type", DomainStoryActivityNumbering],

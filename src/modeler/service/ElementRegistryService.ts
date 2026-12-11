@@ -11,6 +11,7 @@ import {
     isWorkObject,
 } from "../../story/domain/elementPredicates";
 import { activitiesFromActors } from "../../story/domain/activityNumbering";
+import { SequencedActivity } from "../../story/domain/activitySequence";
 import { GroupCanvasObject } from "../../story/domain/groupCanvasObject";
 import { UsedIconList } from "../../story/domain/UsedIconList";
 
@@ -61,6 +62,21 @@ export class ElementRegistryService {
 
     getActivitiesFromActors(): ActivityCanvasObject[] {
         return activitiesFromActors(this.getAllActivities());
+    }
+
+    /**
+     * The snapshot `ActivitySequence` decides on, built once per command
+     * (ADR ARC-7). Verbatim: a missing field stays undefined and an invalid
+     * sequence number stays as recorded, because only the domain judges them.
+     */
+    sequencedActivities(): SequencedActivity[] {
+        return this.getAllActivities().map((activity) => ({
+            id: activity.id,
+            sourceType: activity.source?.type,
+            sequenceNumber: activity.businessObject.number,
+            allowsParallelActivities:
+                activity.businessObject.multipleNumberAllowed,
+        }));
     }
 
     getUsedIcons(): UsedIconList {

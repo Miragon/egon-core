@@ -9,7 +9,7 @@ import SchedulerModule from "diagram-js/lib/features/scheduler";
 import DomainStoryElementFactory from "../element-factory";
 import DomainStoryModeling from "../modeling";
 import DomainStoryReplaceMenuProvider from "../replace";
-import DomainStoryPopup from "../popup";
+import DomainStoryUpdateHandler from "../update-handler";
 import DomainStoryIconDictionaryService from "../../../iconSet/service";
 import DomainStoryColorPicker from "../color-picker";
 
@@ -21,8 +21,8 @@ export default {
         DomainStoryElementFactory,
         DomainStoryModeling,
         DomainStoryReplaceMenuProvider,
-        // provides `domainStoryNumberingRegistry`
-        DomainStoryPopup,
+        // registers `activity.directionChange`, which the pad's entry runs
+        DomainStoryUpdateHandler,
         DomainStoryIconDictionaryService,
         DomainStoryColorPicker,
         RulesModule,
