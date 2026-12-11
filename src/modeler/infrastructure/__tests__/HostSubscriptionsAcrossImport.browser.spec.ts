@@ -88,10 +88,18 @@ describe.each(COMMITS)(
             return adapter;
         }
 
-        /** Imports, and lets every delivery the import itself armed run. */
-        async function importAfter(subject: DiagramJsModelerAdapter) {
+        /**
+         * Imports, and lets every delivery the import itself armed run.
+         * `beforeImport` runs once the commit is prepared, whose command
+         * would close a color-picker request opened before it.
+         */
+        async function importAfter(
+            subject: DiagramJsModelerAdapter,
+            beforeImport: () => void = () => {},
+        ) {
             const svg = canvasElement(container!);
             prepareCommit(subject);
+            beforeImport();
             subject.import(story("after", "second"));
             await flush();
             expect(canvasElement(container!) === svg).toBe(
@@ -162,6 +170,25 @@ describe.each(COMMITS)(
 
             expect(subject.cancelColorPicker(requestId)).toBe(true);
 
+            expect(closed.mock.calls).toEqual([[{ requestId }]]);
+        });
+
+        // The request belongs to the story before, so its close reaches the
+        // host only while the host still listens to that session (ADR ARC-6).
+        it("closes the host's color picker for a request of the story before, once", async () => {
+            const subject = mount();
+            const requested = vi.fn();
+            const closed = vi.fn();
+            subject.onColorPickerRequested(requested);
+            subject.onColorPickerClosed(closed);
+
+            await importAfter(subject, () =>
+                requestColorFor(subject, "first_actor"),
+            );
+
+            const { requestId } = requested.mock.calls[0]![0] as {
+                requestId: string;
+            };
             expect(closed.mock.calls).toEqual([[{ requestId }]]);
         });
 

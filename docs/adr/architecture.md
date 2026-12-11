@@ -425,7 +425,13 @@ instance anyway, so clients contaminated each other.
   on the swap they moved inside the promotion, before the import cancelled
   the previous session's color-picker request, while the host's other
   subscriptions moved after it; architecture rule T names announcing a
-  session where it named renewing it
+  session where it named renewing it; 2026-12-11 the host's other
+  subscriptions and the replay follow the announcement too, subscribed at
+  `EditorSessionOwner` where `DiagramJsModelerAdapter` composes them, and
+  the import carries no follower ports any more, because it moved them
+  itself through two ports of its own at the moment it already announced;
+  the color-picker request of the previous session is still cancelled
+  before the announcement, so the host hears it close
 - Enforced by: architecture rule T ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `editorSessionPortContract.ts` (against both session
@@ -498,7 +504,8 @@ as still only when every step succeeded and no command runs. After it:
 1. Subscriptions follow the live event bus, which an import applied in
    place keeps. The import announces the live session for that once, after
    the previous session's work expired, also on a rejection after a
-   change; a swap that fails announces nothing.
+   change; a swap that fails announces nothing. The host's subscriptions
+   and the replay hear the announcement from `EditorSessionOwner`.
 2. Pending deliveries that no longer apply are cancelled.
 3. Public notifications are published.
 4. The suspended label editor or activity popup is reopened, uncommitted,

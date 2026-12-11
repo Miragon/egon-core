@@ -8,7 +8,6 @@ import type {
     SessionColorPicker,
     SessionDrawing,
     SessionExporter,
-    SessionFollower,
     SessionImporter,
     SessionInteraction,
     SessionNotifications,
@@ -453,33 +452,6 @@ export class FakeEditorSessionPort implements EditorSessionPort<
         if (session.disposed) {
             throw new Error(`${session.name} is disposed`);
         }
-    }
-}
-
-/**
- * A `SessionFollower` that records which session it follows, as the host's
- * subscriptions and the replay do.
- */
-export class FakeSessionFollower implements SessionFollower<FakeSession> {
-    private readonly failures = new InjectedFailures<"sessionChanged">();
-    private readonly changes: FakeSession[] = [];
-
-    constructor(public following: FakeSession) {}
-
-    /** The next move throws `error`, once, and the follower stays put. */
-    failNext(error: unknown): void {
-        this.failures.failNext("sessionChanged", error);
-    }
-
-    /** Every session it moved to, in order. */
-    get moves(): readonly FakeSession[] {
-        return [...this.changes];
-    }
-
-    sessionChanged(session: FakeSession): void {
-        this.failures.throwIfArmed("sessionChanged");
-        this.changes.push(session);
-        this.following = session;
     }
 }
 

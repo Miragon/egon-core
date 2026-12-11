@@ -1,4 +1,3 @@
-import type { SessionFollower } from "../../domain/ports/EditorSessionPort";
 import type {
     ReplayStartOptions,
     ReplayState,
@@ -11,7 +10,7 @@ import { ReplayController, replaySessionServices } from "./ReplayController";
  * a new controller that keeps the group setting; a replay that was running
  * is stopped, and the host hears that it stopped.
  */
-export class SessionReplay implements SessionFollower<EditorSession> {
+export class SessionReplay {
     private controller: ReplayController;
 
     constructor(

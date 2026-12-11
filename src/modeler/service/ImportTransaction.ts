@@ -3,7 +3,6 @@ import type { ErrorReporter } from "../domain/ports/ErrorReporter";
 import type {
     EditorSessionPort,
     PreparedStory,
-    SessionFollower,
     SessionSnapshot,
     StillSession,
     Stillness,
@@ -22,8 +21,6 @@ export interface ImportTransactionPorts<
 > {
     readonly sessions: EditorSessionPort<Session, Prepared>;
     readonly pendingExports: PendingExports;
-    readonly hostSubscriptions: SessionFollower<Session>;
-    readonly replay: SessionFollower<Session>;
     readonly errors: ErrorReporter;
 }
 
@@ -306,13 +303,10 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         { suspended }: Stillness<Session>,
     ): void {
         const { previous, prepared } = rehearsed;
-        const { hostSubscriptions, replay } = this.ports;
         // The live session has changed, so every step is guarded on its own:
         // one failure must not skip publishing or disposal (ADR ARC-6).
         this.invalidateWorkOf(previous);
         this.reportFailureOf(() => this.ports.sessions.announce(live));
-        this.reportFailureOf(() => hostSubscriptions.sessionChanged(live));
-        this.reportFailureOf(() => replay.sessionChanged(live));
         // Published once the host listens to the live session, so it
         // hears them before `import()` returns (ADR API-2, ADR DOC-2).
         this.publishCommit(live, prepared.removedConnections);
@@ -333,11 +327,8 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         { suspended }: Stillness<Session>,
     ): never {
         const { previous, candidate } = rehearsed;
-        const { hostSubscriptions, replay } = this.ports;
         if (live !== previous) this.invalidateWorkOf(previous);
         this.reportFailureOf(() => this.ports.sessions.announce(live));
-        this.reportFailureOf(() => hostSubscriptions.sessionChanged(live));
-        this.reportFailureOf(() => replay.sessionChanged(live));
         this.resumeOn(live, suspended);
         this.letGo([previous, candidate], live);
         throw error;

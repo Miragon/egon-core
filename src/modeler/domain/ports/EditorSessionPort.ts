@@ -291,12 +291,3 @@ export interface EditorSessionPort<
     interaction(session: Session): SessionInteraction;
     storyState(session: Session): SessionStoryState;
 }
-
-/**
- * Something bound to the live editor session, such as the host's
- * subscriptions or the replay, that must move when another session becomes
- * the live one.
- */
-export interface SessionFollower<Session> {
-    sessionChanged(session: Session): void;
-}
