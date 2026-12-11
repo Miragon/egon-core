@@ -339,8 +339,9 @@ describe("DomainStoryPopupService", () => {
             expect(element.businessObject.number).toBe(3);
         });
 
-        // `PopupMenu` maps an empty number field to 0; the handler must see "no number".
-        it("submits undefined for an empty number field", async () => {
+        // `PopupMenu` reads an empty field as 0; the handler must see no
+        // sequence number, not a sequence number to cascade from.
+        it("submits null for an empty sequence number field", async () => {
             const { commandStack, container, listeners } = makeSut();
             const element = makeActivity({
                 id: "activity_1",
@@ -355,7 +356,7 @@ describe("DomainStoryPopupService", () => {
 
             expect(commandStack.execute).toHaveBeenCalledWith(
                 "activity.changed",
-                expect.objectContaining({ newNumber: undefined }),
+                expect.objectContaining({ newNumber: null }),
             );
         });
 
@@ -453,7 +454,7 @@ describe("DomainStoryPopupService", () => {
 
             expect(commandStack.execute).toHaveBeenCalledWith(
                 "activity.changed",
-                expect.objectContaining({ newNumber: undefined }),
+                expect.objectContaining({ newNumber: null }),
             );
         });
 

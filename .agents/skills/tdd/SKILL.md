@@ -64,7 +64,7 @@ translation.
    from a group is denied"), not in implementation terms. Run only that spec:
 
     ```bash
-    yarn test src/story/domain/__tests__/activityNumbering.spec.ts
+    yarn test src/story/domain/__tests__/activitySequence.spec.ts
     yarn test:browser src/modeler/infrastructure/__tests__/ModelingCommands.browser.spec.ts
     ```
 
@@ -143,7 +143,7 @@ and `yarn test:mutation:gate`. The flag registry does not exist yet (see
 1. **Mutate the file**, after green or refactor, never after red:
 
     ```bash
-    yarn test:mutation --mutate src/story/domain/activityNumbering.ts
+    yarn test:mutation --mutate src/story/domain/activitySequence.ts
     ```
 
     Runs are incremental locally, typically 20–40 s. Survivors are listed in

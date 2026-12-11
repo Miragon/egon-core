@@ -502,7 +502,12 @@ change the public surface.
   sequence numbers: it alone states that an activity is numbered when it
   starts at an actor, and one writer applies and reverts its changes for
   create, reconnect, reversing the direction and the activity popup, while
-  import repair applies them to the element records
+  import repair applies them to the element records; 2026-12-11 architecture
+  rule M locks that rule to `isNumberedActivity`, and null is the one value
+  for no sequence number in every input and output of the domain
+- Enforced by: architecture rule M (the rule that an activity is numbered
+  when it starts at an actor is written once); the per-file mutation gate
+  ([TST-4](testing.md#tst-4))
 
 **Context.** The domain layers were a functional core of interfaces and free
 functions, and no domain object owned an invariant. An architecture review
@@ -543,7 +548,11 @@ functions to objects that protect an invariant.
   activities and one event, such as a confirmed activity popup, and returns
   the sequence number changes. `SequenceNumberWriter` applies them inside the
   command that asked and reverts them on undo, so no registry beside
-  diagram-js keeps sequence number state.
+  diagram-js keeps sequence number state. Only `isNumberedActivity` asks
+  whether an activity starts at an actor; every other reader asks it or
+  `shownSequenceNumber`. "No sequence number" is null in every input and
+  output of the domain, and undefined only means a field the element record
+  leaves out.
 - **Planned objects:** `ElementType`, `GroupTree`, the label-dictionary
   projection, the icon set inside `IconCatalog`, and `StoryGraph`.
 - **Classes only for invariants.** Pure functions that own no invariant stay

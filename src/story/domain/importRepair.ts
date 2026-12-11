@@ -181,10 +181,7 @@ export function repairSequenceNumbers(
         type: "imported",
     });
     for (const { activityId, after } of changes) {
-        // `null` is how a file says "no sequence number" (ADR DOC-1); the
-        // record type does not name it yet.
-        (activities.get(activityId) as { number: number | null }).number =
-            after;
+        activities.get(activityId)!.number = after;
     }
 
     return elements;

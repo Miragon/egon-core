@@ -46,8 +46,9 @@ export class ActivityChangedHandler implements CommandHandler {
         const element: Element = context.element;
 
         // Before any write: the sequence decides on the activity as it was,
-        // so a label-only edit renumbers nothing (ADR EDT-8). A cleared field
-        // arrives as undefined.
+        // so a label-only edit renumbers nothing (ADR EDT-8). The popup sends
+        // null for a cleared field; a context that leaves `newNumber` out
+        // means the same.
         this.writer.apply(context, element, () =>
             new ActivitySequence(
                 this.elementRegistryService.sequencedActivities(),

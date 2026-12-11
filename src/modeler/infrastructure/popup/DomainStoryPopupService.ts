@@ -5,9 +5,9 @@ import PopupMenu from "../../../shared/infrastructure/ui/PopupMenu";
 import { ActivityCanvasObject } from "../../../story/domain/canvasObject";
 import CommandStack from "diagram-js/lib/command/CommandStack";
 import { changesActivity } from "../../../story/domain/activityEdit";
-import { sequenceNumberFromInput } from "../../../story/domain/sequenceNumber";
 import {
     isNumberedActivity,
+    sequenceNumberFromInput,
     shownSequenceNumber,
 } from "../../../story/domain/activitySequence";
 import Canvas from "diagram-js/lib/core/Canvas";
@@ -251,18 +251,18 @@ export class DomainStoryPopupService {
     private handleUpdate = (
         element: ActivityCanvasObject,
         label: string,
-        number: number | undefined,
+        sequenceNumberField: number | undefined,
         isMultiple: boolean,
     ) => {
-        // `PopupMenu` reports an empty number field as 0; "no number" has to
-        // reach the handler as undefined, not as a number to cascade from.
-        // The field's `min` is only a spinner hint, so a typed number can be
-        // anything and is brought into the sequence-number range here.
-        const newNumber = sequenceNumberFromInput(number);
+        // The one place the field's value becomes a sequence number: an empty
+        // field (0) or a popup without the field reaches the handler as null,
+        // never as a sequence number to cascade from. The field's `min` is
+        // only a spinner hint, so a typed value is brought into range here.
+        const sequenceNumber = sequenceNumberFromInput(sequenceNumberField);
         const businessObject = element.businessObject;
         const edit = {
             label,
-            sequenceNumber: newNumber,
+            sequenceNumber,
             allowsParallelActivities: isMultiple,
         };
         const current = {
@@ -276,7 +276,7 @@ export class DomainStoryPopupService {
             businessObject,
             element,
             newLabel: label,
-            newNumber,
+            newNumber: sequenceNumber,
             newMultipleNumberAllowed: isMultiple,
         });
     };
@@ -323,7 +323,8 @@ export class DomainStoryPopupService {
         const sourceType = element.source?.type;
         return {
             label: name || "",
-            // An empty field reads as 0, as `readInput` does.
+            // No sequence number shows as the field's empty value, 0, which
+            // is what `readInput` reads from an empty field.
             sequenceNumber: isNumberedActivity(sourceType)
                 ? (shownSequenceNumber(sourceType, number) ?? 0)
                 : undefined,
