@@ -610,6 +610,15 @@ describe("createAutocompleteForEdit", () => {
             expect(highlightedOf(second)).toEqual(["Blueberry"]);
             expect(highlightedOf(first)).toEqual([]);
         });
+
+        it("a click on the other box closes only this box's list", () => {
+            const { first, second } = twoBoxesWithSuggestions();
+
+            second.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+            expect(suggestionsOf(first)).toEqual([]);
+            expect(suggestionsOf(second)).toEqual(["Banana", "Blueberry"]);
+        });
     });
 
     describe("session teardown", () => {
