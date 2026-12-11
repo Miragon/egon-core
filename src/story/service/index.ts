@@ -7,6 +7,5 @@ import StoryExportModule from "./exportModule";
  */
 export { DomainStoryImportService } from "./DomainStoryImportService";
 export { DomainStoryExportService } from "./DomainStoryExportService";
-export type { PreparedImport } from "./PreparedImport";
 export { readStoryDocumentText } from "./storyDocumentTextReader";
 export { StoryImportModule, StoryExportModule };

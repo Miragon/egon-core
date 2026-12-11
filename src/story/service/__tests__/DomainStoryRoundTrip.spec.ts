@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseEgn } from "../../domain/egnParser";
-import { repairStoryMetadata } from "../../domain/importRepair";
+import { prepareStoryDocument } from "../../domain/storyDocumentPreparation";
 import { importFixture } from "../../../__tests__/helpers/importFixture";
 import { DomainStoryExportService } from "../DomainStoryExportService";
 import { DomainStoryPropertiesService } from "../../../modeler/service/DomainStoryPropertiesService";
@@ -23,7 +22,11 @@ const noopStyleSheet: IconStyleSheetPort = {
 describe("v4.0.0 open→save round-trip", () => {
     it("preserves title/description/scope and the icon-set name, converges on 4.0.0, and emits no trailer", () => {
         const fixture = importFixture<any>("egn_export_version_4_0_0.json");
-        const { iconSet, domainStory } = parseEgn(fixture);
+        const { iconSet, metadata, elements, connections } =
+            prepareStoryDocument(fixture, () => new Set());
+        const records = [...elements, ...connections].map(
+            ({ record }) => record,
+        );
 
         // --- import side: load the icon set and remember the metadata ---
         const iconDictionaryService = new IconDictionaryService(
@@ -37,7 +40,6 @@ describe("v4.0.0 open→save round-trip", () => {
             iconService.createIconSetConfiguration(iconSet),
         );
 
-        const metadata = repairStoryMetadata(domainStory);
         const properties = new DomainStoryPropertiesService();
         properties.setProperties(
             metadata.title,
@@ -49,7 +51,7 @@ describe("v4.0.0 open→save round-trip", () => {
         // --- export side ---
         const registry = {
             createObjectListForDSTDownload: () =>
-                domainStory.businessObjects.map((businessObject) => ({
+                records.map((businessObject) => ({
                     businessObject,
                 })),
             getUsedIcons: () => ({ actors: [], workObjects: [] }),
@@ -91,7 +93,11 @@ describe("v4.0.0 open→save round-trip", () => {
         const targetId = fixture.domainStory.businessObjects[0].id;
         fixture.domainStory.businessObjects[0].name = rawLabel;
 
-        const { iconSet, domainStory } = parseEgn(fixture);
+        const { iconSet, metadata, elements, connections } =
+            prepareStoryDocument(fixture, () => new Set());
+        const records = [...elements, ...connections].map(
+            ({ record }) => record,
+        );
 
         const iconDictionaryService = new IconDictionaryService(
             noopStyleSheet,
@@ -104,7 +110,6 @@ describe("v4.0.0 open→save round-trip", () => {
             iconService.createIconSetConfiguration(iconSet),
         );
 
-        const metadata = repairStoryMetadata(domainStory);
         const properties = new DomainStoryPropertiesService();
         properties.setProperties(
             metadata.title,
@@ -115,7 +120,7 @@ describe("v4.0.0 open→save round-trip", () => {
 
         const registry = {
             createObjectListForDSTDownload: () =>
-                domainStory.businessObjects.map((businessObject) => ({
+                records.map((businessObject) => ({
                     businessObject,
                 })),
             getUsedIcons: () => ({ actors: [], workObjects: [] }),

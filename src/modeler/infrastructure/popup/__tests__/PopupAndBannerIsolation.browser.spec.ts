@@ -14,7 +14,9 @@ import {
 } from "../../../../__tests__/helpers/storyBuilder";
 import type { DomainStoryDocument } from "../../../../story/domain/DomainStoryDocument";
 import { isActivity } from "../../../../story/domain/elementPredicates";
+import { prepareStoryDocument } from "../../../../story/domain/storyDocumentPreparation";
 import type { DomainStoryImportService } from "../../../../story/service/DomainStoryImportService";
+import type { IconSetImportExportService } from "../../../../iconSet/service";
 
 describe("popup and version banner canvas ownership (browser)", () => {
     let modelers: TestModeler[] = [];
@@ -55,10 +57,18 @@ describe("popup and version banner canvas ownership (browser)", () => {
         const cinema = importFixture<DomainStoryDocument>(
             "egn_cinema_story.egn.json",
         );
-        const importer = modeler.get<DomainStoryImportService>(
-            "domainStoryImportService",
+        const icons = modeler.get<IconSetImportExportService>(
+            "domainStoryIconSetImportExportService",
         );
-        importer.materialize(importer.prepare(JSON.stringify(cinema)));
+        modeler
+            .get<DomainStoryImportService>("domainStoryImportService")
+            .materialize(
+                prepareStoryDocument(
+                    JSON.stringify(cinema),
+                    (documentIconSet) =>
+                        icons.resolvableIconNames(documentIconSet),
+                ),
+            );
     }
 
     it("positions a real popup from the canvas origin under pan and zoom", () => {

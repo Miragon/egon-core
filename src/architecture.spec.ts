@@ -1068,6 +1068,31 @@ describe("architecture", () => {
             ).toEqual([]);
         });
     });
+
+    // ─── N. One order prepares a story document (ADR DOC-2) ─────────────────
+    // The parser, the repair rules and group nesting are the steps of
+    // `prepareStoryDocument`; a second caller would state their order again.
+    // Expecting exactly that one importer also proves the scan resolves.
+    describe("only prepareStoryDocument runs the steps of preparing a story document", () => {
+        const preparation = "src/story/domain/storyDocumentPreparation.ts";
+
+        it.each([
+            "src/story/domain/egnParser",
+            "src/story/domain/importRepair",
+            "src/story/domain/groupNesting",
+        ])("only storyDocumentPreparation.ts imports %s", (step) => {
+            const importers = listSourceFiles().filter((file) =>
+                importedModules(readSource(file)).some(
+                    (specifier) => resolveSpecifier(file, specifier) === step,
+                ),
+            );
+            expect(
+                importers,
+                `call prepareStoryDocument or assertImportable from ` +
+                    `story/domain/storyDocumentPreparation instead (ADR DOC-2)`,
+            ).toEqual([preparation]);
+        });
+    });
 });
 
 /** Rule F targets. Shared infrastructure leaves are for infrastructure only. */
