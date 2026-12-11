@@ -205,7 +205,7 @@ export class DomPurifyIconSanitizer implements IconSanitizerPort {
     }
 
     private sanitizeSvg(source: string, depth: number): string {
-        if (!source || depth > 3 || this.hasUnsafeDeclaration(source)) {
+        if (!source || this.hasUnsafeDeclaration(source)) {
             return INERT_ICON_SVG;
         }
 
