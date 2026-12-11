@@ -5,7 +5,7 @@ import { DomainStoryTextRenderer } from "../../text-renderer/DomainStoryTextRend
 import { DomainStoryModeling } from "../../modeling/DomainStoryModeling";
 import { ElementTypes } from "../../../../story/domain/elementTypes";
 import { getLabel, setLabel } from "../utils";
-import { getBusinessObject, is } from "../../../../shared/infrastructure/util";
+import { is } from "../../../../shared/infrastructure/util";
 
 const NULL_DIMENSIONS = {
     width: 0,
@@ -36,9 +36,7 @@ export class DomainStoryUpdateLabelHandler implements CommandHandler {
         let newBounds = context.newBounds;
 
         if (is(element, ElementTypes.TEXTANNOTATION)) {
-            const bo = getBusinessObject(label);
-
-            const text = bo.name || bo.text;
+            const text = getLabel(label);
 
             if (!text) {
                 return;

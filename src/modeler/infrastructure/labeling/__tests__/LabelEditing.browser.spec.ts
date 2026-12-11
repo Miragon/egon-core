@@ -161,6 +161,24 @@ describe("canvas label editing", () => {
         },
     );
 
+    // An element record may carry a `name` beside an annotation's `text`;
+    // the annotation shows its text, so it is fitted to that alone.
+    it("fits an annotation to its text, not to a name its element record carries", () => {
+        modeler = createTestModeler();
+        const plain = addAnnotation(modeler, { point: { x: 300, y: 310 } });
+        const named = addAnnotation(modeler, { point: { x: 600, y: 310 } });
+        named.businessObject.name =
+            "a name far longer than the text this annotation shows";
+
+        modeler.modeling.updateLabel(plain, "Hi");
+        modeler.modeling.updateLabel(named, "Hi");
+
+        expect({ width: named.width, height: named.height }).toEqual({
+            width: plain.width,
+            height: plain.height,
+        });
+    });
+
     it("edits numbered and response activities through their popup", async () => {
         modeler = createTestModeler();
         const actor = addActor(modeler, { point: { x: 100, y: 120 } });
