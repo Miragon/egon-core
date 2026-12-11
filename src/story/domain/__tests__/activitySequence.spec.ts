@@ -581,6 +581,24 @@ describe("ActivitySequence, when a story document is imported", () => {
         ]);
     });
 
+    it("lets a sequence number above what import accepts be taken again", () => {
+        // Only a full sequence from 1 to 9999 reaches the bound, so only
+        // there does it show that 10000 was never reserved: the activity
+        // that recorded it takes it back as the lowest free one.
+        const valid = Array.from({ length: 9999 }, (_, index) =>
+            fromActor(`valid_${index + 1}`, index + 1),
+        );
+        const sequence = new ActivitySequence([
+            ...valid,
+            fromActor("too-large", 10000),
+            fromActor("missing"),
+        ]);
+
+        expect(sequence.changesFor(imported)).toEqual([
+            { activityId: "missing", before: undefined, after: 10001 },
+        ]);
+    });
+
     it.each([
         { recorded: 1, why: "a sequence number" },
         { recorded: -1, why: "an invalid sequence number" },

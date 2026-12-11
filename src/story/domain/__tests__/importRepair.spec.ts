@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     needsPreV050Repair,
     normalizeIconNameWhitespace,
-    numberActivitiesFromActors,
+    repairSequenceNumbers,
     pruneUnreferencedConnections,
     renameLegacyWorkObjectTypes,
     repairStoryMetadata,
@@ -450,7 +450,7 @@ describe("useLegacyAnnotationNumberAsHeight", () => {
 const numbers = (records: readonly BusinessObject[]) =>
     records.map((record) => (record as { number?: number | null }).number);
 
-describe("numberActivitiesFromActors", () => {
+describe("repairSequenceNumbers", () => {
     it("fills the gaps without renumbering the sequence already in the file", () => {
         const elements = aStory()
             .actor("alice")
@@ -461,7 +461,7 @@ describe("numberActivitiesFromActors", () => {
             .activity("alice", "invoice", { number: null })
             .build();
 
-        numberActivitiesFromActors(elements);
+        repairSequenceNumbers(elements);
 
         // 1 and 3 are reserved first, so the unnumbered activities take 2,
         // then 4.
@@ -475,7 +475,7 @@ describe("numberActivitiesFromActors", () => {
             .activity("invoice", "alice")
             .build();
 
-        numberActivitiesFromActors(elements);
+        repairSequenceNumbers(elements);
 
         expect(elements[2]).not.toHaveProperty("number");
     });
@@ -494,7 +494,7 @@ describe("numberActivitiesFromActors", () => {
             .activity("invoice", "alice", { number: 2 })
             .build();
 
-        numberActivitiesFromActors(elements);
+        repairSequenceNumbers(elements);
 
         expect(numbers(elements)).toEqual([
             undefined,
@@ -517,7 +517,7 @@ describe("numberActivitiesFromActors", () => {
             "gone",
         );
 
-        numberActivitiesFromActors(elements);
+        repairSequenceNumbers(elements);
 
         expect(elements[1]).not.toHaveProperty("number");
     });
@@ -539,7 +539,7 @@ describe("numberActivitiesFromActors", () => {
                 .activity("alice", "invoice", { number: 3 })
                 .build();
 
-            numberActivitiesFromActors(elements);
+            repairSequenceNumbers(elements);
 
             expect(numbers(elements)).toEqual([undefined, undefined, 1, 2, 3]);
         },
@@ -553,7 +553,7 @@ describe("numberActivitiesFromActors", () => {
             .activity("alice", "invoice")
             .build();
 
-        numberActivitiesFromActors(elements);
+        repairSequenceNumbers(elements);
 
         expect(numbers(elements)).toEqual([undefined, undefined, 1, 2]);
     });
@@ -565,7 +565,7 @@ describe("numberActivitiesFromActors", () => {
             .activity("invoice", "alice", { number: -1 })
             .build();
 
-        numberActivitiesFromActors(elements);
+        repairSequenceNumbers(elements);
 
         expect(numbers(elements)).toEqual([undefined, undefined, null]);
     });
@@ -578,7 +578,7 @@ describe("numberActivitiesFromActors", () => {
             .activity("alice", "invoice")
             .build();
 
-        numberActivitiesFromActors(elements);
+        repairSequenceNumbers(elements);
 
         expect(numbers(elements)).toEqual([undefined, undefined, 1, 2]);
     });
