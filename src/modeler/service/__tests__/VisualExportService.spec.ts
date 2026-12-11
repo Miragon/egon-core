@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { aStory } from "../../../__tests__/builders/aStory";
 import { FakeEditorSessionPort } from "../../../__tests__/fakes/FakeEditorSessionPort";
 import { FakeVisualRenderingPort } from "../../../__tests__/fakes/FakeVisualRenderingPort";
+import { HostIconRegistrations } from "../../../iconSet/domain/HostIconRegistrations";
 import type { CancellationSignal } from "../../domain/export/VisualExport";
 import { VisualExportService } from "../VisualExportService";
 
@@ -38,8 +39,10 @@ class HostSignal implements CancellationSignal {
 function setup() {
     const sessions = new FakeEditorSessionPort();
     const live = sessions.active();
-    const importer = sessions.importer(live);
-    importer.materialize(importer.prepare(story("live story")));
+    sessions.drawInPlace(sessions.holdStill(live).still!, {
+        story: sessions.importer(live).prepare(story("live story")),
+        hostRegistrations: HostIconRegistrations.none(),
+    });
     live.iconCatalog.registerByHost("Kept", "<kept/>");
     const rendering = new FakeVisualRenderingPort();
     const exports = new VisualExportService(sessions, rendering);

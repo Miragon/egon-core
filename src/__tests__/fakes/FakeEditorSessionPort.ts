@@ -151,9 +151,13 @@ export class FakeSession {
  *   every used icon not in it, with its artwork from the session's icon
  *   catalog (ADR ICO-4);
  * - promoting returns the session that was active;
- * - clearing a session empties its story, retires its open color-picker
- *   request and keeps its view, so it draws a story again; only the active session can be renewed, and it
- *   stays active (ADR ARC-8);
+ * - drawing into a session in place clears it first: it empties its story
+ *   and retires its open color-picker request, then takes the host's
+ *   registrations, draws the story and shows the view it is given, or
+ *   keeps its own; a drawing that fails leaves the session as it was,
+ *   cleared or partly drawn, and it draws in place again (ADR ARC-8);
+ * - only the active session can be renewed, and it stays active
+ *   (ADR ARC-8);
  * - drawing a story records the version its document states, while an
  *   export writes the current version (ADR DOC-1);
  * - a suspended interaction reopens only on the element with the same id:
@@ -166,24 +170,16 @@ export class FakeSession {
  *   handed out as still (ADR ARC-8).
  * It is stricter than the real port on purpose, so a service that misuses
  * sessions fails its unit spec instead of leaking a canvas:
- * - a story is drawn only into a session that shows nothing yet, or
- *   nothing since it was cleared, because the real port would draw it
- *   over the story the session shows;
- * - the host's registrations are restored only into such a session too,
- *   because the real port would strip the artwork of the story it still
- *   shows from that session's catalog and stylesheet;
  * - only a candidate that is neither disposed nor active can be promoted,
  *   and only a session that is not active can be disposed, once;
- * - a disposed session refuses every change;
- * - a session is cleared only once its interaction is suspended and its
- *   held gesture cancelled, as ADR ARC-8 orders, because the real port
- *   would go on dragging elements the clear removed, and only while no
- *   command runs in it, whose rest would act on the emptied session.
+ * - a disposed session refuses every change.
  * A step armed with `failNext` throws before it changes anything; armed
  * again, it throws once more. A hook set with `beforeNext` runs before that
  * throw. The steps of holding a session still are `cancelGesture`,
  * `suspendInteraction` and `readCommandStack`; their throw is handed back
- * among its failures.
+ * among its failures. The steps of drawing in place are `clear`,
+ * `restoreIconCatalog` and `materialize`, so a failure at each leaves the
+ * session as it was, cleared, or cleared with the host's registrations.
  */
 export class FakeEditorSessionPort implements EditorSessionPort<
     FakeSession,
@@ -304,26 +300,23 @@ export class FakeEditorSessionPort implements EditorSessionPort<
         };
     }
 
-    clear(session: FakeSession): void {
+    drawInPlace(
+        { session }: StillSession<FakeSession>,
+        {
+            story,
+            hostRegistrations,
+            viewport,
+        }: SessionDrawing<PreparedStoryDocument>,
+    ): void {
         this.enter("clear");
         this.requireUsable(session);
-        if (session.commandRunning) {
-            throw new Error(
-                `${session.name} runs a command and cannot be cleared`,
-            );
-        }
-        if (session.heldGesture) {
-            throw new Error(
-                `${session.name} holds a gesture and cannot be cleared`,
-            );
-        }
-        if (session.openInteraction) {
-            throw new Error(
-                `${session.name} has an open interaction and cannot be cleared`,
-            );
-        }
         session.story = undefined;
         session.openColorRequest = undefined;
+        this.enter("restoreIconCatalog");
+        session.iconCatalog = new IconCatalog(hostRegistrations);
+        this.enter("materialize");
+        draw(session, story);
+        if (viewport) show(session, viewport);
     }
 
     renew(session: FakeSession): void {
@@ -346,14 +339,6 @@ export class FakeEditorSessionPort implements EditorSessionPort<
                 return prepareStoryDocument(document, (documentIconSet) =>
                     host.resolvableIconNames(toIconSet(documentIconSet)),
                 );
-            },
-            materialize: (prepared) => {
-                this.enter("materialize");
-                this.requireUsable(session);
-                if (session.story) {
-                    throw new Error(`${session.name} already shows a story`);
-                }
-                draw(session, prepared);
             },
         };
     }
@@ -389,16 +374,6 @@ export class FakeEditorSessionPort implements EditorSessionPort<
             readHostRegistrations: () => {
                 this.enter("readIconCatalog");
                 return session.iconCatalog.hostRegistrations();
-            },
-            restoreHostRegistrations: (registrations) => {
-                this.enter("restoreIconCatalog");
-                this.requireUsable(session);
-                if (session.story) {
-                    throw new Error(
-                        `${session.name} shows a story and cannot take the host's registrations`,
-                    );
-                }
-                session.iconCatalog = new IconCatalog(registrations);
             },
         };
     }

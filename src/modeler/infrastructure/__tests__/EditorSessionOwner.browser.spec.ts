@@ -9,6 +9,7 @@ import {
     type TestDiagram,
 } from "../../../__tests__/helpers/createTestDiagram";
 import { swapOnNextImport } from "../../../__tests__/helpers/swapOnNextImport";
+import { HostIconRegistrations } from "../../../iconSet/domain/HostIconRegistrations";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import { DiagramJsEditorSessions } from "../DiagramJsEditorSessions";
 import { EditorSessionOwner, type EditorSession } from "../EditorSessionOwner";
@@ -96,9 +97,10 @@ describe("EditorSessionOwner promoting a candidate", () => {
         const port = new DiagramJsEditorSessions(owner);
         const live = port.active();
         const draw = (session: EditorSession, document: DomainStoryDocument) =>
-            port
-                .importer(session)
-                .materialize(port.importer(session).prepare(document));
+            port.drawInPlace(port.holdStill(session).still!, {
+                story: port.importer(session).prepare(document),
+                hostRegistrations: HostIconRegistrations.none(),
+            });
         draw(live, story("before", "first"));
         const candidate = owner.createCandidate();
         unpromoted = candidate;
