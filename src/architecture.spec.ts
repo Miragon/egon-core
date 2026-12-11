@@ -595,8 +595,6 @@ const GLOBAL_DOCUMENT_LOOKUP_RATCHET: FrozenSites = {};
 
 /** `file → package`; `EgonClient`'s didi types are rule D's exception, not an offender. */
 const SERVICE_PACKAGE_IMPORT_RATCHET: readonly string[] = [
-    "src/labelDictionary/service/LabelDictionaryService.ts → diagram-js/lib/command/CommandStack",
-    "src/labelDictionary/service/index.ts → diagram-js/lib/command",
     "src/story/service/DomainStoryImportService.ts → diagram-js/lib/core/Canvas",
     "src/story/service/DomainStoryImportService.ts → diagram-js/lib/core/ElementFactory",
     "src/story/service/DomainStoryImportService.ts → diagram-js/lib/core/ElementRegistry",
