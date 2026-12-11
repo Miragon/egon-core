@@ -334,5 +334,89 @@ describe("LabelDictionaryService", () => {
             ).toEqual([]);
             expect(commandStack.execute).not.toHaveBeenCalled();
         });
+
+        it('never reaches an activity or a work object without a label when renaming "undefined"', () => {
+            const { service, commandStack } = makeSut([
+                activity(undefined),
+                workObject("Doc", undefined),
+            ]);
+
+            expect(
+                service.renameLabels([
+                    {
+                        category: "activity",
+                        originalName: "undefined",
+                        name: "x",
+                    },
+                    {
+                        category: "workObject",
+                        originalName: "undefined",
+                        name: "x",
+                    },
+                ]),
+            ).toEqual([]);
+            expect(commandStack.execute).not.toHaveBeenCalled();
+        });
+
+        it('never reaches an element whose label is null when renaming "null"', () => {
+            const unlabeled = activity();
+            unlabeled.businessObject.name = null as unknown as string;
+            const { service, commandStack } = makeSut([unlabeled]);
+
+            expect(
+                service.renameLabels([
+                    {
+                        category: "activity",
+                        originalName: "null",
+                        name: "x",
+                    },
+                ]),
+            ).toEqual([]);
+            expect(commandStack.execute).not.toHaveBeenCalled();
+        });
+
+        it('renames an element whose label is the text "undefined"', () => {
+            const labeled = activity("undefined");
+            labeled.id = "a";
+            const unlabeled = activity(undefined);
+            unlabeled.id = "b";
+            const { service, commandStack } = makeSut([labeled, unlabeled]);
+
+            expect(
+                service.renameLabels([
+                    {
+                        category: "activity",
+                        originalName: "undefined",
+                        name: "x",
+                    },
+                ]),
+            ).toEqual(["a"]);
+            expect(commandStack.execute).toHaveBeenCalledWith(
+                "labels.renameBatch",
+                { updates: [{ element: labeled, name: "x" }] },
+            );
+        });
+
+        it("renames an element whose label is empty, but not one without a label", () => {
+            const empty = workObject("Doc", "");
+            empty.id = "w";
+            const unlabeled = workObject("Doc", undefined);
+            unlabeled.id = "u";
+            const { service, commandStack } = makeSut([empty, unlabeled]);
+
+            expect(
+                service.renameLabels([
+                    {
+                        category: "workObject",
+                        originalName: "",
+                        name: "invoice",
+                    },
+                ]),
+            ).toEqual(["w"]);
+            expect(commandStack.execute).toHaveBeenCalledWith(
+                "labels.renameBatch",
+                { updates: [{ element: empty, name: "invoice" }] },
+            );
+        });
     });
 });
