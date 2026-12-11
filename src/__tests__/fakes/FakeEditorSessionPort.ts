@@ -5,17 +5,17 @@ import {
 import type {
     EditorSessionPort,
     SessionColorPicker,
-    SessionCommandStack,
     SessionDrawing,
     SessionExporter,
     SessionFollower,
-    SessionGesture,
     SessionIconCatalog,
     SessionImporter,
     SessionInteraction,
     SessionNotifications,
     SessionStoryState,
     SessionViewport,
+    StillSession,
+    Stillness,
     SuspendedInteraction,
 } from "../../modeler/domain/ports/EditorSessionPort";
 import { IconCatalog } from "../../iconSet/domain/IconCatalog";
@@ -158,7 +158,12 @@ export class FakeSession {
  *   export writes the current version (ADR DOC-1);
  * - a suspended interaction reopens only on the element with the same id:
  *   a label editor on an element that is no connection, an activity popup
- *   on an activity (ADR EDT-7).
+ *   on an activity (ADR EDT-7);
+ * - holding a session still cancels its held gesture, then suspends its
+ *   interaction, then, when both succeeded, checks for a running command;
+ *   a step that throws does not throw out of it but is handed back, and
+ *   only a session whose every step succeeded with no command running is
+ *   handed out as still (ADR ARC-8).
  * It is stricter than the real port on purpose, so a service that misuses
  * sessions fails its unit spec instead of leaking a canvas:
  * - a story is drawn only into a session that shows nothing yet, or
@@ -176,7 +181,9 @@ export class FakeSession {
  *   command runs in it, whose rest would act on the emptied session.
  * A step armed with `failNext` throws before it changes anything; armed
  * again, it throws once more. A hook set with `beforeNext` runs before that
- * throw.
+ * throw. The steps of holding a session still are `cancelGesture`,
+ * `suspendInteraction` and `readCommandStack`; their throw is handed back
+ * among its failures.
  */
 export class FakeEditorSessionPort implements EditorSessionPort<
     FakeSession,
@@ -260,6 +267,41 @@ export class FakeEditorSessionPort implements EditorSessionPort<
             throw new Error(`${session.name} is already disposed`);
         }
         session.disposed = true;
+    }
+
+    holdStill(session: FakeSession): Stillness<FakeSession> {
+        const failures: unknown[] = [];
+        const attempt = (step: () => void): boolean => {
+            try {
+                step();
+                return true;
+            } catch (failure) {
+                failures.push(failure);
+                return false;
+            }
+        };
+        const cancelled = attempt(() => {
+            this.enter("cancelGesture");
+            session.heldGesture = false;
+        });
+        let suspended: SuspendedInteraction | undefined;
+        const suspendedAll = attempt(() => {
+            this.enter("suspendInteraction");
+            suspended = session.openInteraction;
+            session.openInteraction = undefined;
+        });
+        const checked =
+            cancelled &&
+            suspendedAll &&
+            attempt(() => this.enter("readCommandStack"));
+        return {
+            suspended,
+            still:
+                checked && !session.commandRunning
+                    ? ({ session } as StillSession<FakeSession>)
+                    : undefined,
+            failures,
+        };
     }
 
     clear(session: FakeSession): void {
@@ -403,12 +445,6 @@ export class FakeEditorSessionPort implements EditorSessionPort<
 
     interaction(session: FakeSession): SessionInteraction {
         return {
-            suspend: () => {
-                this.enter("suspendInteraction");
-                const suspended = session.openInteraction;
-                session.openInteraction = undefined;
-                return suspended;
-            },
             resume: (interaction) => {
                 this.enter("resumeInteraction");
                 this.requireUsable(session);
@@ -423,15 +459,6 @@ export class FakeEditorSessionPort implements EditorSessionPort<
         };
     }
 
-    gesture(session: FakeSession): SessionGesture {
-        return {
-            cancelHeld: () => {
-                this.enter("cancelGesture");
-                session.heldGesture = false;
-            },
-        };
-    }
-
     storyState(session: FakeSession): SessionStoryState {
         return {
             read: () => {
@@ -442,15 +469,6 @@ export class FakeEditorSessionPort implements EditorSessionPort<
                 this.enter("restoreStoryState");
                 this.requireUsable(session);
                 session.importedVersion = importedVersion;
-            },
-        };
-    }
-
-    commandStack(session: FakeSession): SessionCommandStack {
-        return {
-            isRunning: () => {
-                this.enter("readCommandStack");
-                return session.commandRunning;
             },
         };
     }

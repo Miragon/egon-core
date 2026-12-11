@@ -14,10 +14,10 @@ import { Dictionary } from "../../../story/domain/dictionary";
 import type {
     SessionColorPicker,
     SessionDrawing,
-    SessionGesture,
     SessionImporter,
     SessionInteraction,
     SessionNotifications,
+    Stillness,
     SuspendedInteraction,
 } from "../../domain/ports/EditorSessionPort";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
@@ -148,24 +148,15 @@ class JournalingSessionPort extends FakeEditorSessionPort {
         };
     }
 
-    override gesture(session: FakeSession): SessionGesture {
-        const gesture = super.gesture(session);
-        return {
-            cancelHeld: () => {
-                gesture.cancelHeld();
-                this.journal.push(`cancel gesture in ${session.name}`);
-            },
-        };
+    override holdStill(session: FakeSession): Stillness<FakeSession> {
+        const stillness = super.holdStill(session);
+        this.journal.push(`hold ${session.name} still`);
+        return stillness;
     }
 
     override interaction(session: FakeSession): SessionInteraction {
         const interaction = super.interaction(session);
         return {
-            suspend: () => {
-                const suspended = interaction.suspend();
-                this.journal.push(`suspend interaction in ${session.name}`);
-                return suspended;
-            },
             resume: (suspended) => {
                 interaction.resume(suspended);
                 this.journal.push(`resume interaction in ${session.name}`);
@@ -359,8 +350,7 @@ function failAfterRehearsal(
 const COMMIT_JOURNAL: Record<Path, readonly string[]> = {
     "applied in place": [
         "draw in session_2",
-        "cancel gesture in session_1",
-        "suspend interaction in session_1",
+        "hold session_1 still",
         "clear session_1",
         "draw in session_1",
         "renew session_1",
@@ -375,8 +365,7 @@ const COMMIT_JOURNAL: Record<Path, readonly string[]> = {
     ],
     "that takes the swap": [
         "draw in session_2",
-        "cancel gesture in session_1",
-        "suspend interaction in session_1",
+        "hold session_1 still",
         "promote session_2",
         "abort pending exports",
         "cancel color picker in session_1",
@@ -404,7 +393,7 @@ describe("ImportTransaction", () => {
     describe.each<Path>(["applied in place", "that takes the swap"])(
         "a committed import %s",
         (path) => {
-            it("cancels the held gesture and suspends the interaction after the rehearsal and before the promotion, then invalidates, moves, publishes, reopens and disposes, in this order", () => {
+            it("holds the live session still after the rehearsal and before the promotion, then invalidates, moves, publishes, reopens and disposes, in this order", () => {
                 const { journal, transaction } = setupFor(path);
 
                 transaction.run(story("imported"));
@@ -783,8 +772,7 @@ describe("ImportTransaction", () => {
 
             expect(journal).toEqual([
                 "draw in session_2",
-                "cancel gesture in session_1",
-                "suspend interaction in session_1",
+                "hold session_1 still",
                 "resume interaction in session_1",
                 "dispose session_2",
             ]);
@@ -930,8 +918,7 @@ describe("ImportTransaction", () => {
 
             expect(journal).toEqual([
                 "draw in session_2",
-                "cancel gesture in session_1",
-                "suspend interaction in session_1",
+                "hold session_1 still",
                 "clear session_1",
                 "clear session_1",
                 "draw in session_1",
@@ -984,8 +971,7 @@ describe("ImportTransaction", () => {
             const [, candidate, rebuilt] = sessions.sessions;
             expect(journal).toEqual([
                 "draw in session_2",
-                "cancel gesture in session_1",
-                "suspend interaction in session_1",
+                "hold session_1 still",
                 "clear session_1",
                 "clear session_1",
                 "draw in session_3",

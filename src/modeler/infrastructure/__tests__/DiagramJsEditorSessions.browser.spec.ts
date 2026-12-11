@@ -11,12 +11,43 @@ import type { Shape } from "diagram-js/lib/model/Types";
 
 import { describeEditorSessionPortContract } from "../../../__tests__/fakes/editorSessionPortContract";
 import { aStory } from "../../../__tests__/builders/aStory";
-import { clientPointOf, pressOn } from "../../../__tests__/helpers/pointer";
+import {
+    centreOf,
+    clientPointOf,
+    pressOn,
+} from "../../../__tests__/helpers/pointer";
 import { HostIconRegistrations } from "../../../iconSet/domain/HostIconRegistrations";
 import { isBackground } from "../../../story/domain/elementPredicates";
 import type { ColorPickerCoordinator } from "../color-picker/ColorPickerCoordinator";
 import { DiagramJsEditorSessions } from "../DiagramJsEditorSessions";
 import { EditorSessionOwner, type EditorSession } from "../EditorSessionOwner";
+import type { GestureTracker } from "../gesture/GestureTracker";
+import type { DomainStoryInteractions } from "../interaction/DomainStoryInteractions";
+
+/** Further than Dragging's threshold of 5 px. */
+const PAST_DRAG_THRESHOLD = 40;
+
+/**
+ * Makes the next read of diagram-js's execution state throw, the state the
+ * command check reads (ADR ARC-8); later reads find it as it was.
+ */
+function failNextReadOfExecution(
+    commandStack: CommandStack,
+    failure: Error,
+): void {
+    const execution: unknown = Reflect.get(commandStack, "_currentExecution");
+    Object.defineProperty(commandStack, "_currentExecution", {
+        configurable: true,
+        get: () => {
+            Object.defineProperty(commandStack, "_currentExecution", {
+                configurable: true,
+                writable: true,
+                value: execution,
+            });
+            throw failure;
+        },
+    });
+}
 
 // Browser tier: drawing a story into a session makes the canvas run (ADR TST-2).
 describeEditorSessionPortContract("DiagramJsEditorSessions", () => {
@@ -25,6 +56,7 @@ describeEditorSessionPortContract("DiagramJsEditorSessions", () => {
     container.style.height = "600px";
     document.body.appendChild(container);
     const owner = new EditorSessionOwner(container, "800px", "600px");
+    let commands = 0;
     const renewals: EditorSession[] = [];
     owner.onRenewal((session) => renewals.push(session));
     const openRequests = new Map<EditorSession, Set<string>>();
@@ -62,15 +94,62 @@ describeEditorSessionPortContract("DiagramJsEditorSessions", () => {
         // own, which its disposal removes.
         sessionsBesideActive: () =>
             document.querySelectorAll("[data-egon-import-candidate]").length,
+        holdGesture: (session) => {
+            const hit = session.diagram
+                .get<ElementRegistry>("elementRegistry")
+                .getGraphics("actor_alice")
+                .querySelector(".djs-hit")!;
+            const at = centreOf(hit);
+            pressOn(hit, at).moveTo({
+                clientX: at.clientX + PAST_DRAG_THRESHOLD,
+                clientY: at.clientY + PAST_DRAG_THRESHOLD,
+            });
+        },
+        holdsGesture: (session) =>
+            session.diagram
+                .get<GestureTracker>("gestureTracker")
+                .isGestureRunning(),
+        whileCommandRuns: (session, during) => {
+            const commandStack =
+                session.diagram.get<CommandStack>("commandStack");
+            commandStack.register(`contract.during.${++commands}`, {
+                execute: () => {
+                    during();
+                    return [];
+                },
+                revert: () => [],
+            });
+            commandStack.execute(`contract.during.${commands}`, {});
+        },
+        failNextHoldStep: (session, step, failure) => {
+            const fail = () => {
+                throw failure;
+            };
+            if (step === "cancelGesture") {
+                vi.spyOn(
+                    session.diagram.get<GestureTracker>("gestureTracker"),
+                    "cancelHeld",
+                ).mockImplementationOnce(fail);
+            } else if (step === "suspendInteraction") {
+                vi.spyOn(
+                    session.diagram.get<DomainStoryInteractions>(
+                        "domainStoryInteractions",
+                    ),
+                    "suspend",
+                ).mockImplementationOnce(fail);
+            } else {
+                failNextReadOfExecution(
+                    session.diagram.get<CommandStack>("commandStack"),
+                    failure,
+                );
+            }
+        },
         cleanup: () => {
             owner.destroy();
             container.remove();
         },
     };
 });
-
-/** Further than Dragging's threshold of 5 px. */
-const PAST_DRAG_THRESHOLD = 40;
 
 const STORY = aStory()
     .titled("in place")
@@ -248,7 +327,7 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
         const dragging = live.diagram.get<Dragging>("dragging");
         expect(dragging.context()).not.toBeNull();
 
-        port.gesture(live).cancelHeld();
+        port.holdStill(live);
         pointer.release();
 
         expect(dragging.context()).toBeNull();
@@ -286,17 +365,17 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
         expect(container!.textContent).not.toContain("Version");
     });
 
-    it("reports the command that runs to a listener inside it, and none once it ended", () => {
+    it("holds a session still for a listener inside a command only once the command ended", () => {
         const { port, live } = begin();
         const seen: boolean[] = [];
         live.eventBus.on("shape.remove", () => {
-            seen.push(port.commandStack(live).isRunning());
+            seen.push(port.holdStill(live).still !== undefined);
         });
 
         live.diagram.get<Modeling>("modeling").removeShape(actorOf(live));
 
-        expect(seen).toEqual([true]);
-        expect(port.commandStack(live).isRunning()).toBe(false);
+        expect(seen).toEqual([false]);
+        expect(port.holdStill(live).still?.session).toBe(live);
     });
 
     it("renews the active session for every listener, and for none that stopped listening", () => {

@@ -123,12 +123,6 @@ export type SuspendedInteraction =
 /** The label editor or activity popup open in one editor session (ADR EDT-7). */
 export interface SessionInteraction {
     /**
-     * Closes the open interaction without committing it and hands back its
-     * input; `undefined` when none is open.
-     */
-    suspend(): SuspendedInteraction | undefined;
-
-    /**
      * Reopens a suspended interaction on the element with the same id, with
      * the input the user changed and the element's current values for the
      * rest (`reopenInput`), focused, with the caret or selection where the
@@ -151,19 +145,6 @@ export interface SessionNotifications {
 }
 
 /**
- * The gesture the user holds in one editor session: a drag or a placement
- * that follows the pointer (ADR ARC-8).
- */
-export interface SessionGesture {
-    /**
-     * Cancels the held gesture without restoring the selection from before
-     * it, also a press that has not reached the drag threshold yet. A pan
-     * and an armed tool are not gestures and go on.
-     */
-    cancelHeld(): void;
-}
-
-/**
  * What drawing a story again from its export would change but must not
  * (ADR ARC-8).
  */
@@ -183,19 +164,39 @@ export interface SessionStoryState {
     restore(state: StoryState): void;
 }
 
-/** The diagram-js command stack of one editor session. */
-export interface SessionCommandStack {
-    /**
-     * Whether a command, an undo or a redo runs in the session right now. An
-     * import requested then is not applied in place (ADR ARC-8).
-     */
-    isRunning(): boolean;
-}
-
 /** The color-picker request open in one editor session (ADR EDT-2). */
 export interface SessionColorPicker {
     /** Retires the open request, if any; its provider is dismissed. */
     cancelActive(): void;
+}
+
+/** Only `holdStill` hands out a `StillSession`. */
+export declare const heldStill: unique symbol;
+
+/**
+ * A session whose held gesture was cancelled and whose open interaction was
+ * suspended, and in which no command runs, so that it may be cleared
+ * (ADR ARC-8).
+ */
+export interface StillSession<Session> {
+    readonly session: Session;
+    readonly [heldStill]: true;
+}
+
+/** What holding a session still did. */
+export interface Stillness<Session> {
+    /**
+     * The interaction the user had open, closed without committing it;
+     * `undefined` when none was open or it could not be suspended.
+     */
+    readonly suspended: SuspendedInteraction | undefined;
+    /**
+     * `undefined` when a step failed or a command runs: the session must
+     * not be cleared, and an import takes the swap (ADR ARC-8).
+     */
+    readonly still: StillSession<Session> | undefined;
+    /** What the steps threw, in order, for the caller to report. */
+    readonly failures: readonly unknown[];
 }
 
 /** What a new editor session is drawn from. */
@@ -246,6 +247,18 @@ export interface EditorSessionPort<
     dispose(session: Session): void;
 
     /**
+     * Stops what the user does in a session before it may be cleared
+     * (ADR ARC-8): cancels the held gesture, also a press that has not
+     * reached the drag threshold yet, without restoring the selection from
+     * before it, while a pan and an armed tool go on; then suspends the open
+     * interaction without committing it (ADR EDT-7); then, when both
+     * succeeded, checks that no command, undo or redo runs. A gesture
+     * that cannot be cancelled does not keep the interaction open. Never
+     * throws.
+     */
+    holdStill(session: Session): Stillness<Session>;
+
+    /**
      * Empties a session so that it shows nothing and can draw a story again
      * (ADR ARC-8). Its canvas element, its services and its view stay, and
      * its undo history is emptied without announcing a change of it. It also
@@ -270,9 +283,7 @@ export interface EditorSessionPort<
     notifications(session: Session): SessionNotifications;
     colorPicker(session: Session): SessionColorPicker;
     interaction(session: Session): SessionInteraction;
-    gesture(session: Session): SessionGesture;
     storyState(session: Session): SessionStoryState;
-    commandStack(session: Session): SessionCommandStack;
 }
 
 /**

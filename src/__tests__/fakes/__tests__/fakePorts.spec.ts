@@ -414,12 +414,11 @@ describe("FakeEditorSessionPort", () => {
         expect(() => port.clear(session)).toThrow(
             "session_1 holds a gesture and cannot be cleared",
         );
-        port.gesture(session).cancelHeld();
-        expect(session.heldGesture).toBe(false);
+        session.heldGesture = false;
         expect(() => port.clear(session)).toThrow(
             "session_1 has an open interaction and cannot be cleared",
         );
-        port.interaction(session).suspend();
+        port.holdStill(session);
         port.clear(session);
         expect(session.story).toBeUndefined();
     });
@@ -439,20 +438,17 @@ describe("FakeEditorSessionPort", () => {
     it.each<[FakeSessionStep, (port: FakeEditorSessionPort) => void]>([
         ["clear", (port) => port.clear(port.active())],
         ["renew", (port) => port.renew(port.active())],
-        ["cancelGesture", (port) => port.gesture(port.active()).cancelHeld()],
     ])("fails an armed %s once, before it changes anything", (step, call) => {
         const port = new FakeEditorSessionPort();
         const session = port.active();
         const importer = port.importer(session);
         importer.materialize(importer.prepare(document()));
-        session.heldGesture = step === "cancelGesture";
         const failure = new Error("injected");
         port.failNext(step, failure);
 
         expect(() => call(port)).toThrow(failure);
 
         expect(session.story?.domainStory.title).toBe("story");
-        expect(session.heldGesture).toBe(step === "cancelGesture");
         expect(port.renewals).toEqual([]);
     });
 
@@ -503,10 +499,10 @@ describe("FakeEditorSessionPort", () => {
             let runs = 0;
             port.beforeNext("cancelGesture", () => runs++);
 
-            port.interaction(session).suspend();
+            port.storyState(session).read();
             expect(runs).toBe(0);
-            port.gesture(session).cancelHeld();
-            port.gesture(session).cancelHeld();
+            port.holdStill(session);
+            port.holdStill(session);
 
             expect(runs).toBe(1);
         });
@@ -520,7 +516,7 @@ describe("FakeEditorSessionPort", () => {
                 seen.push(session.heldGesture),
             );
 
-            port.gesture(session).cancelHeld();
+            port.holdStill(session);
 
             expect(seen).toEqual([true]);
             expect(session.heldGesture).toBe(false);
@@ -534,7 +530,7 @@ describe("FakeEditorSessionPort", () => {
             port.failNext("cancelGesture", failure);
             port.beforeNext("cancelGesture", () => runs++);
 
-            expect(() => port.gesture(session).cancelHeld()).toThrow(failure);
+            expect(port.holdStill(session).failures).toEqual([failure]);
 
             expect(runs).toBe(1);
         });
@@ -549,7 +545,7 @@ describe("FakeEditorSessionPort", () => {
             );
 
             storyState.restore({ importedVersion: "3.0.0" });
-            port.gesture(session).cancelHeld();
+            port.holdStill(session);
 
             expect(() =>
                 storyState.restore({ importedVersion: "2.0.0" }),
@@ -565,7 +561,7 @@ describe("FakeEditorSessionPort", () => {
         importer.materialize(importer.prepare(document()));
         session.commandRunning = true;
 
-        expect(port.commandStack(session).isRunning()).toBe(true);
+        expect(port.holdStill(session).still).toBeUndefined();
         expect(() => port.clear(session)).toThrow(
             "session_1 runs a command and cannot be cleared",
         );
@@ -587,6 +583,20 @@ describeEditorSessionPortContract("FakeEditorSessionPort", () => {
             port.sessions.filter(
                 (session) => session !== port.active() && !session.disposed,
             ).length,
+        holdGesture: (session) => {
+            session.heldGesture = true;
+        },
+        holdsGesture: (session) => session.heldGesture,
+        whileCommandRuns: (session, during) => {
+            session.commandRunning = true;
+            try {
+                during();
+            } finally {
+                session.commandRunning = false;
+            }
+        },
+        failNextHoldStep: (_session, step, failure) =>
+            port.failNext(step, failure),
         cleanup: () => undefined,
     };
 });
