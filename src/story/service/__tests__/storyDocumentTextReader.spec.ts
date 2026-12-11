@@ -161,6 +161,25 @@ describe("reading a story document text for a merge", () => {
         );
     });
 
+    it("returns an accepted text as written, without the repairs the import makes", () => {
+        const [, invoice, files] = STORY.domainStory.businessObjects;
+        const needsRepair = withElements([
+            { ...clerk, $type: "domainStory:actorPerson", di: {} },
+            invoice,
+            { ...(files as object), number: null },
+            {
+                id: "note",
+                type: "domainStory:textAnnotation",
+                text: "x",
+                x: 0,
+                y: 0,
+                width: 100,
+                number: 30,
+            },
+        ]);
+        expect(readStoryDocumentText(textOf(needsRepair))).toEqual(needsRepair);
+    });
+
     it("accepts an activity without waypoints whose target is missing, which the import drops", () => {
         const dangling = withElements([
             clerk,

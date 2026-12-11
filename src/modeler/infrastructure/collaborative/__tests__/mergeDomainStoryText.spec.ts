@@ -153,6 +153,38 @@ describe("mergeDomainStoryText", () => {
         );
     });
 
+    it("M1: keeps a draft's record as written when the outside is unchanged, even where the import would repair it", () => {
+        const legacyNote = {
+            id: "legacyNote",
+            type: "domainStory:textAnnotation",
+            text: "x",
+            x: 0,
+            y: 0,
+            width: 100,
+            number: 30,
+            $type: "domainStory:textAnnotation",
+        };
+        const story = JSON.parse(MERGE_BASE) as {
+            domainStory: { businessObjects: unknown[] };
+        };
+        story.domainStory.businessObjects.push(legacyNote);
+        const draft = JSON.stringify(story, null, 4);
+        const recordIn = (text: string): unknown =>
+            (
+                JSON.parse(text) as {
+                    domainStory: { businessObjects: { id: string }[] };
+                }
+            ).domainStory.businessObjects.find(
+                (record) => record.id === legacyNote.id,
+            );
+        expect(
+            recordIn(mergeDomainStoryText(MERGE_BASE, MERGE_BASE, draft)),
+        ).toEqual(legacyNote);
+        expect(recordIn(mergeDomainStoryText(draft, draft, draft))).toEqual(
+            legacyNote,
+        );
+    });
+
     it("writes the canonical text also for texts in another layout", () => {
         const [fixture] = DISJOINT_MERGES;
         expect(
