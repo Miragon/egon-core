@@ -590,10 +590,8 @@ const HAND_BUILT_ELEMENT_TYPE_RATCHET: FrozenSites = {
     "src/modeler/infrastructure/replace/DomainStoryReplaceOption.ts": 2,
 };
 
-const GLOBAL_DOCUMENT_LOOKUP_RATCHET: FrozenSites = {
-    "src/modeler/infrastructure/labeling/DomainStoryLabelEditingProvider.ts": 2,
-    "src/modeler/infrastructure/labeling/utils.ts": 2,
-};
+/** Empty: every lookup is gone, and a new one fails as an unlisted file. */
+const GLOBAL_DOCUMENT_LOOKUP_RATCHET: FrozenSites = {};
 
 /** `file → package`; `EgonClient`'s didi types are rule D's exception, not an offender. */
 const SERVICE_PACKAGE_IMPORT_RATCHET: readonly string[] = [

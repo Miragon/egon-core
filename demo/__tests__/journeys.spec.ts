@@ -129,7 +129,7 @@ test("edit labels and choose an autocomplete suggestion", async ({ page }) => {
     const editor = page.locator(".djs-direct-editing-content");
     await expect(editor).toBeVisible();
     await editor.fill("Inv");
-    const suggestion = page.locator("#autocomplete-list > div", {
+    const suggestion = page.locator(".autocomplete-items > div", {
         hasText: "Invoice",
     });
     await expect(suggestion).toBeVisible();

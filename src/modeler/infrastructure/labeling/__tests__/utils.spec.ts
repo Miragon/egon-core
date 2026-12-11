@@ -31,7 +31,7 @@ interface Harness {
 
 /**
  * A real EventBus, because the session ends on `directEditing.complete`/`cancel`.
- * Attached to document.body so `getElementById("autocomplete-list")` resolves.
+ * The suggestion list hangs off the editing box's parent.
  */
 function setup(type: string, editingBox = makeEditingBox()): Harness {
     const eventBus = new EventBus();
@@ -44,7 +44,7 @@ function setup(type: string, editingBox = makeEditingBox()): Harness {
     };
 }
 
-/** The recycled contenteditable box, attached so getElementById resolves. */
+/** The recycled contenteditable box, in a parent like diagram-js's, attached so clicks reach the document. */
 function makeEditingBox(): EditingBox {
     const container = document.createElement("div");
     const editingBox = document.createElement("div") as EditingBox;
@@ -78,7 +78,7 @@ function pressKey(
 
 /** The item <div>s currently rendered in the suggestion list. */
 function listItems(): HTMLDivElement[] {
-    const list = document.getElementById("autocomplete-list");
+    const list = document.querySelector(".autocomplete-items");
     return list ? Array.from(list.getElementsByTagName("div")) : [];
 }
 
@@ -237,7 +237,7 @@ describe("createAutocompleteForEdit", () => {
             );
 
             typeInto(editingBox, "Pe");
-            expect(document.getElementById("autocomplete-list")).toBeNull();
+            expect(document.querySelector(".autocomplete-items")).toBeNull();
 
             const event = pressKey(editingBox, "ArrowDown");
             expect(event.defaultPrevented).toBe(false);
@@ -340,7 +340,7 @@ describe("createAutocompleteForEdit", () => {
             }
             expect(
                 document.querySelector(
-                    "#autocomplete-list img, #autocomplete-list input, #autocomplete-list [onerror]",
+                    ".autocomplete-items img, .autocomplete-items input, .autocomplete-items [onerror]",
                 ),
             ).toBeNull();
         });
@@ -501,10 +501,10 @@ describe("createAutocompleteForEdit", () => {
 
             // the input listener is gone: clearing the list and typing again
             // must not resurrect it
-            document.getElementById("autocomplete-list")?.remove();
+            document.querySelector(".autocomplete-items")?.remove();
             typeInto(editingBox, "Banana");
 
-            expect(document.getElementById("autocomplete-list")).toBeNull();
+            expect(document.querySelector(".autocomplete-items")).toBeNull();
         });
 
         it("removes the list and its listener on an outside click", () => {
@@ -516,16 +516,18 @@ describe("createAutocompleteForEdit", () => {
                 eventBus,
             );
             typeInto(editingBox, "");
-            expect(document.getElementById("autocomplete-list")).not.toBeNull();
+            expect(
+                document.querySelector(".autocomplete-items"),
+            ).not.toBeNull();
 
             document.body.dispatchEvent(
                 new MouseEvent("click", { bubbles: true }),
             );
-            expect(document.getElementById("autocomplete-list")).toBeNull();
+            expect(document.querySelector(".autocomplete-items")).toBeNull();
 
             // the input listener was torn down alongside the list
             typeInto(editingBox, "Apple");
-            expect(document.getElementById("autocomplete-list")).toBeNull();
+            expect(document.querySelector(".autocomplete-items")).toBeNull();
         });
 
         it("keeps the list open when clicking the editing box or a suggestion", () => {
@@ -541,12 +543,81 @@ describe("createAutocompleteForEdit", () => {
             editingBox.dispatchEvent(
                 new MouseEvent("click", { bubbles: true }),
             );
-            expect(document.getElementById("autocomplete-list")).not.toBeNull();
+            expect(
+                document.querySelector(".autocomplete-items"),
+            ).not.toBeNull();
 
             listItems()[0].dispatchEvent(
                 new MouseEvent("click", { bubbles: true }),
             );
-            expect(document.getElementById("autocomplete-list")).not.toBeNull();
+            expect(
+                document.querySelector(".autocomplete-items"),
+            ).not.toBeNull();
+        });
+    });
+
+    describe("two editing boxes on one page", () => {
+        /** The suggestions under one box, which another box must leave alone. */
+        function suggestionsOf(editingBox: EditingBox): (string | null)[] {
+            return Array.from(
+                editingBox.parentElement!.querySelectorAll(
+                    ".autocomplete-items > div",
+                ),
+            ).map((item) => item.textContent);
+        }
+
+        function highlightedOf(editingBox: EditingBox): (string | null)[] {
+            return Array.from(
+                editingBox.parentElement!.querySelectorAll(
+                    ".autocomplete-active",
+                ),
+            ).map((item) => item.textContent);
+        }
+
+        function twoBoxesWithSuggestions() {
+            const first = setup(WORKOBJECT_TYPE);
+            createAutocompleteForEdit(
+                first.editingBox,
+                ["Apple", "Apricot"],
+                first.element,
+                first.eventBus,
+            );
+            typeInto(first.editingBox, "");
+
+            const second = setup(WORKOBJECT_TYPE);
+            createAutocompleteForEdit(
+                second.editingBox,
+                ["Banana", "Blueberry"],
+                second.element,
+                second.eventBus,
+            );
+            typeInto(second.editingBox, "");
+            return { first: first.editingBox, second: second.editingBox };
+        }
+
+        it("each box keeps its own suggestion list", () => {
+            const { first, second } = twoBoxesWithSuggestions();
+
+            expect(suggestionsOf(first)).toEqual(["Apple", "Apricot"]);
+            expect(suggestionsOf(second)).toEqual(["Banana", "Blueberry"]);
+        });
+
+        it("the arrow keys move the highlight in their own box's list", () => {
+            const { first, second } = twoBoxesWithSuggestions();
+
+            pressKey(second, "ArrowUp");
+
+            expect(highlightedOf(second)).toEqual(["Blueberry"]);
+            expect(highlightedOf(first)).toEqual([]);
+        });
+
+        it("a click on the other box closes only this box's list", () => {
+            const { first, second } = twoBoxesWithSuggestions();
+
+            second.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+            expect(suggestionsOf(first)).toEqual([]);
+            expect(suggestionsOf(second)).toEqual(["Banana", "Blueberry"]);
         });
     });
 
@@ -587,24 +658,26 @@ describe("createAutocompleteForEdit", () => {
                 eventBus,
             );
             typeInto(editingBox, "");
-            expect(document.getElementById("autocomplete-list")).not.toBeNull();
+            expect(
+                document.querySelector(".autocomplete-items"),
+            ).not.toBeNull();
 
             eventBus.fire("directEditing.cancel", {});
 
             // the input listener is gone: typing no longer rebuilds a list
-            document.getElementById("autocomplete-list")?.remove();
+            document.querySelector(".autocomplete-items")?.remove();
             typeInto(editingBox, "Apple");
-            expect(document.getElementById("autocomplete-list")).toBeNull();
+            expect(document.querySelector(".autocomplete-items")).toBeNull();
 
             // and so is the document click listener: an outside click no longer
             // reaches into the DOM on this dead session's behalf
             const strayList = document.createElement("div");
-            strayList.id = "autocomplete-list";
-            document.body.appendChild(strayList);
+            strayList.className = "autocomplete-items";
+            editingBox.parentElement!.appendChild(strayList);
             document.body.dispatchEvent(
                 new MouseEvent("click", { bubbles: true }),
             );
-            expect(document.getElementById("autocomplete-list")).not.toBeNull();
+            expect(strayList.isConnected).toBe(true);
         });
     });
 });

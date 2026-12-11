@@ -38,6 +38,22 @@ type EditingBoxElement = HTMLElement & {
     __egonAutocompleteTeardown?: () => void;
 };
 
+const AUTOCOMPLETE_LIST_CLASS = "autocomplete-items";
+
+/**
+ * The list hangs off the editing box's parent, which diagram-js recycles
+ * with the box and which lies in one client's canvas container. A lookup
+ * there, unlike one by id on the global document, never finds the list of
+ * another client on the same page (ADR ARC-5).
+ */
+function autocompleteListOf(editingBox: HTMLElement): HTMLElement | null {
+    return (
+        editingBox.parentElement?.querySelector<HTMLElement>(
+            `:scope > .${AUTOCOMPLETE_LIST_CLASS}`,
+        ) ?? null
+    );
+}
+
 /** 5.1px is the median Arial glyph width at font-size 11. */
 export function approximateArialSize11TextWidthInPixel(text: string) {
     if (!text) {
@@ -97,8 +113,7 @@ export function createAutocompleteForEdit(
         clearOldAutocompleteList();
 
         const autocompleteList = document.createElement("DIV");
-        autocompleteList.setAttribute("id", "autocomplete-list");
-        autocompleteList.setAttribute("class", "autocomplete-items");
+        autocompleteList.setAttribute("class", AUTOCOMPLETE_LIST_CLASS);
         this.parentNode?.appendChild(autocompleteList);
 
         workObjectNamesFilteredBySearchterm = [];
@@ -161,13 +176,12 @@ export function createAutocompleteForEdit(
 
     /** Keeps the list open for clicks on the editing box or the list itself. */
     function clearOldAutocompleteList(target?: HTMLElement | null) {
-        const oldAutocompleteList =
-            document.getElementById("autocomplete-list");
+        const oldAutocompleteList = autocompleteListOf(editingBox);
         if (
             oldAutocompleteList &&
             !(
-                target?.classList.contains("djs-direct-editing-content") ||
-                target?.parentElement?.id === "autocomplete-list"
+                target === editingBox ||
+                target?.parentElement === oldAutocompleteList
             )
         ) {
             oldAutocompleteList.remove();
@@ -177,7 +191,7 @@ export function createAutocompleteForEdit(
     }
 
     function updateFocusOnAutocompleteList() {
-        const autocompleteList = document.getElementById("autocomplete-list");
+        const autocompleteList = autocompleteListOf(editingBox);
         const autocompleteListItems =
             autocompleteList?.getElementsByTagName("div");
         if (!autocompleteListItems || autocompleteListItems.length < 1) {
