@@ -216,9 +216,15 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
     }
 
     interaction(session: EditorSession): SessionInteraction {
-        return session.diagram.get<DomainStoryInteractions>(
+        const interactions = session.diagram.get<DomainStoryInteractions>(
             "domainStoryInteractions",
         );
+        return {
+            resume: (interaction) => {
+                this.owner.requireUndisposed(session);
+                interactions.resume(interaction);
+            },
+        };
     }
 
     storyState(session: EditorSession): SessionStoryState {
@@ -226,8 +232,10 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
             "domainStoryImportService",
         );
         return {
-            restore: ({ importedVersion }) =>
-                importService.restoreImportedVersion(importedVersion),
+            restore: ({ importedVersion }) => {
+                this.owner.requireUndisposed(session);
+                importService.restoreImportedVersion(importedVersion);
+            },
         };
     }
 

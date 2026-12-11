@@ -225,11 +225,17 @@ export interface EditorSessionPort<
     /**
      * Makes a candidate the active session in one synchronous step and
      * returns the session that was active. A promotion that throws leaves
-     * the active session as it was.
+     * the active session as it was. Throws for a session that is active,
+     * was promoted before or is disposed.
      */
     promote(candidate: Session): Session;
 
-    /** Destroys a session that is no longer active. */
+    /**
+     * Destroys a session that is no longer active. Throws for the active
+     * session and for one disposed before. A disposed session is not drawn
+     * into in place, reopens no interaction and restores no story state: each
+     * throws.
+     */
     dispose(session: Session): void;
 
     /**

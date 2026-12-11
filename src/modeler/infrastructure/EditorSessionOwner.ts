@@ -55,6 +55,9 @@ function ignoreCleanupError(): void {}
 /** Owns the one active diagram-js injector and any isolated import candidate. */
 export class EditorSessionOwner {
     private active: EditorSession;
+    /** Sessions drawn beside the active one, neither promoted nor disposed. */
+    private readonly candidates = new WeakSet<EditorSession>();
+    private readonly disposed = new WeakSet<EditorSession>();
     private readonly sessionIds = new Ids();
     private readonly promotionListeners = new Set<PromotionListener>();
     private readonly renewalListeners = new Set<RenewalListener>();
@@ -96,7 +99,18 @@ export class EditorSessionOwner {
 
     /** Empties a session in place: its canvas, injector and view stay. */
     clear(session: EditorSession): void {
+        this.requireUndisposed(session);
         session.diagram.clear();
+    }
+
+    /**
+     * A disposed session's canvas and injector are gone, so a change to it
+     * would fail halfway or do nothing at all: it is refused instead.
+     */
+    requireUndisposed(session: EditorSession): void {
+        if (this.disposed.has(session)) {
+            throw new Error("The editor session is disposed");
+        }
     }
 
     renew(session: EditorSession): void {
@@ -142,7 +156,9 @@ export class EditorSessionOwner {
         );
 
         try {
-            return this.createSession(stagingHost);
+            const candidate = this.createSession(stagingHost);
+            this.candidates.add(candidate);
+            return candidate;
         } catch (error) {
             stagingHost.remove();
             throw error;
@@ -151,7 +167,9 @@ export class EditorSessionOwner {
 
     /** Atomically make a fully materialized candidate the active session. */
     promote(candidate: EditorSession): EditorSession {
-        if (!candidate.stagingHost) {
+        // A session promoted before keeps its staging element's reference,
+        // and a disposed one has no canvas left to move.
+        if (!candidate.stagingHost || !this.candidates.has(candidate)) {
             throw new Error("Only a candidate editor session can be promoted");
         }
 
@@ -184,6 +202,7 @@ export class EditorSessionOwner {
         }
         candidate.iconStyleElement.media = "";
         this.active = candidate;
+        this.candidates.delete(candidate);
 
         this.promotionListeners.forEach((listener) => {
             try {
@@ -220,13 +239,35 @@ export class EditorSessionOwner {
     }
 
     /**
-     * Errors of the session's own cleanup go to `reportCleanupError`, by
-     * default the post-commit error reporter.
+     * Disposes a session beside the active one, once; the active one goes
+     * only with `destroy`. Errors of the session's own cleanup go to
+     * `reportCleanupError`, by default the post-commit error reporter.
      */
     dispose(
         session: EditorSession,
         reportCleanupError: (error: unknown) => void = reportPostCommitError,
     ): void {
+        if (session === this.active) {
+            throw new Error("The active editor session cannot be disposed");
+        }
+        if (this.disposed.has(session)) {
+            throw new Error("The editor session is already disposed");
+        }
+        this.release(session, reportCleanupError);
+    }
+
+    destroy(reportCleanupError?: (error: unknown) => void): void {
+        this.promotionListeners.clear();
+        this.renewalListeners.clear();
+        this.release(this.active, reportCleanupError);
+    }
+
+    private release(
+        session: EditorSession,
+        reportCleanupError: (error: unknown) => void = reportPostCommitError,
+    ): void {
+        this.candidates.delete(session);
+        this.disposed.add(session);
         const canvasContainer =
             typeof session.canvas.getContainer === "function"
                 ? session.canvas.getContainer()
@@ -242,12 +283,6 @@ export class EditorSessionOwner {
             session.iconStyleElement.remove();
             session.stagingHost?.remove();
         }
-    }
-
-    destroy(reportCleanupError?: (error: unknown) => void): void {
-        this.promotionListeners.clear();
-        this.renewalListeners.clear();
-        this.dispose(this.active, reportCleanupError);
     }
 
     private createSession(stagingHost?: HTMLDivElement): EditorSession {

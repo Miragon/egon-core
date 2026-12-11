@@ -7,7 +7,6 @@ import { FakeModelerPort } from "../FakeModelerPort";
 import {
     FakeEditorSessionPort,
     FakeSessionFollower,
-    type FakeSessionStep,
 } from "../FakeEditorSessionPort";
 import { FakeVisualRenderingPort } from "../FakeVisualRenderingPort";
 import { RecordingErrorReporter } from "../RecordingErrorReporter";
@@ -289,110 +288,34 @@ describe("FakeEditorSessionPort", () => {
         });
     });
 
-    it.each<{
-        step: FakeSessionStep;
-        story: string | undefined;
-        colorRequest: string | undefined;
-        catalog: readonly string[];
-    }>([
-        {
-            step: "clear",
-            story: "story",
-            colorRequest: "request_1",
-            catalog: ["Former"],
-        },
-        {
-            step: "restoreIconCatalog",
-            story: undefined,
-            colorRequest: undefined,
-            catalog: ["Former"],
-        },
-        {
-            step: "materialize",
-            story: undefined,
-            colorRequest: undefined,
-            catalog: ["Restored"],
-        },
-    ])(
-        "fails drawing in place at an armed $step once, which leaves the session it reached, and then draws in place again",
-        ({ step, story, colorRequest, catalog }) => {
-            const port = new FakeEditorSessionPort();
-            const session = port.active();
-            const { still } = port.holdStill(session);
-            port.drawInPlace(
-                still!,
-                drawing(
-                    port,
-                    HostIconRegistrations.none().withArtwork(
-                        "Former",
-                        "<former/>",
-                    ),
-                ),
-            );
-            session.openColorRequest = "request_1";
-            const restored = drawing(
+    it("fails an armed drawing in place once, partway: the session is cleared and has the host's registrations, but no story, and then draws in place again", () => {
+        const port = new FakeEditorSessionPort();
+        const session = port.active();
+        const { still } = port.holdStill(session);
+        port.drawInPlace(
+            still!,
+            drawing(
                 port,
-                HostIconRegistrations.none().withArtwork(
-                    "Restored",
-                    "<restored/>",
-                ),
-            );
-            const failure = new Error("injected");
-            port.failNext(step, failure);
-
-            expect(() => port.drawInPlace(still!, restored)).toThrow(failure);
-
-            expect(session.story?.domainStory.title).toBe(story);
-            expect(session.openColorRequest).toBe(colorRequest);
-            expect(session.iconCatalog.toDictionary().keysArray()).toEqual(
-                catalog,
-            );
-            port.drawInPlace(still!, restored);
-            expect(session.story?.domainStory.title).toBe("story");
-        },
-    );
-
-    it("promotes only a live candidate, and disposes only an inactive session once", () => {
-        const port = new FakeEditorSessionPort();
-        const first = port.active();
-        const candidate = drawNew(port);
-
-        expect(() => port.promote(first)).toThrow(
-            "session_1 is not a candidate that can be promoted",
+                HostIconRegistrations.none().withArtwork("Former", "<former/>"),
+            ),
         );
-        expect(() => port.dispose(first)).toThrow(
-            "session_1 is active and cannot be disposed",
+        session.openColorRequest = "request_1";
+        const restored = drawing(
+            port,
+            HostIconRegistrations.none().withArtwork("Restored", "<restored/>"),
         );
-        expect(port.promote(candidate)).toBe(first);
-        expect(port.active()).toBe(candidate);
-        expect(() => port.promote(candidate)).toThrow(
-            "session_2 is not a candidate that can be promoted",
-        );
+        const failure = new Error("injected");
+        port.failNext("drawInPlace", failure);
 
-        port.dispose(first);
-        expect(first.disposed).toBe(true);
-        expect(() => port.dispose(first)).toThrow(
-            "session_1 is already disposed",
-        );
-        const disposedCandidate = drawNew(port);
-        port.dispose(disposedCandidate);
-        expect(() => port.promote(disposedCandidate)).toThrow(
-            "session_3 is not a candidate that can be promoted",
-        );
-    });
+        expect(() => port.drawInPlace(still!, restored)).toThrow(failure);
 
-    it("refuses every change to a disposed session", () => {
-        const port = new FakeEditorSessionPort();
-        const candidate = drawNew(port);
-        port.dispose(candidate);
-        const { still } = port.holdStill(candidate);
-
-        expect(() => port.drawInPlace(still!, drawing(port))).toThrow(
-            "session_2 is disposed",
-        );
-        expect(() =>
-            port.storyState(candidate).restore({ importedVersion: "3.0.0" }),
-        ).toThrow("session_2 is disposed");
+        expect(session.story).toBeUndefined();
+        expect(session.openColorRequest).toBeUndefined();
+        expect(session.iconCatalog.toDictionary().keysArray()).toEqual([
+            "Restored",
+        ]);
+        port.drawInPlace(still!, restored);
+        expect(session.story?.domainStory.title).toBe("story");
     });
 
     it("exports a copy of the story a session shows, or an empty story", () => {
@@ -425,17 +348,6 @@ describe("FakeEditorSessionPort", () => {
             { name: "importRepaired", removedConnectionIds: ["dangling"] },
         ]);
         expect(session.openColorRequest).toBeUndefined();
-    });
-
-    it("refuses to renew a disposed session", () => {
-        const port = new FakeEditorSessionPort();
-        const candidate = drawNew(port);
-        port.dispose(candidate);
-
-        expect(() => port.renew(candidate)).toThrow(
-            "session_2 is not active and cannot be renewed",
-        );
-        expect(port.renewals).toEqual([]);
     });
 
     it("fails an armed renew once, before it renews anything", () => {

@@ -914,7 +914,7 @@ describe("ImportTransaction", () => {
                 transaction,
                 titleOf,
             } = setup();
-            afterRehearsal(sessions, ["materialize", applyFailure]);
+            afterRehearsal(sessions, ["drawInPlace", applyFailure]);
 
             expect(() => transaction.run(story("rejected"))).toThrow(
                 applyFailure,
@@ -963,8 +963,8 @@ describe("ImportTransaction", () => {
             } = setup();
             afterRehearsal(
                 sessions,
-                ["materialize", applyFailure],
-                ["materialize", redrawFailure],
+                ["drawInPlace", applyFailure],
+                ["drawInPlace", redrawFailure],
             );
 
             expect(() => transaction.run(story("rejected"))).toThrow(
@@ -1023,8 +1023,8 @@ describe("ImportTransaction", () => {
             } = setup();
             afterRehearsal(
                 sessions,
-                ["materialize", applyFailure],
-                ["materialize", redrawFailure],
+                ["drawInPlace", applyFailure],
+                ["drawInPlace", redrawFailure],
                 ["dispose", disposeFailure],
             );
             hostSubscriptions.failNext(subscriptionFailure);
@@ -1214,50 +1214,41 @@ describe("ImportTransaction", () => {
         });
 
         describe("an apply in place that throws draws the previous document again in place", () => {
-            it.each<FakeSessionStep>([
-                "clear",
-                "restoreIconCatalog",
-                "materialize",
-            ])(
-                "when %s fails, and rejects with that failure, publishes nothing, moves the followers and reopens the interaction there, but keeps the pending visual exports",
-                (step) => {
-                    const {
-                        sessions,
-                        original,
-                        hostSubscriptions,
-                        replay,
-                        pendingExports,
-                        errors,
-                        transaction,
-                        titleOf,
-                    } = setupOnPrevious();
-                    const [failure] = failAfterRehearsal(sessions, step);
+            it("when it fails partway, and rejects with that failure, publishes nothing, moves the followers and reopens the interaction there, but keeps the pending visual exports", () => {
+                const {
+                    sessions,
+                    original,
+                    hostSubscriptions,
+                    replay,
+                    pendingExports,
+                    errors,
+                    transaction,
+                    titleOf,
+                } = setupOnPrevious();
+                const [failure] = failAfterRehearsal(sessions, "drawInPlace");
 
-                    expect(() => transaction.run(importedStory())).toThrow(
-                        failure,
-                    );
+                expect(() => transaction.run(importedStory())).toThrow(failure);
 
-                    const [, candidate] = sessions.sessions;
-                    expect(sessions.active()).toBe(original);
-                    expect(titleOf(original)).toBe("previous");
-                    expect(
-                        sessions.sessions.flatMap(
-                            (session) => session.notifications,
-                        ),
-                    ).toEqual([]);
-                    expect(sessions.renewals).toEqual([original]);
-                    expect(errors.reported).toEqual([]);
-                    expect(pendingExports.aborted).toBe(0);
-                    expect(hostSubscriptions.moves).toEqual([original]);
-                    expect(replay.moves).toEqual([original]);
-                    expect(original.openInteraction).toEqual(OPEN_LABEL_EDITOR);
-                    expect(candidate!.disposed).toBe(true);
-                },
-            );
+                const [, candidate] = sessions.sessions;
+                expect(sessions.active()).toBe(original);
+                expect(titleOf(original)).toBe("previous");
+                expect(
+                    sessions.sessions.flatMap(
+                        (session) => session.notifications,
+                    ),
+                ).toEqual([]);
+                expect(sessions.renewals).toEqual([original]);
+                expect(errors.reported).toEqual([]);
+                expect(pendingExports.aborted).toBe(0);
+                expect(hostSubscriptions.moves).toEqual([original]);
+                expect(replay.moves).toEqual([original]);
+                expect(original.openInteraction).toEqual(OPEN_LABEL_EDITOR);
+                expect(candidate!.disposed).toBe(true);
+            });
 
             it("restores the version the previous document was imported with, and keeps the view", () => {
                 const { sessions, original, transaction } = setupOnPrevious();
-                failAfterRehearsal(sessions, "materialize");
+                failAfterRehearsal(sessions, "drawInPlace");
 
                 expect(() => transaction.run(importedStory())).toThrow();
 
@@ -1270,7 +1261,7 @@ describe("ImportTransaction", () => {
                     document: undefined,
                     hostArtwork: HOST_ARTWORK,
                 });
-                failAfterRehearsal(sessions, "materialize");
+                failAfterRehearsal(sessions, "drawInPlace");
 
                 expect(() => transaction.run(importedStory())).toThrow();
 
@@ -1281,7 +1272,7 @@ describe("ImportTransaction", () => {
 
             it("draws it with the artwork the previous document brought and the host's", () => {
                 const { sessions, original, transaction } = setupOnPrevious();
-                failAfterRehearsal(sessions, "materialize");
+                failAfterRehearsal(sessions, "drawInPlace");
 
                 expect(() => transaction.run(importedStory())).toThrow();
 
@@ -1300,7 +1291,7 @@ describe("ImportTransaction", () => {
                         setupOnPrevious();
                     const [applyFailure, failure] = failAfterRehearsal(
                         sessions,
-                        "materialize",
+                        "drawInPlace",
                         step,
                     );
 
@@ -1316,48 +1307,41 @@ describe("ImportTransaction", () => {
         });
 
         describe("a redraw that throws too promotes a session built from the previous document", () => {
-            it.each<FakeSessionStep>([
-                "clear",
-                "restoreIconCatalog",
-                "materialize",
-            ])(
-                "when %s fails twice, and rejects with the apply failure, reports the redraw failure, invalidates the work and lets both other sessions go",
-                (step) => {
-                    const {
-                        sessions,
-                        original,
-                        pendingExports,
-                        errors,
-                        transaction,
-                        titleOf,
-                    } = setupOnPrevious();
-                    const [applyFailure, redrawFailure] = failAfterRehearsal(
-                        sessions,
-                        step,
-                        step,
-                    );
+            it("when it fails partway twice, and rejects with the apply failure, reports the redraw failure, invalidates the work and lets both other sessions go", () => {
+                const {
+                    sessions,
+                    original,
+                    pendingExports,
+                    errors,
+                    transaction,
+                    titleOf,
+                } = setupOnPrevious();
+                const [applyFailure, redrawFailure] = failAfterRehearsal(
+                    sessions,
+                    "drawInPlace",
+                    "drawInPlace",
+                );
 
-                    expect(() => transaction.run(importedStory())).toThrow(
-                        applyFailure,
-                    );
+                expect(() => transaction.run(importedStory())).toThrow(
+                    applyFailure,
+                );
 
-                    const [, candidate, rebuilt] = sessions.sessions;
-                    expect(sessions.active()).toBe(rebuilt);
-                    expect(titleOf(rebuilt!)).toBe("previous");
-                    expect(rebuilt!.notifications).toEqual([]);
-                    expect(errors.reported).toEqual([redrawFailure]);
-                    expect(pendingExports.aborted).toBe(1);
-                    expect(original.openColorRequest).toBeUndefined();
-                    expect([original.disposed, candidate!.disposed]).toEqual([
-                        true,
-                        true,
-                    ]);
-                },
-            );
+                const [, candidate, rebuilt] = sessions.sessions;
+                expect(sessions.active()).toBe(rebuilt);
+                expect(titleOf(rebuilt!)).toBe("previous");
+                expect(rebuilt!.notifications).toEqual([]);
+                expect(errors.reported).toEqual([redrawFailure]);
+                expect(pendingExports.aborted).toBe(1);
+                expect(original.openColorRequest).toBeUndefined();
+                expect([original.disposed, candidate!.disposed]).toEqual([
+                    true,
+                    true,
+                ]);
+            });
 
             it("draws that session from the previous document prepared before the clear", () => {
                 const { sessions, transaction } = setupOnPrevious();
-                failAfterRehearsal(sessions, "materialize", "materialize");
+                failAfterRehearsal(sessions, "drawInPlace", "drawInPlace");
 
                 expect(() => transaction.run(importedStory())).toThrow();
 
@@ -1366,7 +1350,7 @@ describe("ImportTransaction", () => {
 
             it("gives that session the view, the host's artwork and the imported version of the previous one", () => {
                 const { sessions, transaction } = setupOnPrevious();
-                failAfterRehearsal(sessions, "materialize", "materialize");
+                failAfterRehearsal(sessions, "drawInPlace", "drawInPlace");
 
                 expect(() => transaction.run(importedStory())).toThrow();
 
@@ -1384,7 +1368,7 @@ describe("ImportTransaction", () => {
             it("leaves that session its own view when the previous one kept none", () => {
                 const { sessions, original, transaction } = setupOnPrevious();
                 original.viewport = undefined;
-                failAfterRehearsal(sessions, "materialize", "materialize");
+                failAfterRehearsal(sessions, "drawInPlace", "drawInPlace");
 
                 expect(() => transaction.run(importedStory())).toThrow();
 
@@ -1417,8 +1401,8 @@ describe("ImportTransaction", () => {
                     const [applyFailure, redrawFailure, lastFailure] =
                         failAfterRehearsal(
                             sessions,
-                            "materialize",
-                            "materialize",
+                            "drawInPlace",
+                            "drawInPlace",
                             step,
                         );
 
@@ -1459,8 +1443,8 @@ describe("ImportTransaction", () => {
                     disposeFailure,
                 ] = failAfterRehearsal(
                     sessions,
-                    "materialize",
-                    "materialize",
+                    "drawInPlace",
+                    "drawInPlace",
                     "promote",
                     "dispose",
                 );
@@ -1492,14 +1476,14 @@ describe("ImportTransaction", () => {
                 "draws the previous document again",
                 ({ sessions }) =>
                     afterRehearsal(sessions, [
-                        "materialize",
+                        "drawInPlace",
                         new Error("injected"),
                     ]),
             ],
             [
                 "promotes a session rebuilt from the previous document",
                 ({ sessions }) =>
-                    failAfterRehearsal(sessions, "materialize", "materialize"),
+                    failAfterRehearsal(sessions, "drawInPlace", "drawInPlace"),
             ],
             [
                 "fails at the swap's promotion",
@@ -1574,8 +1558,8 @@ describe("ImportTransaction", () => {
             const { sessions, transaction, titleOf } = setupOnPrevious();
             failAfterRehearsal(
                 sessions,
-                "materialize",
-                "materialize",
+                "drawInPlace",
+                "drawInPlace",
                 "promote",
             );
             expect(() => transaction.run(importedStory())).toThrow();

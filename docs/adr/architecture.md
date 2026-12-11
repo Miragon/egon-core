@@ -93,7 +93,10 @@ Dependency rules:
   ([ARC-9](#arc-9)); 2026-12-11 the table lists rule S, which it had left
   out, and rule T, which keeps the clear, the renewal and the promotion of a
   session to the import ([ARC-6](#arc-6)); 2026-12-11 rule U keeps group
-  membership to one applier, `DomainStoryUpdater` ([ARC-7](#arc-7))
+  membership to one applier, `DomainStoryUpdater` ([ARC-7](#arc-7));
+  2026-12-11 the row of rule T names holding a session still and drawing
+  into it in place, which the rule has checked since the session port
+  offers them instead of the clear ([ARC-6](#arc-6))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -131,7 +134,7 @@ decision that owns it.
 | Q    | no package import in any feature's service layer, a ratchet                                                                                                                                                                                    | [ARC-1](#arc-1), [ARC-9](#arc-9)                           |
 | R    | a file over 450 lines may not grow, and no other file exceeds 450, a ratchet                                                                                                                                                                   | [ARC-9](#arc-9)                                            |
 | S    | only `prepareStoryDocument` runs the steps of preparing a story document                                                                                                                                                                       | [DOC-2](documents.md#doc-2)                                |
-| T    | only the import clears, renews or promotes a session                                                                                                                                                                                           | [ARC-6](#arc-6)                                            |
+| T    | only the import holds a session still, draws into it in place, renews or promotes it                                                                                                                                                           | [ARC-6](#arc-6)                                            |
 | U    | only `DomainStoryUpdater` moves an element between containers in infrastructure                                                                                                                                                                | [ARC-7](#arc-7)                                            |
 
 **Rejected alternatives.**
@@ -401,10 +404,21 @@ instance anyway, so clients contaminated each other.
   version it was imported with, in another; it no longer offers the icon
   catalog, reading the view or reading the imported version on their own,
   because the rehearsal, the visual export and the import before the clear
-  each repeated those reads
+  each repeated those reads; 2026-12-11 the session port's lifecycle checks
+  hold for both adapters: it promotes only a candidate that was neither
+  promoted nor disposed, disposes only a session that is not live, once, and a
+  disposed session refuses to be drawn in place, to reopen an interaction
+  or to restore its story state; `EditorSessionOwner` refuses all of
+  that too, and the shared contract checks it against both, because only
+  the in-memory session port refused it, while the diagram-js one promoted
+  a session promoted before and disposed the live one; the in-memory port
+  keeps no rule of its own, and a spec makes one of its operations fail
+  rather than a step inside one, except the steps of holding a session
+  still, whose failures the port hands back
 - Enforced by: architecture rule T ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
-  session port), `AtomicImport.browser.spec.ts`
+  session port), `editorSessionPortContract.ts` (against both session
+  ports), `AtomicImport.browser.spec.ts`
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -434,8 +448,11 @@ The import is an application service, `ImportTransaction` in
 which `DiagramJsEditorSessions` implements over `EditorSessionOwner`, and
 reports errors after a change through the `ErrorReporter` port. Visual
 export, `VisualExportService` in `modeler/service`, builds and destroys its
-candidate through the same port. The port builds a candidate in one
-operation: it restores the host's registrations, then draws the story and
+candidate through the same port. The port promotes only a candidate that
+was neither promoted nor disposed, disposes only a session that is not live,
+once, and does not draw into a disposed session, reopen an interaction in
+it or restore its story state. It builds a candidate in one operation: it
+restores the host's registrations, then draws the story and
 shows the view it is given, and it destroys a candidate whose drawing
 failed before the failure reaches the caller. What a candidate takes from
 the live session, the host's registrations and the view, the port hands on
@@ -535,9 +552,11 @@ change the public surface.
 - Errors in host observers or in cleanup of the old session happen after the
   swap. They are reported through browser error reporting (with a console
   fallback) and do not make a successful import look like a failure.
-- The import's failure matrix, a failure at each step before and after the
-  swap, is unit-tested against an in-memory fake session port, which a shared
-  contract keeps in step with `DiagramJsEditorSessions`.
+- The import's failure matrix, a failure at each operation of the session
+  port before and after the swap, is unit-tested against an in-memory fake
+  session port, which a shared contract keeps in step with
+  `DiagramJsEditorSessions`. Atomicity inside one operation is shown by
+  that contract and the browser specs, no longer by one unit spec per step.
   `AtomicImport.browser.spec.ts` proves the same against real diagram-js.
 - A `ModelerPort` that a host passes to `EgonClient.create` does not run
   through `ImportTransaction`.
