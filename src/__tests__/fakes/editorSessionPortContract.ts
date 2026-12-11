@@ -8,6 +8,7 @@ import type {
 import { HostIconRegistrations } from "../../iconSet/domain/HostIconRegistrations";
 import { Dictionary } from "../../story/domain/dictionary";
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
+import { PointInTime } from "../../story/domain/scope";
 import { aStory } from "../builders/aStory";
 
 export interface EditorSessionPortUnderTest<
@@ -201,6 +202,41 @@ export function describeEditorSessionPortContract<
                 port.exporter(candidate).createDocument().domainStory.title,
             ).toBe("contract");
             expect(idsShownBy(port, port.active())).toEqual([]);
+            port.dispose(candidate);
+        });
+
+        it("exports the scope and the unknown fields of the story it drew, with the elements in id order (ADR DOC-4)", () => {
+            const port = begin();
+            const candidate = port.createCandidate();
+            const importer = port.importer(candidate);
+            const document = story();
+
+            importer.materialize(
+                importer.prepare({
+                    ...document,
+                    "x-vendor-envelope": "kept",
+                    domainStory: {
+                        ...document.domainStory,
+                        scope: { pointInTime: PointInTime.TO_BE },
+                        "x-vendor-story": ["kept", 1],
+                    },
+                } as DomainStoryDocument),
+            );
+
+            const exported = port
+                .exporter(candidate)
+                .createDocument() as unknown as Record<string, unknown> &
+                DomainStoryDocument;
+            expect(exported["x-vendor-envelope"]).toBe("kept");
+            expect(exported.domainStory).toMatchObject({
+                scope: { pointInTime: PointInTime.TO_BE },
+                "x-vendor-story": ["kept", 1],
+            });
+            expect(
+                exported.domainStory.businessObjects.map(
+                    (record) => (record as { id: string }).id,
+                ),
+            ).toEqual(["activity_writes", "actor_alice", "work_invoice"]);
             port.dispose(candidate);
         });
 
