@@ -3,12 +3,14 @@
  * detail, persisted since EGN v4.0.0. The enum values are the exact on-disk
  * tokens. An imported story document may hold a value they do not name, such
  * as one a newer egon.io writes; the import keeps it as it stands and the
- * export writes it back (ADR DOC-4).
+ * export writes it back (ADR DOC-4). Each field therefore admits any string,
+ * and `string & {}` keeps the enum values as editor completions, which a bare
+ * `string` would swallow.
  */
 export interface Scope {
-    granularity?: Granularity_Grain | Granularity_Goal;
-    pointInTime?: PointInTime;
-    domainPurity?: DomainPurity;
+    granularity?: Granularity_Grain | Granularity_Goal | (string & {});
+    pointInTime?: PointInTime | (string & {});
+    domainPurity?: DomainPurity | (string & {});
 }
 
 export enum PointInTime {

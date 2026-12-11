@@ -412,10 +412,12 @@ must work with negative coordinates.
   carries the scope and a newer egon.io may add a value, which would have
   made every file that uses it fail to import here; 2026-12-11 the parser
   spec moved into the domain as `egnParser.spec.ts`, because the parser
-  moved there ([DOC-1](#doc-1))
+  moved there ([DOC-1](#doc-1)); 2026-12-11 each field of the public `Scope`
+  type admits any string besides the enum members, because the type should
+  state what an import can hand back
 - Enforced by: `unknownFields.spec.ts`, `storyDocument.spec.ts`,
-  `waypoint.spec.ts`, `importRepair.spec.ts` and `egnParser.spec.ts`
-  (domain), `UnknownFieldsRoundTrip.browser.spec.ts`,
+  `waypoint.spec.ts`, `importRepair.spec.ts`, `egnParser.spec.ts` and
+  `scope.spec.ts` (domain), `UnknownFieldsRoundTrip.browser.spec.ts`,
   `ImportAcceptance.browser.spec.ts`, and law L6 of the conformance kit in
   `CollaborativeConformance.browser.spec.ts`
 
@@ -498,9 +500,13 @@ ignores the rest.
 - The parser and the export need a pass-through for each level, and specs
   that prove it per level.
 - The public `DomainStoryDocument` type does not list unknown fields, so an
-  exported document can carry keys its type does not name. In the same way,
-  its `scope` can carry a value that the `Scope` enums do not name; a host
-  that switches over them needs a default case.
+  exported document can carry keys its type does not name. Its `scope` can
+  carry a value that the `Scope` enums do not name, and the `Scope` type
+  states it: each field admits any string besides the enum members, and
+  editors still offer the enum values. A host that switches over the enums
+  needs a default case. Widening the type was breaking for a host that
+  assigned a scope field to an enum-typed variable or relied on an
+  exhaustive switch (minor bump under 0.x, [API-1](public-api.md#api-1)).
 - An unknown field cannot be edited here, and nothing checks that it stays
   consistent with the rest of the document.
 

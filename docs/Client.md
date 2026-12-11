@@ -173,8 +173,9 @@ are repaired on import. A `null` title or description becomes `""`, and a
 for a missing end are reported, through `import.repaired`; every other repair
 is silent.
 A scope value that the `Scope` enums do not name, such as one a newer egon.io
-writes, is kept as it stands and exported again, so a host that switches over
-the enums needs a default case.
+writes, is kept as it stands and exported again. The `Scope` type says so:
+each field admits any string besides the enum members, so a host that
+switches over the enums needs a default case.
 Malformed records, duplicate or reserved ids, unsupported element families,
 metadata and scope values that are neither a string nor `null`, a `version`
 that is not a string, non-finite geometry, non-positive supplied dimensions,

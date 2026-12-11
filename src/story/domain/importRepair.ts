@@ -235,11 +235,11 @@ export function repairStoryMetadata(
 }
 
 function withoutNullValues(scope: ImportedScope): Scope {
-    const repaired: Record<string, string> = {};
+    const repaired: Scope = {};
     for (const field of SCOPE_FIELDS) {
         const value = scope[field];
+        // A value no `Scope` member names stays as it stands (ADR DOC-4).
         if (value != null) repaired[field] = value;
     }
-    // A value no `Scope` member names stays a string (ADR DOC-4).
-    return repaired as Scope;
+    return repaired;
 }
