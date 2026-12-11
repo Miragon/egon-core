@@ -89,7 +89,9 @@ Dependency rules:
   keeps `@miragon/modeler-api` to the collaborative entry, because that entry
   is published ([API-4](public-api.md#api-4)); 2026-12-11 the table lists
   rules L and M, which it had left out, and the semantic ratchets N–R
-  ([ARC-9](#arc-9))
+  ([ARC-9](#arc-9)); 2026-12-11 the table lists rule S, which it had left
+  out, and rule T, which keeps the clear, the renewal and the promotion of a
+  session to the import ([ARC-6](#arc-6))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -126,6 +128,8 @@ decision that owns it.
 | P    | no lookup on the global document in production code, a ratchet                                                                                                                                                                                 | [ARC-9](#arc-9)                                            |
 | Q    | no package import in any feature's service layer, a ratchet                                                                                                                                                                                    | [ARC-1](#arc-1), [ARC-9](#arc-9)                           |
 | R    | a file over 450 lines may not grow, and no other file exceeds 450, a ratchet                                                                                                                                                                   | [ARC-9](#arc-9)                                            |
+| S    | only `prepareStoryDocument` runs the steps of preparing a story document                                                                                                                                                                       | [DOC-2](documents.md#doc-2)                                |
+| T    | only the import clears, renews or promotes a session                                                                                                                                                                                           | [ARC-6](#arc-6)                                            |
 
 **Rejected alternatives.**
 
@@ -348,7 +352,15 @@ instance anyway, so clients contaminated each other.
   the live view, and the swap serves only the imports ARC-8 sends to it;
   a size change a read of the view finds is checked again in the next
   frame, because a canvas no longer gets a fresh resize observer with each
-  import
+  import; 2026-12-11 the promotion strategy is no longer exchangeable,
+  because since [ARC-8](#arc-8) only the apply in place is in force:
+  `ImportTransaction` applies in place itself, the swap is its private
+  fallback, and architecture rule T keeps the clear, the renewal and the
+  promotion of a session to the import; `EditorSessionPort` stays the seam,
+  with the diagram-js and the in-memory adapter
+- Enforced by: architecture rule T ([ARC-2](#arc-2)),
+  `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
+  session port), `AtomicImport.browser.spec.ts`
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -376,19 +388,19 @@ the active session's story document brought stays behind
 The import is an application service, `ImportTransaction` in
 `modeler/service`. It works against the `EditorSessionPort` domain port,
 which `DiagramJsEditorSessions` implements over `EditorSessionOwner`, and
-reports errors after the swap through the `ErrorReporter` port. Visual
+reports errors after a change through the `ErrorReporter` port. Visual
 export, `VisualExportService` in `modeler/service`, builds and destroys its
-candidate through the same port. Only after every step succeeds does a
-synchronous `PromotionStrategy` make the rehearsed document what the user
-sees. `InPlacePromotion` is the one in force: it applies the document in
-place to the live session, which keeps its canvas element, its injector and
-its view, and draws the previous document again when that fails
-([ARC-8](#arc-8)). `PromoteCandidate`, the swap, promotes the candidate
-instead; ARC-8 sends an import to it when the live session cannot be
-cleared, and its last fallback promotes a candidate built from the
-previous document the same way. Before the strategy runs, a gesture the
-user holds is cancelled, and the label editor or activity popup the user
-had open is suspended without committing;
+candidate through the same port. Only after every step succeeds does the
+import, synchronously, make the rehearsed document what the user sees. It
+applies the document in place to the live session, which keeps its canvas
+element, its injector and its view, and draws the previous document again
+when that fails ([ARC-8](#arc-8)). The swap, which promotes the candidate
+instead, is the import's private fallback: ARC-8 sends an import to it when
+the live session cannot be cleared, and the last fallback promotes a
+candidate built from the previous document the same way. No other service
+clears, renews or promotes a session. Before the import changes the live
+session, a gesture the user holds is cancelled, and the label editor or
+activity popup the user had open is suspended without committing;
 `ImportDuringGesture.browser.spec.ts` pins what an `EgonClient` host sees
 of the cancel. After it:
 
@@ -403,7 +415,7 @@ of the cancel. After it:
    longer live.
 
 A failure in the rehearsal destroys only the candidate and touches neither
-the gesture nor the interaction. A strategy that throws before it changed
+the gesture nor the interaction. A swap that throws before it changed
 anything destroys the candidate too and reopens the interaction in the
 live session; the cancelled gesture does not come back. Session-scoped work
 (color-picker requests, replay, pending PNG exports) is invalidated by a
@@ -465,20 +477,19 @@ change the public surface.
   contract keeps in step with `DiagramJsEditorSessions`.
   `AtomicImport.browser.spec.ts` proves the same against real diagram-js.
 - A `ModelerPort` that a host passes to `EgonClient.create` does not run
-  through `ImportTransaction`, and a new promotion strategy is wired in the
-  diagram-js adapter.
-- [ARC-8](#arc-8)'s apply in place is the promotion strategy in force.
-  The rehearsal hands it the document, because a prepared story is drawn
-  only once, and whether the gesture was cancelled and the interaction
-  suspended, because a session that was not held still must not be
-  cleared. It reports a commit, or a rejection after it changed or
-  replaced the live session. For a rejection the transaction publishes
-  neither the commit nor the repair, still drops the host deliveries the
-  attempt scheduled, and invalidates session-scoped work only when the
-  outcome says so. It moves the replay to a session that replaced the live
-  one, and stops a replay on the session that stays live when the outcome
-  says so. After either outcome it lets go every session the outcome names,
-  and the previous session and the candidate whenever they are not live.
+  through `ImportTransaction`.
+- The rehearsal keeps the document, because a prepared story is drawn only
+  once, and the import clears the live session only when the gesture was
+  cancelled and the interaction suspended. A rejection after the import
+  changed or replaced the live session publishes neither the commit nor
+  the repair. It still drops the host deliveries the attempt scheduled and
+  moves the replay to the session live afterwards, because the clear
+  removed the elements the replay's steps name. It invalidates
+  session-scoped work only when a rebuilt session replaced the live one: a
+  redraw's clear already closed the color-picker request, and pending
+  visual exports still apply. After a commit or a rejection, the import
+  lets go the previous session and the candidate whenever they are not
+  live.
 - An import works the same while the host's container is hidden, not in the
   document, or padded and bordered: padding and border do not change the
   zoom, and `getViewport()` never returns zeros or `NaN`. A view shown again
@@ -679,7 +690,9 @@ functions to objects that protect an invariant.
   stopped the user's keyboard shortcuts until they clicked the canvas;
   2026-12-10 a redraw and the last fallback restore only the imported
   version, because the core keeps no dirty flag any more
-  ([API-6](public-api.md#api-6))
+  ([API-6](public-api.md#api-6)); 2026-12-11 the apply in place, its
+  fallbacks and the swap are steps of `ImportTransaction` itself, no longer
+  a promotion strategy ([ARC-6](#arc-6)); what an import does is unchanged
 - Enforced by: `InPlaceImport.browser.spec.ts` (through `EgonClient`),
   `CollaborativeKeys.browser.spec.ts`,
   `DiagramJsCollaborativeEngine.browser.spec.ts` and the conformance kit's

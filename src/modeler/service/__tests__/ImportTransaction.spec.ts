@@ -25,7 +25,6 @@ import {
     ImportTransaction,
     type ImportTransactionPorts,
 } from "../ImportTransaction";
-import { InPlacePromotion } from "../InPlacePromotion";
 import { VisualExportService } from "../VisualExportService";
 
 const ICON = "<svg/>";
@@ -252,10 +251,10 @@ interface Shown {
 }
 
 /**
- * The transaction as `DiagramJsModelerAdapter` wires it, with ADR ARC-8's
- * promotion. The live session shows a story, keeps a view and the host's
- * icon, and has a color-picker request, an interaction and a gesture open,
- * with no command running: the import is applied in place.
+ * The transaction as `DiagramJsModelerAdapter` wires it. The live session
+ * shows a story, keeps a view and the host's icon, and has a color-picker
+ * request, an interaction and a gesture open, with no command running: the
+ * import is applied in place (ADR ARC-8).
  */
 function setup(
     { document, hostArtwork }: Shown = {
@@ -288,7 +287,6 @@ function setup(
     const wire = (overrides: PortOverrides = {}) =>
         new ImportTransaction({
             sessions,
-            promotion: new InPlacePromotion(sessions, errors),
             pendingExports,
             hostSubscriptions,
             replay,
