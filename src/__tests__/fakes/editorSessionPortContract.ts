@@ -763,15 +763,99 @@ export function describeEditorSessionPortContract<
                     importedVersion: "3.0.0",
                 });
             });
+        });
 
-            it("renews only the active session", () => {
+        describe("the lifecycle of a session (ADR ARC-6)", () => {
+            it("promotes neither the active session nor one promoted before, live or not", () => {
+                const port = begin();
+                const first = port.active();
+                expect(() => port.promote(first)).toThrow(/can be promoted/);
+                const promoted = drawNew(port, story());
+                port.promote(promoted);
+                expect(() => port.promote(promoted)).toThrow(/can be promoted/);
+                const live = drawNew(port, story());
+                port.promote(live);
+
+                expect(() => port.promote(promoted)).toThrow(/can be promoted/);
+
+                expect(port.active()).toBe(live);
+                expect(idsShownBy(port, live)).toHaveLength(3);
+                port.dispose(first);
+                port.dispose(promoted);
+            });
+
+            it("promotes no disposed session, and keeps the active one", () => {
+                const port = begin();
+                const live = port.active();
+                const candidate = drawNew(port, story());
+                port.dispose(candidate);
+
+                expect(() => port.promote(candidate)).toThrow(
+                    /can be promoted/,
+                );
+
+                expect(port.active()).toBe(live);
+                expect(underTest.sessionsBesideActive()).toBe(0);
+            });
+
+            it("disposes no active session, which keeps showing its story", () => {
+                const port = begin();
+                const live = showStory(port);
+
+                expect(() => port.dispose(live)).toThrow(/cannot be disposed/);
+
+                expect(port.active()).toBe(live);
+                expect(idsShownBy(port, live)).toHaveLength(3);
+            });
+
+            it("disposes a session only once", () => {
+                const port = begin();
+                const candidate = drawNew(port, story());
+                port.dispose(candidate);
+
+                expect(() => port.dispose(candidate)).toThrow(
+                    /already disposed/,
+                );
+            });
+
+            it("refuses to draw into a disposed session in place, to resume an interaction in it or to restore its story state", () => {
+                const port = begin();
+                const candidate = drawNew(port, story());
+                const { still } = port.holdStill(candidate);
+                expect(still).toBeDefined();
+                port.dispose(candidate);
+
+                expect(() =>
+                    port.drawInPlace(still!, {
+                        story: port.importer(port.active()).prepare(story()),
+                        hostRegistrations: HostIconRegistrations.none(),
+                    }),
+                ).toThrow(/is disposed/);
+                expect(() =>
+                    port.interaction(candidate).resume({
+                        interaction: "labelEditor",
+                        elementId: "actor_alice",
+                        text: "Alice at noon",
+                        openedWith: { text: "Alice" },
+                        selection: { anchor: 5, focus: 5 },
+                    }),
+                ).toThrow(/is disposed/);
+                expect(() =>
+                    port.storyState(candidate).restore({
+                        importedVersion: "3.0.0",
+                    }),
+                ).toThrow(/is disposed/);
+            });
+
+            it("renews only the active session, never one beside it or one disposed", () => {
                 const port = begin();
                 const candidate = drawNew(port, story());
 
                 expect(() => port.renew(candidate)).toThrow();
+                port.dispose(candidate);
+                expect(() => port.renew(candidate)).toThrow();
 
                 expect(underTest.renewalsHeard()).toEqual([]);
-                port.dispose(candidate);
             });
         });
 

@@ -41,6 +41,7 @@ import {
     prepareStoryDocument,
     type PreparedStoryDocument,
 } from "../../story/domain/storyDocumentPreparation";
+import type { HoldStillStep } from "./editorSessionPortContract";
 import { InjectedFailures } from "./Subscriptions";
 
 /** The view a session starts with, before it shows a story. */
@@ -60,28 +61,27 @@ export type FakeSessionNotification =
           readonly removedConnectionIds: readonly string[];
       };
 
-/** Every step of the port a spec can make fail, once. */
+/**
+ * Every operation of the port a spec can make fail, once, and the steps of
+ * holding a session still, whose failures it hands back (ADR ARC-8).
+ */
 export type FakeSessionStep =
     | "drawInNewSession"
+    | "drawInPlace"
     | "promote"
     | "dispose"
-    | "clear"
     | "renew"
-    | "prepare"
-    | "materialize"
-    | "createDocument"
     | "handOn"
     | "snapshot"
-    | "restoreIconCatalog"
+    | "prepare"
+    | "createDocument"
     | "iconSetChanged"
     | "importCommitted"
     | "importRepaired"
     | "cancelColorPicker"
-    | "suspendInteraction"
     | "resumeInteraction"
-    | "cancelGesture"
     | "restoreStoryState"
-    | "readCommandStack";
+    | HoldStillStep;
 
 interface StoryRecord {
     readonly id?: unknown;
@@ -127,8 +127,9 @@ export class FakeSession {
 }
 
 /**
- * An in-memory `EditorSessionPort` for service specs (ADR TST-5). It shares
- * these rules with `DiagramJsEditorSessions` (ADR ARC-6):
+ * An in-memory `EditorSessionPort` for service specs (ADR TST-5). It has no
+ * rule of its own: `editorSessionPortContract` holds it and
+ * `DiagramJsEditorSessions` to the same rules (ADR ARC-6):
  * - preparing is `prepareStoryDocument`, without touching a session: it
  *   rejects what the import rejects, repairs in the import's order and
  *   reports only the connections it dropped (ADR DOC-2); an icon name
@@ -149,7 +150,13 @@ export class FakeSession {
  * - exporting is `storyIconSetForExport`: the icon set it drew with, then
  *   every used icon not in it, with its artwork from the session's icon
  *   catalog (ADR ICO-4);
- * - promoting returns the session that was active;
+ * - only a session drawn beside the active one, neither promoted nor
+ *   disposed, can be promoted, and promoting returns the session that was
+ *   active;
+ * - only a session beside the active one can be disposed, once; a disposed
+ *   session refuses to be drawn in place, to resume an interaction and to
+ *   restore its story state, so a service that misuses sessions fails its
+ *   unit spec instead of leaking a canvas;
  * - drawing into a session in place clears it first: it empties its story
  *   and retires its open color-picker request, then takes the host's
  *   registrations, draws the story and shows the view it is given, or
@@ -167,18 +174,12 @@ export class FakeSession {
  *   a step that throws does not throw out of it but is handed back, and
  *   only a session whose every step succeeded with no command running is
  *   handed out as still (ADR ARC-8).
- * It is stricter than the real port on purpose, so a service that misuses
- * sessions fails its unit spec instead of leaking a canvas:
- * - only a candidate that is neither disposed nor active can be promoted,
- *   and only a session that is not active can be disposed, once;
- * - a disposed session refuses every change.
- * A step armed with `failNext` throws before it changes anything; armed
- * again, it throws once more. A hook set with `beforeNext` runs before that
- * throw. The steps of holding a session still are `cancelGesture`,
- * `suspendInteraction` and `readCommandStack`; their throw is handed back
- * among its failures. The steps of drawing in place are `clear`,
- * `restoreIconCatalog` and `materialize`, so a failure at each leaves the
- * session as it was, cleared, or cleared with the host's registrations.
+ * An operation armed with `failNext` throws before it changes anything;
+ * armed again, it throws once more. A hook set with `beforeNext` runs
+ * before that throw. `drawInPlace` throws partway instead, once it cleared
+ * the session and took the host's registrations, because that is what a
+ * drawing that fails leaves to the import to repair. A step of holding a
+ * session still that is armed hands its throw back among the failures.
  */
 export class FakeEditorSessionPort implements EditorSessionPort<
     FakeSession,
@@ -307,13 +308,11 @@ export class FakeEditorSessionPort implements EditorSessionPort<
             viewport,
         }: SessionDrawing<PreparedStoryDocument>,
     ): void {
-        this.enter("clear");
         this.requireUsable(session);
         session.story = undefined;
         session.openColorRequest = undefined;
-        this.enter("restoreIconCatalog");
         session.iconCatalog = new IconCatalog(hostRegistrations);
-        this.enter("materialize");
+        this.enter("drawInPlace");
         draw(session, story);
         if (viewport) show(session, viewport);
     }
