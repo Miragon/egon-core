@@ -12,8 +12,9 @@ import {
 } from "../../../../__tests__/helpers/storyBuilder";
 
 /**
- * How `GroupMemberKeeping` lifts the members out of a removed group, through
- * the real commandStack (ADR EDT-6): their containment, geometry and export
+ * How removing a group lifts its members out, through the real commandStack
+ * (ADR EDT-6): `GroupTree` names the members a removal keeps and
+ * `DomainStoryUpdater` lifts them. Their containment, geometry and export
  * fields must survive the removal and its undo.
  *
  * Browser tier (ADR TST-2): `canvas.addShape` reaches
@@ -195,7 +196,7 @@ describe("group member keeping (browser)", () => {
 
             modeler.modeling.removeElements([group]);
 
-            // Without `groupTeardown` the nested group's move would pull in the actor.
+            // Lifting the nested group must not make it take in the actor in its box.
             expect(actor.parent).toBe(modeler.root);
             expect(nestedGroup.children).not.toContain(actor);
 

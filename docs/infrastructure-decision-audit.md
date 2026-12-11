@@ -77,15 +77,15 @@ Files:
 `src/modeler/infrastructure/replace/DomainStoryReplaceOption.ts` and
 `src/modeler/infrastructure/replace/DomainStoryReplace.ts`.
 
-| Location / condition                                                       | Classification             | Rationale                                                                                                                                                        | Disposition                                                                                     |
-| -------------------------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `getEntries`: actor versus work object                                     | Presentation/type dispatch | Chooses the icon category and menu builder for the displayed element type.                                                                                       | Keep as adapter dispatch.                                                                       |
-| `createMenuEntry`: supplied action versus default replace action           | Framework translation      | Adapts an optional popup callback to diagram-js' menu-entry contract.                                                                                            | Keep.                                                                                           |
-| `actorReplaceOptions`: eligible candidate                                  | Framework translation      | Builds actor menu metadata only when `isReplacementEligible` accepts an icon of the icon set.                                                                    | Keep; exact-match eligibility is in `story/domain/replacementPolicy.ts`.                        |
-| `workObjectReplaceOptions`: eligible candidate                             | Framework translation      | Builds work-object menu metadata only when the same domain decision accepts the icon.                                                                            | Keep; the order of the icon set and presentation metadata remain adapter work.                  |
-| `setCenterOfElement`: new size versus the replaced element's size          | Pure geometry/presentation | Centers the new element where the replaced one stood.                                                                                                            | Keep.                                                                                           |
-| `setCenterOfElement`: what the new element keeps                           | Framework translation      | Builds the new element record from `fieldsAChangeOfTypeKeeps` and `replacementElementRecord`.                                                                    | Keep; label, color and unknown fields are decided in `story/domain` (ADR DOC-4).                |
-| `replaceElement`: writes the ends of attached activities after the replace | Framework translation      | Writes `source` and `target` onto element records after `replaceShape` returned, outside the command; the updater already records them on the nested reconnects. | Candidate for removal once a browser spec shows the reconnects cover undo and redo (ADR ARC-4). |
+| Location / condition                                              | Classification             | Rationale                                                                                                                                                                                                          | Disposition                                                                      |
+| ----------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `getEntries`: actor versus work object                            | Presentation/type dispatch | Chooses the icon category and menu builder for the displayed element type.                                                                                                                                         | Keep as adapter dispatch.                                                        |
+| `createMenuEntry`: supplied action versus default replace action  | Framework translation      | Adapts an optional popup callback to diagram-js' menu-entry contract.                                                                                                                                              | Keep.                                                                            |
+| `actorReplaceOptions`: eligible candidate                         | Framework translation      | Builds actor menu metadata only when `isReplacementEligible` accepts an icon of the icon set.                                                                                                                      | Keep; exact-match eligibility is in `story/domain/replacementPolicy.ts`.         |
+| `workObjectReplaceOptions`: eligible candidate                    | Framework translation      | Builds work-object menu metadata only when the same domain decision accepts the icon.                                                                                                                              | Keep; the order of the icon set and presentation metadata remain adapter work.   |
+| `setCenterOfElement`: new size versus the replaced element's size | Pure geometry/presentation | Centers the new element where the replaced one stood.                                                                                                                                                              | Keep.                                                                            |
+| `setCenterOfElement`: what the new element keeps                  | Framework translation      | Builds the new element record from `fieldsAChangeOfTypeKeeps` and `replacementElementRecord`.                                                                                                                      | Keep; label, color and unknown fields are decided in `story/domain` (ADR DOC-4). |
+| `replaceElement`: no branch                                       | Framework translation      | Runs the change of type as one `shape.replace` command and writes nothing after it returned; the updater records the ends of attached activities on the reconnects nested in it, so undo and redo take them along. | Keep (ADR ARC-4).                                                                |
 
 ## Label-editing provider
 
@@ -251,10 +251,11 @@ interaction an element opens, the activity popup for an activity and the
 label editor for every other element, restated at six sites in the
 label-editing provider, the popup service and the editor actions.
 
-Two candidates carry no policy question: the mirror onto the element record
+One candidate carries no policy question: the mirror onto the element record
 that the updater and the direction change write per command, which a
-projection at export could replace, and the writes `DomainStoryReplace` makes
-after its command returned. Transaction, icon set lookup, UI presentation,
-framework lifecycle, rendering, containment, and malformed-path handling
-remain adapter concerns; unrelated correctness changes remain out of scope.
-Each later extraction updates the rows it moves.
+projection at export could replace. `DomainStoryReplace` no longer writes the
+ends of attached activities after its command returned; the reconnects nested
+in the change of type record them. Transaction, icon set lookup, UI
+presentation, framework lifecycle, rendering, containment, and malformed-path
+handling remain adapter concerns; unrelated correctness changes remain out of
+scope. Each later extraction updates the rows it moves.
