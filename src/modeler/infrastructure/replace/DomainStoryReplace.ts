@@ -10,19 +10,7 @@ export class DomainStoryReplace {
     constructor(private readonly modeling: DomainStoryModeling) {}
 
     replaceElement(oldShape: Shape, newShapeData: Partial<Shape>) {
-        const newElement = this.setCenterOfElement(newShapeData, oldShape);
-        const outgoingActivities = newElement.outgoing;
-        const incomingActivities = newElement.incoming;
-
-        outgoingActivities.forEach((element) => {
-            element.businessObject.source = newElement.id;
-        });
-
-        incomingActivities.forEach((element) => {
-            element.businessObject.target = newElement.id;
-        });
-
-        return newElement;
+        return this.setCenterOfElement(newShapeData, oldShape);
     }
 
     private setCenterOfElement(newShapeData: Partial<Shape>, oldShape: Shape) {
