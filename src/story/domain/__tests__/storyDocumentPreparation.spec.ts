@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+    assertImportable,
     prepareStoryDocument,
     type PreparedStoryDocument,
     type ResolvableIconNames,
@@ -391,47 +392,108 @@ describe("prepareStoryDocument input", () => {
     });
 });
 
+/** Story documents the import rejects, with the message it throws. */
+const REJECTED_DOCUMENTS: readonly {
+    readonly what: string;
+    readonly document: JsonRecord;
+    readonly message: string;
+}[] = [
+    {
+        what: "a value that is no story document",
+        document: { stories: [] },
+        message:
+            "Unrecognized domain story file: expected an EGN v4 { iconSet, domainStory } object, a legacy { domain, dst } object, or a bare element array",
+    },
+    {
+        what: "two elements with one id",
+        document: storyDocument([actor("alice"), workObject("alice")]),
+        message:
+            'domainStory.businessObjects[1] (element "alice").id: duplicate element id "alice"',
+    },
+    {
+        what: "a retained activity without waypoints",
+        document: storyDocument([
+            actor("alice"),
+            workObject("invoice"),
+            activity("sends", "alice", "invoice", { waypoints: [] }),
+        ]),
+        message:
+            'element "sends".waypoints: retained connections require at least two waypoints',
+    },
+    {
+        what: "a waypoint off the plane",
+        document: storyDocument([
+            actor("alice"),
+            workObject("invoice"),
+            activity("sends", "alice", "invoice", {
+                waypoints: [{ x: Number.NaN, y: 0 }, TWO_POINTS[1]],
+            }),
+        ]),
+        message: 'element "sends".waypoints[0].x: expected a finite number',
+    },
+    ...[0, -1].map((legacyHeight) => ({
+        what: `an annotation without a height whose legacy height is ${legacyHeight}`,
+        document: storyDocument([
+            annotation("note", { width: 100, number: legacyHeight }),
+        ]),
+        message: 'element "note".height: expected a positive number',
+    })),
+];
+
 describe("prepareStoryDocument rejections", () => {
     it("rejects JSON text that does not parse", () => {
         expect(() => prepare("{ not json")).toThrow(SyntaxError);
     });
 
-    it.each([
-        {
-            what: "a value that is no story document",
-            document: { stories: [] },
-            message:
-                "Unrecognized domain story file: expected an EGN v4 { iconSet, domainStory } object, a legacy { domain, dst } object, or a bare element array",
-        },
-        {
-            what: "two elements with one id",
-            document: storyDocument([actor("alice"), workObject("alice")]),
-            message:
-                'domainStory.businessObjects[1] (element "alice").id: duplicate element id "alice"',
-        },
-        {
-            what: "a retained activity without waypoints",
-            document: storyDocument([
-                actor("alice"),
-                workObject("invoice"),
-                activity("sends", "alice", "invoice", { waypoints: [] }),
-            ]),
-            message:
-                'element "sends".waypoints: retained connections require at least two waypoints',
-        },
-        {
-            what: "a waypoint off the plane",
-            document: storyDocument([
-                actor("alice"),
-                workObject("invoice"),
-                activity("sends", "alice", "invoice", {
-                    waypoints: [{ x: Number.NaN, y: 0 }, TWO_POINTS[1]],
-                }),
-            ]),
-            message: 'element "sends".waypoints[0].x: expected a finite number',
-        },
-    ])("rejects $what", ({ document, message }) => {
+    it.each(REJECTED_DOCUMENTS)("rejects $what", ({ document, message }) => {
         expect(() => prepare(document)).toThrow(new Error(message));
+    });
+});
+
+describe("assertImportable", () => {
+    it.each(REJECTED_DOCUMENTS)(
+        "throws for $what, as prepareStoryDocument does",
+        ({ document, message }) => {
+            expect(() => assertImportable(document)).toThrow(
+                new Error(message),
+            );
+        },
+    );
+
+    it("accepts a story document the import accepts, with a dangling activity it would drop", () => {
+        expect(
+            assertImportable(
+                storyDocument([
+                    actor("alice"),
+                    activity("lost", "alice", "ghost", { waypoints: [] }),
+                ]),
+            ),
+        ).toBeUndefined();
+    });
+
+    it("accepts an icon name with whitespace that no icon set holds, as icon names never decide acceptance", () => {
+        expect(
+            assertImportable(
+                storyDocument([
+                    actor("alice", { type: "domainStory:actor Nowhere " }),
+                ]),
+            ),
+        ).toBeUndefined();
+    });
+
+    it("never changes a deep-frozen story document", () => {
+        const document = deepFreeze(
+            storyDocument([
+                actor("alice", { $type: "Element", children: [] }),
+                annotation("note", { number: 57 }),
+                activity("lost", "alice", "ghost"),
+            ]),
+        );
+        const before = structuredClone(document);
+
+        assertImportable(document);
+
+        expect(document).toEqual(before);
     });
 });
 
