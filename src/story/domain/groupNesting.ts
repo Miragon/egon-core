@@ -21,10 +21,10 @@ export interface PreparedElement {
  * group keeps its membership even when the story document lists it first.
  * The other elements follow in document order.
  *
- * A group goes out once it has no parent, an empty one counting as none, or
- * once its parent group has gone out. When a round lets none go out, every
- * remaining group goes to the root: its parent is missing, is no group, or
- * the groups lie in each other. An element that is no group lies in its
+ * A group goes out once it has no `parent`, an empty one counting as none,
+ * or once the group its `parent` names has gone out. When a round lets none
+ * go out, every remaining group goes to the root: its `parent` names no
+ * element, names one that is no group, or the groups lie in each other. An element that is no group lies in its
  * `parent` only when that names a group, one at the root included.
  *
  * Every returned record is a copy without `children` (ADR DOC-2), and keeps

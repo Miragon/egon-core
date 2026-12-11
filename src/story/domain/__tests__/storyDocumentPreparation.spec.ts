@@ -266,7 +266,8 @@ const FIXTURES: Record<FixtureName, FixtureExpectation> = {
 const FIXTURE_NAMES = Object.keys(FIXTURES) as FixtureName[];
 
 describe("prepareStoryDocument over every fixture (ADR DOC-1)", () => {
-    // The SVG fixture is a visual export, which no import reads.
+    // The .egn.svg fixture embeds the same story document as
+    // egonio_uploaded_icons.egn, which the table covers already.
     it("covers every story document in the fixture folder", () => {
         const storyDocuments = readdirSync(FIXTURE_FOLDER).filter((file) =>
             /\.(json|egn)$/.test(file),
