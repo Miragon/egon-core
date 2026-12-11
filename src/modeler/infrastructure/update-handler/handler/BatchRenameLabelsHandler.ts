@@ -15,8 +15,8 @@ export class BatchRenameLabelsHandler {
     ) {}
 
     preExecute(context: CommandContext): void {
-        // Every id resolves before the first write, so an unknown one leaves
-        // no half-applied rename behind.
+        // Every id resolves before the first write, so an unknown one changes
+        // no label: diagram-js does not undo what preExecute already wrote.
         const updates = (context.changes as readonly LabelChange[]).map(
             ({ elementId, label }) => ({
                 element: this.elementOf(elementId),
