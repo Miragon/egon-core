@@ -172,7 +172,10 @@ Previews must not be persisted. Writing them into the model would fire
 ## <a id="edt-3"></a>EDT-3 — Rename labels in one parent command over a derived dictionary
 
 - Status: accepted
-- History: 2026-09-11 decided (ADR 0032)
+- History: 2026-09-11 decided (ADR 0032); 2026-12-11 the rename is resolved
+  in `labelDictionary/domain` over a snapshot of the labels and applied by
+  element id through `LabelRenamePort` and `labels.renameBatch`, still as
+  one undo step ([ARC-7](architecture.md#arc-7))
 
 **Context.** The extracted label dictionary kept cached state built for a
 dialog, and it had no working rename path. Hosts need a current snapshot and
@@ -186,10 +189,13 @@ label layout.
   deduplication key, and display order is case-insensitive. Work objects
   without retained artwork still appear.
 - `renameLabels()` validates the category and old-to-new name mappings, then
-  finds every matching live element before changing anything. A
-  `labels.renameBatch` parent command runs the existing `element.updateLabel`
-  for each element in `preExecute`. The rename is one undo step, and the
-  existing layout and activity-number behavior are preserved.
+  finds every matching live element before changing anything. The matches
+  are resolved over one snapshot of the labels and name each element by its
+  id. The service hands them to `LabelRenamePort`, whose adapter executes a
+  `labels.renameBatch` parent command that runs the existing
+  `element.updateLabel` for each element in `preExecute`. The rename is one
+  undo step, and the existing layout and sequence number behavior are
+  preserved.
 - `labels.changed` publishes a fresh snapshot after every command or history
   change that has an effect, and after every successful import.
 

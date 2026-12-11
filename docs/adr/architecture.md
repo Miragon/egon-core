@@ -10,7 +10,8 @@ invariants that every feature relies on.
   flat feature layout (ADR 0010); 2026-10-26 features named as modules of one
   bounded context (ADR 0040); 2026-12-11 no service layer adds a package
   import, and the `story` and `labelDictionary` services' imports of the day
-  are frozen to shrink ([ARC-9](#arc-9))
+  are frozen to shrink ([ARC-9](#arc-9)); 2026-12-11 the `labelDictionary`
+  service imports no package any more, so only the `story` service is left
 - Enforced by: architecture rules B–F and Q ([ARC-2](#arc-2))
 
 **Context.** The extraction inherited two structures side by side:
@@ -50,9 +51,9 @@ Dependency rules:
   `iconSet/service/index.ts`, and `story/service/importModule.ts`.
 - `modeler/service` is also framework-free: the only framework reference it
   may make is didi types in the composition root. No other service layer adds
-  a package import either. The `story` and `labelDictionary` services still
-  import diagram-js types; those imports are frozen as the offenders of their
-  day and only shrink ([ARC-9](#arc-9)).
+  a package import either. The `story` service still imports diagram-js
+  types; those imports are frozen as the offenders of their day and only
+  shrink ([ARC-9](#arc-9)).
 - A feature's public surface is its `domain/**` plus exactly its `service`
   barrel. Another feature's `infrastructure/` and concrete `service/<file>`
   are off-limits. Nothing inside `src/` imports `src/index.ts`.
@@ -540,7 +541,9 @@ change the public surface.
   for no sequence number in every input and output of the domain;
   2026-12-11 the label-dictionary projection exists: it owns deduplication,
   empty labels, ordering and rename resolution, and the label dictionary
-  service only gathers its snapshot and adds the artwork
+  service only gathers its snapshot and adds the artwork; 2026-12-11 the
+  service has a rename applied through `LabelRenamePort`, which
+  `labels.renameBatch` implements on the canvas
 - Enforced by: architecture rule M (the rule that an activity is numbered
   when it starts at an actor is written once); the per-file mutation gate
   ([TST-4](testing.md#tst-4))
@@ -594,8 +597,8 @@ functions to objects that protect an invariant.
   activities and work objects through `LabelSnapshotPort`. It decides which
   labels the label dictionary lists, in which order, and which elements a
   rename changes, by element id. The label dictionary service adds the
-  artwork, and the `labels.renameBatch` command applies the changes as one
-  undo step.
+  artwork and hands the changes to `LabelRenamePort`, whose adapter applies
+  them as one `labels.renameBatch` command, one undo step.
 - **Planned objects:** `ElementType`, `GroupTree`, the icon set inside
   `IconCatalog`, and `StoryGraph`.
 - **Classes only for invariants.** Pure functions that own no invariant stay
