@@ -14,13 +14,19 @@ import type {
     SessionViewport,
 } from "../domain/ports/EditorSessionPort";
 import type { FreeAreaInsets } from "../domain/model/FreeArea";
-import type { IconDictionaryService } from "../../iconSet/service";
+import type {
+    IconDictionaryService,
+    IconSetImportExportService,
+} from "../../iconSet/service";
 import type { DomainStoryPropertiesService } from "../service/DomainStoryPropertiesService";
 import type {
     DomainStoryExportService,
     DomainStoryImportService,
-    PreparedImport,
 } from "../../story/service";
+import {
+    prepareStoryDocument,
+    type PreparedStoryDocument,
+} from "../../story/domain/storyDocumentPreparation";
 import type { ColorPickerCoordinator } from "./color-picker/ColorPickerCoordinator";
 import { isCommandRunning } from "./command-stack/runningCommand";
 import type { EditorSession, EditorSessionOwner } from "./EditorSessionOwner";
@@ -37,7 +43,7 @@ export function canvasViewportOf(session: EditorSession): CanvasViewport {
 /** The editor sessions of one client as diagram-js injectors (ADR ARC-6). */
 export class DiagramJsEditorSessions implements EditorSessionPort<
     EditorSession,
-    PreparedImport
+    PreparedStoryDocument
 > {
     constructor(private readonly owner: EditorSessionOwner) {}
 
@@ -65,12 +71,18 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
         this.owner.renew(session);
     }
 
-    importer(session: EditorSession): SessionImporter<PreparedImport> {
+    importer(session: EditorSession): SessionImporter<PreparedStoryDocument> {
         const importService = session.diagram.get<DomainStoryImportService>(
             "domainStoryImportService",
         );
+        const icons = session.diagram.get<IconSetImportExportService>(
+            "domainStoryIconSetImportExportService",
+        );
         return {
-            prepare: (document) => importService.prepare(document),
+            prepare: (document) =>
+                prepareStoryDocument(document, (documentIconSet) =>
+                    icons.resolvableIconNames(documentIconSet),
+                ),
             materialize: (prepared) => importService.materialize(prepared),
         };
     }

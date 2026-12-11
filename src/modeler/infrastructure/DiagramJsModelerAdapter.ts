@@ -1,7 +1,7 @@
 import type Diagram from "diagram-js";
 import type { ModuleDeclaration } from "didi";
 
-import type { PreparedImport } from "../../story/service";
+import type { PreparedStoryDocument } from "../../story/domain/storyDocumentPreparation";
 import { hostEventDebounceMs } from "../../shared/infrastructure/debounce";
 import { EditorSession, EditorSessionOwner } from "./EditorSessionOwner";
 import {
@@ -66,11 +66,11 @@ export class DiagramJsModelerAdapter
     >;
     private readonly visualExports: VisualExportService<
         EditorSession,
-        PreparedImport
+        PreparedStoryDocument
     >;
     private readonly importTransaction: ImportTransaction<
         EditorSession,
-        PreparedImport
+        PreparedStoryDocument
     >;
 
     constructor(

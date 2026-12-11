@@ -588,7 +588,6 @@ const HAND_BUILT_ELEMENT_TYPE_RATCHET: FrozenSites = {
     "src/modeler/infrastructure/palette/DomainStoryPalette.ts": 2,
     "src/modeler/infrastructure/renderer/DomainStoryRenderer.ts": 3,
     "src/modeler/infrastructure/replace/DomainStoryReplaceOption.ts": 2,
-    "src/story/service/DomainStoryImportService.ts": 1,
 };
 
 const GLOBAL_DOCUMENT_LOOKUP_RATCHET: FrozenSites = {
@@ -1559,6 +1558,31 @@ describe("architecture", () => {
                 `remove the entry, so the file is held to the limit like ` +
                     `every other (ADR ARC-9)`,
             ).toEqual([]);
+        });
+    });
+
+    // ─── S. One order prepares a story document (ADR DOC-2) ─────────────────
+    // The parser, the repair rules and group nesting are the steps of
+    // `prepareStoryDocument`; a second caller would state their order again.
+    // Expecting exactly that one importer also proves the scan resolves.
+    describe("only prepareStoryDocument runs the steps of preparing a story document", () => {
+        const preparation = "src/story/domain/storyDocumentPreparation.ts";
+
+        it.each([
+            "src/story/domain/egnParser",
+            "src/story/domain/importRepair",
+            "src/story/domain/groupNesting",
+        ])("only storyDocumentPreparation.ts imports %s", (step) => {
+            const importers = listSourceFiles().filter((file) =>
+                importedModules(readSource(file)).some(
+                    (specifier) => resolveSpecifier(file, specifier) === step,
+                ),
+            );
+            expect(
+                importers,
+                `call prepareStoryDocument or assertImportable from ` +
+                    `story/domain/storyDocumentPreparation instead (ADR DOC-2)`,
+            ).toEqual([preparation]);
         });
     });
 });
