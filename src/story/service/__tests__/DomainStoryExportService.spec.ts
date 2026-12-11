@@ -33,12 +33,7 @@ describe("DomainStoryExportService", () => {
             domainPurity: "digitalized",
         };
         // deliberately import version 1.5.0 to prove export forces 4.0.0
-        properties.setProperties(
-            "My Title",
-            "My Description",
-            scope as any,
-            "1.5.0",
-        );
+        properties.setProperties("My Title", "My Description", scope, "1.5.0");
 
         const registry = makeRegistry([
             { id: "shape_2", type: "domainStory:actorPerson" },
@@ -137,7 +132,7 @@ describe("DomainStoryExportService", () => {
         properties.setProperties(
             "Title",
             "",
-            { pointInTime: "to-be" } as any,
+            { pointInTime: "to-be" },
             "4.0.0",
             {
                 envelope: { "x-vendor-envelope": "kept" },
