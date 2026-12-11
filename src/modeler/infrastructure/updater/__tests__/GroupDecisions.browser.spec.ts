@@ -33,8 +33,9 @@ import { ElementTypes } from "../../../../story/domain/elementTypes";
  * Where a group lands, which elements it takes in and how undo and redo
  * replay both, for the user actions whose group decisions no other spec
  * pins: a group created on an actor, a bulk move onto a member of a
- * selected group, a paste, a group carried inside its moved container, and
- * a group created over a group and an element that group covers.
+ * selected group, a paste, a group carried inside its moved container,
+ * several groups moved together, and a group created over a group and an
+ * element that group covers.
  *
  * Browser tier (ADR TST-2): every case creates and moves elements through
  * diagram-js commands on a real canvas.
@@ -124,6 +125,49 @@ describe("a bulk move onto a member of a selected group", () => {
         expect(carol.parent).toBe(backgroundOf(modeler));
         expect(billing.children).toEqual([drafts]);
         expect(draft.parent).toBe(drafts);
+    });
+});
+
+describe("a bulk move of several groups onto a member of the second", () => {
+    it("lands every element in the container of the group that holds the target", () => {
+        modeler = createTestModeler();
+        const billing = addGroup(modeler, {
+            point: { x: 400, y: 300 },
+            width: 700,
+            height: 500,
+        });
+        const drafts = addGroup(modeler, {
+            point: { x: 300, y: 300 },
+            width: 300,
+            height: 200,
+            parent: billing,
+        });
+        const draft = addWorkObject(modeler, {
+            point: { x: 300, y: 300 },
+            parent: drafts,
+        });
+        // Selected first, on the background and far from billing, so only
+        // the group holding the target can make billing the landing place.
+        const archive = addGroup(modeler, {
+            point: { x: 1100, y: 300 },
+            width: 200,
+            height: 150,
+        });
+
+        modeler.modeling.moveElements(
+            [archive, drafts],
+            { x: 10, y: 10 },
+            draft,
+        );
+
+        expect(archive.parent).toBe(billing);
+        expect(drafts.parent).toBe(billing);
+        expect(draft.parent).toBe(drafts);
+
+        modeler.commandStack.undo();
+
+        expect(archive.parent).toBe(backgroundOf(modeler));
+        expect(billing.children).toEqual([drafts]);
     });
 });
 
@@ -229,6 +273,41 @@ describe("a group carried inside its moved container", () => {
 
         expect(draft.parent).toBe(billing);
         expect(billing.children).toEqual([drafts, draft]);
+    });
+});
+
+describe("several groups moved together", () => {
+    it("judge what they take in in the order they were moved", () => {
+        modeler = createTestModeler();
+        // outer spans (100, 100) to (500, 500).
+        const outer = addGroup(modeler, {
+            point: { x: 300, y: 300 },
+            width: 400,
+            height: 400,
+        });
+        // inner spans (400, 400) to (700, 700): its top-left lies in outer.
+        const inner = addGroup(modeler, {
+            point: { x: 550, y: 550 },
+            width: 300,
+            height: 300,
+        });
+        // Its top-left lies in inner, not in outer.
+        const alice = addActor(modeler, { point: { x: 640, y: 640 } });
+        expect(inner.parent).toBe(backgroundOf(modeler));
+        expect(alice.parent).toBe(backgroundOf(modeler));
+
+        modeler.modeling.moveElements([outer, inner], { x: 1, y: 0 });
+
+        // outer took inner in first, so inner judged outer's contents and
+        // never saw alice on the background.
+        expect(inner.parent).toBe(outer);
+        expect(alice.parent).toBe(backgroundOf(modeler));
+        expect(inner.children).toEqual([]);
+
+        modeler.commandStack.undo();
+
+        expect(inner.parent).toBe(backgroundOf(modeler));
+        expect(outer.children).toEqual([]);
     });
 });
 
