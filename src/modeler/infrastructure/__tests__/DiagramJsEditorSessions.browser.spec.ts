@@ -21,7 +21,11 @@ import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocum
 import { isBackground } from "../../../story/domain/elementPredicates";
 import type { ColorPickerCoordinator } from "../color-picker/ColorPickerCoordinator";
 import { DiagramJsEditorSessions } from "../DiagramJsEditorSessions";
-import { EditorSessionOwner, type EditorSession } from "../EditorSessionOwner";
+import {
+    EditorSessionOwner,
+    type EditorSession,
+    type SessionChange,
+} from "../EditorSessionOwner";
 import type { GestureTracker } from "../gesture/GestureTracker";
 import type { DomainStoryInteractions } from "../interaction/DomainStoryInteractions";
 
@@ -58,8 +62,8 @@ describeEditorSessionPortContract("DiagramJsEditorSessions", () => {
     document.body.appendChild(container);
     const owner = new EditorSessionOwner(container, "800px", "600px");
     let commands = 0;
-    const renewals: EditorSession[] = [];
-    owner.onRenewal((session) => renewals.push(session));
+    const changes: SessionChange[] = [];
+    owner.onSessionChanged((change) => changes.push(change));
     const openRequests = new Map<EditorSession, Set<string>>();
     const followColorPickerOf = (session: EditorSession) => {
         if (openRequests.has(session)) return;
@@ -76,7 +80,7 @@ describeEditorSessionPortContract("DiagramJsEditorSessions", () => {
     };
     return {
         port: new DiagramJsEditorSessions(owner),
-        renewalsHeard: () => [...renewals],
+        changesHeard: () => [...changes],
         openColorPickerRequest: (session) => {
             followColorPickerOf(session);
             const actor = session.diagram
@@ -381,53 +385,5 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
 
         expect(seen).toEqual([false]);
         expect(port.holdStill(live).still?.session).toBe(live);
-    });
-
-    it("renews the active session for every listener, and for none that stopped listening", () => {
-        const { port, live } = begin();
-        const first: EditorSession[] = [];
-        const second: EditorSession[] = [];
-        const stopFirst = owner!.onRenewal((session) => first.push(session));
-        owner!.onRenewal((session) => second.push(session));
-
-        port.renew(live);
-        stopFirst();
-        port.renew(live);
-
-        expect(first).toEqual([live]);
-        expect(second).toEqual([live, live]);
-    });
-
-    it("reports a renewal listener that throws, and still renews for the others", () => {
-        const { port, live } = begin();
-        const failure = new Error("injected renewal failure");
-        const reported = vi.fn();
-        vi.stubGlobal("reportError", reported);
-        const heard: EditorSession[] = [];
-        owner!.onRenewal(() => {
-            throw failure;
-        });
-        owner!.onRenewal((session) => heard.push(session));
-
-        try {
-            port.renew(live);
-        } finally {
-            vi.unstubAllGlobals();
-        }
-
-        expect(reported).toHaveBeenCalledWith(failure);
-        expect(heard).toEqual([live]);
-    });
-
-    it("hears no renewal once the owner is destroyed", () => {
-        const { port, live } = begin();
-        const heard: EditorSession[] = [];
-        owner!.onRenewal((session) => heard.push(session));
-
-        owner!.destroy();
-        owner = undefined;
-
-        port.renew(live);
-        expect(heard).toEqual([]);
     });
 });

@@ -1589,11 +1589,11 @@ describe("architecture", () => {
     // place, and only the import reopens the interaction it suspends
     // (ADR EDT-7). Expecting exactly the import also proves the scan finds
     // it.
-    describe("only the import holds still, draws in place, renews or promotes a session", () => {
+    describe("only the import holds still, draws in place, promotes or announces a session", () => {
         const SESSION_CHANGE =
-            /\.\s*(?:holdStill|drawInPlace|renew|promote)\s*\(/;
+            /\.\s*(?:holdStill|drawInPlace|promote|announce)\s*\(/;
 
-        it("only ImportTransaction.ts calls holdStill, drawInPlace, renew or promote on the session port", () => {
+        it("only ImportTransaction.ts calls holdStill, drawInPlace, promote or announce on the session port", () => {
             const callers = listSourceFiles().filter(
                 (file) =>
                     isServiceFile(file) &&

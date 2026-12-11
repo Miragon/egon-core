@@ -285,8 +285,7 @@ describe("DiagramJsIconAdapter", () => {
             let active = first.mockDiagram;
             const owner = {
                 getActiveDiagram: vi.fn(() => active),
-                onPromotion: vi.fn(() => vi.fn()),
-                onRenewal: vi.fn(() => vi.fn()),
+                onSessionChanged: vi.fn(() => vi.fn()),
             };
             const followingAdapter = new DiagramJsIconAdapter(owner as any);
 
@@ -536,39 +535,43 @@ describe("DiagramJsIconAdapter", () => {
             expect(iconsChanged).not.toHaveBeenCalled();
         });
 
-        describe("on a session renewed in place (ADR ARC-8)", () => {
+        describe("on a session drawn again in place (ADR ARC-8)", () => {
             function followingOwner() {
-                const renewalListeners: ((session: {
-                    eventBus: unknown;
-                }) => void)[] = [];
-                const stopFollowingRenewals = vi.fn();
+                type Change = {
+                    previous: { eventBus: unknown };
+                    current: { eventBus: unknown };
+                };
+                const changeListeners: ((change: Change) => void)[] = [];
+                const stopFollowingSession = vi.fn();
                 const owner = {
                     getActiveDiagram: () => mocks.mockDiagram,
-                    onPromotion: vi.fn(() => vi.fn()),
-                    onRenewal: vi.fn(
-                        (
-                            listener: (session: { eventBus: unknown }) => void,
-                        ) => {
-                            renewalListeners.push(listener);
-                            return stopFollowingRenewals;
+                    onSessionChanged: vi.fn(
+                        (listener: (change: Change) => void) => {
+                            changeListeners.push(listener);
+                            return stopFollowingSession;
                         },
                     ),
                 };
                 const followingAdapter = new DiagramJsIconAdapter(owner as any);
-                const renew = () =>
-                    renewalListeners.forEach((listener) =>
-                        listener({ eventBus: mocks.mockEventBus }),
+                const session = { eventBus: mocks.mockEventBus };
+                const drawAgainInPlace = () =>
+                    changeListeners.forEach((listener) =>
+                        listener({ previous: session, current: session }),
                     );
-                return { followingAdapter, renew, stopFollowingRenewals };
+                return {
+                    followingAdapter,
+                    drawAgainInPlace,
+                    stopFollowingSession,
+                };
             }
 
             it("drops the delivery still pending for the document before, and delivers later changes", () => {
-                const { followingAdapter, renew } = followingOwner();
+                const { followingAdapter, drawAgainInPlace } = followingOwner();
                 const iconsChanged = vi.fn();
                 followingAdapter.onIconsChanged(iconsChanged);
 
                 followingAdapter.removeIcon("actor", "Test");
-                renew();
+                drawAgainInPlace();
                 vi.runAllTimers();
                 expect(iconsChanged).not.toHaveBeenCalled();
 
@@ -577,13 +580,13 @@ describe("DiagramJsIconAdapter", () => {
                 expect(iconsChanged).toHaveBeenCalledTimes(1);
             });
 
-            it("stops following renewals once destroyed", () => {
-                const { followingAdapter, stopFollowingRenewals } =
+            it("stops following the live session once destroyed", () => {
+                const { followingAdapter, stopFollowingSession } =
                     followingOwner();
 
                 followingAdapter.destroy();
 
-                expect(stopFollowingRenewals).toHaveBeenCalledTimes(1);
+                expect(stopFollowingSession).toHaveBeenCalledTimes(1);
             });
         });
     });

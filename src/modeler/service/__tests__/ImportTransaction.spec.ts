@@ -138,9 +138,9 @@ class JournalingSessionPort extends FakeEditorSessionPort {
         this.journal.push(`draw in ${still.session.name} in place`);
     }
 
-    override renew(session: FakeSession): void {
-        super.renew(session);
-        this.journal.push(`renew ${session.name}`);
+    override announce(live: FakeSession): void {
+        super.announce(live);
+        this.journal.push(`announce ${live.name}`);
     }
 
     override importer(
@@ -362,9 +362,9 @@ const COMMIT_JOURNAL: Record<Path, readonly string[]> = {
         "draw in session_2",
         "hold session_1 still",
         "draw in session_1 in place",
-        "renew session_1",
         "abort pending exports",
         "cancel color picker in session_1",
+        "announce session_1",
         "move host subscriptions to session_1",
         "move replay to session_1",
         "publish icon set in session_1",
@@ -378,6 +378,7 @@ const COMMIT_JOURNAL: Record<Path, readonly string[]> = {
         "promote session_2",
         "abort pending exports",
         "cancel color picker in session_1",
+        "announce session_2",
         "move host subscriptions to session_2",
         "move replay to session_2",
         "publish icon set in session_2",
@@ -402,7 +403,7 @@ describe("ImportTransaction", () => {
     describe.each<Path>(["applied in place", "that takes the swap"])(
         "a committed import %s",
         (path) => {
-            it("holds the live session still after the rehearsal and before the promotion, then invalidates, moves, publishes, reopens and disposes, in this order", () => {
+            it("holds the live session still after the rehearsal and before the promotion, then invalidates, announces, moves, publishes, reopens and disposes, in this order", () => {
                 const { journal, transaction } = setupFor(path);
 
                 transaction.run(story("imported"));
@@ -638,6 +639,11 @@ describe("ImportTransaction", () => {
                             sessions.failNext("cancelColorPicker", failure),
                     ],
                     [
+                        "announce",
+                        ({ sessions }, failure) =>
+                            sessions.failNext("announce", failure),
+                    ],
+                    [
                         "iconSetChanged",
                         ({ sessions }, failure) =>
                             sessions.failNext("iconSetChanged", failure),
@@ -707,6 +713,16 @@ describe("ImportTransaction", () => {
                                 (notification) => notification.name !== step,
                             ),
                         );
+                        expect(sessions.announcements).toEqual(
+                            step === "announce"
+                                ? []
+                                : [
+                                      {
+                                          previous: fixture.original,
+                                          current: live,
+                                      },
+                                  ],
+                        );
                         expect(hostSubscriptions.moves).toEqual(
                             step === "hostSubscriptions" ? [] : [live],
                         );
@@ -759,7 +775,10 @@ describe("ImportTransaction", () => {
             expect(promoted).not.toBe(original);
             expect(sessions.active()).toBe(promoted);
             expect(titleOf(promoted)).toBe("imported");
-            expect(sessions.renewals).toEqual([promoted]);
+            expect(sessions.announcements).toEqual([
+                { previous: original, current: promoted },
+                { previous: promoted, current: promoted },
+            ]);
         });
 
         it("that fails at the promotion rejects the import, keeps the live session and reopens its interaction on it, but the gesture stays cancelled", () => {
@@ -789,6 +808,7 @@ describe("ImportTransaction", () => {
             expect(titleOf(original)).toBe("original");
             expect(original.openInteraction).toEqual(OPEN_LABEL_EDITOR);
             expect(original.heldGesture).toBe(false);
+            expect(sessions.announcements).toEqual([]);
             expect(hostSubscriptions.moves).toEqual([]);
             expect(replay.moves).toEqual([]);
             expect(pendingExports.aborted).toBe(0);
@@ -838,6 +858,7 @@ describe("ImportTransaction", () => {
                     ),
                 ).toEqual([]);
                 expect(hostSubscriptions.following).toBe(original);
+                expect(sessions.announcements).toEqual([]);
                 expect(hostSubscriptions.moves).toEqual([]);
                 expect(replay.moves).toEqual([]);
                 expect(pendingExports.aborted).toBe(0);
@@ -925,7 +946,7 @@ describe("ImportTransaction", () => {
                 "hold session_1 still",
                 "fail to draw in session_1 in place",
                 "draw in session_1 in place",
-                "renew session_1",
+                "announce session_1",
                 "move host subscriptions to session_1",
                 "move replay to session_1",
                 "resume interaction in session_1",
@@ -981,6 +1002,7 @@ describe("ImportTransaction", () => {
                 "promote session_3",
                 "abort pending exports",
                 "cancel color picker in session_1",
+                "announce session_3",
                 "move host subscriptions to session_3",
                 "move replay to session_3",
                 "resume interaction in session_3",
@@ -1009,6 +1031,7 @@ describe("ImportTransaction", () => {
             const redrawFailure = new Error(
                 "injected failure while drawing again",
             );
+            const announceFailure = new Error("injected announce failure");
             const subscriptionFailure = new Error(
                 "injected subscription failure",
             );
@@ -1025,6 +1048,7 @@ describe("ImportTransaction", () => {
                 sessions,
                 ["drawInPlace", applyFailure],
                 ["drawInPlace", redrawFailure],
+                ["announce", announceFailure],
                 ["dispose", disposeFailure],
             );
             hostSubscriptions.failNext(subscriptionFailure);
@@ -1036,6 +1060,7 @@ describe("ImportTransaction", () => {
             const [original, candidate, rebuilt] = sessions.sessions;
             expect(errors.reported).toEqual([
                 redrawFailure,
+                announceFailure,
                 subscriptionFailure,
                 disposeFailure,
             ]);
@@ -1106,7 +1131,7 @@ describe("ImportTransaction", () => {
 
     describe("ADR ARC-8's promotion, on a story imported from an older file", () => {
         describe("an import applied in place", () => {
-            it("shows the imported document in the live session and renews it", () => {
+            it("shows the imported document in the live session and announces it as drawn again in place", () => {
                 const { sessions, original, transaction, titleOf } =
                     setupOnPrevious();
 
@@ -1114,7 +1139,9 @@ describe("ImportTransaction", () => {
 
                 expect(sessions.active()).toBe(original);
                 expect(titleOf(original)).toBe("imported");
-                expect(sessions.renewals).toEqual([original]);
+                expect(sessions.announcements).toEqual([
+                    { previous: original, current: original },
+                ]);
             });
 
             it("draws with the host's artwork and the imported document's, never the artwork the previous story document brought (ADR ICO-7)", () => {
@@ -1149,21 +1176,6 @@ describe("ImportTransaction", () => {
 
                 expect(sessions.preparations).toEqual(["imported", "previous"]);
             });
-
-            it("reports a renewal that fails and still commits", () => {
-                const { sessions, original, errors, transaction, titleOf } =
-                    setupOnPrevious();
-                const [failure] = failAfterRehearsal(sessions, "renew");
-
-                expect(() => transaction.run(importedStory())).not.toThrow();
-
-                expect(titleOf(original)).toBe("imported");
-                expect(original.notifications).toEqual([
-                    { name: "iconSetChanged" },
-                    { name: "importCommitted" },
-                ]);
-                expect(errors.reported).toEqual([failure]);
-            });
         });
 
         describe("an import that is not applied in place takes the swap of ADR ARC-6, before anything changes", () => {
@@ -1186,7 +1198,9 @@ describe("ImportTransaction", () => {
                 ).toEqual([]);
                 expect(original.story).toEqual(shown);
                 expect(original.disposed).toBe(true);
-                expect(sessions.renewals).toEqual([]);
+                expect(sessions.announcements).toEqual([
+                    { previous: original, current: live },
+                ]);
             }
 
             it("when a diagram-js command runs in the live session", () => {
@@ -1237,7 +1251,9 @@ describe("ImportTransaction", () => {
                         (session) => session.notifications,
                     ),
                 ).toEqual([]);
-                expect(sessions.renewals).toEqual([original]);
+                expect(sessions.announcements).toEqual([
+                    { previous: original, current: original },
+                ]);
                 expect(errors.reported).toEqual([]);
                 expect(pendingExports.aborted).toBe(0);
                 expect(hostSubscriptions.moves).toEqual([original]);
@@ -1284,7 +1300,7 @@ describe("ImportTransaction", () => {
                 );
             });
 
-            it.each<FakeSessionStep>(["restoreStoryState", "renew"])(
+            it.each<FakeSessionStep>(["restoreStoryState", "announce"])(
                 "reports a failure at %s after the redraw and still rejects with the apply failure",
                 (step) => {
                     const { sessions, original, errors, transaction, titleOf } =
@@ -1523,7 +1539,9 @@ describe("ImportTransaction", () => {
             expect(rendering.rendered[0]!.title).toBe("original");
             // Applied in place: the session that was live stays live.
             expect(sessions.active()).toBe(original);
-            expect(sessions.renewals).toEqual([original]);
+            expect(sessions.announcements).toEqual([
+                { previous: original, current: original },
+            ]);
         });
     });
 

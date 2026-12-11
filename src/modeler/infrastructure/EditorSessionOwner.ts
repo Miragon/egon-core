@@ -22,8 +22,6 @@ type PromotionListener = (
     current: EditorSession,
 ) => void;
 
-type RenewalListener = (session: EditorSession) => void;
-
 /** What an announcement tells what follows the live session. */
 export interface SessionChange {
     /**
@@ -72,7 +70,6 @@ export class EditorSessionOwner {
     private readonly disposed = new WeakSet<EditorSession>();
     private readonly sessionIds = new Ids();
     private readonly promotionListeners = new Set<PromotionListener>();
-    private readonly renewalListeners = new Set<RenewalListener>();
     private readonly sessionChangeListeners = new Set<SessionChangeListener>();
     /** The session announced last, or the first active one. */
     private announced: EditorSession;
@@ -100,17 +97,6 @@ export class EditorSessionOwner {
     onPromotion(listener: PromotionListener): () => void {
         this.promotionListeners.add(listener);
         return () => this.promotionListeners.delete(listener);
-    }
-
-    /**
-     * Hears that the active session was cleared and drawn again in place,
-     * whether an import was applied or the previous document redrawn
-     * (ADR ARC-8). Nothing moves, unlike after a promotion, but deliveries
-     * scheduled before no longer apply.
-     */
-    onRenewal(listener: RenewalListener): () => void {
-        this.renewalListeners.add(listener);
-        return () => this.renewalListeners.delete(listener);
     }
 
     /**
@@ -163,21 +149,6 @@ export class EditorSessionOwner {
         if (this.disposed.has(session)) {
             throw new Error("The editor session is disposed");
         }
-    }
-
-    renew(session: EditorSession): void {
-        if (session !== this.active) {
-            throw new Error("Only the active editor session can be renewed");
-        }
-        // Listeners run after the document was drawn, so one that fails
-        // must not stop the others from dropping what no longer applies.
-        [...this.renewalListeners].forEach((listener) => {
-            try {
-                listener(session);
-            } catch (error) {
-                reportPostCommitError(error);
-            }
-        });
     }
 
     /**
@@ -310,7 +281,6 @@ export class EditorSessionOwner {
 
     destroy(reportCleanupError?: (error: unknown) => void): void {
         this.promotionListeners.clear();
-        this.renewalListeners.clear();
         this.sessionChangeListeners.clear();
         this.release(this.active, reportCleanupError);
     }
