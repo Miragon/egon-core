@@ -1,7 +1,7 @@
 import type { DomainStoryDocument } from "../domain/DomainStoryDocument";
 import { pruneUnreferencedConnections } from "../domain/importRepair";
 import { parseStoryDocumentText } from "../domain/storyDocumentText";
-import { parseExportFile, validateRetainedGeometry } from "./ExportFileParser";
+import { parseEgn, validateRetainedGeometry } from "../domain/egnParser";
 
 /**
  * The JSON value of a story document text that the import accepts, in the
@@ -18,7 +18,7 @@ export function readStoryDocumentText(text: string): DomainStoryDocument {
     if (!isEgn4Envelope(parsed)) {
         throw new Error("The text is not an EGN 4.0.0 story document");
     }
-    const { domainStory } = parseExportFile(parsed);
+    const { domainStory } = parseEgn(parsed);
     validateRetainedGeometry(
         pruneUnreferencedConnections(domainStory.businessObjects).elements,
     );

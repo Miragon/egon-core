@@ -64,9 +64,11 @@ code we did not write.
   match upstream names and the preference for upstream's approach and
   dependency versions dropped, because upstream had changed no mapped path
   since the last baseline, 30 fixes existed only here, and a naming rule tied
-  to upstream contradicts one domain language
+  to upstream contradicts one domain language; 2026-12-11 the parser spec
+  that enforces file compatibility is `egnParser.spec.ts`, because the
+  parser moved into the domain ([DOC-1](documents.md#doc-1))
 - Enforced by: `FormatCompatibilityMatrix.browser.spec.ts`,
-  `ExportFileParser.spec.ts` and `RenderFreeRoundTrip.browser.spec.ts` for
+  `egnParser.spec.ts` and `RenderFreeRoundTrip.browser.spec.ts` for
   file compatibility ([DOC-1](documents.md#doc-1)). Nothing enforces the rest.
 
 **Context.** The extraction is a fork, not a dependency. The restructuring

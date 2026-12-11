@@ -114,7 +114,7 @@ const MATRIX: readonly MatrixRow[] = [
 ];
 
 /**
- * Re-decodes the raw JSON instead of calling `parseExportFile`, so a parser bug
+ * Re-decodes the raw JSON instead of calling `parseEgn`, so a parser bug
  * cannot make the comparison pass vacuously.
  */
 function expectedBusinessObjects(fixture: any) {

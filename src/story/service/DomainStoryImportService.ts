@@ -10,7 +10,7 @@ import EventBus from "diagram-js/lib/core/EventBus";
 import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import ElementFactory from "diagram-js/lib/core/ElementFactory";
 import { ImportRepairService } from "./ImportRepairService";
-import { parseExportFile, validateRetainedGeometry } from "./ExportFileParser";
+import { parseEgn, validateRetainedGeometry } from "../domain/egnParser";
 import { BusinessObject } from "../domain/businessObject";
 import { isActivity, isConnection, isGroup } from "../domain/elementPredicates";
 import { NO_IMPORTED_VERSION } from "../domain/domainStory";
@@ -62,8 +62,11 @@ export class DomainStoryImportService {
      */
     prepare(story: unknown): PreparedImport {
         const parsed = typeof story === "string" ? JSON.parse(story) : story;
-        const { iconSetConfiguration, domainStory, unknownFields } =
-            parseExportFile(parsed);
+        const {
+            iconSet: iconSetConfiguration,
+            domainStory,
+            unknownFields,
+        } = parseEgn(parsed);
         // Never the names an earlier story document brought (ADR ICO-7).
         const availableIconNames =
             this.iconSetImportExportService.resolvableIconNames(
