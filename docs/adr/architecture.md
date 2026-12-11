@@ -82,7 +82,9 @@ Dependency rules:
   also freezes the main entry's type names and forbids star re-exports there
   ([API-1](public-api.md#api-1)); 2026-12-07 rule G covers three entries and
   keeps `@miragon/modeler-api` to the collaborative entry, because that entry
-  is published ([API-4](public-api.md#api-4))
+  is published ([API-4](public-api.md#api-4)); 2026-12-11 the table lists
+  rules L and M, which it had left out, and the semantic ratchets N–R
+  ([ARC-9](#arc-9))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -112,6 +114,13 @@ decision that owns it.
 | I    | renderers do not write to the model                                                                                                                                                                                                            | [ARC-4](#arc-4)                                            |
 | J    | infrastructure imports of element predicates only shrink                                                                                                                                                                                       | [ARC-3](#arc-3)                                            |
 | K    | comments carry no issue or PR references                                                                                                                                                                                                       | [ENG-5](engineering-practices.md#eng-5)                    |
+| L    | domain code disables a Stryker mutant only per line, with its mutators and a reason                                                                                                                                                            | [TST-4](testing.md#tst-4)                                  |
+| M    | the rule that an activity is numbered when it starts at an actor is written once                                                                                                                                                               | [ARC-7](#arc-7)                                            |
+| N    | no `any` in domain code, a ratchet                                                                                                                                                                                                             | [ARC-9](#arc-9)                                            |
+| O    | no element type composed or parsed by hand outside `story/domain`, and no call of `is()`, a ratchet                                                                                                                                            | [ARC-9](#arc-9)                                            |
+| P    | no lookup on the global document in production code, a ratchet                                                                                                                                                                                 | [ARC-9](#arc-9)                                            |
+| Q    | no package import in any feature's service layer, a ratchet                                                                                                                                                                                    | [ARC-1](#arc-1), [ARC-9](#arc-9)                           |
+| R    | a file over 450 lines may not grow, and no other file exceeds 450, a ratchet                                                                                                                                                                   | [ARC-9](#arc-9)                                            |
 
 **Rejected alternatives.**
 
@@ -847,3 +856,65 @@ listener with the elements it started on.
 - The canvas no longer gets a fresh resize observer with each import, so a
   size change a read of the view finds is checked again in the next frame
   ([ARC-6](#arc-6)).
+
+## <a id="arc-9"></a>ARC-9 — Semantic ratchets freeze the offenders of their day and only shrink
+
+- Status: accepted
+- History: 2026-12-11 decided, with five ratchets: no `any` in domain code,
+  no element type composed or parsed by hand outside `story/domain`, no
+  lookup on the global document, no package import in a service layer, and
+  no growth of a file over 450 lines
+- Enforced by: architecture rules N–R in `src/architecture.spec.ts`
+  ([ARC-2](#arc-2)); rule M is the first lock of a rule that is written once
+  ([ARC-7](#arc-7))
+
+**Context.** The rules of [ARC-2](#arc-2) lock imports and folder
+boundaries. Erosion inside those boundaries passes them: a domain file typed
+with `any`, an element type built from its prefix in the palette, a lookup
+on the global document that finds another client's element on the same page
+([ARC-5](#arc-5)), a service that names diagram-js, a file that keeps
+growing. An architecture review found each of these in more than one place.
+A rule that fails until every offender is gone cannot land before the
+refactors that remove them, and a list that is only documented erodes like
+any rule kept by discipline.
+
+**Decision.**
+
+- A semantic ratchet is a raw-source scan in `src/architecture.spec.ts`
+  with a frozen list of the offenders found on the day it lands: each file
+  with its number of sites, or with its specifiers, never a line number, so
+  an unrelated edit to a listed file breaks nothing.
+- A ratchet only shrinks. It fails when a file gets more sites than its
+  entry, an unlisted file counting as frozen at zero, and it fails when a
+  file has fewer sites than its entry, so the PR that removes an offender
+  lowers or removes its entry. Two PRs that both shrink a list resolve it
+  when the second one merges.
+- The line limit is 450. A file over it on the day the ratchet landed may
+  not grow above its frozen count, and leaves the list once it is at 450
+  lines or fewer; every other production file stays at 450 or fewer.
+- Each ratchet that parses source tests its detector with tables of code it
+  rejects and code it allows, and its failure message says how to fix the
+  code, not how to edit the list.
+- A rule that is written once stays written once. Its lock lands in the PR
+  that brings its sites to one, as rule M did for the numbered-activity rule
+  ([ARC-7](#arc-7)), not before.
+
+**Rejected alternatives.**
+
+- **Line numbers in the lists:** any edit above an offender would break the
+  list without changing what it locks.
+- **A ratchet that only fails on new offenders:** a removed offender would
+  leave room for a new one in the same file, so the list would never shrink
+  to what is left.
+- **ESLint rules with a baseline:** as for [ARC-2](#arc-2), one mechanism
+  keeps the rules and their reasons in one place.
+
+**Consequences.**
+
+- Erosion inside the boundaries breaks CI at once, while the refactors that
+  remove today's offenders land one at a time.
+- The scans are syntactic: an alias, such as an element type composed
+  through a helper outside `story/domain`, slips past. They are ratchets,
+  not proofs.
+- A PR that removes an offender has to touch the architecture spec as well.
+  This friction is deliberate: it records the progress where it is checked.

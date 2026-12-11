@@ -20,9 +20,12 @@ shared harness and the code it exercises (ADR ARC-2).
 - Drawing is a read: no file under `renderer/` mutates an element, its
   business object or a service that records state. Model writes belong to
   commands, import repair or the export projection (ADR ARC-4, rule I).
-- Keep mutable state on didi-instantiated classes, never at module scope, and
-  do not query the global document for instance-scoped work (ADR ARC-5,
-  rule H).
+- Keep mutable state on didi-instantiated classes, never at module scope
+  (ADR ARC-5, rule H). Look elements up under `canvas.getContainer()`, never
+  on the global document (ADR ARC-9, rule P).
+- Compose and parse element types in `story/domain`, never by hand here, and
+  test an element with `story/domain/elementPredicates`, not `is()`
+  (ADR ARC-9, rule O).
 - Import another feature only through its `domain/**` or its `service` barrel
   (ADR ARC-1, rule F).
 - Start every behaviour change with a failing spec. Wiring, type-only changes

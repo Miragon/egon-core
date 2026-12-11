@@ -454,6 +454,172 @@ function infrastructurePredicateImporters(): string[] {
         .sort();
 }
 
+/**
+ * Rules N–R are semantic ratchets (ADR ARC-9): each freezes the offenders
+ * of its day, file by file with the number of sites, and may only shrink.
+ * Line-free, so an unrelated edit to a listed file breaks nothing.
+ */
+type FrozenSites = Readonly<Record<string, number>>;
+
+function tally(entries: readonly string[]): Record<string, number> {
+    const counts: Record<string, number> = {};
+    for (const entry of entries) {
+        counts[entry] = (counts[entry] ?? 0) + 1;
+    }
+    return counts;
+}
+
+function sitesPerFile(
+    files: readonly string[],
+    sitesIn: (source: string) => number,
+): Record<string, number> {
+    return Object.fromEntries(
+        files
+            .map((file) => [file, sitesIn(readSource(file))] as const)
+            .filter(([, sites]) => sites > 0),
+    );
+}
+
+/** An unlisted file counts as frozen at zero sites. */
+function grownOffenders(
+    found: Readonly<Record<string, number>>,
+    frozen: FrozenSites,
+): string[] {
+    return Object.entries(found)
+        .filter(([file, sites]) => sites > (frozen[file] ?? 0))
+        .map(
+            ([file, sites]) =>
+                `${file}: ${sites} (frozen at ${frozen[file] ?? 0})`,
+        )
+        .sort();
+}
+
+function shrunkOffenders(
+    found: Readonly<Record<string, number>>,
+    frozen: FrozenSites,
+): string[] {
+    return Object.entries(frozen)
+        .filter(([file, sites]) => (found[file] ?? 0) < sites)
+        .map(
+            ([file, sites]) =>
+                `${file}: ${found[file] ?? 0} (frozen at ${sites})`,
+        )
+        .sort();
+}
+
+/** Rule N. Parsed, so `any` in a comment, a string or a name never counts. */
+function anyTypeSites(source: string): number {
+    const sourceFile = ts.createSourceFile(
+        "scanned.ts",
+        source,
+        ts.ScriptTarget.Latest,
+        true,
+    );
+    let sites = 0;
+    const visit = (node: ts.Node): void => {
+        if (node.kind === ts.SyntaxKind.AnyKeyword) {
+            sites += 1;
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+    return sites;
+}
+
+/**
+ * Rule O. Raw scans of the forms in which element types are built and taken
+ * apart by hand, so an alias slips past. A template that starts with the
+ * element type composes one; a call of `is()` that is not a method or its
+ * declaration compares a whole type.
+ */
+const HAND_BUILT_ELEMENT_TYPE_PATTERNS: readonly RegExp[] = [
+    /`\$\{\s*(?:ElementTypes\.\w+|elementType)\s*\}/g,
+    /`domainStory:[^`]*\$\{/g,
+    /ElementTypes\.\w+\s*\+(?![+=])|(?<!\+)\+\s*ElementTypes\.\w+/g,
+    /["']domainStory:[^"'\n]*["']\s*\+(?![+=])/g,
+    /\.(?:startsWith|endsWith|replace|replaceAll|split|indexOf|lastIndexOf|includes)\(\s*(?:ElementTypes\.\w+|\/\^?domainStory:|["'`]domainStory:)/g,
+    /ElementTypes\.\w+\.length\b/g,
+    /(?<![\w$.])(?<!function\s+)is\(/g,
+];
+
+function handBuiltElementTypeSites(source: string): number {
+    return HAND_BUILT_ELEMENT_TYPE_PATTERNS.reduce(
+        (sites, pattern) => sites + [...source.matchAll(pattern)].length,
+        0,
+    );
+}
+
+/**
+ * Rule P. A raw scan of the global `document` (not a property of the same
+ * name) and its `body`. Creating or listening is no lookup and passes.
+ */
+const GLOBAL_DOCUMENT_LOOKUP =
+    /(?<![\w$.])(?:(?:window|globalThis)\s*\.\s*)?document\s*\.\s*(?:body\s*\.\s*)?(?:getElementById|getElementsBy\w+|querySelector(?:All)?|dispatchEvent)\s*\(/g;
+
+function globalDocumentLookups(source: string): number {
+    return [...source.matchAll(GLOBAL_DOCUMENT_LOOKUP)].length;
+}
+
+/** Rule Q. */
+function packageImports(source: string): string[] {
+    return importedModules(source).filter(
+        (specifier) => !specifier.startsWith("."),
+    );
+}
+
+/** Rule R. Counts as `wc -l` does: a trailing newline ends the last line. */
+function lineCount(source: string): number {
+    return (source.match(/\n/g) ?? []).length + (/[^\n]$/.test(source) ? 1 : 0);
+}
+
+const ANY_IN_DOMAIN_RATCHET: FrozenSites = {
+    "src/story/domain/canvasObject.ts": 2,
+};
+
+const HAND_BUILT_ELEMENT_TYPE_RATCHET: FrozenSites = {
+    "src/iconSet/service/IconSetImportExportService.ts": 2,
+    "src/modeler/infrastructure/DiagramJsIconAdapter.ts": 2,
+    "src/modeler/infrastructure/context-pad/DomainStoryContextPadProvider.ts": 3,
+    "src/modeler/infrastructure/labeling/DomainStoryLabelEditingPreview.ts": 3,
+    "src/modeler/infrastructure/labeling/DomainStoryLabelEditingProvider.ts": 7,
+    "src/modeler/infrastructure/labeling/handler/DomainStoryUpdateLabelHandler.ts": 1,
+    "src/modeler/infrastructure/palette/DomainStoryPalette.ts": 2,
+    "src/modeler/infrastructure/replace/DomainStoryReplaceOption.ts": 2,
+    "src/story/service/DomainStoryImportService.ts": 1,
+};
+
+const GLOBAL_DOCUMENT_LOOKUP_RATCHET: FrozenSites = {
+    "src/modeler/infrastructure/labeling/DomainStoryLabelEditingProvider.ts": 2,
+    "src/modeler/infrastructure/labeling/utils.ts": 2,
+};
+
+/** `file → package`; `EgonClient`'s didi types are rule D's exception, not an offender. */
+const SERVICE_PACKAGE_IMPORT_RATCHET: readonly string[] = [
+    "src/labelDictionary/service/LabelDictionaryService.ts → diagram-js/lib/command/CommandStack",
+    "src/labelDictionary/service/index.ts → diagram-js/lib/command",
+    "src/story/service/DomainStoryImportService.ts → diagram-js/lib/core/Canvas",
+    "src/story/service/DomainStoryImportService.ts → diagram-js/lib/core/ElementFactory",
+    "src/story/service/DomainStoryImportService.ts → diagram-js/lib/core/ElementRegistry",
+    "src/story/service/DomainStoryImportService.ts → diagram-js/lib/core/EventBus",
+    "src/story/service/DomainStoryImportService.ts → diagram-js/lib/model/Types",
+];
+
+const SERVICE_PACKAGE_IMPORT_EXCEPTIONS: readonly string[] = [
+    "src/modeler/service/EgonClient.ts → didi",
+];
+
+const LONG_FILE_LIMIT = 450;
+
+/** Each file's line count on the day it was frozen; it may not grow. */
+const LONG_FILE_RATCHET: FrozenSites = {
+    "src/iconSet/infrastructure/DomPurifyIconSanitizer.ts": 665,
+    "src/modeler/infrastructure/renderer/DomainStoryRenderer.ts": 789,
+    "src/modeler/infrastructure/updater/DomainStoryUpdater.ts": 493,
+    "src/modeler/service/EgonClient.ts": 469,
+    "src/story/domain/egnParser.ts": 546,
+    "src/story/domain/storyDocumentMerge.ts": 522,
+};
+
 describe("architecture", () => {
     let edges: Edge[] = [];
 
@@ -1065,6 +1231,320 @@ describe("architecture", () => {
                 offenders,
                 `ask isNumberedActivity(sourceType) or shownSequenceNumber ` +
                     `from story/domain/activitySequence instead (ADR ARC-7)`,
+            ).toEqual([]);
+        });
+    });
+
+    // ─── N. No `any` in domain code (ADR ARC-9) ─────────────────────────────
+    // The domain is where invariants are typed; an `any` there switches the
+    // compiler off for exactly the code that is cheapest to type.
+    describe("no any in domain code", () => {
+        it.each([
+            "let host: any;",
+            "const icon = value as any;",
+            "function attach(attachers: any[]) {}",
+            "type Fields = Record<string, any>;",
+            "const element = <any>shape;",
+            "class Element { host: any }",
+            "function read(): Promise<any> { return load(); }",
+        ])("rejects %j", (code) => {
+            expect(anyTypeSites(code)).toBeGreaterThan(0);
+        });
+
+        it.each([
+            "// any value is accepted here",
+            "/** Keeps any recorded value. */ function keep() {}",
+            'const text = "cast it as any";',
+            "const anyValue: unknown = read();",
+            "type Option = { any: boolean };",
+            "const many: number[] = [];",
+        ])("allows %j", (code) => {
+            expect(anyTypeSites(code)).toBe(0);
+        });
+
+        it("counts every any in a file", () => {
+            expect(anyTypeSites("let a: any;\nlet b: any[];")).toBe(2);
+        });
+
+        // Parses every domain file, so it gets the timeout of rule K's scan.
+        it("no domain file adds an any", () => {
+            const found = sitesPerFile(
+                listSourceFiles().filter(isDomainFile),
+                anyTypeSites,
+            );
+            expect(
+                grownOffenders(found, ANY_IN_DOMAIN_RATCHET),
+                `type the value with a domain type, or with unknown and a ` +
+                    `narrowing guard (ADR ARC-9)`,
+            ).toEqual([]);
+        }, 60_000);
+
+        it("lowers the frozen sites once an any is gone", () => {
+            const found = sitesPerFile(
+                listSourceFiles().filter(isDomainFile),
+                anyTypeSites,
+            );
+            expect(
+                shrunkOffenders(found, ANY_IN_DOMAIN_RATCHET),
+                `lower or remove the entry, so the ratchet holds what is ` +
+                    `left (ADR ARC-9)`,
+            ).toEqual([]);
+        }, 60_000);
+    });
+
+    // ─── O. Element types are composed and parsed in story/domain (ADR ARC-9)
+    // An element type is the prefix plus an icon name; every site that builds
+    // or takes it apart by hand restates its form. `is()` compares the whole
+    // type, so it can never test an actor or a work object.
+    describe("no element type composed or parsed by hand outside story/domain", () => {
+        it.each([
+            "`${ElementTypes.ACTOR}${actorType}`",
+            "`${elementType}${name}`",
+            "ElementTypes.WORKOBJECT + iconName",
+            "iconName + ElementTypes.ACTOR",
+            '"domainStory:" + iconName',
+            "`domainStory:${iconName}`",
+            'type.replace(/^domainStory:/, "")',
+            'actor.replace(ElementTypes.ACTOR, "")',
+            "type.startsWith(ElementTypes.WORKOBJECT)",
+            'type.startsWith("domainStory:textAnnotation")',
+            "type.split(ElementTypes.ACTOR)",
+            "type.slice(ElementTypes.ACTOR.length)",
+            "is(element, ElementTypes.ACTIVITY)",
+            "!is(event.element, ElementTypes.GROUP)",
+        ])("rejects %j", (code) => {
+            expect(handBuiltElementTypeSites(code)).toBeGreaterThan(0);
+        });
+
+        it.each([
+            "type === ElementTypes.ACTOR",
+            "getIconId(element.type)",
+            "isActor(element)",
+            "this.is(element)",
+            "export function is(element: Element, type: string)",
+            "`${prefix}${name}`",
+            "`domainStory-${group}${name}`",
+            'label.replace(/\\s+/g, " ")',
+            'source.startsWith("data:")',
+            "ElementTypes.ACTOR",
+            "count + 1",
+        ])("allows %j", (code) => {
+            expect(handBuiltElementTypeSites(code)).toBe(0);
+        });
+
+        it("counts every site in a file", () => {
+            expect(
+                handBuiltElementTypeSites(
+                    "is(a, ElementTypes.GROUP);\nis(b, ElementTypes.ACTIVITY);",
+                ),
+            ).toBe(2);
+        });
+
+        const outsideStoryDomain = (): string[] =>
+            listSourceFiles().filter(
+                (file) => !file.startsWith("src/story/domain/"),
+            );
+
+        it("no file outside story/domain adds a hand-built element type", () => {
+            const found = sitesPerFile(
+                outsideStoryDomain(),
+                handBuiltElementTypeSites,
+            );
+            expect(
+                grownOffenders(found, HAND_BUILT_ELEMENT_TYPE_RATCHET),
+                `compose or parse the element type in story/domain and ask ` +
+                    `it from here; test an element with ` +
+                    `story/domain/elementPredicates instead of is() (ADR ARC-9)`,
+            ).toEqual([]);
+        });
+
+        it("lowers the frozen sites once a hand-built element type is gone", () => {
+            const found = sitesPerFile(
+                outsideStoryDomain(),
+                handBuiltElementTypeSites,
+            );
+            expect(
+                shrunkOffenders(found, HAND_BUILT_ELEMENT_TYPE_RATCHET),
+                `lower or remove the entry, so the ratchet holds what is ` +
+                    `left (ADR ARC-9)`,
+            ).toEqual([]);
+        });
+    });
+
+    // ─── P. No lookup on the global document (ADR ARC-9) ────────────────────
+    // A page may hold several clients (ADR ARC-5); a lookup on the global
+    // document finds another client's element as readily as its own.
+    describe("no lookup on the global document in production code", () => {
+        it.each([
+            'document.getElementById("autocomplete-list")',
+            'document.getElementsByClassName("djs-direct-editing-parent")',
+            'document.getElementsByTagName("svg")',
+            'document.querySelector(".djs-container")',
+            'document.querySelectorAll("svg")',
+            "document.dispatchEvent(event)",
+            'document.body.querySelector(".djs-popup")',
+            'window.document.getElementById("list")',
+            'document\n    .getElementById("list")',
+        ])("rejects %j", (code) => {
+            expect(globalDocumentLookups(code)).toBeGreaterThan(0);
+        });
+
+        it.each([
+            'container.querySelector(".djs-popup")',
+            'canvas.getContainer().getElementsByClassName("djs-label")',
+            'this.document.querySelector("svg")',
+            'parsedDocument.querySelector("svg")',
+            'document.createElement("div")',
+            "document.body.appendChild(mount)",
+            'document.addEventListener("keydown", onKey)',
+        ])("allows %j", (code) => {
+            expect(globalDocumentLookups(code)).toBe(0);
+        });
+
+        it("no production file adds a lookup on the global document", () => {
+            const found = sitesPerFile(
+                listSourceFiles(),
+                globalDocumentLookups,
+            );
+            expect(
+                grownOffenders(found, GLOBAL_DOCUMENT_LOOKUP_RATCHET),
+                `look the element up under canvas.getContainer(), or keep ` +
+                    `the reference to the element you created (ADR ARC-9)`,
+            ).toEqual([]);
+        });
+
+        it("lowers the frozen sites once a lookup is gone", () => {
+            const found = sitesPerFile(
+                listSourceFiles(),
+                globalDocumentLookups,
+            );
+            expect(
+                shrunkOffenders(found, GLOBAL_DOCUMENT_LOOKUP_RATCHET),
+                `lower or remove the entry, so the ratchet holds what is ` +
+                    `left (ADR ARC-9)`,
+            ).toEqual([]);
+        });
+    });
+
+    // ─── Q. No package import in a service layer (ADRs ARC-1, ARC-9) ────────
+    // Rule D for every feature: a service that names diagram-js cannot be
+    // tested with its ports replaced (ADR TST-5).
+    describe("no package import in any feature's service layer", () => {
+        it.each([
+            'import CommandStack from "diagram-js/lib/command/CommandStack";',
+            'import type { Injector } from "didi";',
+            'const svg = await import("tiny-svg");',
+            'export { assign } from "min-dash";',
+        ])("rejects %j", (code) => {
+            expect(packageImports(code)).not.toEqual([]);
+        });
+
+        it.each([
+            'import { LabelDictionary } from "../domain/LabelDictionary";',
+            'import type { IconPort } from "./ports/IconPort";',
+            'export { EgonClient } from "./EgonClient";',
+        ])("allows %j", (code) => {
+            expect(packageImports(code)).toEqual([]);
+        });
+
+        const servicePackageImports = (): Record<string, number> =>
+            tally(
+                listSourceFiles()
+                    .filter(isServiceFile)
+                    .flatMap((file) =>
+                        packageImports(readSource(file)).map(
+                            (specifier) => `${file} → ${specifier}`,
+                        ),
+                    )
+                    .filter(
+                        (entry) =>
+                            !SERVICE_PACKAGE_IMPORT_EXCEPTIONS.includes(entry),
+                    ),
+            );
+
+        it("no service file adds a package import", () => {
+            expect(
+                grownOffenders(
+                    servicePackageImports(),
+                    tally(SERVICE_PACKAGE_IMPORT_RATCHET),
+                ),
+                `reach the framework through a port in the feature's ` +
+                    `domain/ports, implemented in infrastructure (ADR ARC-9)`,
+            ).toEqual([]);
+        });
+
+        it("removes the frozen entry once a package import is gone", () => {
+            expect(
+                shrunkOffenders(
+                    servicePackageImports(),
+                    tally(SERVICE_PACKAGE_IMPORT_RATCHET),
+                ),
+                `remove the entry, so the ratchet holds what is left ` +
+                    `(ADR ARC-9)`,
+            ).toEqual([]);
+        });
+    });
+
+    // ─── R. A long file may not grow (ADR ARC-9) ────────────────────────────
+    // A file over the limit holds more than one responsibility; it is split
+    // along one before anything is added to it.
+    describe("a file over the line limit may not grow", () => {
+        it.each([
+            ["", 0],
+            ["const a = 1;", 1],
+            ["const a = 1;\n", 1],
+            ["const a = 1;\nconst b = 2;", 2],
+            ["const a = 1;\n\nconst b = 2;\n", 3],
+        ])("counts %j as %i lines", (source, lines) => {
+            expect(lineCount(source)).toBe(lines);
+        });
+
+        const productionLineCounts = (): Record<string, number> =>
+            Object.fromEntries(
+                listSourceFiles().map((file) => [
+                    file,
+                    lineCount(readSource(file)),
+                ]),
+            );
+
+        it("no new production file exceeds the limit", () => {
+            const offenders = Object.entries(productionLineCounts())
+                .filter(
+                    ([file, lines]) =>
+                        !(file in LONG_FILE_RATCHET) && lines > LONG_FILE_LIMIT,
+                )
+                .map(([file, lines]) => `${file}: ${lines} lines`);
+            expect(
+                offenders,
+                `split the file along a responsibility to at most ` +
+                    `${LONG_FILE_LIMIT} lines (ADR ARC-9)`,
+            ).toEqual([]);
+        });
+
+        it("no long file grows", () => {
+            const lineCounts = productionLineCounts();
+            const offenders = Object.entries(LONG_FILE_RATCHET)
+                .filter(([file, frozen]) => (lineCounts[file] ?? 0) > frozen)
+                .map(
+                    ([file, frozen]) =>
+                        `${file}: ${lineCounts[file]} lines (frozen at ${frozen})`,
+                );
+            expect(
+                offenders,
+                `move a responsibility out of the file before adding to it ` +
+                    `(ADR ARC-9)`,
+            ).toEqual([]);
+        });
+
+        it("removes a long file from the list once it is within the limit", () => {
+            const lineCounts = productionLineCounts();
+            const offenders = Object.keys(LONG_FILE_RATCHET)
+                .filter((file) => (lineCounts[file] ?? 0) <= LONG_FILE_LIMIT)
+                .map((file) => `${file}: ${lineCounts[file] ?? 0} lines`);
+            expect(
+                offenders,
+                `remove the entry, so the file is held to the limit like ` +
+                    `every other (ADR ARC-9)`,
             ).toEqual([]);
         });
     });
