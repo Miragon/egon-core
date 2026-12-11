@@ -2,7 +2,7 @@ import { BusinessObject } from "../domain/businessObject";
 import {
     PrunedStory,
     normalizeIconNameWhitespace,
-    numberActivitiesFromActors,
+    repairSequenceNumbers,
     pruneUnreferencedConnections,
     renameLegacyWorkObjectTypes,
     stripBpmnProperties,
@@ -44,10 +44,11 @@ export class ImportRepairService {
         return useLegacyAnnotationNumberAsHeight(elements);
     }
 
-    /** Run after the prune, so a dropped activity does not reserve a number. */
-    numberUnnumberedActivitiesFromActors(
-        elements: BusinessObject[],
-    ): BusinessObject[] {
-        return numberActivitiesFromActors(elements);
+    /**
+     * Run after the prune, so a dropped activity does not reserve a sequence
+     * number.
+     */
+    repairSequenceNumbers(elements: BusinessObject[]): BusinessObject[] {
+        return repairSequenceNumbers(elements);
     }
 }

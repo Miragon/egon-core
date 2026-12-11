@@ -8,8 +8,7 @@ import {
     isConnection,
     isWorkObject,
 } from "./elementPredicates";
-import { nextAvailableActivityNumber } from "./activityNumbering";
-import { isSequenceNumber } from "./sequenceNumber";
+import { ActivitySequence, type SequencedActivity } from "./activitySequence";
 import { BPMN_PROPERTIES } from "./unknownFields";
 
 /**
@@ -146,47 +145,40 @@ export function useLegacyAnnotationNumberAsHeight(
 }
 
 /**
- * Gives every activity that starts at an actor and has no valid sequence
- * number the lowest free one. Older or hand-edited files may lack numbers, or
- * carry one the editor cannot hold (zero, negative, fractional or beyond the
- * bound), and import runs no command that would mint them. Valid numbers are
- * reserved first, so only gaps are filled. Every other activity loses its
- * number, valid or not: it is never drawn or replayed, but a reconnect onto
- * an actor would keep it as a duplicate sequence number. Mutates in place,
- * see {@link renameLegacyWorkObjectTypes}.
+ * Older or hand-edited files may lack sequence numbers, or carry one the
+ * editor cannot hold, and import runs no command that would mint them, so
+ * {@link ActivitySequence} decides the repair and it is written onto the
+ * records here. Mutates in place, see {@link renameLegacyWorkObjectTypes}.
  */
-export function numberActivitiesFromActors(
+export function repairSequenceNumbers(
     elements: BusinessObject[],
 ): BusinessObject[] {
     const typeById = new Map(elements.map((element) => [element.id, element]));
 
-    const stepsWithoutNumber: ActivityBusinessObject[] = [];
-    const usedNumbers: (number | undefined)[] = [];
-
+    const activities = new Map<string, ActivityBusinessObject>();
+    const entries: SequencedActivity[] = [];
     for (const element of elements) {
         if (!isActivity(element)) {
             continue;
         }
         const activity = element as ActivityBusinessObject;
-        if (!isActor(typeById.get(activity.source))) {
-            if (activity.number != null) {
-                // `null` is how a file says "no number" (ADR DOC-1); the record
-                // type, shared with the numbering registry, does not name it.
-                (activity as { number: number | null | undefined }).number =
-                    null;
-            }
-            continue;
-        }
-        if (!isSequenceNumber(activity.number)) {
-            stepsWithoutNumber.push(activity);
-        } else {
-            usedNumbers.push(activity.number);
-        }
+        activities.set(activity.id, activity);
+        entries.push({
+            id: activity.id,
+            sourceType: typeById.get(activity.source)?.type,
+            sequenceNumber: activity.number,
+            allowsParallelActivities: activity.multipleNumberAllowed,
+        });
     }
 
-    for (const activity of stepsWithoutNumber) {
-        activity.number = nextAvailableActivityNumber(usedNumbers);
-        usedNumbers.push(activity.number);
+    const changes = new ActivitySequence(entries).changesFor({
+        type: "imported",
+    });
+    for (const { activityId, after } of changes) {
+        // `null` is how a file says "no sequence number" (ADR DOC-1); the
+        // record type does not name it yet.
+        (activities.get(activityId) as { number: number | null }).number =
+            after;
     }
 
     return elements;

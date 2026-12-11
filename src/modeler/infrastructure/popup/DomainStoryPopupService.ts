@@ -4,9 +4,12 @@ import { html, render } from "diagram-js/lib/ui";
 import PopupMenu from "../../../shared/infrastructure/ui/PopupMenu";
 import { ActivityCanvasObject } from "../../../story/domain/canvasObject";
 import CommandStack from "diagram-js/lib/command/CommandStack";
-import { ElementRegistryService } from "../../service/ElementRegistryService";
 import { changesActivity } from "../../../story/domain/activityEdit";
 import { sequenceNumberFromInput } from "../../../story/domain/sequenceNumber";
+import {
+    isNumberedActivity,
+    shownSequenceNumber,
+} from "../../../story/domain/activitySequence";
 import Canvas from "diagram-js/lib/core/Canvas";
 import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { ElementLike } from "diagram-js/lib/model/Types";
@@ -26,7 +29,6 @@ export class DomainStoryPopupService {
         "canvas",
         "eventBus",
         "commandStack",
-        "domainStoryElementRegistryService",
         "elementRegistry",
     ];
 
@@ -49,7 +51,6 @@ export class DomainStoryPopupService {
         private readonly canvas: Canvas,
         private readonly eventBus: EventBus,
         private readonly commandStack: CommandStack,
-        private readonly elementRegistryService: ElementRegistryService,
         private readonly elementRegistry: ElementRegistry,
     ) {
         this.eventBus.on("element.dblclick", (event: any) => {
@@ -319,14 +320,13 @@ export class DomainStoryPopupService {
 
     private currentInput(element: ActivityCanvasObject): ActivityPopupInput {
         const { name, number, multipleNumberAllowed } = element.businessObject;
-        const isNumbered =
-            !!this.elementRegistryService.getActivityFromActorById(
-                element.businessObject.id,
-            );
+        const sourceType = element.source?.type;
         return {
             label: name || "",
             // An empty field reads as 0, as `readInput` does.
-            sequenceNumber: isNumbered ? Number(number) || 0 : undefined,
+            sequenceNumber: isNumberedActivity(sourceType)
+                ? (shownSequenceNumber(sourceType, number) ?? 0)
+                : undefined,
             allowsParallelActivities: !!multipleNumberAllowed,
         };
     }

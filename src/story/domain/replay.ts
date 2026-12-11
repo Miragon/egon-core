@@ -1,4 +1,5 @@
 import type { ActivityCanvasObject, CanvasObject } from "./canvasObject";
+import { shownSequenceNumber } from "./activitySequence";
 import { compareElementIds } from "./elementId";
 import {
     isActivity,
@@ -32,7 +33,7 @@ export interface ReplayStartOptions {
 }
 
 /**
- * Groups actor-sourced activities by number and traces each through downstream
+ * Groups numbered activities by sequence number and traces each through downstream
  * work objects, stopping at actors. Visited ids are guarded so malformed cycles
  * cannot hang replay.
  */
@@ -40,26 +41,29 @@ export function createReplayStory(
     elements: readonly CanvasObject[],
     groups: readonly CanvasObject[],
 ): ReplayStory {
-    const roots = elements
-        .filter(isReplayRoot)
-        .sort(
-            (left, right) =>
-                Number(left.businessObject.number) -
-                    Number(right.businessObject.number) ||
-                compareElementIds(left.id, right.id),
-        );
-    const rootsByNumber = new Map<number, ActivityCanvasObject[]>();
+    const roots: ReplayRoot[] = [];
+    for (const element of elements) {
+        const root = asReplayRoot(element);
+        if (root !== null) {
+            roots.push(root);
+        }
+    }
+    roots.sort(
+        (left, right) =>
+            left.sequenceNumber - right.sequenceNumber ||
+            compareElementIds(left.activity.id, right.activity.id),
+    );
+    const rootsBySequenceNumber = new Map<number, ActivityCanvasObject[]>();
 
-    for (const root of roots) {
-        const number = Number(root.businessObject.number);
-        const parallel = rootsByNumber.get(number) ?? [];
-        parallel.push(root);
-        rootsByNumber.set(number, parallel);
+    for (const { activity, sequenceNumber } of roots) {
+        const parallel = rootsBySequenceNumber.get(sequenceNumber) ?? [];
+        parallel.push(activity);
+        rootsBySequenceNumber.set(sequenceNumber, parallel);
     }
 
     const cumulative = new Set<string>();
     const steps: ReplayStep[] = [];
-    for (const [activityNumber, parallelRoots] of rootsByNumber) {
+    for (const [activityNumber, parallelRoots] of rootsBySequenceNumber) {
         const current = new Set<string>();
         for (const root of parallelRoots) {
             traceActivity(root, current);
@@ -81,11 +85,20 @@ export function createReplayStory(
     return { steps, groupElementIds: [...groupIds] };
 }
 
-function isReplayRoot(element: CanvasObject): element is ActivityCanvasObject {
-    if (!isActivity(element)) return false;
+interface ReplayRoot {
+    readonly activity: ActivityCanvasObject;
+    readonly sequenceNumber: number;
+}
+
+/** A numbered activity that shows a sequence number starts a sentence. */
+function asReplayRoot(element: CanvasObject): ReplayRoot | null {
+    if (!isActivity(element)) return null;
     const activity = element as ActivityCanvasObject;
-    const number = Number(activity.businessObject.number);
-    return isActor(activity.source) && Number.isFinite(number);
+    const sequenceNumber = shownSequenceNumber(
+        activity.source?.type,
+        activity.businessObject.number,
+    );
+    return sequenceNumber === null ? null : { activity, sequenceNumber };
 }
 
 function traceActivity(

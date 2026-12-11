@@ -88,6 +88,30 @@ describe("createReplayStory", () => {
         expect(createReplayStory(graph.elements, []).steps).toEqual([]);
     });
 
+    it("starts no replay step at an activity whose source is missing", () => {
+        const actor = shape("actor", ElementTypes.ACTOR + "Person");
+        const work = shape("work", ElementTypes.WORKOBJECT + "Document");
+        const orphan = {
+            ...activity("orphan", actor, work, 1),
+            source: undefined,
+        } as unknown as ActivityCanvasObject;
+
+        expect(createReplayStory([actor, orphan, work], []).steps).toEqual([]);
+    });
+
+    it("starts no replay step at an annotation link, even one that records a sequence number", () => {
+        const actor = shape("actor", ElementTypes.ACTOR + "Person");
+        const note = shape("note", ElementTypes.TEXTANNOTATION);
+        const annotationLink = {
+            ...activity("annotation-link", actor, note, 1),
+            type: ElementTypes.CONNECTION,
+        } as unknown as ActivityCanvasObject;
+
+        expect(
+            createReplayStory([actor, annotationLink, note], []).steps,
+        ).toEqual([]);
+    });
+
     it("sorts roots numerically, groups equal numbers, and accumulates", () => {
         const graph = aStory()
             .actor("actor")

@@ -5,7 +5,6 @@ import type EventBus from "diagram-js/lib/core/EventBus";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 
 import { DomainStoryPopupService } from "../DomainStoryPopupService";
-import type { ElementRegistryService } from "../../../service/ElementRegistryService";
 import type { ActivityCanvasObject } from "../../../../story/domain/canvasObject";
 import { ElementTypes } from "../../../../story/domain/elementTypes";
 
@@ -17,13 +16,19 @@ import { ElementTypes } from "../../../../story/domain/elementTypes";
 describe("DomainStoryPopupService", () => {
     const liveListeners: Map<string, (event: unknown) => void>[] = [];
 
-    /** An activity as the popup reads it: a type, waypoints, a business object. */
+    /**
+     * An activity as the popup reads it: a type, the element it starts at,
+     * waypoints, a business object. It starts at an actor unless told
+     * otherwise, so it is numbered.
+     */
     function makeActivity(
         businessObject: Record<string, unknown>,
+        sourceType: string = ElementTypes.ACTOR + "Person",
     ): ActivityCanvasObject {
         return {
             id: businessObject["id"],
             type: ElementTypes.ACTIVITY,
+            source: { id: "source", type: sourceType },
             waypoints: [
                 { x: 0, y: 0 },
                 { x: 100, y: 100 },
@@ -34,7 +39,6 @@ describe("DomainStoryPopupService", () => {
 
     function makeSut(
         options: {
-            isActivityFromActor?: boolean;
             container?: HTMLElement;
         } = {},
     ) {
@@ -52,18 +56,10 @@ describe("DomainStoryPopupService", () => {
             getContainer: () => container,
             restoreFocus: () => {},
         } as unknown as Canvas;
-        const elementRegistryService = {
-            getActivityFromActorById: () =>
-                options.isActivityFromActor === false ? undefined : {},
-        } as unknown as ElementRegistryService;
 
-        new DomainStoryPopupService(
-            canvas,
-            eventBus,
-            commandStack,
-            elementRegistryService,
-            { get: () => undefined } as unknown as ElementRegistry,
-        );
+        new DomainStoryPopupService(canvas, eventBus, commandStack, {
+            get: () => undefined,
+        } as unknown as ElementRegistry);
         liveListeners.push(listeners);
 
         return { commandStack, container, listeners };
@@ -436,19 +432,20 @@ describe("DomainStoryPopupService", () => {
             );
         });
 
-        it("submits no number for an activity that is not sourced from an actor", async () => {
-            const { commandStack, container, listeners } = makeSut({
-                isActivityFromActor: false,
-            });
-            const element = makeActivity({
-                id: "activity_1",
-                name: "response",
-                number: null,
-                multipleNumberAllowed: false,
-            });
+        it("submits no sequence number for an unnumbered activity", async () => {
+            const { commandStack, container, listeners } = makeSut();
+            const element = makeActivity(
+                {
+                    id: "activity_1",
+                    name: "response",
+                    number: null,
+                    multipleNumberAllowed: false,
+                },
+                ElementTypes.WORKOBJECT + "Document",
+            );
             const popup = await openPopup(listeners, container, element);
 
-            // No number input is rendered at all for a response arrow.
+            // No sequence number input is rendered at all for it.
             expect(popup.querySelector('input[name="index"]')).toBeNull();
 
             await setInputValue(inputNamed(popup, "label"), "answers");
