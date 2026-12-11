@@ -301,9 +301,9 @@ export function describeEditorSessionPortContract<
                 viewport: view,
             });
 
-            expect(port.viewport(session).get()).toEqual(view);
+            expect(port.handOn(session).viewport).toEqual(view);
             port.dispose(port.promote(session));
-            expect(port.viewport(port.active()).get()).toEqual(view);
+            expect(port.handOn(port.active()).viewport).toEqual(view);
         });
 
         it("leaves a session given no view the view a new session starts with", () => {
@@ -314,7 +314,7 @@ export function describeEditorSessionPortContract<
                 story: prepared,
                 hostRegistrations,
             });
-            const own = port.viewport(first).get();
+            const own = port.handOn(first).viewport;
             const shown = port.drawInNewSession({
                 story: prepared,
                 hostRegistrations,
@@ -327,7 +327,7 @@ export function describeEditorSessionPortContract<
             });
 
             expect(own).toBeDefined();
-            expect(port.viewport(second).get()).toEqual(own);
+            expect(port.handOn(second).viewport).toEqual(own);
             [first, shown, second].forEach((session) => port.dispose(session));
         });
 
@@ -376,7 +376,7 @@ export function describeEditorSessionPortContract<
 
             const exported = port.exporter(session).createDocument();
             expect(exported.iconSet.actors["Person"]).toContain(NEW_FILL);
-            const handedOn = port.iconCatalog(session).readHostRegistrations();
+            const handedOn = port.handOn(session).hostRegistrations;
             expect(handedOn.artworkFor("Person")).toContain(OLD_FILL);
             expect(handedOn.artworkFor("Document")).toBeUndefined();
             port.dispose(session);
@@ -459,10 +459,77 @@ export function describeEditorSessionPortContract<
                 }),
             );
 
-            const handedOn = port.iconCatalog(live).readHostRegistrations();
+            const handedOn = port.handOn(live).hostRegistrations;
             expect(handedOn.artwork().keysArray()).toEqual(["Kept", "Person"]);
             expect(handedOn.artworkFor("Kept")).toContain("#123456");
             expect(handedOn.artworkFor("Person")).toContain(OLD_FILL);
+        });
+
+        it("hands on only the host's registrations and the view it shows, from which a new session is drawn alike (ADR ICO-7)", () => {
+            const port = begin();
+            const view = { x: 50, y: 40, width: 400, height: 300 };
+            const prepared = port
+                .importer(port.active())
+                .prepare(story(artwork(NEW_FILL)));
+            const session = port.drawInNewSession({
+                story: prepared,
+                hostRegistrations: registrationsOf({
+                    Person: artwork(OLD_FILL),
+                }),
+                viewport: view,
+            });
+
+            const handedOn = port.handOn(session);
+
+            expect(handedOn.viewport).toEqual(view);
+            expect(handedOn.hostRegistrations.artwork().keysArray()).toEqual([
+                "Person",
+            ]);
+            expect(handedOn.hostRegistrations.artworkFor("Person")).toContain(
+                OLD_FILL,
+            );
+            const next = port.drawInNewSession({
+                story: prepared,
+                ...handedOn,
+            });
+            expect(port.handOn(next).viewport).toEqual(view);
+            expect(
+                port.handOn(next).hostRegistrations.artworkFor("Person"),
+            ).toContain(OLD_FILL);
+            [session, next].forEach((drawn) => port.dispose(drawn));
+        });
+
+        it("takes what drawing its story again needs: its export, only the host's registrations, its view and the version it was imported with (ADR ARC-8)", () => {
+            const port = begin();
+            const view = { x: 50, y: 40, width: 400, height: 300 };
+            const live = showStory(port, view);
+            drawHere(
+                port,
+                live,
+                storyOfVersion("3.0.0"),
+                registrationsOf({
+                    Kept: artwork("#123456"),
+                    Person: artwork(OLD_FILL),
+                }),
+            );
+
+            const snapshot = port.snapshot(live);
+
+            expect(snapshot.document).toEqual(
+                port.exporter(live).createDocument(),
+            );
+            expect(snapshot.document.iconSet.actors["Person"]).toContain(
+                NEW_FILL,
+            );
+            expect(snapshot.hostRegistrations.artwork().keysArray()).toEqual([
+                "Kept",
+                "Person",
+            ]);
+            expect(snapshot.hostRegistrations.artworkFor("Person")).toContain(
+                OLD_FILL,
+            );
+            expect(snapshot.viewport).toEqual(view);
+            expect(snapshot.state).toEqual({ importedVersion: "3.0.0" });
         });
 
         it("promotes a new session in one step and returns the session that was active", () => {
@@ -521,7 +588,7 @@ export function describeEditorSessionPortContract<
 
                 drawHere(port, live, story());
 
-                expect(port.viewport(live).get()).toEqual(view);
+                expect(port.handOn(live).viewport).toEqual(view);
             });
 
             it("shows the view it is given", () => {
@@ -535,7 +602,7 @@ export function describeEditorSessionPortContract<
                     viewport: view,
                 });
 
-                expect(port.viewport(live).get()).toEqual(view);
+                expect(port.handOn(live).viewport).toEqual(view);
             });
 
             it("retires the open color-picker request of the session it draws into, and does not bring it back", () => {
@@ -677,7 +744,7 @@ export function describeEditorSessionPortContract<
 
                 drawHere(port, live, storyOfVersion("3.0.0"));
 
-                expect(port.storyState(live).read()).toEqual({
+                expect(port.snapshot(live).state).toEqual({
                     importedVersion: "3.0.0",
                 });
                 expect(
@@ -692,7 +759,7 @@ export function describeEditorSessionPortContract<
 
                 port.storyState(live).restore({ importedVersion: "3.0.0" });
 
-                expect(port.storyState(live).read()).toEqual({
+                expect(port.snapshot(live).state).toEqual({
                     importedVersion: "3.0.0",
                 });
             });

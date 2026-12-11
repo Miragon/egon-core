@@ -1,11 +1,10 @@
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
-import type { HostIconRegistrations } from "../../iconSet/domain/HostIconRegistrations";
-import type { ViewportData } from "../domain/model/Viewport";
 import type { ErrorReporter } from "../domain/ports/ErrorReporter";
 import type {
     EditorSessionPort,
     PreparedStory,
     SessionFollower,
+    SessionSnapshot,
     StillSession,
     Stillness,
     StoryState,
@@ -45,23 +44,15 @@ interface Rehearsed<Session, Prepared> {
     readonly prepared: Prepared;
 }
 
-/** What drawing the previous document again needs, taken before the clear. */
-interface PreviousDocument {
-    readonly document: DomainStoryDocument;
-    readonly hostRegistrations: HostIconRegistrations;
-    /** `undefined` when the live canvas keeps no view (ADR ARC-6). */
-    readonly viewport: ViewportData | undefined;
-    /**
-     * Restored after a redraw, which drew the export and so states the
-     * current version; a failure leaves the document shown and is reported.
-     */
-    readonly state: StoryState;
-}
-
 /** A rehearsal that the live session is ready to receive in place. */
 interface ReadyToApply<Session, Prepared> {
     readonly still: StillSession<Session>;
-    readonly previous: PreviousDocument;
+    /**
+     * Taken before the clear. Its state is restored after a redraw, which
+     * drew the export and so states the current version; a failure leaves
+     * the document shown and is reported.
+     */
+    readonly previous: SessionSnapshot;
     /**
      * The previous document, prepared for a redraw in the live session and
      * for the last fallback.
@@ -143,16 +134,13 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         const { sessions } = this.ports;
         const previous = sessions.active();
         const prepared = sessions.importer(previous).prepare(document);
+        // Only the host's registrations: the artwork the previous story
+        // document brought must not reach this one (ADR ICO-7). A previous
+        // session that keeps no view leaves the candidate's own, as a client
+        // that has not shown a story yet has it.
         const candidate = sessions.drawInNewSession({
             story: prepared,
-            // Only the host's registrations: the artwork the previous story
-            // document brought must not reach this one (ADR ICO-7).
-            hostRegistrations: sessions
-                .iconCatalog(previous)
-                .readHostRegistrations(),
-            // A previous session that keeps no view leaves the candidate's
-            // own, as a client that has not shown a story yet has it.
-            viewport: sessions.viewport(previous).get(),
+            ...sessions.handOn(previous),
         });
         return { previous, candidate, prepared };
     }
@@ -206,14 +194,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         const { sessions, errors } = this.ports;
         const live = still.session;
         try {
-            const previous: PreviousDocument = {
-                document: sessions.exporter(live).createDocument(),
-                hostRegistrations: sessions
-                    .iconCatalog(live)
-                    .readHostRegistrations(),
-                viewport: sessions.viewport(live).get(),
-                state: sessions.storyState(live).read(),
-            };
+            const previous = sessions.snapshot(live);
             return {
                 still,
                 previous,
@@ -290,7 +271,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
      * reported, because nothing else would tell of it.
      */
     private rebuild(
-        previous: PreviousDocument,
+        previous: SessionSnapshot,
         preparedPrevious: Prepared,
         applyFailure: unknown,
         redrawFailure: unknown,

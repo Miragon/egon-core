@@ -107,12 +107,11 @@ export class VisualExportService<
         const live = sessions.active();
         const document = sessions.exporter(live).createDocument();
         // The exported document carries every used icon, so the capture
-        // draws what the live session shows.
+        // draws what the live session shows. It keeps the view a new
+        // session starts with: the live view never reaches the image.
         const session = sessions.drawInNewSession({
             story: sessions.importer(live).prepare(document),
-            hostRegistrations: sessions
-                .iconCatalog(live)
-                .readHostRegistrations(),
+            hostRegistrations: sessions.handOn(live).hostRegistrations,
         });
         return { document, session };
     }

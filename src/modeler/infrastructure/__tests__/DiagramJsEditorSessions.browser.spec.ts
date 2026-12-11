@@ -361,12 +361,12 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
 
     it("shows no version banner again in a session that had imported no story document and is drawn again from its export", () => {
         const { port, live } = begin({ showStory: false });
-        const before = port.storyState(live).read();
-        drawInPlace(port, live, port.exporter(live).createDocument());
+        const { document: exported, state } = port.snapshot(live);
+        drawInPlace(port, live, exported);
 
-        port.storyState(live).restore(before);
+        port.storyState(live).restore(state);
 
-        expect(before).toEqual({ importedVersion: "" });
+        expect(state).toEqual({ importedVersion: "" });
         expect(container!.textContent).not.toContain("Version");
     });
 

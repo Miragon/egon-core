@@ -395,7 +395,13 @@ instance anyway, so clients contaminated each other.
   had to check that a session was cleared only once held still and drawn
   into only once empty, which the operation now makes impossible to get
   wrong; architecture rule T names drawing in place where it named the
-  clear
+  clear; 2026-12-11 the session port hands on the host's registrations and
+  the view of a session in one read, and takes what drawing its story
+  again needs, its export, the host's registrations, the view and the
+  version it was imported with, in another; it no longer offers the icon
+  catalog, reading the view or reading the imported version on their own,
+  because the rehearsal, the visual export and the import before the clear
+  each repeated those reads
 - Enforced by: architecture rule T ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `AtomicImport.browser.spec.ts`
@@ -431,11 +437,16 @@ export, `VisualExportService` in `modeler/service`, builds and destroys its
 candidate through the same port. The port builds a candidate in one
 operation: it restores the host's registrations, then draws the story and
 shows the view it is given, and it destroys a candidate whose drawing
-failed before the failure reaches the caller. It draws into the live
-session in place the same way, in one operation that clears the session
-first and takes only a session held still (below). A failure there leaves
-the session as it was, cleared or partly drawn, so the import draws it
-again or replaces it ([ARC-8](#arc-8)). Only after every step succeeds does the
+failed before the failure reaches the caller. What a candidate takes from
+the live session, the host's registrations and the view, the port hands on
+in one read. It draws into the live session in place the same way, in one
+operation that clears the session first and takes only a session held
+still (below). A failure there leaves the session as it was, cleared or
+partly drawn, so the import draws it again or replaces it
+([ARC-8](#arc-8)). What drawing the live story again needs, its export,
+the host's registrations, the view and the version it was imported with,
+the port takes in one snapshot, which changes nothing. Only after every
+step succeeds does the
 import, synchronously, make the rehearsed document what the user sees. It
 applies the document in place to the live session, which keeps its canvas
 element, its injector and its view, and draws the previous document again

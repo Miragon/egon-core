@@ -798,12 +798,7 @@ describe("ImportTransaction", () => {
     });
 
     describe("a failure in the rehearsal", () => {
-        it.each<FakeSessionStep>([
-            "prepare",
-            "readIconCatalog",
-            "readViewport",
-            "drawInNewSession",
-        ])(
+        it.each<FakeSessionStep>(["prepare", "handOn", "drawInNewSession"])(
             "at %s rejects the import and leaves the live session, its subscriptions, its pending work, its interaction and its gesture untouched",
             (step) => {
                 const {
@@ -1139,14 +1134,12 @@ describe("ImportTransaction", () => {
             });
 
             it("keeps the view and leaves the imported version", () => {
-                const { sessions, original, transaction } = setupOnPrevious();
+                const { original, transaction } = setupOnPrevious();
 
                 transaction.run(importedStory());
 
-                expect(sessions.viewport(original).get()).toEqual(LIVE_VIEW);
-                expect(sessions.storyState(original).read()).toEqual({
-                    importedVersion: "4.0.0",
-                });
+                expect(original.viewport).toEqual(LIVE_VIEW);
+                expect(original.importedVersion).toBe("4.0.0");
             });
 
             it("prepares the imported document once, and the previous one once for a redraw", () => {
@@ -1208,10 +1201,7 @@ describe("ImportTransaction", () => {
             it.each<FakeSessionStep>([
                 "cancelGesture",
                 "readCommandStack",
-                "createDocument",
-                "readIconCatalog",
-                "readViewport",
-                "readStoryState",
+                "snapshot",
                 "prepare",
             ])("when %s fails, which it reports", (step) => {
                 const fixture = setupOnPrevious();
@@ -1271,10 +1261,8 @@ describe("ImportTransaction", () => {
 
                 expect(() => transaction.run(importedStory())).toThrow();
 
-                expect(sessions.storyState(original).read()).toEqual({
-                    importedVersion: "3.0.0",
-                });
-                expect(sessions.viewport(original).get()).toEqual(LIVE_VIEW);
+                expect(original.importedVersion).toBe("3.0.0");
+                expect(original.viewport).toEqual(LIVE_VIEW);
             });
 
             it("leaves a session that had imported no story document without a version", () => {
@@ -1287,9 +1275,7 @@ describe("ImportTransaction", () => {
                 expect(() => transaction.run(importedStory())).toThrow();
 
                 expect(sessions.active()).toBe(original);
-                expect(sessions.storyState(original).read()).toEqual({
-                    importedVersion: "",
-                });
+                expect(original.importedVersion).toBe("");
                 expect(original.story?.domainStory.businessObjects).toEqual([]);
             });
 
@@ -1385,16 +1371,14 @@ describe("ImportTransaction", () => {
                 expect(() => transaction.run(importedStory())).toThrow();
 
                 const rebuilt = sessions.active();
-                expect(sessions.viewport(rebuilt).get()).toEqual(LIVE_VIEW);
+                expect(rebuilt.viewport).toEqual(LIVE_VIEW);
                 expect(rebuilt.iconCatalog.artworkFor("Kept")).toBe(
                     HOST_ARTWORK,
                 );
                 expect(rebuilt.iconCatalog.artworkFor("Person")).toBe(
                     PREVIOUS_ARTWORK,
                 );
-                expect(sessions.storyState(rebuilt).read()).toEqual({
-                    importedVersion: "3.0.0",
-                });
+                expect(rebuilt.importedVersion).toBe("3.0.0");
             });
 
             it("leaves that session its own view when the previous one kept none", () => {
@@ -1404,7 +1388,7 @@ describe("ImportTransaction", () => {
 
                 expect(() => transaction.run(importedStory())).toThrow();
 
-                expect(sessions.viewport(sessions.active()).get()).toEqual(
+                expect(sessions.active().viewport).toEqual(
                     INITIAL_SESSION_VIEWPORT,
                 );
             });
