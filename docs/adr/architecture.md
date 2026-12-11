@@ -8,8 +8,10 @@ invariants that every feature relies on.
 - Status: accepted
 - History: 2026-07-20 two-ring layout (ADR 0005); 2026-07-22 replaced by the
   flat feature layout (ADR 0010); 2026-10-26 features named as modules of one
-  bounded context (ADR 0040)
-- Enforced by: architecture rules B–F ([ARC-2](#arc-2))
+  bounded context (ADR 0040); 2026-12-11 no service layer adds a package
+  import, and the `story` and `labelDictionary` services' imports of the day
+  are frozen to shrink ([ARC-9](#arc-9))
+- Enforced by: architecture rules B–F and Q ([ARC-2](#arc-2))
 
 **Context.** The extraction inherited two structures side by side:
 diagram-js feature modules around a shared domain, and a hexagonal client
@@ -47,9 +49,10 @@ Dependency rules:
   (dynamic `import()` of the diagram-js adapters),
   `iconSet/service/index.ts`, and `story/service/importModule.ts`.
 - `modeler/service` is also framework-free: the only framework reference it
-  may make is didi types in the composition root. `story` and `labelDictionary`
-  services are didi-registered diagram-js services by nature, so this stricter
-  rule applies only to the modeler for now.
+  may make is didi types in the composition root. No other service layer adds
+  a package import either. The `story` and `labelDictionary` services still
+  import diagram-js types; those imports are frozen as the offenders of their
+  day and only shrink ([ARC-9](#arc-9)).
 - A feature's public surface is its `domain/**` plus exactly its `service`
   barrel. Another feature's `infrastructure/` and concrete `service/<file>`
   are off-limits. Nothing inside `src/` imports `src/index.ts`.
@@ -66,7 +69,9 @@ Dependency rules:
   edge. It also pulls didi modules and diagram-js into every importer, which
   defeats `EgonClient`'s lazy adapter loading. Domain files are safe to expose
   directly because domain purity is enforced.
-- **Framework-free services in every feature:** deferred (see above).
+- **Framework-free services in every feature at once:** the `story` and
+  `labelDictionary` services were written as diagram-js services. Their
+  imports are removed one refactor at a time behind a ratchet instead.
 
 **Consequences.**
 
@@ -880,8 +885,9 @@ any rule kept by discipline.
 
 **Decision.**
 
-- A semantic ratchet is a raw-source scan in `src/architecture.spec.ts`
-  with a frozen list of the offenders found on the day it lands: each file
+- A semantic ratchet is a source scan in `src/architecture.spec.ts`, a raw
+  text scan or, where comments and strings must not count, a parse with the
+  TypeScript compiler API, with a frozen list of the offenders found on the day it lands: each file
   with its number of sites, or with its specifiers, never a line number, so
   an unrelated edit to a listed file breaks nothing.
 - A ratchet only shrinks. It fails when a file gets more sites than its

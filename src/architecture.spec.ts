@@ -529,16 +529,18 @@ function anyTypeSites(source: string): number {
 /**
  * Rule O. Raw scans of the forms in which element types are built and taken
  * apart by hand, so an alias slips past. A template that starts with the
- * element type composes one; a call of `is()` that is not a method or its
- * declaration compares a whole type.
+ * element type composes one; a regular expression that names the prefix or
+ * a `:`-led element type takes one apart; a call of `is()` that is not a
+ * method or its declaration compares a whole type.
  */
 const HAND_BUILT_ELEMENT_TYPE_PATTERNS: readonly RegExp[] = [
     /`\$\{\s*(?:ElementTypes\.\w+|elementType)\s*\}/g,
     /`domainStory:[^`]*\$\{/g,
     /ElementTypes\.\w+\s*\+(?![+=])|(?<!\+)\+\s*ElementTypes\.\w+/g,
     /["']domainStory:[^"'\n]*["']\s*\+(?![+=])/g,
-    /\.(?:startsWith|endsWith|replace|replaceAll|split|indexOf|lastIndexOf|includes)\(\s*(?:ElementTypes\.\w+|\/\^?domainStory:|["'`]domainStory:)/g,
-    /ElementTypes\.\w+\.length\b/g,
+    /\.(?:startsWith|endsWith|replace|replaceAll|split|indexOf|lastIndexOf|includes|match|matchAll|search)\(\s*(?:ElementTypes\.\w+|\/[^/\n]*?(?:domainStory:|:(?:activity|connection|actor|workObject|group|textAnnotation)\b)|["'`]domainStory:)/g,
+    /\/[^/\n]*?(?:domainStory:|:(?:activity|connection|actor|workObject|group|textAnnotation)\b)[^/\n]*\/[a-z]*\s*\.\s*(?:test|exec)\(/g,
+    /(?:ElementTypes\.\w+|["'`]domainStory:[^"'`\n]*["'`])\.length\b/g,
     /(?<![\w$.])(?<!function\s+)is\(/g,
 ];
 
@@ -584,6 +586,7 @@ const HAND_BUILT_ELEMENT_TYPE_RATCHET: FrozenSites = {
     "src/modeler/infrastructure/labeling/DomainStoryLabelEditingProvider.ts": 7,
     "src/modeler/infrastructure/labeling/handler/DomainStoryUpdateLabelHandler.ts": 1,
     "src/modeler/infrastructure/palette/DomainStoryPalette.ts": 2,
+    "src/modeler/infrastructure/renderer/DomainStoryRenderer.ts": 3,
     "src/modeler/infrastructure/replace/DomainStoryReplaceOption.ts": 2,
     "src/story/service/DomainStoryImportService.ts": 1,
 };
@@ -718,8 +721,8 @@ describe("architecture", () => {
     });
 
     // ─── D. Modeler service is framework-free (ADR ARC-1) ───────────────────
-    // Only modeler: story and labelDictionary services are diagram-js services
-    // by nature; modeler's is the pure use-case surface behind EgonClient.
+    // Modeler's service is the pure use-case surface behind EgonClient, with
+    // no offender left; the other service layers are held by ratchet Q.
     describe("modeler service is framework-free", () => {
         it("service imports no framework module except didi types in the composition root", () => {
             const offenders = listSourceFiles()
@@ -1310,6 +1313,12 @@ describe("architecture", () => {
             'type.startsWith("domainStory:textAnnotation")',
             "type.split(ElementTypes.ACTOR)",
             "type.slice(ElementTypes.ACTOR.length)",
+            'type.slice("domainStory:actor".length)',
+            "/:activity$/.test(type)",
+            "/:actor/.test(element.type)",
+            "/^domainStory:group/.exec(type)",
+            "type.match(/^domainStory:workObject/)",
+            "type.search(/:textAnnotation/)",
             "is(element, ElementTypes.ACTIVITY)",
             "!is(event.element, ElementTypes.GROUP)",
         ])("rejects %j", (code) => {
@@ -1326,6 +1335,10 @@ describe("architecture", () => {
             "`domainStory-${group}${name}`",
             'label.replace(/\\s+/g, " ")',
             'source.startsWith("data:")',
+            "/^data:/.test(source)",
+            "label.match(/\\s+/g)",
+            "/:\\d+$/.test(position)",
+            "/actor/.test(description)",
             "ElementTypes.ACTOR",
             "count + 1",
         ])("allows %j", (code) => {
