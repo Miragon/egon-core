@@ -297,8 +297,9 @@ describe("ActivityChangedHandler", () => {
             expect(edited.businessObject.multipleNumberAllowed).toBe(true);
         });
 
-        // `false`, not `undefined`: the popup omits the allowance only for
-        // an unnumbered activity, whose record still persists the key.
+        // `false`, not `undefined`: `JSON.stringify` drops `undefined`, and
+        // every element record persists the key, so a command that leaves the
+        // allowance out still has to write one.
         it("records a missing allowance as false", () => {
             const edited = editedActivity("a1", 1, {
                 allowsParallelActivities: true,
