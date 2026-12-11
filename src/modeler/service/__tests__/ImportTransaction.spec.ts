@@ -29,6 +29,10 @@ import { InPlacePromotion } from "../InPlacePromotion";
 import { VisualExportService } from "../VisualExportService";
 
 const ICON = "<svg/>";
+const PREVIOUS_ARTWORK = "<svg>previous</svg>";
+const IMPORTED_ARTWORK = "<svg>imported</svg>";
+const HOST_ARTWORK = "<svg>host</svg>";
+const LIVE_VIEW = { x: 21, y: 34, width: 410, height: 310 };
 
 const OPEN_LABEL_EDITOR: SuspendedInteraction = {
     interaction: "labelEditor",
@@ -38,7 +42,10 @@ const OPEN_LABEL_EDITOR: SuspendedInteraction = {
     selection: { anchor: 5, focus: 5 },
 };
 
-function story(title: string): DomainStoryDocument {
+function story(
+    title: string,
+    actorIcons: Record<string, string> = { Person: ICON },
+): DomainStoryDocument {
     return aStory()
         .titled(title)
         .actor("shape_alice", { icon: "Person", label: "Alice" })
@@ -48,8 +55,22 @@ function story(title: string): DomainStoryDocument {
             label: "buys",
             number: 1,
         })
-        .toDocument({ name: title, actors: { Person: ICON } });
+        .toDocument({ name: title, actors: actorIcons });
 }
+
+/** The story the user edits: imported from an older file, and changed. */
+function previousStory(): DomainStoryDocument {
+    const document = story("previous", {
+        Person: PREVIOUS_ARTWORK,
+        Former: PREVIOUS_ARTWORK,
+    });
+    return {
+        ...document,
+        domainStory: { ...document.domainStory, version: "3.0.0" },
+    };
+}
+
+const importedStory = () => story("imported", { Person: IMPORTED_ARTWORK });
 
 /** A story whose second activity points at an element the file lacks. */
 function damagedStory(title: string): DomainStoryDocument {
@@ -77,6 +98,17 @@ function damagedStory(title: string): DomainStoryDocument {
  */
 class JournalingSessionPort extends FakeEditorSessionPort {
     readonly journal: string[] = [];
+    private failingPreparation:
+        { readonly title: string; readonly error: unknown } | undefined;
+
+    /**
+     * Fails every preparation of a story document with this title. A failure
+     * armed by step would hit the rehearsed document, which is prepared
+     * again first.
+     */
+    failPreparing(title: string, error: unknown): void {
+        this.failingPreparation = { title, error };
+    }
 
     override promote(candidate: FakeSession): FakeSession {
         const previous = super.promote(candidate);
@@ -104,7 +136,13 @@ class JournalingSessionPort extends FakeEditorSessionPort {
     ): SessionImporter<PreparedStoryDocument> {
         const importer = super.importer(session);
         return {
-            prepare: (document) => importer.prepare(document),
+            prepare: (document) => {
+                const failing = this.failingPreparation;
+                if (failing && document.domainStory.title === failing.title) {
+                    throw failing.error;
+                }
+                return importer.prepare(document);
+            },
             materialize: (prepared) => {
                 importer.materialize(prepared);
                 this.journal.push(`draw in ${session.name}`);
@@ -205,19 +243,34 @@ type PortOverrides = Partial<
     >
 >;
 
+/** What the live session shows before the import. */
+interface Shown {
+    /** `undefined`: the live session has imported no story document. */
+    readonly document: DomainStoryDocument | undefined;
+    /** The host's artwork for the icon `Kept`. */
+    readonly hostArtwork: string;
+}
+
 /**
  * The transaction as `DiagramJsModelerAdapter` wires it, with ADR ARC-8's
  * promotion. The live session shows a story, keeps a view and the host's
  * icon, and has a color-picker request, an interaction and a gesture open,
  * with no command running: the import is applied in place.
  */
-function setup() {
+function setup(
+    { document, hostArtwork }: Shown = {
+        document: story("original"),
+        hostArtwork: ICON,
+    },
+) {
     const sessions = new JournalingSessionPort();
     const original = sessions.active();
-    const importer = sessions.importer(original);
-    importer.materialize(importer.prepare(story("original")));
-    original.iconCatalog.registerByHost("Kept", ICON);
-    original.viewport = { x: 21, y: 34, width: 410, height: 310 };
+    if (document) {
+        const importer = sessions.importer(original);
+        importer.materialize(importer.prepare(document));
+    }
+    original.iconCatalog.registerByHost("Kept", hostArtwork);
+    original.viewport = { ...LIVE_VIEW };
     original.openColorRequest = "request_1";
     original.openInteraction = OPEN_LABEL_EDITOR;
     original.heldGesture = true;
@@ -257,6 +310,12 @@ function setup() {
     };
 }
 
+type Fixture = ReturnType<typeof setup>;
+
+/** The live session shows the previous story, and the host's artwork. */
+const setupOnPrevious = () =>
+    setup({ document: previousStory(), hostArtwork: HOST_ARTWORK });
+
 type Path = "applied in place" | "that takes the swap";
 
 /**
@@ -282,6 +341,21 @@ function afterRehearsal(
     sessions.beforeNext("cancelGesture", () =>
         failures.forEach(([step, error]) => sessions.failNext(step, error)),
     );
+}
+
+/** Arms one failure per step after the rehearsal, and returns them in order. */
+function failAfterRehearsal(
+    sessions: FakeEditorSessionPort,
+    ...steps: readonly FakeSessionStep[]
+): Error[] {
+    const failures = steps.map(
+        (step, index) => new Error(`injected failure ${index + 1} at ${step}`),
+    );
+    afterRehearsal(
+        sessions,
+        ...failures.map((failure, index) => [steps[index]!, failure] as const),
+    );
+    return failures;
 }
 
 const COMMIT_JOURNAL: Record<Path, readonly string[]> = {
@@ -525,7 +599,6 @@ describe("ImportTransaction", () => {
                         removedConnectionIds: ["connection_dangling"],
                     },
                 ];
-                type Fixture = ReturnType<typeof setup>;
 
                 it.each<[string, (fixture: Fixture, failure: Error) => void]>([
                     [
@@ -641,6 +714,21 @@ describe("ImportTransaction", () => {
             expect(sessions.active().viewport).toEqual(
                 INITIAL_SESSION_VIEWPORT,
             );
+        });
+
+        it("applies the next import in place once no command runs in the session it promoted", () => {
+            const { sessions, original, transaction, titleOf } = setupFor(
+                "that takes the swap",
+            );
+            transaction.run(story("swapped"));
+            const promoted = sessions.active();
+
+            transaction.run(story("imported"));
+
+            expect(promoted).not.toBe(original);
+            expect(sessions.active()).toBe(promoted);
+            expect(titleOf(promoted)).toBe("imported");
+            expect(sessions.renewals).toEqual([promoted]);
         });
 
         it("that fails at the promotion rejects the import, keeps the live session and reopens its interaction on it, but the gesture stays cancelled", () => {
@@ -1010,6 +1098,385 @@ describe("ImportTransaction", () => {
         );
     });
 
+    describe("ADR ARC-8's promotion, on a story imported from an older file", () => {
+        describe("an import applied in place", () => {
+            it("shows the imported document in the live session and renews it", () => {
+                const { sessions, original, transaction, titleOf } =
+                    setupOnPrevious();
+
+                transaction.run(importedStory());
+
+                expect(sessions.active()).toBe(original);
+                expect(titleOf(original)).toBe("imported");
+                expect(sessions.renewals).toEqual([original]);
+            });
+
+            it("draws with the host's artwork and the imported document's, never the artwork the previous story document brought (ADR ICO-7)", () => {
+                const { original, transaction } = setupOnPrevious();
+
+                transaction.run(importedStory());
+
+                expect(original.iconCatalog.artworkFor("Person")).toBe(
+                    IMPORTED_ARTWORK,
+                );
+                expect(original.iconCatalog.artworkFor("Kept")).toBe(
+                    HOST_ARTWORK,
+                );
+                expect(
+                    original.iconCatalog.artworkFor("Former"),
+                ).toBeUndefined();
+            });
+
+            it("keeps the view and leaves the imported version", () => {
+                const { sessions, original, transaction } = setupOnPrevious();
+
+                transaction.run(importedStory());
+
+                expect(sessions.viewport(original).get()).toEqual(LIVE_VIEW);
+                expect(sessions.storyState(original).read()).toEqual({
+                    importedVersion: "4.0.0",
+                });
+            });
+
+            it("reports a renewal that fails and still commits", () => {
+                const { sessions, original, errors, transaction, titleOf } =
+                    setupOnPrevious();
+                const [failure] = failAfterRehearsal(sessions, "renew");
+
+                expect(() => transaction.run(importedStory())).not.toThrow();
+
+                expect(titleOf(original)).toBe("imported");
+                expect(original.notifications).toEqual([
+                    { name: "iconSetChanged" },
+                    { name: "importCommitted" },
+                ]);
+                expect(errors.reported).toEqual([failure]);
+            });
+        });
+
+        describe("an import that is not applied in place takes the swap of ADR ARC-6, before anything changes", () => {
+            /**
+             * A new session shows the imported story, and the previous one
+             * was never cleared: it shows its story until it is disposed.
+             */
+            function runExpectingSwap(fixture: Fixture): void {
+                const { sessions, journal, original, transaction, titleOf } =
+                    fixture;
+                const shown = structuredClone(original.story);
+
+                transaction.run(importedStory());
+
+                const live = sessions.active();
+                expect(live).not.toBe(original);
+                expect(titleOf(live)).toBe("imported");
+                expect(
+                    journal.filter((entry) => entry.startsWith("clear ")),
+                ).toEqual([]);
+                expect(original.story).toEqual(shown);
+                expect(original.disposed).toBe(true);
+                expect(sessions.renewals).toEqual([]);
+            }
+
+            it("when a diagram-js command runs in the live session", () => {
+                const fixture = setupOnPrevious();
+                fixture.original.commandRunning = true;
+
+                runExpectingSwap(fixture);
+
+                expect(fixture.errors.reported).toEqual([]);
+            });
+
+            it.each<FakeSessionStep>([
+                "cancelGesture",
+                "readCommandStack",
+                "createDocument",
+                "readIconCatalog",
+                "readViewport",
+                "readStoryState",
+                "prepare",
+            ])("when %s fails, which it reports", (step) => {
+                const fixture = setupOnPrevious();
+                const [failure] = failAfterRehearsal(fixture.sessions, step);
+
+                runExpectingSwap(fixture);
+
+                expect(fixture.errors.reported).toEqual([failure]);
+            });
+
+            it("when the previous document cannot be prepared again from its export, which it reports", () => {
+                const fixture = setupOnPrevious();
+                const failure = new Error(
+                    "injected failure preparing the export",
+                );
+                fixture.sessions.failPreparing("previous", failure);
+
+                runExpectingSwap(fixture);
+
+                expect(fixture.errors.reported).toEqual([failure]);
+            });
+        });
+
+        describe("an apply in place that throws draws the previous document again in place", () => {
+            it.each<FakeSessionStep>([
+                "clear",
+                "restoreIconCatalog",
+                "materialize",
+            ])(
+                "when %s fails, and rejects with that failure, publishes nothing, moves the followers and reopens the interaction there, but keeps the pending visual exports",
+                (step) => {
+                    const {
+                        sessions,
+                        original,
+                        hostSubscriptions,
+                        replay,
+                        pendingExports,
+                        errors,
+                        transaction,
+                        titleOf,
+                    } = setupOnPrevious();
+                    const [failure] = failAfterRehearsal(sessions, step);
+
+                    expect(() => transaction.run(importedStory())).toThrow(
+                        failure,
+                    );
+
+                    const [, candidate] = sessions.sessions;
+                    expect(sessions.active()).toBe(original);
+                    expect(titleOf(original)).toBe("previous");
+                    expect(
+                        sessions.sessions.flatMap(
+                            (session) => session.notifications,
+                        ),
+                    ).toEqual([]);
+                    expect(sessions.renewals).toEqual([original]);
+                    expect(errors.reported).toEqual([]);
+                    expect(pendingExports.aborted).toBe(0);
+                    expect(hostSubscriptions.moves).toEqual([original]);
+                    expect(replay.moves).toEqual([original]);
+                    expect(original.openInteraction).toEqual(OPEN_LABEL_EDITOR);
+                    expect(candidate!.disposed).toBe(true);
+                },
+            );
+
+            it("restores the version the previous document was imported with, and keeps the view", () => {
+                const { sessions, original, transaction } = setupOnPrevious();
+                failAfterRehearsal(sessions, "materialize");
+
+                expect(() => transaction.run(importedStory())).toThrow();
+
+                expect(sessions.storyState(original).read()).toEqual({
+                    importedVersion: "3.0.0",
+                });
+                expect(sessions.viewport(original).get()).toEqual(LIVE_VIEW);
+            });
+
+            it("leaves a session that had imported no story document without a version", () => {
+                const { sessions, original, transaction } = setup({
+                    document: undefined,
+                    hostArtwork: HOST_ARTWORK,
+                });
+                failAfterRehearsal(sessions, "materialize");
+
+                expect(() => transaction.run(importedStory())).toThrow();
+
+                expect(sessions.active()).toBe(original);
+                expect(sessions.storyState(original).read()).toEqual({
+                    importedVersion: "",
+                });
+                expect(original.story?.domainStory.businessObjects).toEqual([]);
+            });
+
+            it("draws it with the artwork the previous document brought and the host's", () => {
+                const { sessions, original, transaction } = setupOnPrevious();
+                failAfterRehearsal(sessions, "materialize");
+
+                expect(() => transaction.run(importedStory())).toThrow();
+
+                expect(original.iconCatalog.artworkFor("Person")).toBe(
+                    PREVIOUS_ARTWORK,
+                );
+                expect(original.iconCatalog.artworkFor("Kept")).toBe(
+                    HOST_ARTWORK,
+                );
+            });
+
+            it.each<FakeSessionStep>(["restoreStoryState", "renew"])(
+                "reports a failure at %s after the redraw and still rejects with the apply failure",
+                (step) => {
+                    const { sessions, original, errors, transaction, titleOf } =
+                        setupOnPrevious();
+                    const [applyFailure, failure] = failAfterRehearsal(
+                        sessions,
+                        "materialize",
+                        step,
+                    );
+
+                    expect(() => transaction.run(importedStory())).toThrow(
+                        applyFailure,
+                    );
+
+                    expect(sessions.active()).toBe(original);
+                    expect(titleOf(original)).toBe("previous");
+                    expect(errors.reported).toEqual([failure]);
+                },
+            );
+        });
+
+        describe("a redraw that throws too promotes a session built from the previous document", () => {
+            it.each<FakeSessionStep>([
+                "clear",
+                "restoreIconCatalog",
+                "materialize",
+            ])(
+                "when %s fails twice, and rejects with the apply failure, reports the redraw failure, invalidates the work and lets both other sessions go",
+                (step) => {
+                    const {
+                        sessions,
+                        original,
+                        pendingExports,
+                        errors,
+                        transaction,
+                        titleOf,
+                    } = setupOnPrevious();
+                    const [applyFailure, redrawFailure] = failAfterRehearsal(
+                        sessions,
+                        step,
+                        step,
+                    );
+
+                    expect(() => transaction.run(importedStory())).toThrow(
+                        applyFailure,
+                    );
+
+                    const [, candidate, rebuilt] = sessions.sessions;
+                    expect(sessions.active()).toBe(rebuilt);
+                    expect(titleOf(rebuilt!)).toBe("previous");
+                    expect(rebuilt!.notifications).toEqual([]);
+                    expect(errors.reported).toEqual([redrawFailure]);
+                    expect(pendingExports.aborted).toBe(1);
+                    expect(original.openColorRequest).toBeUndefined();
+                    expect([original.disposed, candidate!.disposed]).toEqual([
+                        true,
+                        true,
+                    ]);
+                },
+            );
+
+            it("gives that session the view, the host's artwork and the imported version of the previous one", () => {
+                const { sessions, transaction } = setupOnPrevious();
+                failAfterRehearsal(sessions, "materialize", "materialize");
+
+                expect(() => transaction.run(importedStory())).toThrow();
+
+                const rebuilt = sessions.active();
+                expect(sessions.viewport(rebuilt).get()).toEqual(LIVE_VIEW);
+                expect(rebuilt.iconCatalog.artworkFor("Kept")).toBe(
+                    HOST_ARTWORK,
+                );
+                expect(rebuilt.iconCatalog.artworkFor("Person")).toBe(
+                    PREVIOUS_ARTWORK,
+                );
+                expect(sessions.storyState(rebuilt).read()).toEqual({
+                    importedVersion: "3.0.0",
+                });
+            });
+
+            it("leaves that session its own view when the previous one kept none", () => {
+                const { sessions, original, transaction } = setupOnPrevious();
+                original.viewport = undefined;
+                failAfterRehearsal(sessions, "materialize", "materialize");
+
+                expect(() => transaction.run(importedStory())).toThrow();
+
+                expect(sessions.viewport(sessions.active()).get()).toEqual(
+                    INITIAL_SESSION_VIEWPORT,
+                );
+            });
+        });
+
+        describe("when no session can be restored after the clear (ADR ARC-8)", () => {
+            it.each<[string, FakeSessionStep]>([
+                ["it cannot be created", "createCandidate"],
+                ["the previous document cannot be drawn in it", "materialize"],
+                ["it cannot show the view", "setViewport"],
+                ["it cannot be promoted", "promote"],
+            ])(
+                "throws the last failure when %s, reports the earlier ones, leaves no session behind but the broken live one, reopens the interaction on it and changes nothing else",
+                (_case, step) => {
+                    const {
+                        sessions,
+                        journal,
+                        original,
+                        hostSubscriptions,
+                        replay,
+                        pendingExports,
+                        errors,
+                        transaction,
+                    } = setupOnPrevious();
+                    const [applyFailure, redrawFailure, lastFailure] =
+                        failAfterRehearsal(
+                            sessions,
+                            "materialize",
+                            "materialize",
+                            step,
+                        );
+
+                    expect(() => transaction.run(importedStory())).toThrow(
+                        lastFailure,
+                    );
+
+                    const [, candidate, ...built] = sessions.sessions;
+                    expect(sessions.active()).toBe(original);
+                    expect(errors.reported).toEqual([
+                        applyFailure,
+                        redrawFailure,
+                    ]);
+                    expect(built.every((session) => session.disposed)).toBe(
+                        true,
+                    );
+                    expect(candidate!.disposed).toBe(true);
+                    expect(journal).toContain(
+                        "resume interaction in session_1",
+                    );
+                    expect(hostSubscriptions.moves).toEqual([]);
+                    expect(replay.moves).toEqual([]);
+                    expect(
+                        sessions.sessions.flatMap(
+                            (session) => session.notifications,
+                        ),
+                    ).toEqual([]);
+                    expect(pendingExports.aborted).toBe(0);
+                },
+            );
+
+            it("reports a session it built that cannot be disposed, and still throws the failure that stopped it", () => {
+                const { sessions, errors, transaction } = setupOnPrevious();
+                const [
+                    applyFailure,
+                    redrawFailure,
+                    lastFailure,
+                    disposeFailure,
+                ] = failAfterRehearsal(
+                    sessions,
+                    "materialize",
+                    "materialize",
+                    "materialize",
+                    "dispose",
+                );
+
+                expect(() => transaction.run(importedStory())).toThrow(
+                    lastFailure,
+                );
+
+                expect(errors.reported).toEqual([
+                    applyFailure,
+                    redrawFailure,
+                    disposeFailure,
+                ]);
+            });
+        });
+    });
+
     describe("with the visual exports", () => {
         it("keeps a pending PNG export through a rejected import and cancels it with a committed one", async () => {
             const { sessions, original, wire } = setup();
@@ -1057,6 +1524,21 @@ describe("ImportTransaction", () => {
             expect(errors.reported).toEqual([
                 new Error("Cannot start a reentrant import"),
             ]);
+        });
+
+        it("lets the next import run after one that could restore no session threw", () => {
+            const { sessions, transaction, titleOf } = setupOnPrevious();
+            failAfterRehearsal(
+                sessions,
+                "materialize",
+                "materialize",
+                "promote",
+            );
+            expect(() => transaction.run(importedStory())).toThrow();
+
+            expect(() => transaction.run(story("next"))).not.toThrow();
+
+            expect(titleOf(sessions.active())).toBe("next");
         });
     });
 });
