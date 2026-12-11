@@ -49,9 +49,9 @@ export interface SessionIconCatalog {
     readHostRegistrations(): HostIconRegistrations;
 
     /**
-     * Gives a session that shows nothing yet the host's registrations,
-     * sanitized: its catalog and the icon set a story document without one
-     * gets.
+     * Gives a session that shows nothing yet, or nothing since `clear`, the
+     * host's registrations, sanitized: its catalog and the icon set a story
+     * document without one gets.
      */
     restoreHostRegistrations(registrations: HostIconRegistrations): void;
 }

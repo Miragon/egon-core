@@ -151,6 +151,9 @@ export class FakeSession {
  *   nothing since it was cleared, and a
  *   prepared story is drawn only once, because the real port hands its
  *   element records to the elements it draws;
+ * - the host's registrations are restored only into such a session too,
+ *   because the real port would strip the artwork of the story it still
+ *   shows from that session's catalog and stylesheet;
  * - only a candidate that is neither disposed nor active can be promoted,
  *   and only a session that is not active can be disposed, once;
  * - a disposed session refuses every change;
@@ -348,6 +351,11 @@ export class FakeEditorSessionPort implements EditorSessionPort<
             restoreHostRegistrations: (registrations) => {
                 this.enter("restoreIconCatalog");
                 this.requireUsable(session);
+                if (session.story) {
+                    throw new Error(
+                        `${session.name} shows a story and cannot take the host's registrations`,
+                    );
+                }
                 session.iconCatalog = new IconCatalog(registrations);
             },
         };

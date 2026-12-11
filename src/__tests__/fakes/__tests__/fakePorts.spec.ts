@@ -286,6 +286,32 @@ describe("FakeEditorSessionPort", () => {
         });
     });
 
+    it("restores the host's registrations only into a session that shows nothing yet, or nothing since it was cleared", () => {
+        const port = new FakeEditorSessionPort();
+        const session = port.active();
+        session.iconCatalog.registerByHost("Kept", "<kept/>");
+        const importer = port.importer(session);
+        importer.materialize(importer.prepare(document()));
+        const restored = HostIconRegistrations.none().withArtwork(
+            "Restored",
+            "<restored/>",
+        );
+        const catalog = port.iconCatalog(session);
+
+        expect(() => catalog.restoreHostRegistrations(restored)).toThrow(
+            "session_1 shows a story and cannot take the host's registrations",
+        );
+        expect(session.iconCatalog.toDictionary().keysArray()).toContain(
+            "Kept",
+        );
+
+        port.clear(session);
+        catalog.restoreHostRegistrations(restored);
+        expect(session.iconCatalog.toDictionary().toRecord()).toEqual({
+            Restored: "<restored/>",
+        });
+    });
+
     it("draws a prepared story once; another session needs its own", () => {
         const port = new FakeEditorSessionPort();
         const prepared = port.importer(port.active()).prepare(document());
