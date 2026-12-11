@@ -4,10 +4,7 @@ import { aStory } from "../../builders/aStory";
 import { FakeIconPort } from "../FakeIconPort";
 import { FakeColorPickerBridge } from "../FakeColorPickerBridge";
 import { FakeModelerPort } from "../FakeModelerPort";
-import {
-    FakeEditorSessionPort,
-    FakeSessionFollower,
-} from "../FakeEditorSessionPort";
+import { FakeEditorSessionPort } from "../FakeEditorSessionPort";
 import { FakeVisualRenderingPort } from "../FakeVisualRenderingPort";
 import { RecordingErrorReporter } from "../RecordingErrorReporter";
 import { describeEditorSessionPortContract } from "../editorSessionPortContract";
@@ -498,27 +495,6 @@ describeEditorSessionPortContract("FakeEditorSessionPort", () => {
             port.failNext(step, failure),
         cleanup: () => undefined,
     };
-});
-
-describe("FakeSessionFollower", () => {
-    it("follows every session it is moved to, and stays put when an armed move fails", () => {
-        const port = new FakeEditorSessionPort();
-        const first = port.active();
-        const second = port.drawInNewSession({
-            story: port.importer(first).prepare(aStory().toDocument({})),
-            hostRegistrations: HostIconRegistrations.none(),
-        });
-        const follower = new FakeSessionFollower(first);
-        const failure = new Error("injected");
-
-        follower.failNext(failure);
-        expect(() => follower.sessionChanged(second)).toThrow(failure);
-        expect(follower.following).toBe(first);
-
-        follower.sessionChanged(second);
-        expect(follower.following).toBe(second);
-        expect(follower.moves).toEqual([second]);
-    });
 });
 
 describe("RecordingErrorReporter", () => {

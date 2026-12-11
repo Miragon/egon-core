@@ -101,6 +101,15 @@ export class DiagramJsModelerAdapter
         this.replay = new SessionReplay(active, (state) =>
             this.hostEvents.publish("replay.changed", state),
         );
+        // Also after a redraw in place, whose bus stays: deliveries still
+        // pending and the replay's steps describe the document before
+        // (ADR ARC-8). The owner forgets both listeners when it is destroyed.
+        this.sessionOwner.onSessionChanged(({ current }) =>
+            this.hostEvents.sessionChanged(current.eventBus),
+        );
+        this.sessionOwner.onSessionChanged(({ current }) =>
+            this.replay.sessionChanged(current),
+        );
         this.visualExports = new VisualExportService(
             this.sessions,
             new DiagramJsVisualRendering(),
@@ -108,11 +117,6 @@ export class DiagramJsModelerAdapter
         this.importTransaction = new ImportTransaction({
             sessions: this.sessions,
             pendingExports: this.visualExports,
-            hostSubscriptions: {
-                sessionChanged: (session) =>
-                    this.hostEvents.sessionChanged(session.eventBus),
-            },
-            replay: this.replay,
             errors: postCommitErrorReporter,
         });
     }

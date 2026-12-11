@@ -14,6 +14,7 @@ import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocum
 import { HOST_EVENT_DEBOUNCE_CONFIG } from "../../../shared/infrastructure/debounce";
 import { DiagramJsEditorSessions } from "../DiagramJsEditorSessions";
 import { DiagramJsIconAdapter } from "../DiagramJsIconAdapter";
+import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
 import {
     EditorSessionOwner,
     type EditorSession,
@@ -357,6 +358,135 @@ describe("EditorSessionOwner announcing a change of the live session", () => {
         destroyed.announce(first);
 
         expect(heard).toEqual([]);
+    });
+});
+
+/** A story with one replay step per actor that starts an activity. */
+function storyOfSteps(title: string, steps: number): DomainStoryDocument {
+    const document = aStory().titled(title);
+    for (let step = 1; step <= steps; step += 1) {
+        document
+            .actor(`actor_${step}`, { at: { x: 200, y: 150 * step } })
+            .workObject(`object_${step}`, { at: { x: 450, y: 150 * step } })
+            .activity(`actor_${step}`, `object_${step}`, { number: step });
+    }
+    return document.toDocument({});
+}
+
+describe("EditorSessionOwner announcing to what follows a modeler's live session", () => {
+    let container: HTMLElement | undefined;
+    let modeler: DiagramJsModelerAdapter | undefined;
+    let replaced: EditorSession[] = [];
+
+    afterEach(() => {
+        replaced.forEach((session) =>
+            modeler?.getSessionOwner().dispose(session),
+        );
+        replaced = [];
+        modeler?.destroy();
+        container?.remove();
+        modeler = undefined;
+        container = undefined;
+    });
+
+    function mount(document: DomainStoryDocument): {
+        modeler: DiagramJsModelerAdapter;
+        owner: EditorSessionOwner;
+    } {
+        container = window.document.createElement("div");
+        container.style.width = "800px";
+        container.style.height = "600px";
+        window.document.body.appendChild(container);
+        modeler = new DiagramJsModelerAdapter(container, "800px", "600px", [
+            UNDEBOUNCED_HOST_EVENTS,
+        ]);
+        modeler.import(document);
+        return { modeler, owner: modeler.getSessionOwner() };
+    }
+
+    /** Promotes a candidate showing `document`, and announces nothing. */
+    function promoteNew(
+        owner: EditorSessionOwner,
+        document: DomainStoryDocument,
+    ): EditorSession {
+        const port = new DiagramJsEditorSessions(owner);
+        const candidate = owner.createCandidate();
+        port.drawInPlace(port.holdStill(candidate).still!, {
+            story: port.importer(candidate).prepare(document),
+            hostRegistrations: HostIconRegistrations.none(),
+        });
+        replaced.push(owner.promote(candidate));
+        return candidate;
+    }
+
+    describe("the host's modeler subscriptions", () => {
+        it("move to a promoted session once it is announced, not at the promotion", async () => {
+            const { modeler, owner } = mount(storyOfSteps("before", 1));
+            const first = owner.getActiveSession();
+            const changed = vi.fn();
+            modeler.onStoryChanged(changed);
+            const second = promoteNew(owner, storyOfSteps("after", 1));
+
+            second.eventBus.fire("commandStack.changed", {});
+            await flushHostEvents();
+            expect(changed).not.toHaveBeenCalled();
+
+            owner.announce(second);
+            first.eventBus.fire("commandStack.changed", {});
+            await flushHostEvents();
+            expect(changed).not.toHaveBeenCalled();
+
+            second.eventBus.fire("commandStack.changed", {});
+            await flushHostEvents();
+            expect(changed).toHaveBeenCalledTimes(1);
+        });
+
+        it("drop the delivery still pending for the document before once a redraw in place is announced (ADR ARC-8)", async () => {
+            const { modeler, owner } = mount(storyOfSteps("before", 1));
+            const live = owner.getActiveSession();
+            const changed = vi.fn();
+            modeler.onStoryChanged(changed);
+
+            live.eventBus.fire("commandStack.changed", {});
+            owner.announce(live);
+            await flushHostEvents();
+            expect(changed).not.toHaveBeenCalled();
+
+            live.eventBus.fire("commandStack.changed", {});
+            await flushHostEvents();
+            expect(changed).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe("the replay", () => {
+        it("follows a promoted session once it is announced, and stops there, which the host hears", () => {
+            const { modeler, owner } = mount(storyOfSteps("before", 1));
+            modeler.startReplay();
+            const heard = vi.fn();
+            modeler.onReplayChanged(heard);
+            const second = promoteNew(owner, storyOfSteps("after", 2));
+            expect(modeler.getReplayState().active).toBe(true);
+
+            owner.announce(second);
+
+            expect(heard.mock.calls).toEqual([
+                [expect.objectContaining({ active: false })],
+            ]);
+            expect(modeler.startReplay().stepCount).toBe(2);
+        });
+
+        it("stops once a redraw in place is announced, keeping the group setting, which the host hears (ADR ARC-8)", () => {
+            const { modeler, owner } = mount(storyOfSteps("before", 1));
+            modeler.startReplay({ showGroups: true });
+            const heard = vi.fn();
+            modeler.onReplayChanged(heard);
+
+            owner.announce(owner.getActiveSession());
+
+            expect(heard.mock.calls).toEqual([
+                [expect.objectContaining({ active: false, showGroups: true })],
+            ]);
+        });
     });
 });
 

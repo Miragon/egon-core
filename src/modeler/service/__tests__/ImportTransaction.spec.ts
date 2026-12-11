@@ -4,7 +4,6 @@ import { aStory } from "../../../__tests__/builders/aStory";
 import {
     FakeEditorSessionPort,
     FakeSession,
-    FakeSessionFollower,
     INITIAL_SESSION_VIEWPORT,
     type FakeSessionStep,
 } from "../../../__tests__/fakes/FakeEditorSessionPort";
@@ -97,7 +96,7 @@ function damagedStory(title: string): DomainStoryDocument {
 
 /**
  * The fake session port, writing each step whose order is the import's
- * contract into a journal shared with the followers and pending exports.
+ * contract into a journal shared with the pending exports.
  */
 class JournalingSessionPort extends FakeEditorSessionPort {
     readonly journal: string[] = [];
@@ -201,21 +200,6 @@ class JournalingSessionPort extends FakeEditorSessionPort {
     }
 }
 
-class JournalingFollower extends FakeSessionFollower {
-    constructor(
-        private readonly role: string,
-        private readonly journal: string[],
-        following: FakeSession,
-    ) {
-        super(following);
-    }
-
-    override sessionChanged(session: FakeSession): void {
-        super.sessionChanged(session);
-        this.journal.push(`move ${this.role} to ${session.name}`);
-    }
-}
-
 class CountingPendingExports {
     aborted = 0;
     failure?: unknown;
@@ -236,7 +220,7 @@ class CountingPendingExports {
 type PortOverrides = Partial<
     Pick<
         ImportTransactionPorts<FakeSession, PreparedStoryDocument>,
-        "hostSubscriptions" | "pendingExports"
+        "pendingExports"
     >
 >;
 
@@ -277,20 +261,12 @@ function setup(
     journal.length = 0;
     sessions.preparations.length = 0;
 
-    const hostSubscriptions = new JournalingFollower(
-        "host subscriptions",
-        journal,
-        original,
-    );
-    const replay = new JournalingFollower("replay", journal, original);
     const pendingExports = new CountingPendingExports(journal);
     const errors = new RecordingErrorReporter();
     const wire = (overrides: PortOverrides = {}) =>
         new ImportTransaction({
             sessions,
             pendingExports,
-            hostSubscriptions,
-            replay,
             errors,
             ...overrides,
         });
@@ -299,8 +275,6 @@ function setup(
         sessions,
         journal,
         original,
-        hostSubscriptions,
-        replay,
         pendingExports,
         errors,
         transaction: wire(),
@@ -365,8 +339,6 @@ const COMMIT_JOURNAL: Record<Path, readonly string[]> = {
         "abort pending exports",
         "cancel color picker in session_1",
         "announce session_1",
-        "move host subscriptions to session_1",
-        "move replay to session_1",
         "publish icon set in session_1",
         "publish commit in session_1",
         "resume interaction in session_1",
@@ -379,8 +351,6 @@ const COMMIT_JOURNAL: Record<Path, readonly string[]> = {
         "abort pending exports",
         "cancel color picker in session_1",
         "announce session_2",
-        "move host subscriptions to session_2",
-        "move replay to session_2",
         "publish icon set in session_2",
         "publish commit in session_2",
         "resume interaction in session_2",
@@ -403,7 +373,7 @@ describe("ImportTransaction", () => {
     describe.each<Path>(["applied in place", "that takes the swap"])(
         "a committed import %s",
         (path) => {
-            it("holds the live session still after the rehearsal and before the promotion, then invalidates, announces, moves, publishes, reopens and disposes, in this order", () => {
+            it("holds the live session still after the rehearsal and before the promotion, then invalidates, announces, publishes, reopens and disposes, in this order", () => {
                 const { journal, transaction } = setupFor(path);
 
                 transaction.run(story("imported"));
@@ -487,14 +457,14 @@ describe("ImportTransaction", () => {
                 ).toEqual(DISPOSED_AFTER_COMMIT[path]);
             });
 
-            it("moves the host subscriptions and the replay to the live session", () => {
-                const { sessions, hostSubscriptions, replay, transaction } =
-                    setupFor(path);
+            it("announces the live session once, together with the session that was live before", () => {
+                const { sessions, original, transaction } = setupFor(path);
 
                 transaction.run(story("imported"));
 
-                expect(hostSubscriptions.moves).toEqual([sessions.active()]);
-                expect(replay.moves).toEqual([sessions.active()]);
+                expect(sessions.announcements).toEqual([
+                    { previous: original, current: sessions.active() },
+                ]);
             });
 
             it("invalidates pending visual exports and the open color-picker request", () => {
@@ -600,20 +570,16 @@ describe("ImportTransaction", () => {
                 expect(errors.reported).toEqual([failure]);
             });
 
-            it("cancels the color-picker request while the host still listens to the previous session, then moves, publishes and disposes", () => {
-                const { original, wire } = setupFor(path);
+            it("cancels the color-picker request while the host still listens to the previous session, then announces, publishes and disposes", () => {
+                const { sessions, original, transaction } = setupFor(path);
                 const seen: Record<string, unknown> = {};
-                const hostSubscriptions =
-                    new (class extends FakeSessionFollower {
-                        override sessionChanged(session: FakeSession): void {
-                            seen["colorRequest"] = original.openColorRequest;
-                            seen["published"] = session.notifications.length;
-                            seen["previousDisposed"] = original.disposed;
-                            super.sessionChanged(session);
-                        }
-                    })(original);
+                sessions.beforeNext("announce", () => {
+                    seen["colorRequest"] = original.openColorRequest;
+                    seen["published"] = sessions.active().notifications.length;
+                    seen["previousDisposed"] = original.disposed;
+                });
 
-                wire({ hostSubscriptions }).run(story("imported"));
+                transaction.run(story("imported"));
 
                 expect(seen).toEqual({
                     colorRequest: undefined,
@@ -664,11 +630,6 @@ describe("ImportTransaction", () => {
                             sessions.failNext("resumeInteraction", failure),
                     ],
                     [
-                        "hostSubscriptions",
-                        ({ hostSubscriptions }, failure) =>
-                            hostSubscriptions.failNext(failure),
-                    ],
-                    [
                         "dispose",
                         ({ sessions }, failure) =>
                             sessions.failNext("dispose", failure),
@@ -679,18 +640,12 @@ describe("ImportTransaction", () => {
                             pendingExports.failure = failure;
                         },
                     ],
-                    [
-                        "replay",
-                        ({ replay }, failure) => replay.failNext(failure),
-                    ],
                 ])(
                     "at %s is reported, keeps the import and runs every other step",
                     (step, arm) => {
                         const fixture = setupFor(path);
                         const {
                             sessions,
-                            hostSubscriptions,
-                            replay,
                             pendingExports,
                             errors,
                             transaction,
@@ -722,12 +677,6 @@ describe("ImportTransaction", () => {
                                           current: live,
                                       },
                                   ],
-                        );
-                        expect(hostSubscriptions.moves).toEqual(
-                            step === "hostSubscriptions" ? [] : [live],
-                        );
-                        expect(replay.moves).toEqual(
-                            step === "replay" ? [] : [live],
                         );
                         expect(pendingExports.aborted).toBe(
                             step === "pendingExports" ? 0 : 1,
@@ -786,8 +735,6 @@ describe("ImportTransaction", () => {
                 sessions,
                 journal,
                 original,
-                hostSubscriptions,
-                replay,
                 pendingExports,
                 errors,
                 transaction,
@@ -809,8 +756,6 @@ describe("ImportTransaction", () => {
             expect(original.openInteraction).toEqual(OPEN_LABEL_EDITOR);
             expect(original.heldGesture).toBe(false);
             expect(sessions.announcements).toEqual([]);
-            expect(hostSubscriptions.moves).toEqual([]);
-            expect(replay.moves).toEqual([]);
             expect(pendingExports.aborted).toBe(0);
             expect(original.openColorRequest).toBe("request_1");
             expect(errors.reported).toEqual([]);
@@ -824,8 +769,6 @@ describe("ImportTransaction", () => {
                 const {
                     sessions,
                     original,
-                    hostSubscriptions,
-                    replay,
                     pendingExports,
                     errors,
                     transaction,
@@ -857,10 +800,7 @@ describe("ImportTransaction", () => {
                         (session) => session.notifications,
                     ),
                 ).toEqual([]);
-                expect(hostSubscriptions.following).toBe(original);
                 expect(sessions.announcements).toEqual([]);
-                expect(hostSubscriptions.moves).toEqual([]);
-                expect(replay.moves).toEqual([]);
                 expect(pendingExports.aborted).toBe(0);
                 expect(original.openColorRequest).toBe("request_1");
                 expect(original.openInteraction).toEqual(OPEN_LABEL_EDITOR);
@@ -922,14 +862,12 @@ describe("ImportTransaction", () => {
     });
 
     describe("a promotion that changed the live session and still rejects (ADR ARC-8)", () => {
-        it("draws the previous document again in place when applying fails, rejects with the apply failure, publishes nothing, stops the replay and reopens the interaction, but keeps the pending visual exports", () => {
+        it("draws the previous document again in place when applying fails, rejects with the apply failure, publishes nothing, announces the redraw and reopens the interaction, but keeps the pending visual exports", () => {
             const applyFailure = new Error("injected failure while applying");
             const {
                 sessions,
                 journal,
                 original,
-                hostSubscriptions,
-                replay,
                 pendingExports,
                 errors,
                 transaction,
@@ -947,8 +885,6 @@ describe("ImportTransaction", () => {
                 "fail to draw in session_1 in place",
                 "draw in session_1 in place",
                 "announce session_1",
-                "move host subscriptions to session_1",
-                "move replay to session_1",
                 "resume interaction in session_1",
                 "dispose session_2",
             ]);
@@ -957,8 +893,6 @@ describe("ImportTransaction", () => {
             expect(
                 sessions.sessions.flatMap((session) => session.notifications),
             ).toEqual([]);
-            expect(hostSubscriptions.moves).toEqual([original]);
-            expect(replay.moves).toEqual([original]);
             expect(pendingExports.aborted).toBe(0);
             // The clear closed it (ADR ARC-8), not an invalidation.
             expect(original.openColorRequest).toBeUndefined();
@@ -966,7 +900,7 @@ describe("ImportTransaction", () => {
             expect(errors.reported).toEqual([]);
         });
 
-        it("promotes a session built from the previous document when the redraw fails too, invalidates the work, moves the followers there, reopens the interaction there and lets both other sessions go", () => {
+        it("promotes a session built from the previous document when the redraw fails too, invalidates the work, announces it, reopens the interaction there and lets both other sessions go", () => {
             const applyFailure = new Error("injected failure while applying");
             const redrawFailure = new Error(
                 "injected failure while drawing again",
@@ -975,8 +909,6 @@ describe("ImportTransaction", () => {
                 sessions,
                 journal,
                 original,
-                hostSubscriptions,
-                replay,
                 pendingExports,
                 errors,
                 transaction,
@@ -1003,8 +935,6 @@ describe("ImportTransaction", () => {
                 "abort pending exports",
                 "cancel color picker in session_1",
                 "announce session_3",
-                "move host subscriptions to session_3",
-                "move replay to session_3",
                 "resume interaction in session_3",
                 "dispose session_1",
                 "dispose session_2",
@@ -1014,8 +944,9 @@ describe("ImportTransaction", () => {
             expect(
                 sessions.sessions.flatMap((session) => session.notifications),
             ).toEqual([]);
-            expect(hostSubscriptions.following).toBe(rebuilt);
-            expect(replay.following).toBe(rebuilt);
+            expect(sessions.announcements).toEqual([
+                { previous: original, current: rebuilt },
+            ]);
             expect(pendingExports.aborted).toBe(1);
             expect(original.openColorRequest).toBeUndefined();
             expect(rebuilt!.openInteraction).toEqual(OPEN_LABEL_EDITOR);
@@ -1032,18 +963,8 @@ describe("ImportTransaction", () => {
                 "injected failure while drawing again",
             );
             const announceFailure = new Error("injected announce failure");
-            const subscriptionFailure = new Error(
-                "injected subscription failure",
-            );
             const disposeFailure = new Error("injected dispose failure");
-            const {
-                sessions,
-                hostSubscriptions,
-                replay,
-                pendingExports,
-                errors,
-                transaction,
-            } = setup();
+            const { sessions, pendingExports, errors, transaction } = setup();
             afterRehearsal(
                 sessions,
                 ["drawInPlace", applyFailure],
@@ -1051,7 +972,6 @@ describe("ImportTransaction", () => {
                 ["announce", announceFailure],
                 ["dispose", disposeFailure],
             );
-            hostSubscriptions.failNext(subscriptionFailure);
 
             expect(() => transaction.run(story("rejected"))).toThrow(
                 applyFailure,
@@ -1061,11 +981,9 @@ describe("ImportTransaction", () => {
             expect(errors.reported).toEqual([
                 redrawFailure,
                 announceFailure,
-                subscriptionFailure,
                 disposeFailure,
             ]);
             expect(pendingExports.aborted).toBe(1);
-            expect(replay.moves).toEqual([rebuilt]);
             expect(rebuilt!.openInteraction).toEqual(OPEN_LABEL_EDITOR);
             expect(sessions.active()).toBe(rebuilt);
             expect([original!.disposed, candidate!.disposed]).toEqual([
@@ -1082,14 +1000,8 @@ describe("ImportTransaction", () => {
         ])(
             "at %s (%s) is reported and the import still commits, by the swap",
             (step) => {
-                const {
-                    sessions,
-                    original,
-                    hostSubscriptions,
-                    errors,
-                    transaction,
-                    titleOf,
-                } = setup();
+                const { sessions, original, errors, transaction, titleOf } =
+                    setup();
                 const failure = new Error(`injected failure at ${step}`);
                 sessions.failNext(step, failure);
 
@@ -1098,7 +1010,9 @@ describe("ImportTransaction", () => {
                 const live = sessions.active();
                 expect(titleOf(live)).toBe("imported");
                 expect(errors.reported).toEqual([failure]);
-                expect(hostSubscriptions.following).toBe(live);
+                expect(sessions.announcements).toEqual([
+                    { previous: original, current: live },
+                ]);
                 expect(live.notifications).toHaveLength(2);
                 expect(original.disposed).toBe(true);
             },
@@ -1228,12 +1142,10 @@ describe("ImportTransaction", () => {
         });
 
         describe("an apply in place that throws draws the previous document again in place", () => {
-            it("when it fails partway, and rejects with that failure, publishes nothing, moves the followers and reopens the interaction there, but keeps the pending visual exports", () => {
+            it("when it fails partway, and rejects with that failure, publishes nothing, announces the redraw and reopens the interaction there, but keeps the pending visual exports", () => {
                 const {
                     sessions,
                     original,
-                    hostSubscriptions,
-                    replay,
                     pendingExports,
                     errors,
                     transaction,
@@ -1256,8 +1168,6 @@ describe("ImportTransaction", () => {
                 ]);
                 expect(errors.reported).toEqual([]);
                 expect(pendingExports.aborted).toBe(0);
-                expect(hostSubscriptions.moves).toEqual([original]);
-                expect(replay.moves).toEqual([original]);
                 expect(original.openInteraction).toEqual(OPEN_LABEL_EDITOR);
                 expect(candidate!.disposed).toBe(true);
             });
@@ -1408,8 +1318,6 @@ describe("ImportTransaction", () => {
                         sessions,
                         journal,
                         original,
-                        hostSubscriptions,
-                        replay,
                         pendingExports,
                         errors,
                         transaction,
@@ -1439,8 +1347,7 @@ describe("ImportTransaction", () => {
                     expect(journal).toContain(
                         "resume interaction in session_1",
                     );
-                    expect(hostSubscriptions.moves).toEqual([]);
-                    expect(replay.moves).toEqual([]);
+                    expect(sessions.announcements).toEqual([]);
                     expect(
                         sessions.sessions.flatMap(
                             (session) => session.notifications,
@@ -1547,18 +1454,9 @@ describe("ImportTransaction", () => {
 
     describe("reentrancy", () => {
         it("rejects an import started while one runs, and reports it when a host observer started it", () => {
-            const { sessions, original, wire, errors } = setup();
+            const { sessions, errors, transaction } = setup();
             const nested = story("nested");
-            const hostSubscriptions = new (class extends FakeSessionFollower {
-                override sessionChanged(session: FakeSession): void {
-                    super.sessionChanged(session);
-                    transaction.run(nested);
-                }
-            })(original);
-            const transaction: ImportTransaction<
-                FakeSession,
-                PreparedStoryDocument
-            > = wire({ hostSubscriptions });
+            sessions.beforeNext("announce", () => transaction.run(nested));
 
             transaction.run(story("outer"));
 
