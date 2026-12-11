@@ -18,7 +18,7 @@ describe("DomainStoryPopupService", () => {
 
     /**
      * An activity as the popup reads it: a type, the element it starts at,
-     * waypoints, a business object. It starts at an actor unless told
+     * waypoints, its element record. It starts at an actor unless told
      * otherwise, so it is numbered.
      */
     function makeActivity(
