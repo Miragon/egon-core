@@ -15,9 +15,12 @@ including visual exports.
   differed between runtimes; 2026-12-04 the public type names the known
   fields of the v4 shape, and unknown fields pass through it
   ([DOC-4](#doc-4)); 2026-12-10 a record read without a `number` field keeps
-  it missing ([DOC-2](#doc-2))
+  it missing ([DOC-2](#doc-2)); 2026-12-11 the parser moved into the domain
+  as `egnParser`, named after the format as the glossary names it, because
+  it imports only domain files and the per-file mutation gate then holds it
+  ([TST-4](testing.md#tst-4))
 - Enforced by: `FormatCompatibilityMatrix.browser.spec.ts`,
-  `ExportFileParser.spec.ts`, `RenderFreeRoundTrip.browser.spec.ts`,
+  `egnParser.spec.ts` (domain), `RenderFreeRoundTrip.browser.spec.ts`,
   `DomainStoryExportService.spec.ts`
 
 **Context.** Upstream Egon.io changed its export format several times:
@@ -38,9 +41,9 @@ That needs a deliberate compatibility policy, not piecemeal fixes.
   egon.io file version, which means every shape listed above, and writes
   files that egon.io can open. The promise holds however far the source
   diverges from egon.io's ([FND-3](foundations.md#fnd-3)).
-- Import normalizes every known shape through one `ExportFileParser`, ported
-  from upstream. A payload it does not recognize throws instead of producing
-  an empty story.
+- Import normalizes every known shape through one EGN parser, `parseEgn` in
+  `story/domain/egnParser.ts`, ported from upstream. A payload it does not
+  recognize throws instead of producing an empty story.
 - Export always writes the v4.0.0 envelope: `businessObjects` sorted by the
   code-point order of their ids for stable diffs, metadata on `domainStory`,
   and no legacy trailer. The order does not depend on the runtime's locale.
@@ -388,10 +391,12 @@ must work with negative coordinates.
   DOC-5 was accepted; 2026-12-10 a scope value the core does not know is
   kept as it stands instead of rejecting the file, because the core only
   carries the scope and a newer egon.io may add a value, which would have
-  made every file that uses it fail to import here
+  made every file that uses it fail to import here; 2026-12-11 the parser
+  spec moved into the domain as `egnParser.spec.ts`, because the parser
+  moved there ([DOC-1](#doc-1))
 - Enforced by: `unknownFields.spec.ts`, `storyDocument.spec.ts`,
-  `waypoint.spec.ts` and `importRepair.spec.ts` (domain),
-  `ExportFileParser.spec.ts`, `UnknownFieldsRoundTrip.browser.spec.ts`,
+  `waypoint.spec.ts`, `importRepair.spec.ts` and `egnParser.spec.ts`
+  (domain), `UnknownFieldsRoundTrip.browser.spec.ts`,
   `ImportAcceptance.browser.spec.ts`, and law L6 of the conformance kit in
   `CollaborativeConformance.browser.spec.ts`
 
