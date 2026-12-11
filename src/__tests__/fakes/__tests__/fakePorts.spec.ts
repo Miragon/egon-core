@@ -467,6 +467,69 @@ describe("FakeEditorSessionPort", () => {
         expect(viewport.get()).toEqual(view);
     });
 
+    describe("with a hook before the next call of a step", () => {
+        it("runs the hook once, at the next call of its step only", () => {
+            const port = new FakeEditorSessionPort();
+            const session = port.active();
+            let runs = 0;
+            port.beforeNext("cancelGesture", () => runs++);
+
+            port.interaction(session).suspend();
+            expect(runs).toBe(0);
+            port.gesture(session).cancelHeld();
+            port.gesture(session).cancelHeld();
+
+            expect(runs).toBe(1);
+        });
+
+        it("runs the hook before the step changes anything", () => {
+            const port = new FakeEditorSessionPort();
+            const session = port.active();
+            session.heldGesture = true;
+            const seen: boolean[] = [];
+            port.beforeNext("cancelGesture", () =>
+                seen.push(session.heldGesture),
+            );
+
+            port.gesture(session).cancelHeld();
+
+            expect(seen).toEqual([true]);
+            expect(session.heldGesture).toBe(false);
+        });
+
+        it("still runs the hook when that step is armed to fail", () => {
+            const port = new FakeEditorSessionPort();
+            const session = port.active();
+            const failure = new Error("injected");
+            let runs = 0;
+            port.failNext("cancelGesture", failure);
+            port.beforeNext("cancelGesture", () => runs++);
+
+            expect(() => port.gesture(session).cancelHeld()).toThrow(failure);
+
+            expect(runs).toBe(1);
+        });
+
+        it("lets a failure armed inside the hook hit the next call of its step, not an earlier one", () => {
+            const port = new FakeEditorSessionPort();
+            const session = port.active();
+            const viewport = port.viewport(session);
+            const failure = new Error("injected");
+            const view = { x: 1, y: 2, width: 3, height: 4 };
+            port.beforeNext("cancelGesture", () =>
+                port.failNext("setViewport", failure),
+            );
+
+            viewport.set(view);
+            port.gesture(session).cancelHeld();
+
+            expect(() =>
+                viewport.set({ x: 5, y: 6, width: 7, height: 8 }),
+            ).toThrow(failure);
+            expect(viewport.get()).toEqual(view);
+        });
+    });
+
     it("clears a session only while no command runs in it (ADR ARC-8)", () => {
         const port = new FakeEditorSessionPort();
         const session = port.active();
