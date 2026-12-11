@@ -341,7 +341,7 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
         focusElement(editingBox);
         createAutocompleteForEdit(
             editingBox,
-            this.labelDictionaryService.getUniqueWorkObjectNames(),
+            this.labelDictionaryService.workObjectLabels(),
             element,
             this.eventBus,
         );

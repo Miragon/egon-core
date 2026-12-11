@@ -3,14 +3,17 @@ import { LabelDictionaryService } from "../LabelDictionaryService";
 import { IconDictionaryService } from "../../../iconSet/service";
 import { IconStyleSheetPort } from "../../../iconSet/domain/ports/IconStyleSheetPort";
 import { ElementTypes } from "../../../story/domain/elementTypes";
-import type { CanvasObject } from "../../../story/domain/canvasObject";
-import type { ElementRegistryService } from "../../../modeler/service";
+import type { LabeledElement } from "../../domain/labeledElement";
+import type { LabelSnapshotPort } from "../../domain/ports/LabelSnapshotPort";
 import { passThroughIconSanitizer } from "../../../__tests__/helpers/passThroughIconSanitizer";
 
 /**
- * No canvas: the service only reads `ElementRegistryService`, so a stub is
- * enough. `IconDictionaryService` is real because turning artwork into a
- * `data:image/svg+xml,` URL depends on its ""-on-miss contract.
+ * No canvas: the service reads its snapshot through `LabelSnapshotPort`, so
+ * literal labeled elements stand in for the canvas (ADR TST-2, TST-5).
+ * `IconDictionaryService` is real because turning artwork into a
+ * `data:image/svg+xml,` URL depends on its ""-on-miss contract. The
+ * projection's rules are pinned in the domain spec; one case each here shows
+ * the service asks it.
  */
 
 /** The style-sheet port is irrelevant here; icons are only ever read back. */
@@ -19,248 +22,252 @@ class NoopStyleSheetPort implements IconStyleSheetPort {
     clearIconStyles(): void {}
 }
 
-/**
- * Cast rather than built in full, so the two fields that matter stay visible.
- */
-function canvasObject(type: string, name?: string): CanvasObject {
-    return { type, businessObject: { name } } as unknown as CanvasObject;
+class InMemoryLabels implements LabelSnapshotPort {
+    constructor(private elements: readonly LabeledElement[]) {}
+
+    labeledElements(): readonly LabeledElement[] {
+        return this.elements;
+    }
+
+    /** Stands in for the user editing labels between two reads. */
+    replace(elements: readonly LabeledElement[]): void {
+        this.elements = elements;
+    }
 }
 
-const actor = (icon: string, name?: string) =>
-    canvasObject(ElementTypes.ACTOR + icon, name);
-const workObject = (icon: string, name?: string) =>
-    canvasObject(ElementTypes.WORKOBJECT + icon, name);
-const activity = (name?: string) => canvasObject(ElementTypes.ACTIVITY, name);
+const activity = (id: string, label?: string): LabeledElement => ({
+    id,
+    category: "activity",
+    label,
+});
+const workObject = (
+    id: string,
+    iconName: string,
+    label?: string,
+): LabeledElement => ({ id, category: "workObject", label, iconName });
 
-/** `getAllWorkObjects` mirrors the real registry's filter. */
-function makeSut(canvasObjects: CanvasObject[]) {
+function makeSut(elements: readonly LabeledElement[]) {
     const iconDictionaryService = new IconDictionaryService(
         new NoopStyleSheetPort(),
         passThroughIconSanitizer,
     );
-    const elementRegistryService = {
-        getAllCanvasObjects: () => canvasObjects,
-        getAllWorkObjects: () =>
-            canvasObjects.filter((element) =>
-                element.type.startsWith(ElementTypes.WORKOBJECT),
-            ),
-    } as unknown as ElementRegistryService;
-
     const commandStack = { execute: vi.fn() };
+    const labels = new InMemoryLabels(elements);
     const service = new LabelDictionaryService(
-        elementRegistryService,
+        labels,
         iconDictionaryService,
         commandStack as any,
     );
+    const artwork = (iconName: string, source: string) =>
+        iconDictionaryService.upsertIconForType(
+            ElementTypes.WORKOBJECT,
+            iconName,
+            source,
+        );
 
-    return { service, iconDictionaryService, commandStack };
+    return { service, artwork, commandStack, labels };
 }
 
 describe("LabelDictionaryService", () => {
-    describe("activity labels", () => {
-        it("collects each distinct activity name once", () => {
+    describe("getLabelDictionary", () => {
+        it("lists each distinct label once per category, sorted for reading, without empty or missing labels", () => {
+            const { service, artwork } = makeSut([
+                activity("a1", "send"),
+                activity("a2", "send"),
+                activity("a3", "Banana"),
+                activity("a4", ""),
+                activity("a5", undefined),
+                activity("a6", "apple"),
+                workObject("w1", "Doc", "send"),
+                workObject("w2", "Doc", ""),
+                workObject("w3", "Doc", undefined),
+            ]);
+            artwork("Doc", "<svg/>");
+
+            expect(service.getLabelDictionary()).toStrictEqual({
+                activities: [
+                    { name: "apple", originalName: "apple" },
+                    { name: "Banana", originalName: "Banana" },
+                    { name: "send", originalName: "send" },
+                ],
+                workObjects: [
+                    {
+                        name: "send",
+                        originalName: "send",
+                        icon: "data:image/svg+xml,%3Csvg%2F%3E",
+                    },
+                ],
+            });
+        });
+
+        it("keeps a work object editable when its icon has no artwork, without an icon field", () => {
             const { service } = makeSut([
-                activity("send"),
-                activity("send"),
-                activity("receive"),
+                workObject("w1", "Missing", "invoice"),
             ]);
 
-            expect(service.getDictionary().activities).toEqual([
-                { name: "receive", originalName: "receive" },
-                { name: "send", originalName: "send" },
-            ]);
-        });
-
-        it("excludes activities with an empty or absent name", () => {
-            const { service } = makeSut([
-                activity(""),
-                activity(undefined),
-                activity("send"),
-            ]);
-
-            expect(service.getDictionary().activities).toEqual([
-                { name: "send", originalName: "send" },
-            ]);
-        });
-
-        it("sorts case-insensitively", () => {
-            // A naive `localeCompare` on the raw names would put "Banana"
-            // first, because uppercase sorts before lowercase.
-            const { service } = makeSut([
-                activity("Banana"),
-                activity("apple"),
-            ]);
-
-            expect(
-                service.getDictionary().activities.map((entry) => entry.name),
-            ).toEqual(["apple", "Banana"]);
-        });
-    });
-
-    describe("work object labels", () => {
-        it("collects each distinct work object name once, with its icon", () => {
-            const { service, iconDictionaryService } = makeSut([
-                workObject("Document", "invoice"),
-                workObject("Document", "invoice"),
-            ]);
-            iconDictionaryService.upsertIconForType(
-                ElementTypes.WORKOBJECT,
-                "Document",
-                "<svg/>",
-            );
-
-            expect(service.getDictionary().workObjects).toEqual([
-                {
-                    name: "invoice",
-                    originalName: "invoice",
-                    icon: "data:image/svg+xml,%3Csvg%2F%3E",
-                },
-            ]);
-        });
-
-        it("keeps a work object editable when its icon is unavailable", () => {
-            const { service } = makeSut([workObject("Missing", "invoice")]);
-
-            expect(service.getDictionary().workObjects).toEqual([
+            expect(service.getLabelDictionary().workObjects).toStrictEqual([
                 { name: "invoice", originalName: "invoice" },
             ]);
         });
 
         it("turns raw SVG artwork into a data URL but leaves a data URL untouched", () => {
-            const { service, iconDictionaryService } = makeSut([
-                workObject("Raw", "raw"),
-                workObject("Encoded", "encoded"),
+            const { service, artwork } = makeSut([
+                workObject("w1", "Raw", "raw"),
+                workObject("w2", "Encoded", "encoded"),
             ]);
-            iconDictionaryService.upsertIconForType(
-                ElementTypes.WORKOBJECT,
-                "Raw",
-                "<svg/>",
-            );
-            iconDictionaryService.upsertIconForType(
-                ElementTypes.WORKOBJECT,
-                "Encoded",
-                "data:image/png;base64,AAA",
-            );
+            artwork("Raw", "<svg/>");
+            artwork("Encoded", "data:image/png;base64,AAA");
 
             const icons = Object.fromEntries(
                 service
-                    .getDictionary()
+                    .getLabelDictionary()
                     .workObjects.map((entry) => [entry.name, entry.icon]),
             );
-            expect(icons["raw"]).toBe("data:image/svg+xml,%3Csvg%2F%3E");
-            expect(icons["encoded"]).toBe("data:image/png;base64,AAA");
+            expect(icons).toEqual({
+                raw: "data:image/svg+xml,%3Csvg%2F%3E",
+                encoded: "data:image/png;base64,AAA",
+            });
         });
 
         it("percent-encodes raw SVG artwork, so a # in a color stays in the picture instead of starting a URL fragment", () => {
-            const { service, iconDictionaryService } = makeSut([
-                workObject("Red", "alert"),
+            const { service, artwork } = makeSut([
+                workObject("w1", "Red", "alert"),
             ]);
-            iconDictionaryService.upsertIconForType(
-                ElementTypes.WORKOBJECT,
-                "Red",
-                '<svg fill="#ff0000"/>',
-            );
+            artwork("Red", '<svg fill="#ff0000"/>');
 
-            expect(service.getDictionary().workObjects[0]!.icon).toBe(
+            expect(service.getLabelDictionary().workObjects[0]!.icon).toBe(
                 "data:image/svg+xml,%3Csvg%20fill%3D%22%23ff0000%22%2F%3E",
             );
         });
 
-        it("sorts case-insensitively", () => {
-            const { service, iconDictionaryService } = makeSut([
-                workObject("Doc", "Banana"),
-                workObject("Doc", "apple"),
+        it("shows the icon of the first work object that carries a label", () => {
+            const { service, artwork } = makeSut([
+                workObject("w1", "First", "invoice"),
+                workObject("w2", "Second", "invoice"),
             ]);
-            iconDictionaryService.upsertIconForType(
-                ElementTypes.WORKOBJECT,
-                "Doc",
-                "<svg/>",
-            );
+            artwork("First", "data:first");
+            artwork("Second", "data:second");
 
-            expect(
-                service.getDictionary().workObjects.map((entry) => entry.name),
-            ).toEqual(["apple", "Banana"]);
+            expect(service.getLabelDictionary().workObjects).toStrictEqual([
+                {
+                    name: "invoice",
+                    originalName: "invoice",
+                    icon: "data:first",
+                },
+            ]);
         });
-    });
 
-    it("derives a fresh snapshot on every read", () => {
-        const { service, iconDictionaryService } = makeSut([
-            activity("send"),
-            workObject("Doc", "invoice"),
-        ]);
-        iconDictionaryService.upsertIconForType(
-            ElementTypes.WORKOBJECT,
-            "Doc",
-            "<svg/>",
-        );
-
-        expect(service.getDictionary()).not.toBe(service.getDictionary());
-        expect(service.getDictionary().activities).toHaveLength(1);
-        expect(service.getDictionary().workObjects).toHaveLength(1);
-    });
-
-    it("hands out copies so a caller cannot mutate the dictionary", () => {
-        const { service, iconDictionaryService } = makeSut([
-            activity("send"),
-            workObject("Doc", "invoice"),
-        ]);
-        iconDictionaryService.upsertIconForType(
-            ElementTypes.WORKOBJECT,
-            "Doc",
-            "<svg/>",
-        );
-        const snapshot = service.getDictionary();
-        (
-            snapshot.activities as Array<{ name: string; originalName: string }>
-        ).push({ name: "x", originalName: "x" });
-        (
-            snapshot.workObjects as Array<{
-                name: string;
-                originalName: string;
-                icon?: string;
-            }>
-        ).push({ name: "x", originalName: "x", icon: "" });
-
-        expect(service.getDictionary().activities).toHaveLength(1);
-        expect(service.getDictionary().workObjects).toHaveLength(1);
-    });
-
-    describe("getUniqueWorkObjectNames", () => {
-        it("dedups names and drops the unnamed, ignoring non-work-objects", () => {
+        it("derives a fresh dictionary on every read", () => {
             const { service } = makeSut([
-                workObject("Doc", "invoice"),
-                workObject("Doc", "invoice"),
-                workObject("Doc", "receipt"),
-                workObject("Doc", ""),
-                actor("Person", "Alice"),
-                activity("send"),
+                activity("a1", "send"),
+                workObject("w1", "Doc", "invoice"),
             ]);
 
-            expect(service.getUniqueWorkObjectNames()).toEqual([
-                "invoice",
-                "receipt",
-            ]);
+            const first = service.getLabelDictionary();
+            const second = service.getLabelDictionary();
+
+            expect(first).not.toBe(second);
+            expect(first.activities).not.toBe(second.activities);
+            expect(first.workObjects).not.toBe(second.workObjects);
+            expect(first.activities[0]).not.toBe(second.activities[0]);
+            expect(first.workObjects[0]).not.toBe(second.workObjects[0]);
         });
 
-        it("reads the canvas directly", () => {
-            const { service } = makeSut([workObject("Missing", "invoice")]);
-
-            expect(service.getUniqueWorkObjectNames()).toEqual(["invoice"]);
-            expect(service.getDictionary().workObjects).toEqual([
-                { name: "invoice", originalName: "invoice" },
+        it("reads the labels anew on every call, so a changed label shows up", () => {
+            const { service, labels } = makeSut([
+                activity("a1", "send"),
+                workObject("w1", "Missing", "invoice"),
             ]);
+            service.getLabelDictionary();
+
+            labels.replace([
+                activity("a1", "receive"),
+                workObject("w1", "Missing", "receipt"),
+            ]);
+
+            expect(service.getLabelDictionary()).toStrictEqual({
+                activities: [{ name: "receive", originalName: "receive" }],
+                workObjects: [{ name: "receipt", originalName: "receipt" }],
+            });
+        });
+
+        it("hands out copies so a caller cannot change the next read", () => {
+            const { service } = makeSut([
+                activity("a1", "send"),
+                workObject("w1", "Doc", "invoice"),
+            ]);
+            const dictionary = service.getLabelDictionary();
+            (
+                dictionary.activities as Array<{
+                    name: string;
+                    originalName: string;
+                }>
+            ).push({ name: "x", originalName: "x" });
+            (dictionary.workObjects[0] as { name: string }).name = "changed";
+
+            expect(service.getLabelDictionary()).toStrictEqual({
+                activities: [{ name: "send", originalName: "send" }],
+                workObjects: [{ name: "invoice", originalName: "invoice" }],
+            });
+        });
+    });
+
+    describe("workObjectLabels", () => {
+        it("suggests each work object label once, in the order the work objects appear", () => {
+            const { service } = makeSut([
+                workObject("w1", "Doc", "receipt"),
+                activity("a1", "send"),
+                workObject("w2", "Doc", "invoice"),
+                workObject("w3", "Doc", "receipt"),
+                workObject("w4", "Doc", ""),
+                workObject("w5", "Doc", undefined),
+            ]);
+
+            expect(service.workObjectLabels()).toEqual(["receipt", "invoice"]);
+        });
+
+        it("reads the labels anew on every call, so a new label is suggested and a removed one is not", () => {
+            const { service, labels } = makeSut([
+                workObject("w1", "Doc", "receipt"),
+            ]);
+            service.workObjectLabels();
+
+            labels.replace([workObject("w2", "Doc", "invoice")]);
+
+            expect(service.workObjectLabels()).toEqual(["invoice"]);
         });
     });
 
     describe("renameLabels", () => {
-        it("resolves swaps and category-specific mappings before mutation", () => {
-            const first = activity("send");
-            first.id = "a";
-            const second = activity("receive");
-            second.id = "b";
-            const object = workObject("Doc", "send");
-            object.id = "w";
-            const { service, commandStack } = makeSut([first, second, object]);
+        it("resolves each rename against the labels as they are now", () => {
+            const { service, labels, commandStack } = makeSut([
+                activity("a", "send"),
+            ]);
+            service.getLabelDictionary();
+
+            labels.replace([activity("b", "send")]);
+
+            expect(
+                service.renameLabels([
+                    {
+                        category: "activity",
+                        originalName: "send",
+                        name: "post",
+                    },
+                ]),
+            ).toEqual(["b"]);
+            expect(commandStack.execute).toHaveBeenCalledWith(
+                "labels.renameBatch",
+                { changes: [{ elementId: "b", label: "post" }] },
+            );
+        });
+
+        it("resolves swaps and category-specific mappings against one snapshot, in one command", () => {
+            const { service, commandStack } = makeSut([
+                activity("a", "send"),
+                activity("b", "receive"),
+                workObject("w", "Doc", "send"),
+            ]);
 
             expect(
                 service.renameLabels([
@@ -281,6 +288,7 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toEqual(["a", "b", "w"]);
+            expect(commandStack.execute).toHaveBeenCalledTimes(1);
             expect(commandStack.execute).toHaveBeenCalledWith(
                 "labels.renameBatch",
                 {
@@ -291,12 +299,10 @@ describe("LabelDictionaryService", () => {
                     ],
                 },
             );
-            expect(first.businessObject.name).toBe("send");
-            expect(second.businessObject.name).toBe("receive");
         });
 
         it("rejects conflicting replacements before starting a command", () => {
-            const { service, commandStack } = makeSut([activity("send")]);
+            const { service, commandStack } = makeSut([activity("a", "send")]);
 
             expect(() =>
                 service.renameLabels([
@@ -311,12 +317,29 @@ describe("LabelDictionaryService", () => {
                         name: "two",
                     },
                 ]),
-            ).toThrow(/Conflicting replacements/);
+            ).toThrow(
+                new Error("Conflicting replacements for activity label send"),
+            );
+            expect(commandStack.execute).not.toHaveBeenCalled();
+        });
+
+        it("rejects an unknown category before starting a command", () => {
+            const { service, commandStack } = makeSut([activity("a", "send")]);
+
+            expect(() =>
+                service.renameLabels([
+                    {
+                        category: "actor" as "activity",
+                        originalName: "send",
+                        name: "x",
+                    },
+                ]),
+            ).toThrow(new TypeError("Unknown label category: actor"));
             expect(commandStack.execute).not.toHaveBeenCalled();
         });
 
         it("does not create history for unchanged or unmatched entries", () => {
-            const { service, commandStack } = makeSut([activity("send")]);
+            const { service, commandStack } = makeSut([activity("a", "send")]);
 
             expect(
                 service.renameLabels([
@@ -337,8 +360,8 @@ describe("LabelDictionaryService", () => {
 
         it('never reaches an activity or a work object without a label when renaming "undefined"', () => {
             const { service, commandStack } = makeSut([
-                activity(undefined),
-                workObject("Doc", undefined),
+                activity("a", undefined),
+                workObject("w", "Doc", undefined),
             ]);
 
             expect(
@@ -359,9 +382,10 @@ describe("LabelDictionaryService", () => {
         });
 
         it('never reaches an element whose label is null when renaming "null"', () => {
-            const unlabeled = activity();
-            unlabeled.businessObject.name = null as unknown as string;
-            const { service, commandStack } = makeSut([unlabeled]);
+            // An untyped host can leave null where the type says a string.
+            const { service, commandStack } = makeSut([
+                activity("a", null as unknown as string),
+            ]);
 
             expect(
                 service.renameLabels([
@@ -376,11 +400,10 @@ describe("LabelDictionaryService", () => {
         });
 
         it('renames an element whose label is the text "undefined"', () => {
-            const labeled = activity("undefined");
-            labeled.id = "a";
-            const unlabeled = activity(undefined);
-            unlabeled.id = "b";
-            const { service, commandStack } = makeSut([labeled, unlabeled]);
+            const { service, commandStack } = makeSut([
+                activity("a", "undefined"),
+                activity("b", undefined),
+            ]);
 
             expect(
                 service.renameLabels([
@@ -398,11 +421,10 @@ describe("LabelDictionaryService", () => {
         });
 
         it("renames an element whose label is empty, but not one without a label", () => {
-            const empty = workObject("Doc", "");
-            empty.id = "w";
-            const unlabeled = workObject("Doc", undefined);
-            unlabeled.id = "u";
-            const { service, commandStack } = makeSut([empty, unlabeled]);
+            const { service, commandStack } = makeSut([
+                workObject("w", "Doc", ""),
+                workObject("u", "Doc", undefined),
+            ]);
 
             expect(
                 service.renameLabels([
