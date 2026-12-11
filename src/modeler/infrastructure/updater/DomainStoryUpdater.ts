@@ -1,22 +1,44 @@
 import CommandInterceptor from "diagram-js/lib/command/CommandInterceptor";
 import Canvas from "diagram-js/lib/core/Canvas";
+import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import EventBus from "diagram-js/lib/core/EventBus";
 import CroppingConnectionDocking from "diagram-js/lib/layout/CroppingConnectionDocking";
 import { Point } from "diagram-js/lib/util/Types";
 import { assign, pick } from "min-dash";
-import { Connection, Element, Parent, Shape } from "diagram-js/lib/model/Types";
-import { isConnection } from "diagram-js/lib/util/ModelUtil";
-import { isBackground, isGroup } from "../../../story/domain/elementPredicates";
-import { isTopLeftInsideGroup } from "../../../story/domain/groupMembership";
+import { Connection, Shape } from "diagram-js/lib/model/Types";
+import { isGroup } from "../../../story/domain/elementPredicates";
+import {
+    GroupTree,
+    type MembershipChange,
+} from "../../../story/domain/groupTree";
 import { LiveWaypoint, waypointRecord } from "../../../story/domain/waypoint";
 import { DomainStoryModeling } from "../modeling/DomainStoryModeling";
+import { placedStoryOf } from "../modeling/storyTree";
 
 const NO_MOVE: Point = { x: 0, y: 0 };
 
+/**
+ * The commands that end a user action's group decisions. A nested one, such
+ * as each `shape.create` of a paste or each `shape.move` of a bulk move,
+ * defers taking in until the outermost has run, so no element is judged at a
+ * position it is about to leave. `shape.append` and the align commands are
+ * left out on purpose: each `shape.create` or `shape.move` inside them is
+ * judged on its own.
+ */
+const ACTION_COMMANDS = [
+    "elements.create",
+    "shape.create",
+    "elements.move",
+    "shape.move",
+    "spaceTool",
+    "shape.resize",
+];
+
 interface AdoptionHints {
-    groupAdoption?: boolean;
     groupTeardown?: boolean;
 }
+
+type LandingKey = "parent" | "newParent";
 
 export class DomainStoryUpdater extends CommandInterceptor {
     static override $inject: string[] = [
@@ -24,61 +46,71 @@ export class DomainStoryUpdater extends CommandInterceptor {
         "connectionDocking",
         "modeling",
         "canvas",
+        "elementRegistry",
     ];
 
-    private movementDepth = 0;
-    private creationDepth = 0;
-    private readonly pendingGroups: Shape[] = [];
-    private readonly pendingGroupIds = new Set<string>();
+    private depth = 0;
+    private applying = false;
+    private readonly changedIds: string[] = [];
+    private readonly shiftedIds: string[] = [];
 
     constructor(
         eventBus: EventBus,
         private readonly connectionDocking: CroppingConnectionDocking,
         private readonly modeling: DomainStoryModeling,
         private readonly canvas: Canvas,
+        private readonly elementRegistry: ElementRegistry,
     ) {
         super(eventBus);
 
-        // A group dropped on an element becomes its sibling. Runs before
-        // diagram-js snapshots the parents, so its handlers provide the inverse.
-        this.preExecute("shape.create", this.normalizeCreateParent());
-        this.preExecute("shape.move", this.normalizeMoveParent());
-        this.preExecute("elements.move", this.normalizeElementsMoveParent());
-
-        // Bulk creates (paste) nest shape.create; adopt once all have run.
-        this.preExecute("elements.create", () => {
-            this.creationDepth++;
+        // Where a dropped group lands (ADR EDT-6). Written before diagram-js
+        // snapshots the old parent, so its handlers still record the inverse.
+        this.preExecute("shape.create", (event: any) => {
+            this.land(event.context, "parent", [event.context.shape]);
         });
-        this.preExecute("shape.create", this.beginShapeCreation());
-        this.postExecuted("shape.create", this.finishShapeCreation());
-        this.postExecuted("elements.create", () => {
-            this.creationDepth--;
-            this.adoptPendingGroupsWhenReady();
+        this.preExecute("shape.move", (event: any) => {
+            if (event.context.newParent) {
+                this.land(event.context, "newParent", [event.context.shape]);
+            }
         });
-
-        // elements.move fans out into shape.move; adopt after the outermost move
-        // so selected descendants move only once.
-        this.preExecute("elements.move", this.beginElementsMove());
-        this.preExecute("shape.move", this.beginShapeMove());
-        this.postExecuted("shape.move", this.finishShapeMove());
-        this.postExecuted("elements.move", this.finishElementsMove());
-
-        // The space tool nests one shape.move per element without an
-        // elements.move around them; adopting after each of them would judge
-        // elements of the same drag at positions they are about to leave.
-        this.preExecute("spaceTool", () => {
-            this.movementDepth++;
-        });
-        this.postExecuted("spaceTool", (event: any) => {
-            this.queueGroupsEntered(event.context.movingShapes);
-            this.movementDepth--;
-            this.adoptPendingGroupsWhenReady();
+        this.preExecute("elements.move", (event: any) => {
+            if (event.context.newParent) {
+                this.land(event.context, "newParent", event.context.shapes);
+            }
         });
 
-        this.postExecuted("shape.resize", (event: any) => {
-            if (isGroup(event.context.shape)) {
-                this.queueGroup(event.context.shape);
-                this.adoptPendingGroupsWhenReady();
+        this.preExecute(ACTION_COMMANDS, (event: any) => {
+            const context = event.context;
+            if (this.skip(context)) return;
+            this.depth++;
+            if (event.command === "elements.move") {
+                this.changedIds.push(
+                    ...context.shapes.map((shape: Shape) => shape.id),
+                );
+            } else if (
+                event.command === "shape.create" ||
+                event.command === "shape.move"
+            ) {
+                this.changedIds.push(context.shape.id);
+            }
+        });
+        this.postExecuted(ACTION_COMMANDS, (event: any) => {
+            const context = event.context;
+            if (this.skip(context)) return;
+            if (event.command === "shape.resize") {
+                this.changedIds.push(context.shape.id);
+            } else if (event.command === "spaceTool") {
+                this.shiftedIds.push(
+                    ...context.movingShapes.map((shape: Shape) => shape.id),
+                );
+            }
+            if (--this.depth === 0) {
+                this.apply(
+                    this.tree().membersTakenIn({
+                        changedIds: this.changedIds.splice(0),
+                        shiftedIds: this.shiftedIds.splice(0),
+                    }),
+                );
             }
         });
 
@@ -153,281 +185,52 @@ export class DomainStoryUpdater extends CommandInterceptor {
         };
     }
 
-    private normalizeCreateParent(): (event: any) => void {
-        return (event: any) => {
-            const context = event.context;
-            if (!isGroup(context.shape)) {
-                return;
-            }
-
-            context.parent = this.normalizedGroupParent(
-                context.parent,
-                context.shape,
-                context.shape.parent,
-            );
-        };
-    }
-
-    private normalizeMoveParent(): (event: any) => void {
-        return (event: any) => {
-            const context = event.context;
-            if (
-                this.isInternalMove(context.hints) ||
-                !isGroup(context.shape) ||
-                !context.newParent
-            ) {
-                return;
-            }
-
-            context.newParent = this.normalizedGroupParent(
-                context.newParent,
-                context.shape,
-                context.shape.parent,
-            );
-        };
-    }
-
-    private normalizeElementsMoveParent(): (event: any) => void {
-        return (event: any) => {
-            const context = event.context;
-            if (this.isInternalMove(context.hints)) {
-                return;
-            }
-
-            const groups = (context.shapes ?? []).filter((shape: Shape) =>
-                isGroup(shape),
-            );
-            if (!groups.length || !context.newParent) {
-                return;
-            }
-
-            // A bulk move has one shared new parent. If its target lies below
-            // any selected group, retaining that group's current parent is the
-            // only cycle-free interpretation of the drop.
-            const cyclicGroup = groups.find((group: Shape) =>
-                this.isSelfOrDescendant(context.newParent, group),
-            );
-            if (cyclicGroup) {
-                context.newParent = cyclicGroup.parent;
-                return;
-            }
-
-            context.newParent = this.normalizedGroupParent(
-                context.newParent,
-                groups[0],
-                groups[0].parent,
-            );
-        };
-    }
-
-    private beginShapeCreation(): (event: any) => void {
-        return (event: any) => {
-            this.creationDepth++;
-            if (isGroup(event.context.shape)) {
-                this.queueGroup(event.context.shape);
-            }
-        };
-    }
-
-    private finishShapeCreation(): () => void {
-        return () => {
-            this.creationDepth--;
-            this.adoptPendingGroupsWhenReady();
-        };
-    }
-
-    private beginElementsMove(): (event: any) => void {
-        return (event: any) => {
-            if (this.isInternalMove(event.context.hints)) {
-                return;
-            }
-
-            this.movementDepth++;
-            (event.context.shapes ?? []).forEach((shape: Shape) => {
-                if (isGroup(shape)) {
-                    this.queueGroup(shape);
-                }
-            });
-        };
-    }
-
-    private finishElementsMove(): (event: any) => void {
-        return (event: any) => {
-            if (this.isInternalMove(event.context.hints)) {
-                return;
-            }
-
-            this.movementDepth--;
-            this.adoptPendingGroupsWhenReady();
-        };
-    }
-
-    private beginShapeMove(): (event: any) => void {
-        return (event: any) => {
-            if (this.isInternalMove(event.context.hints)) {
-                return;
-            }
-
-            this.movementDepth++;
-            if (isGroup(event.context.shape)) {
-                this.queueGroup(event.context.shape);
-            }
-        };
-    }
-
-    private finishShapeMove(): (event: any) => void {
-        return (event: any) => {
-            if (this.isInternalMove(event.context.hints)) {
-                return;
-            }
-
-            this.movementDepth--;
-            this.adoptPendingGroupsWhenReady();
-        };
-    }
-
     /**
-     * The space tool never gives a moved element a new parent the way a drop
-     * does, so a group it leaves in place would not take in an element it
-     * moves into that group's outline.
+     * A move that takes an element in, or that `GroupMemberKeeping` makes for
+     * a removed group's members, is no user action of its own.
      */
-    private queueGroupsEntered(movedShapes: Shape[]): void {
-        movedShapes.forEach((shape) => {
-            shape.parent!["children"].forEach((sibling: Element) => {
-                if (
-                    isGroup(sibling) &&
-                    isTopLeftInsideGroup(shape, sibling as Shape)
-                ) {
-                    this.queueGroup(sibling as Shape);
-                }
+    private skip(context: { hints?: AdoptionHints }): boolean {
+        return this.applying || !!context.hints?.groupTeardown;
+    }
+
+    private land(
+        context: Record<LandingKey, Shape | undefined> & {
+            hints?: AdoptionHints;
+        },
+        key: LandingKey,
+        shapes: Shape[],
+    ): void {
+        if (this.skip(context)) return;
+        const id = this.tree().landingContainer({
+            elements: shapes.map(({ id, type }) => ({ id, type })),
+            targetId: context[key]?.id,
+        });
+        if (id !== undefined) {
+            context[key] = this.elementRegistry.get(id) as Shape;
+        }
+    }
+
+    private apply(changes: readonly MembershipChange[]): void {
+        const applying = this.applying;
+        this.applying = true;
+        try {
+            changes.forEach(({ elementId, containerId }) => {
+                this.modeling.moveShape(
+                    this.elementRegistry.get(elementId) as Shape,
+                    NO_MOVE,
+                    this.elementRegistry.get(containerId) as Shape,
+                    undefined,
+                    { recurse: false, layout: false },
+                );
             });
-        });
-    }
-
-    private queueGroup(group: Shape): void {
-        if (this.pendingGroupIds.has(group.id)) {
-            return;
-        }
-
-        this.pendingGroupIds.add(group.id);
-        this.pendingGroups.push(group);
-    }
-
-    private adoptPendingGroupsWhenReady(): void {
-        if (this.movementDepth || this.creationDepth) {
-            return;
-        }
-
-        while (this.pendingGroups.length) {
-            const group = this.pendingGroups.shift()!;
-            this.pendingGroupIds.delete(group.id);
-            this.adoptEligibleSiblings(group);
+        } finally {
+            this.applying = applying;
         }
     }
 
-    private adoptEligibleSiblings(group: Shape): void {
-        const parent = group.parent;
-        if (!parent || (!isBackground(parent) && !isGroup(parent))) {
-            return;
-        }
-
-        const ancestors = new Set<Element>();
-        let ancestor: Parent | undefined = group.parent;
-        while (ancestor && !ancestors.has(ancestor)) {
-            ancestors.add(ancestor);
-            ancestor = ancestor.parent;
-        }
-
-        // Snapshot before moving: every move mutates parent.children, and the
-        // original order is required both for adoption and exact undo restore.
-        parent["children"].slice().forEach((candidate: Element) => {
-            if (
-                candidate === group ||
-                candidate.parent !== parent ||
-                isConnection(candidate) ||
-                ancestors.has(candidate) ||
-                !isTopLeftInsideGroup(candidate as Shape, group)
-            ) {
-                return;
-            }
-
-            this.modeling.moveShape(
-                candidate as Shape,
-                NO_MOVE,
-                group,
-                undefined,
-                {
-                    recurse: false,
-                    layout: false,
-                    groupAdoption: true,
-                },
-            );
-        });
-    }
-
-    private normalizedGroupParent(
-        target: Parent | undefined,
-        group: Shape,
-        fallback: Parent | undefined,
-    ): Parent | undefined {
-        const safeFallback = this.safeGroupParent(fallback, group);
-
-        if (!target || this.isSelfOrDescendant(target, group)) {
-            return safeFallback;
-        }
-
-        let candidate: Parent | undefined = target;
-        while (candidate && !isBackground(candidate) && !isGroup(candidate)) {
-            candidate = candidate.parent;
-        }
-
-        return candidate && !this.isSelfOrDescendant(candidate, group)
-            ? candidate
-            : safeFallback;
-    }
-
-    private safeGroupParent(
-        candidate: Parent | undefined,
-        group: Shape,
-    ): Parent {
-        let current = candidate;
-
-        while (
-            current &&
-            !this.isSelfOrDescendant(current, group) &&
-            !isBackground(current) &&
-            !isGroup(current)
-        ) {
-            current = current.parent;
-        }
-
-        if (current && !this.isSelfOrDescendant(current, group)) {
-            return current;
-        }
-
-        return this.canvas.getRootElement() as Parent;
-    }
-
-    private isSelfOrDescendant(
-        possibleDescendant: Parent | undefined,
-        group: Shape,
-    ): boolean {
-        let current: Parent | undefined = possibleDescendant;
-        const seen = new Set<Parent>();
-
-        while (current && !seen.has(current)) {
-            if (current === group) {
-                return true;
-            }
-            seen.add(current);
-            current = current.parent;
-        }
-
-        return false;
-    }
-
-    private isInternalMove(hints: AdoptionHints | undefined): boolean {
-        return !!(hints?.groupAdoption || hints?.groupTeardown);
+    /** Fresh for every question: a cached tree would miss the last command. */
+    private tree(): GroupTree {
+        return new GroupTree(placedStoryOf(this.canvas));
     }
 
     private updateConnection(): (event: any) => void {
