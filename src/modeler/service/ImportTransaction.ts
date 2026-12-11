@@ -6,6 +6,8 @@ import type {
     EditorSessionPort,
     PreparedStory,
     SessionFollower,
+    StillSession,
+    Stillness,
     StoryState,
     SuspendedInteraction,
 } from "../domain/ports/EditorSessionPort";
@@ -43,16 +45,6 @@ interface Rehearsed<Session, Prepared> {
     readonly prepared: Prepared;
 }
 
-/** What holding the live session still left behind. */
-interface Stillness {
-    /**
-     * Whether the held gesture was cancelled and the open interaction
-     * suspended, so that the live session may be cleared (ADR ARC-8).
-     */
-    readonly heldStill: boolean;
-    readonly suspended: SuspendedInteraction | undefined;
-}
-
 /** What drawing the previous document again needs, taken before the clear. */
 interface PreviousDocument {
     readonly document: DomainStoryDocument;
@@ -67,7 +59,8 @@ interface PreviousDocument {
 }
 
 /** A rehearsal that the live session is ready to receive in place. */
-interface ReadyToApply<Prepared> {
+interface ReadyToApply<Session, Prepared> {
+    readonly still: StillSession<Session>;
     readonly previous: PreviousDocument;
     /**
      * The previous document, prepared for a redraw in the live session and
@@ -169,18 +162,14 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
      * doing, and it never commits the interaction: a remote re-import must
      * not cost the user what they were typing (ADR EDT-7). Both must stop
      * before the live session is cleared, which diagram-js would otherwise
-     * go on dragging or editing (ADR ARC-8).
+     * go on dragging or editing, and so must a running command, whose rest
+     * would act on elements the clear removed (ADR ARC-8).
      */
-    private holdStill(previous: Session): Stillness {
-        const { sessions } = this.ports;
-        const cancelled = this.reportFailureOf(() =>
-            sessions.gesture(previous).cancelHeld(),
-        );
-        let suspended: SuspendedInteraction | undefined;
-        const suspendedAll = this.reportFailureOf(() => {
-            suspended = sessions.interaction(previous).suspend();
-        });
-        return { heldStill: cancelled && suspendedAll, suspended };
+    private holdStill(previous: Session): Stillness<Session> {
+        const { sessions, errors } = this.ports;
+        const stillness = sessions.holdStill(previous);
+        stillness.failures.forEach((failure) => errors.report(failure));
+        return stillness;
     }
 
     /**
@@ -191,12 +180,10 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
      */
     private show(
         rehearsed: Rehearsed<Session, Prepared>,
-        { heldStill, suspended }: Stillness,
+        { still, suspended }: Stillness<Session>,
     ): Ending<Session> {
         try {
-            const ready = heldStill
-                ? this.readyToApply(rehearsed.previous)
-                : undefined;
+            const ready = still ? this.readyToApply(still) : undefined;
             return ready
                 ? this.applyInPlace(rehearsed, ready)
                 : this.swap(rehearsed.candidate);
@@ -208,16 +195,17 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
     }
 
     /**
-     * `undefined` when the import is not applied in place. The rest of a
-     * running command would act on elements the clear removed (ADR ARC-8).
-     * Nothing here changes the live session, so the swap is still open. The
-     * previous document is prepared here, so a snapshot that cannot be
-     * drawn again is found before the clear.
+     * `undefined` when the import is not applied in place. Nothing here
+     * changes the live session, so the swap is still open. The previous
+     * document is prepared here, so a snapshot that cannot be drawn again
+     * is found before the clear.
      */
-    private readyToApply(live: Session): ReadyToApply<Prepared> | undefined {
+    private readyToApply(
+        still: StillSession<Session>,
+    ): ReadyToApply<Session, Prepared> | undefined {
         const { sessions, errors } = this.ports;
+        const live = still.session;
         try {
-            if (sessions.commandStack(live).isRunning()) return undefined;
             const previous: PreviousDocument = {
                 document: sessions.exporter(live).createDocument(),
                 hostRegistrations: sessions
@@ -227,6 +215,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
                 state: sessions.storyState(live).read(),
             };
             return {
+                still,
                 previous,
                 preparedPrevious: sessions
                     .importer(live)
@@ -239,13 +228,14 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
     }
 
     private applyInPlace(
-        { previous: live, prepared }: Rehearsed<Session, Prepared>,
-        ready: ReadyToApply<Prepared>,
+        { prepared }: Rehearsed<Session, Prepared>,
+        ready: ReadyToApply<Session, Prepared>,
     ): Ending<Session> {
+        const live = ready.still.session;
         try {
-            this.draw(live, ready.previous.hostRegistrations, prepared);
+            this.draw(ready.still, ready.previous.hostRegistrations, prepared);
         } catch (applyFailure) {
-            return this.redraw(live, ready, applyFailure);
+            return this.redraw(ready, applyFailure);
         }
         this.reportFailureOf(() => this.ports.sessions.renew(live));
         return { path: "inPlace", live };
@@ -262,7 +252,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
      * the previous story document brought is gone (ADR ICO-7).
      */
     private draw(
-        session: Session,
+        { session }: StillSession<Session>,
         hostRegistrations: HostIconRegistrations,
         prepared: Prepared,
     ): void {
@@ -275,12 +265,12 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
     }
 
     private redraw(
-        live: Session,
-        { previous, preparedPrevious }: ReadyToApply<Prepared>,
+        { still, previous, preparedPrevious }: ReadyToApply<Session, Prepared>,
         applyFailure: unknown,
     ): Rejection<Session> {
+        const live = still.session;
         try {
-            this.draw(live, previous.hostRegistrations, preparedPrevious);
+            this.draw(still, previous.hostRegistrations, preparedPrevious);
         } catch (redrawFailure) {
             return this.rebuild(
                 previous,
@@ -334,7 +324,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
     private completeCommit(
         rehearsed: Rehearsed<Session, Prepared>,
         live: Session,
-        { suspended }: Stillness,
+        { suspended }: Stillness<Session>,
     ): void {
         const { previous, prepared } = rehearsed;
         const { hostSubscriptions, replay } = this.ports;
@@ -360,7 +350,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
     private completeRejection(
         rehearsed: Rehearsed<Session, Prepared>,
         { live, error }: Rejection<Session>,
-        { suspended }: Stillness,
+        { suspended }: Stillness<Session>,
     ): never {
         const { previous, candidate } = rehearsed;
         const { hostSubscriptions, replay } = this.ports;

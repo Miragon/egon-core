@@ -33,8 +33,27 @@ export interface EditorSessionPortUnderTest<
      * case sees that a failed drawing left no session behind.
      */
     readonly sessionsBesideActive: () => number;
+    /**
+     * Lets the user drag the actor `actor_alice` of a session that shows the
+     * contract's story past the drag threshold, and hold it there.
+     */
+    readonly holdGesture: (session: Session) => void;
+    /** Whether the user holds a gesture in the session. */
+    readonly holdsGesture: (session: Session) => boolean;
+    /** Runs `during` inside a command of the session, as its listeners do. */
+    readonly whileCommandRuns: (session: Session, during: () => void) => void;
+    /** Makes the next run of one step of holding the session still throw. */
+    readonly failNextHoldStep: (
+        session: Session,
+        step: HoldStillStep,
+        failure: Error,
+    ) => void;
     readonly cleanup: () => void;
 }
+
+/** The steps of holding a session still, each of which can throw (ADR ARC-8). */
+export type HoldStillStep =
+    "cancelGesture" | "suspendInteraction" | "readCommandStack";
 
 function artwork(fill: string): string {
     return (
@@ -492,15 +511,6 @@ export function describeEditorSessionPortContract<
                 expect(underTest.hasOpenColorPickerRequest(live)).toBe(false);
             });
 
-            it("cancels nothing in a session where no gesture is held", () => {
-                const port = begin();
-                const live = showStory(port);
-
-                port.gesture(live).cancelHeld();
-
-                expect(idsShownBy(port, live)).toHaveLength(3);
-            });
-
             it("announces the renewal of the live session to what follows it, which keeps the same session", () => {
                 const port = begin();
                 const live = showStory(port);
@@ -573,13 +583,6 @@ export function describeEditorSessionPortContract<
                 });
             });
 
-            it("runs no command in a session at rest", () => {
-                const port = begin();
-                const live = showStory(port);
-
-                expect(port.commandStack(live).isRunning()).toBe(false);
-            });
-
             it("renews only the active session", () => {
                 const port = begin();
                 const candidate = drawNew(port, story());
@@ -592,13 +595,6 @@ export function describeEditorSessionPortContract<
         });
 
         describe("the interaction open in a session (ADR EDT-7)", () => {
-            it("is none in a session where nothing was opened", () => {
-                const port = begin();
-                const live = showStory(port);
-
-                expect(port.interaction(live).suspend()).toBeUndefined();
-            });
-
             it.each<SuspendedInteraction>([
                 {
                     interaction: "labelEditor",
@@ -624,16 +620,15 @@ export function describeEditorSessionPortContract<
                     },
                 },
             ])(
-                "reopens a suspended $interaction on the element with the same id, and suspends it again with its input, once",
+                "reopens a suspended $interaction on the element with the same id, which holding the session still suspends again with its input, once",
                 (suspended) => {
                     const port = begin();
                     const live = showStory(port);
-                    const interaction = port.interaction(live);
 
-                    interaction.resume(suspended);
+                    port.interaction(live).resume(suspended);
 
-                    expect(interaction.suspend()).toEqual(suspended);
-                    expect(interaction.suspend()).toBeUndefined();
+                    expect(port.holdStill(live).suspended).toEqual(suspended);
+                    expect(port.holdStill(live).suspended).toBeUndefined();
                 },
             );
 
@@ -696,11 +691,10 @@ export function describeEditorSessionPortContract<
                 ({ suspended, reopened }) => {
                     const port = begin();
                     const live = showStory(port);
-                    const interaction = port.interaction(live);
 
-                    interaction.resume(suspended);
+                    port.interaction(live).resume(suspended);
 
-                    expect(interaction.suspend()).toEqual(reopened);
+                    expect(port.holdStill(live).suspended).toEqual(reopened);
                 },
             );
 
@@ -737,11 +731,112 @@ export function describeEditorSessionPortContract<
                 (suspended) => {
                     const port = begin();
                     const live = showStory(port);
-                    const interaction = port.interaction(live);
 
-                    interaction.resume(suspended);
+                    port.interaction(live).resume(suspended);
 
-                    expect(interaction.suspend()).toBeUndefined();
+                    expect(port.holdStill(live).suspended).toBeUndefined();
+                },
+            );
+        });
+
+        describe("holding a session still (ADR ARC-8, ADR EDT-7)", () => {
+            const LABEL_EDITOR: SuspendedInteraction = {
+                interaction: "labelEditor",
+                elementId: "actor_alice",
+                text: "Alice at noon",
+                openedWith: { text: "Alice" },
+                selection: { anchor: 5, focus: 5 },
+            };
+
+            /**
+             * The live session shows the story, the user holds a gesture and
+             * has the label editor open on the actor they drag.
+             */
+            const busySession = (port: typeof underTest.port) => {
+                const live = showStory(port);
+                underTest.holdGesture(live);
+                port.interaction(live).resume(LABEL_EDITOR);
+                return live;
+            };
+
+            const labelOfAlice = (
+                port: typeof underTest.port,
+                session: Session,
+            ) =>
+                (
+                    port
+                        .exporter(session)
+                        .createDocument()
+                        .domainStory.businessObjects.find(
+                            (record) =>
+                                (record as { id: string }).id === "actor_alice",
+                        ) as { name?: string }
+                ).name;
+
+            it("hands out a session at rest as still, with nothing suspended and no failure", () => {
+                const port = begin();
+                const live = showStory(port);
+
+                const { still, suspended, failures } = port.holdStill(live);
+
+                expect(still?.session).toBe(live);
+                expect(suspended).toBeUndefined();
+                expect(failures).toEqual([]);
+            });
+
+            it("cancels the held gesture and suspends the open interaction without committing it, and hands out the session as still", () => {
+                const port = begin();
+                const live = busySession(port);
+                expect(underTest.holdsGesture(live)).toBe(true);
+
+                const { still, suspended, failures } = port.holdStill(live);
+
+                expect(underTest.holdsGesture(live)).toBe(false);
+                expect(suspended).toEqual(LABEL_EDITOR);
+                expect(labelOfAlice(port, live)).toBe("Alice");
+                expect(still?.session).toBe(live);
+                expect(failures).toEqual([]);
+            });
+
+            it("cancels the gesture and suspends the interaction while a command runs, but hands out no still session and reports nothing", () => {
+                const port = begin();
+                const live = busySession(port);
+                let stillness: ReturnType<typeof port.holdStill> | undefined;
+
+                underTest.whileCommandRuns(live, () => {
+                    stillness = port.holdStill(live);
+                });
+
+                expect(stillness?.still).toBeUndefined();
+                expect(stillness?.suspended).toEqual(LABEL_EDITOR);
+                expect(stillness?.failures).toEqual([]);
+                expect(underTest.holdsGesture(live)).toBe(false);
+            });
+
+            it.each<{
+                step: HoldStillStep;
+                suspends: boolean;
+                cancels: boolean;
+            }>([
+                { step: "cancelGesture", suspends: true, cancels: false },
+                { step: "suspendInteraction", suspends: false, cancels: true },
+                { step: "readCommandStack", suspends: true, cancels: true },
+            ])(
+                "hands back a failure at $step instead of throwing it, still takes the other steps, and hands out no still session",
+                ({ step, suspends, cancels }) => {
+                    const port = begin();
+                    const live = busySession(port);
+                    const failure = new Error(`injected failure at ${step}`);
+                    underTest.failNextHoldStep(live, step, failure);
+
+                    const { still, suspended, failures } = port.holdStill(live);
+
+                    expect(failures).toEqual([failure]);
+                    expect(still).toBeUndefined();
+                    expect(suspended).toEqual(
+                        suspends ? LABEL_EDITOR : undefined,
+                    );
+                    expect(underTest.holdsGesture(live)).toBe(!cancels);
                 },
             );
         });

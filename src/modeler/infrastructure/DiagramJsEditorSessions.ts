@@ -3,16 +3,17 @@ import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type {
     EditorSessionPort,
     SessionColorPicker,
-    SessionCommandStack,
     SessionDrawing,
     SessionExporter,
-    SessionGesture,
     SessionIconCatalog,
     SessionImporter,
     SessionInteraction,
     SessionNotifications,
     SessionStoryState,
     SessionViewport,
+    StillSession,
+    Stillness,
+    SuspendedInteraction,
 } from "../domain/ports/EditorSessionPort";
 import type { FreeAreaInsets } from "../domain/model/FreeArea";
 import type { ViewportData } from "../domain/model/Viewport";
@@ -80,6 +81,45 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
 
     dispose(session: EditorSession): void {
         this.owner.dispose(session);
+    }
+
+    holdStill(session: EditorSession): Stillness<EditorSession> {
+        const failures: unknown[] = [];
+        const attempt = (step: () => void): boolean => {
+            try {
+                step();
+                return true;
+            } catch (failure) {
+                failures.push(failure);
+                return false;
+            }
+        };
+        const cancelled = attempt(() =>
+            session.diagram.get<GestureTracker>("gestureTracker").cancelHeld(),
+        );
+        let suspended: SuspendedInteraction | undefined;
+        const suspendedAll = attempt(() => {
+            suspended = session.diagram
+                .get<DomainStoryInteractions>("domainStoryInteractions")
+                .suspend();
+        });
+        let commandRunning = true;
+        const checked =
+            cancelled &&
+            suspendedAll &&
+            attempt(() => {
+                commandRunning = isCommandRunning(
+                    session.diagram.get<CommandStack>("commandStack"),
+                );
+            });
+        return {
+            suspended,
+            still:
+                checked && !commandRunning
+                    ? ({ session } as StillSession<EditorSession>)
+                    : undefined,
+            failures,
+        };
     }
 
     clear(session: EditorSession): void {
@@ -179,11 +219,6 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
         );
     }
 
-    gesture(session: EditorSession): SessionGesture {
-        const tracker = session.diagram.get<GestureTracker>("gestureTracker");
-        return { cancelHeld: () => tracker.cancelHeld() };
-    }
-
     storyState(session: EditorSession): SessionStoryState {
         const properties = session.diagram.get<DomainStoryPropertiesService>(
             "domainStoryPropertiesService",
@@ -198,10 +233,5 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
             restore: ({ importedVersion }) =>
                 importService.restoreImportedVersion(importedVersion),
         };
-    }
-
-    commandStack(session: EditorSession): SessionCommandStack {
-        const commandStack = session.diagram.get<CommandStack>("commandStack");
-        return { isRunning: () => isCommandRunning(commandStack) };
     }
 }

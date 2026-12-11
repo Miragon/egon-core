@@ -378,7 +378,14 @@ instance anyway, so clients contaminated each other.
   prepared story and shows the view it is given, and leaves no session
   behind when it fails; it no longer hands out an empty candidate, because
   the rehearsal, the last fallback and the visual export each repeated
-  that order and its cleanup
+  that order and its cleanup; 2026-12-11 the session port holds a session
+  still in one operation, which cancels the held gesture, suspends the
+  open interaction and checks that no command runs, never throws, and
+  alone hands out a session as still; it no longer offers the gesture and
+  the command stack, nor suspending an interaction on its own, because the
+  import repeated that order and its failure handling itself, and
+  architecture rule T now keeps holding a session still to the import too,
+  because only the import reopens the interaction it suspends
 - Enforced by: architecture rule T ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `AtomicImport.browser.spec.ts`
@@ -422,7 +429,7 @@ when that fails ([ARC-8](#arc-8)). The swap, which promotes the candidate
 instead, is the import's private fallback: ARC-8 sends an import to it when
 the live session cannot be cleared, and the last fallback promotes a
 candidate built from the previous document the same way. No other service
-clears, renews or promotes a session. A committed import returns what it
+holds a session still, clears, renews or promotes it. A committed import returns what it
 read, the EGN version and the connections the import repair dropped
 ([DOC-2](documents.md#doc-2)), taken from the prepared story before
 anything is published, so the collaborative engine reads them from that
@@ -430,7 +437,10 @@ return value and not from a session a host callback may have destroyed.
 Before the import changes the live session, a gesture the user holds is
 cancelled, and the label editor or activity popup the user had open is
 suspended without committing; `ImportDuringGesture.browser.spec.ts` pins
-what an `EgonClient` host sees of the cancel. After it:
+what an `EgonClient` host sees of the cancel. The port does both in one
+operation that holds the session still: it then checks that no command
+runs, never throws but hands back what failed, and hands out the session
+as still only when every step succeeded and no command runs. After it:
 
 1. Subscriptions follow the live event bus, which an import applied in
    place keeps.
