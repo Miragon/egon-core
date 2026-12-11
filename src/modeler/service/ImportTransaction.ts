@@ -26,6 +26,14 @@ export interface ImportTransactionPorts<
     readonly errors: ErrorReporter;
 }
 
+/** What an import read from the story document it committed. */
+export interface ImportReading {
+    /** The EGN version the parser read the story document as (ADR DOC-1). */
+    readonly importedVersion: string;
+    /** The connections the import repair dropped, in document order (ADR DOC-2). */
+    readonly removedConnectionIds: readonly string[];
+}
+
 /** A document built completely in a candidate beside the live session. */
 interface Rehearsed<Session, Prepared> {
     /** The session that was live when the import started. */
@@ -107,13 +115,25 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         private readonly ports: ImportTransactionPorts<Session, Prepared>,
     ) {}
 
-    run(document: DomainStoryDocument): void {
+    /**
+     * Returns what it read, taken from the rehearsal before anything is
+     * published, so a host that destroys the client from a callback still
+     * gets it.
+     */
+    run(document: DomainStoryDocument): ImportReading {
         if (this.running) {
             throw new Error("Cannot start a reentrant import");
         }
         this.running = true;
         try {
             const rehearsed = this.rehearse(document);
+            const { prepared } = rehearsed;
+            const reading: ImportReading = {
+                importedVersion: prepared.metadata.version,
+                removedConnectionIds: prepared.removedConnections.map(
+                    (connection) => connection.id,
+                ),
+            };
             const stillness = this.holdStill(rehearsed.previous);
             const ending = this.show(rehearsed, stillness);
             if ("error" in ending) {
@@ -121,6 +141,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
             } else {
                 this.completeCommit(rehearsed, ending.live, stillness);
             }
+            return reading;
         } finally {
             this.running = false;
         }

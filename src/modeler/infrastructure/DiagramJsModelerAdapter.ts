@@ -10,7 +10,10 @@ import {
 } from "./DiagramJsEditorSessions";
 import { postCommitErrorReporter } from "./postCommitErrorReporter";
 import type { FreeAreaInsets } from "../domain/model/FreeArea";
-import { ImportTransaction } from "../service/ImportTransaction";
+import {
+    ImportTransaction,
+    type ImportReading,
+} from "../service/ImportTransaction";
 import { VisualExportService } from "../service/VisualExportService";
 
 import {
@@ -114,8 +117,8 @@ export class DiagramJsModelerAdapter
         });
     }
 
-    import(document: DomainStoryDocument): void {
-        this.importTransaction.run(document);
+    import(document: DomainStoryDocument): ImportReading {
+        return this.importTransaction.run(document);
     }
 
     export(): DomainStoryDocument {
