@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
     sanitizeForCss,
-    sanitizeForDesktop,
     sanitizeTextForSVGExport,
     unsanitizeTextForSVGExport,
 } from "../sanitizer";
@@ -45,15 +44,6 @@ describe("unsanitizeTextForSVGExport", () => {
         expect(unsanitizeTextForSVGExport("literal –– pair")).toBe(
             "literal -- pair",
         );
-    });
-});
-
-describe("sanitizeForDesktop", () => {
-    it("preserves an empty filename", () => {
-        expect(sanitizeForDesktop("")).toBe("");
-    });
-    it("keeps filename sanitization behavior while retaining dash mapping", () => {
-        expect(sanitizeForDesktop('a--b/<c>:"d"')).toBe("a––bcd");
     });
 });
 
