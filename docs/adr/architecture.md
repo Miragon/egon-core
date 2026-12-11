@@ -289,8 +289,11 @@ previews ([EDT-2](editor-features.md#edt-2)), but never writes it.
 ## <a id="arc-5"></a>ARC-5 — Mutable state is per instance; module scope stays pure
 
 - Status: accepted
-- History: 2026-07-23 decided (ADR 0012)
-- Enforced by: architecture rule H; `MultiInstanceIsolation.spec.ts`
+- History: 2026-07-23 decided (ADR 0012); 2026-12-11 isolation is also
+  proven with two clients rendered on one page in Chromium, since the
+  browser tier exists ([TST-2](testing.md#tst-2))
+- Enforced by: architecture rule H; `MultiInstanceIsolation.spec.ts`;
+  `EgonClient.browser.spec.ts`; `LabelEditorIsolation.browser.spec.ts`
 
 **Context.** Several `EgonClient` instances must work on one page: multiple
 VS Code webview editors, route reuse, side-by-side diffs. Each diagram gets its
@@ -319,7 +322,8 @@ instance anyway, so clients contaminated each other.
 **Consequences.**
 
 - Clients no longer contaminate each other. Isolation is proven at the
-  injector level because a two-client render is not possible under jsdom.
+  injector level in the unit tier, and with two clients rendered on one page
+  in the browser tier.
 - Rule H is pattern-based. It does not catch every shape, for example a
   `const o = {}` that is mutated later. Extend the patterns when a new shape
   appears.
