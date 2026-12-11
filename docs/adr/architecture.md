@@ -659,8 +659,8 @@ functions to objects that protect an invariant.
 - Enforced by: `InPlaceImport.browser.spec.ts` (through `EgonClient`),
   `CollaborativeKeys.browser.spec.ts`,
   `DiagramJsCollaborativeEngine.browser.spec.ts` and the conformance kit's
-  keys case (through the collaborative facade), `InPlacePromotion.spec.ts`
-  and `ImportTransaction.spec.ts` (the failure matrix),
+  keys case (through the collaborative facade), `ImportTransaction.spec.ts`
+  (the failure matrix, through the import transaction),
   `runningCommand.browser.spec.ts`, `PanAnchor.spec.ts`
 
 **Context.** [ARC-6](#arc-6) promoted a complete candidate session on every
