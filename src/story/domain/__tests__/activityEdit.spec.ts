@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { changesActivity, changesNumbering } from "../activityEdit";
+import type { ActivityEditInput } from "../activityEdit";
 
 describe("changesActivity", () => {
     const numbered = {
@@ -47,7 +48,11 @@ describe("changesActivity", () => {
         // Clearing the sequence number of a numbered activity mints a new one.
         [
             "a cleared sequence number",
-            { label: "writes", allowsParallelActivities: false },
+            {
+                label: "writes",
+                sequenceNumber: null,
+                allowsParallelActivities: false,
+            },
         ],
     ])("changes %s", (_name, edit) => {
         expect(changesActivity(numbered, edit)).toBe(true);
@@ -57,13 +62,21 @@ describe("changesActivity", () => {
         expect(
             changesActivity(
                 { label: undefined, number: null },
-                { label: "", allowsParallelActivities: false },
+                {
+                    label: "",
+                    sequenceNumber: null,
+                    allowsParallelActivities: false,
+                },
             ),
         ).toBe(false);
         expect(
             changesActivity(
                 { label: null, multipleNumberAllowed: null },
-                { label: "", allowsParallelActivities: false },
+                {
+                    label: "",
+                    sequenceNumber: null,
+                    allowsParallelActivities: false,
+                },
             ),
         ).toBe(false);
     });
@@ -89,14 +102,14 @@ describe("changesNumbering", () => {
         multipleNumberAllowed: false,
     };
 
+    // The popup hands over its whole edit, label included.
     it("leaves the numbering when only the label changes", () => {
-        expect(
-            changesNumbering(numbered, {
-                label: "signs",
-                sequenceNumber: 1,
-                allowsParallelActivities: false,
-            }),
-        ).toBe(false);
+        const edit: ActivityEditInput = {
+            label: "signs",
+            sequenceNumber: 1,
+            allowsParallelActivities: false,
+        };
+        expect(changesNumbering(numbered, edit)).toBe(false);
     });
 
     it.each([
@@ -145,7 +158,6 @@ describe("changesNumbering", () => {
             changesNumbering(
                 { number: 1, multipleNumberAllowed: null },
                 {
-                    label: "",
                     sequenceNumber: 1,
                     allowsParallelActivities: false,
                 },

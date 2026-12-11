@@ -6,12 +6,12 @@ export interface ActivityState {
 }
 
 /**
- * What the user confirms for an activity; no sequence number clears it.
+ * What the user confirms for an activity; a null sequence number clears it.
  * `allowsParallelActivities` lets other activities share the sequence number.
  */
 export interface ActivityEditInput {
     readonly label: string;
-    readonly sequenceNumber?: number;
+    readonly sequenceNumber: number | null;
     readonly allowsParallelActivities: boolean;
 }
 
@@ -36,10 +36,13 @@ export function changesActivity(
  */
 export function changesNumbering(
     current: ActivityState,
-    edit: ActivityEditInput,
+    edit: Pick<
+        ActivityEditInput,
+        "sequenceNumber" | "allowsParallelActivities"
+    >,
 ): boolean {
     return (
-        (current.number ?? undefined) !== edit.sequenceNumber ||
+        (current.number ?? null) !== edit.sequenceNumber ||
         (current.multipleNumberAllowed ?? false) !==
             edit.allowsParallelActivities
     );

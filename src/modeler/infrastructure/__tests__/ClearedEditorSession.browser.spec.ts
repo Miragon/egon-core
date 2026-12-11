@@ -156,11 +156,11 @@ describe("an editor session cleared for the next story document (browser)", () =
         }
 
         /**
-         * Story A lets activity 2 share number 1, then story B moves its
-         * activity 3 to number 1 alone. The sequence numbers the cascade
-         * assigns never depend on which numbers may be shared, so this spec
-         * holds with or without the reset; it pins that the cleared session
-         * renumbers as a fresh client does.
+         * Story A lets activity 2 share sequence number 1, then story B moves
+         * its activity 3 to sequence number 1 alone. The sequence numbers the
+         * cascade assigns depend only on the activities of the story being
+         * edited, so nothing story A allowed may carry over; this pins that
+         * the cleared session renumbers as a fresh client does.
          */
         function shareInAThenRenumberB(): TestModeler {
             const booted = boot();
