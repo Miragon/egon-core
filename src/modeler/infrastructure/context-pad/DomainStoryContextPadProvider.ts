@@ -154,7 +154,12 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
             entries = new Map([...entries, ...this.addWorkObjects()]);
             entries.set(...this.addChangeIconMenu());
         } else if (isGroup(element)) {
-            entries.set(...this.addDeleteGroupWithoutChildren());
+            this.addDelete(
+                entries,
+                [element],
+                "deleteGroup",
+                "Remove Group without Child-Elements",
+            );
             entries.set(...this.addTextAnnotation());
             this.addColorChange(entries);
         } else if (isActivity(element)) {
@@ -190,19 +195,24 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
             this.connect.start(event, element, autoActivate);
     }
 
-    /** Mutates the map so a denied delete can simply omit its entry. */
+    /**
+     * Mutates the map so a denied delete can simply omit its entry. A group's
+     * entry differs only in key and title, which says its members stay.
+     */
     private addDelete(
         entries: Map<string, ContextPadEntry>,
         elements: Element[],
+        key = "delete",
+        title = "Remove",
     ): void {
         if (!this.isDeleteAllowed(elements)) {
             return;
         }
 
-        entries.set("delete", {
+        entries.set(key, {
             group: "edit",
             className: "bpmn-icon-trash",
-            title: this.translate("Remove"),
+            title: this.translate(title),
             action: {
                 // One removal for the whole selection: groups keep their
                 // members inside it, and it is one undo step (ADR EDT-5).
@@ -228,22 +238,6 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
         }
 
         return !!allowed;
-    }
-
-    private addDeleteGroupWithoutChildren(): [string, ContextPadEntry<any>] {
-        return [
-            "deleteGroup",
-            {
-                group: "edit",
-                className: "bpmn-icon-trash",
-                title: this.translate("Remove Group without Child-Elements"),
-                action: {
-                    click: (_event, element: Element) => {
-                        this.modeling.removeElements([element]);
-                    },
-                },
-            },
-        ];
     }
 
     private addChangeDirection(): [string, ContextPadEntry<any>] {

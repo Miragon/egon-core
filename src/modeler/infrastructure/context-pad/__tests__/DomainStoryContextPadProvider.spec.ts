@@ -309,14 +309,29 @@ describe("DomainStoryContextPadProvider delete entry", () => {
         ).toHaveProperty("delete");
     });
 
-    it("keeps the group pad's own delete entry, which is rule-exempt", () => {
+    it("omits a group's removal entry but keeps the rest of its pad when the rule denies", () => {
         const { instance } = provider({ allowed: () => false });
 
         const entries = instance.getContextPadEntries(
             element("Group_1", ElementTypes.GROUP),
         );
 
+        expect(entries).not.toHaveProperty("deleteGroup");
+        expect(entries).toHaveProperty("append.text-annotation");
+        expect(entries).toHaveProperty("colorChange");
+    });
+
+    it("asks the rule about a group's removal like any other", () => {
+        const { instance, rules } = provider();
+        const group = element("Group_1", ElementTypes.GROUP);
+
+        const entries = instance.getContextPadEntries(group);
+
+        expect(rules.allowed).toHaveBeenCalledWith("elements.delete", {
+            elements: [group],
+        });
         expect(entries).toHaveProperty("deleteGroup");
+        expect(entries).not.toHaveProperty("delete");
     });
 });
 
