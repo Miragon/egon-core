@@ -1,4 +1,3 @@
-import { ElementRegistryService } from "./ElementRegistryService";
 import { DomainStoryPropertiesService } from "./DomainStoryPropertiesService";
 
 // Sibling features inject these services through this barrel, not the
@@ -6,14 +5,9 @@ import { DomainStoryPropertiesService } from "./DomainStoryPropertiesService";
 export * from "./EgonClient";
 export * from "./EgonClientConfig";
 export * from "../domain/ports";
-export { ElementRegistryService } from "./ElementRegistryService";
 export { DomainStoryPropertiesService } from "./DomainStoryPropertiesService";
 
 export default {
-    __init__: [
-        "domainStoryElementRegistryService",
-        "domainStoryPropertiesService",
-    ],
-    domainStoryElementRegistryService: ["type", ElementRegistryService],
+    __init__: ["domainStoryPropertiesService"],
     domainStoryPropertiesService: ["type", DomainStoryPropertiesService],
 };

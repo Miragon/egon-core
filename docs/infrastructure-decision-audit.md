@@ -192,9 +192,9 @@ Neither decides a sequence number. `ActivitySequence`
 (`story/domain/activitySequence.ts`) owns the rule that an activity is
 numbered when it starts at an actor, and how sequence numbers are assigned
 (ADR ARC-7, ADR EDT-8); architecture rule M keeps that rule in
-`isNumberedActivity`. `ElementRegistryService.sequencedActivities` builds the
-snapshot it decides on, once per command. The writer applies the changes for
-this interceptor and for both activity update handlers.
+`isNumberedActivity`. `sequencedActivitiesOf` picks the snapshot it decides
+on from the `StoryGraph`, read once per command. The writer applies the
+changes for this interceptor and for both activity update handlers.
 
 | Location / condition                                                 | Classification        | Rationale                                                                                                                                                                                                                         | Disposition                                                                   |
 | -------------------------------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |

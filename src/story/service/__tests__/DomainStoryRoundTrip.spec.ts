@@ -6,7 +6,7 @@ import { DomainStoryPropertiesService } from "../../../modeler/service/DomainSto
 import { IconDictionaryService } from "../../../iconSet/service/IconDictionaryService";
 import { IconSetImportExportService } from "../../../iconSet/service/IconSetImportExportService";
 import { IconStyleSheetPort } from "../../../iconSet/domain/ports/IconStyleSheetPort";
-import type { ElementRegistryService } from "../../../modeler/service/ElementRegistryService";
+import type { ElementRecordsPort } from "../../domain/ports/ElementRecordsPort";
 import type { StoryGraphPort } from "../../domain/ports/StoryGraphPort";
 import { passThroughIconSanitizer } from "../../../__tests__/helpers/passThroughIconSanitizer";
 
@@ -23,7 +23,7 @@ const noUsedIcons: StoryGraphPort = {
 
 /**
  * Drives the real icon and properties services on both sides and stubs only the
- * element registry and the story graph (they need a live canvas), so metadata
+ * element records and the story graph (they need a live canvas), so metadata
  * must actually survive.
  */
 describe("v4.0.0 open→save round-trip", () => {
@@ -56,16 +56,13 @@ describe("v4.0.0 open→save round-trip", () => {
         );
 
         // --- export side ---
-        const registry = {
-            createObjectListForDSTDownload: () =>
-                records.map((businessObject) => ({
-                    businessObject,
-                })),
-        } as unknown as ElementRegistryService;
+        const elementRecords: ElementRecordsPort = {
+            elementRecords: () => records,
+        };
 
         const result = new DomainStoryExportService(
             noUsedIcons,
-            registry,
+            elementRecords,
             iconService,
             properties,
         ).createDocument() as any;
@@ -125,16 +122,13 @@ describe("v4.0.0 open→save round-trip", () => {
             metadata.version,
         );
 
-        const registry = {
-            createObjectListForDSTDownload: () =>
-                records.map((businessObject) => ({
-                    businessObject,
-                })),
-        } as unknown as ElementRegistryService;
+        const elementRecords: ElementRecordsPort = {
+            elementRecords: () => records,
+        };
 
         const result = new DomainStoryExportService(
             noUsedIcons,
-            registry,
+            elementRecords,
             iconService,
             properties,
         ).createDocument() as any;

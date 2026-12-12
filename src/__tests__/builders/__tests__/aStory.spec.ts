@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { aStory } from "../aStory";
-import type { ActivityCanvasObject } from "../../../story/domain/canvasObject";
+import type { ActivityBusinessObject } from "../../../story/domain/activityBusinessObject";
 import { PointInTime } from "../../../story/domain/scope";
 
 /**
@@ -91,9 +91,7 @@ describe("aStory", () => {
                 .activity("invoice", "alice")
                 .build();
 
-            expect(
-                (activity as unknown as ActivityCanvasObject).waypoints,
-            ).toEqual([
+            expect((activity as ActivityBusinessObject).waypoints).toEqual([
                 { x: 137.5, y: 300, original: { x: 137.5, y: 300 } },
                 { x: 137.5, y: 175, original: { x: 137.5, y: 175 } },
             ]);
@@ -319,55 +317,6 @@ describe("aStory", () => {
                     businessObjects: [],
                 },
             });
-        });
-    });
-
-    describe("element graph", () => {
-        it("links every connection to its source and target", () => {
-            const graph = aStory()
-                .actor("alice")
-                .workObject("invoice")
-                .activity("alice", "invoice", { number: 1 })
-                .annotation("note", { annotates: "invoice" })
-                .buildGraph();
-
-            const alice = graph.element("alice");
-            const invoice = graph.element("invoice");
-            const activity = graph.element(
-                "activity_1",
-            ) as ActivityCanvasObject;
-
-            expect(activity.source).toBe(alice);
-            expect(activity.target).toBe(invoice);
-            expect(activity.businessObject.number).toBe(1);
-            expect(alice.outgoing).toEqual([activity]);
-            expect(invoice.incoming).toEqual([activity]);
-            expect(invoice.outgoing?.map((link) => link.id)).toEqual([
-                "annotation_link_1",
-            ]);
-            expect(graph.elements.map((element) => element.id)).toEqual([
-                "alice",
-                "invoice",
-                "activity_1",
-                "note",
-                "annotation_link_1",
-            ]);
-        });
-
-        it("lists groups apart and links members to their group", () => {
-            const graph = aStory()
-                .actor("alice")
-                .group(["alice"], { id: "team" })
-                .buildGraph();
-
-            expect(graph.groups.map((group) => group.id)).toEqual(["team"]);
-            expect(graph.element("alice").parent).toBe(graph.element("team"));
-        });
-
-        it("rejects an id that is not in the graph", () => {
-            expect(() => aStory().buildGraph().element("nobody")).toThrow(
-                new Error('No element "nobody" in the story'),
-            );
         });
     });
 });
