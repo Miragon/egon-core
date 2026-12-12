@@ -14,7 +14,10 @@ import {
 } from "../../../../__tests__/helpers/storyBuilder";
 import { TEST_ICON_NAMES } from "../../../../__tests__/helpers/testIconSet";
 import { ElementTypes } from "../../../../story/domain/elementTypes";
-import type { ElementRecord } from "../../../../story/domain/elementRecord";
+import type {
+    ConnectionRecord,
+    ElementRecord,
+} from "../../../../story/domain/elementRecord";
 import type { ElementRecordsPort } from "../../../../story/domain/ports/ElementRecordsPort";
 
 /**
@@ -153,6 +156,60 @@ describe("element records (browser)", () => {
         expect(actor.width).toBeGreaterThan(0);
         expect(record).not.toHaveProperty("width");
         expect(record).not.toHaveProperty("height");
+    });
+
+    it("saves where an element lies, a group's size and the group it lies in as the canvas holds them", () => {
+        modeler = createTestModeler();
+        const group = addGroup(modeler, { point: { x: 500, y: 400 } });
+        const actor = addActor(modeler, {
+            point: { x: 480, y: 380 },
+            parent: group,
+        });
+        // Stale on purpose: the canvas, not the live record, decides.
+        Object.assign(actor.businessObject, { x: -1, y: -1 });
+        delete (actor.businessObject as { parent?: string }).parent;
+        Object.assign(group.businessObject, { width: 1, height: 1 });
+
+        expect(recordOf(modeler, actor.id)).toMatchObject({
+            x: actor.x,
+            y: actor.y,
+            parent: group.id,
+        });
+        expect(recordOf(modeler, group.id)).toMatchObject({
+            width: group.width,
+            height: group.height,
+        });
+    });
+
+    it("names no group for an element on the background, whatever its live record says", () => {
+        modeler = createTestModeler();
+        const actor = addActor(modeler, { point: { x: 100, y: 100 } });
+        Object.assign(actor.businessObject, { parent: "shape_gone" });
+
+        expect(recordOf(modeler, actor.id)).not.toHaveProperty("parent");
+    });
+
+    it("saves the ends and the points of a connection as the canvas holds them, as copies", () => {
+        modeler = createTestModeler();
+        const actor = addActor(modeler, { point: { x: 100, y: 100 } });
+        const workObject = addWorkObject(modeler, {
+            point: { x: 300, y: 100 },
+        });
+        const activity = connect(modeler, actor, workObject) as Connection;
+        Object.assign(activity.businessObject, {
+            source: "shape_gone",
+            target: "shape_gone",
+            waypoints: [],
+        });
+
+        const record = recordOf(modeler, activity.id) as ConnectionRecord;
+
+        expect(record).toMatchObject({
+            source: actor.id,
+            target: workObject.id,
+        });
+        expect(record.waypoints).toEqual(activity.waypoints);
+        expect(record.waypoints[0]).not.toBe(activity.waypoints[0]);
     });
 
     it("reads the canvas afresh on every call", () => {

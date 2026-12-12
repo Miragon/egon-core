@@ -190,6 +190,53 @@ describe("unknown fields round trip (browser)", () => {
         expect(waypoints[1].original.snapped).toBe(true);
     });
 
+    it("keeps a waypoint's field order while diagram-js moves it in place, and after its undo", async () => {
+        const document = storyWithUnknownFields();
+        const writes = document.domainStory.businessObjects[2];
+        const [start, end] = writes.waypoints;
+        writes.waypoints = [
+            { curve: "smooth", y: start.y, x: start.x },
+            {
+                y: end.y,
+                original: { snapped: true, y: end.y, x: end.x },
+                x: end.x,
+            },
+        ];
+        const booted = await importStory(document);
+
+        booted.services
+            .get<DomainStoryModeling>("modeling")
+            .moveElements(
+                [
+                    element(booted, "alice"),
+                    element(booted, "invoice"),
+                    element(booted, "activity_1"),
+                ],
+                { x: 30, y: 40 },
+            );
+
+        const moved = exported(booted.client.export(), "activity_1").waypoints;
+        expect(moved).toEqual([
+            { curve: "smooth", y: start.y + 40, x: start.x + 30 },
+            {
+                y: end.y + 40,
+                original: { snapped: true, y: end.y + 40, x: end.x + 30 },
+                x: end.x + 30,
+            },
+        ]);
+        expect(Object.keys(moved[0])).toEqual(["curve", "y", "x"]);
+        expect(Object.keys(moved[1])).toEqual(["y", "original", "x"]);
+        expect(Object.keys(moved[1].original)).toEqual(["snapped", "y", "x"]);
+
+        undo(booted);
+        const restored = exported(
+            booted.client.export(),
+            "activity_1",
+        ).waypoints;
+        expect(Object.keys(restored[0])).toEqual(["curve", "y", "x"]);
+        expect(Object.keys(restored[1])).toEqual(["y", "original", "x"]);
+    });
+
     it("drops a waypoint's unknown fields with the route a layout replaces, and undo brings them back", async () => {
         const booted = await importStory(storyWithUnknownFields());
 
