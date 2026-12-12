@@ -50,8 +50,20 @@ function createMockDiagramServices() {
         }),
     };
 
-    const mockElementRegistryService = {
-        getUsedIcons: vi.fn(() => ({ actors: ["Person"], workObjects: [] })),
+    const mockStoryGraph = {
+        storyGraph: vi.fn(() => ({
+            backgroundId: "root",
+            elements: [
+                {
+                    id: "shape_1",
+                    type: "domainStory:actorPerson",
+                    label: undefined,
+                    containerId: "root",
+                    stackIndex: 0,
+                    bounds: { x: 0, y: 0, width: 50, height: 50 },
+                },
+            ],
+        })),
     };
 
     const mockDiagram = {
@@ -65,8 +77,8 @@ function createMockDiagramServices() {
                     return mockIconSetImportExportService;
                 case "elementRegistry":
                     return mockElementRegistry;
-                case "domainStoryElementRegistryService":
-                    return mockElementRegistryService;
+                case "domainStoryGraph":
+                    return mockStoryGraph;
                 default:
                     return {};
             }
@@ -79,7 +91,7 @@ function createMockDiagramServices() {
         mockIconDictionaryService,
         mockIconSetImportExportService,
         mockElementRegistry,
-        mockElementRegistryService,
+        mockStoryGraph,
     };
 }
 

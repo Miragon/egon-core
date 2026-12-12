@@ -10,6 +10,8 @@ import type { CanvasObject } from "../domain/canvasObject";
 import type { DomainStoryDocument } from "../domain/DomainStoryDocument";
 import { isAnnotation } from "../domain/elementPredicates";
 import { compareElementIds } from "../domain/elementId";
+import type { StoryGraphPort } from "../domain/ports/StoryGraphPort";
+import { usedIconsOf } from "../domain/UsedIconList";
 
 /**
  * Story metadata and the icon-set name are not in the element registry, so they
@@ -17,12 +19,14 @@ import { compareElementIds } from "../domain/elementId";
  */
 export class DomainStoryExportService {
     static $inject: string[] = [
+        "domainStoryGraph",
         "domainStoryElementRegistryService",
         "domainStoryIconSetImportExportService",
         "domainStoryPropertiesService",
     ];
 
     constructor(
+        private readonly storyGraph: StoryGraphPort,
         private readonly elementRegistryService: ElementRegistryService,
         private readonly iconSetImportExportService: IconSetImportExportService,
         private readonly propertiesService: DomainStoryPropertiesService,
@@ -58,7 +62,7 @@ export class DomainStoryExportService {
     ): DomainStoryDocument {
         const iconSet =
             this.iconSetImportExportService.getConfigurationForStoryExport(
-                this.elementRegistryService.getUsedIcons(),
+                usedIconsOf(this.storyGraph.storyGraph()),
             ) ?? EMPTY_STORY_ICON_SET;
 
         return createStoryDocument(
