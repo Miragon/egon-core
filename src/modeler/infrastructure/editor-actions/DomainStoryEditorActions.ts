@@ -5,8 +5,7 @@ import SpaceTool from "diagram-js/lib/features/space-tool/SpaceTool";
 import Selection from "diagram-js/lib/features/selection/Selection";
 import LassoTool from "diagram-js/lib/features/lasso-tool/LassoTool";
 import HandTool from "diagram-js/lib/features/hand-tool/HandTool";
-import { DirectEditing } from "diagram-js-direct-editing";
-import { DomainStoryPopupService } from "../popup/DomainStoryPopupService";
+import type { DomainStoryInteractions } from "../interaction/DomainStoryInteractions";
 
 export class DomainStoryEditorActions {
     static $inject: string[] = [
@@ -17,8 +16,7 @@ export class DomainStoryEditorActions {
         "spaceTool",
         "lassoTool",
         "handTool",
-        "directEditing",
-        "domainStoryNumberingUi",
+        "domainStoryInteractions",
     ];
 
     constructor(
@@ -29,8 +27,7 @@ export class DomainStoryEditorActions {
         private readonly spaceTool: SpaceTool,
         private readonly lassoTool: LassoTool,
         private readonly handTool: HandTool,
-        private readonly directEditing: DirectEditing,
-        private readonly activityPopup: DomainStoryPopupService,
+        private readonly interactions: DomainStoryInteractions,
     ) {
         const actions = {
             selectElements: this.selectAll(),
@@ -76,16 +73,13 @@ export class DomainStoryEditorActions {
         };
     }
 
-    /**
-     * An activity is edited in the activity popup, as on a double-click
-     * (ADR EDT-8).
-     */
+    /** Opens what a double-click opens: label editor or activity popup. */
     private activateDirectEditing(): () => void {
         return () => {
             const [selected] = this.selection.get();
 
-            if (selected && !this.activityPopup.openIfActivity(selected)) {
-                this.directEditing.activate(selected);
+            if (selected) {
+                this.interactions.open(selected);
             }
         };
     }
