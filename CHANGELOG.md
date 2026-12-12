@@ -1,5 +1,111 @@
 # Changelog
 
+## [0.5.0](https://github.com/Miragon/egon-core/compare/v0.4.0...v0.5.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* the fields of the public Scope type (granularity, pointInTime, domainPurity) admit any string besides their enum members, because an import keeps a scope value the enums do not name. A host that assigns a scope field to an enum-typed variable or checks a switch over the enums for exhaustiveness no longer compiles; give it a default case. See ADR DOC-4.
+
+### 🎉 New Features
+
+* the public Scope type admits the scope values an import keeps ([#366](https://github.com/Miragon/egon-core/issues/366)) ([1d24c3f](https://github.com/Miragon/egon-core/commit/1d24c3f952dc8fb395b45c40bc603401217a8360))
+
+
+### 🐞 Bug Fixes
+
+* a group's removal entry asks the rules like every other removal entry ([#359](https://github.com/Miragon/egon-core/issues/359)) ([5d0584b](https://github.com/Miragon/egon-core/commit/5d0584ba750778f63c7024040e514b63df0d2ca8))
+* a paste keeps color and annotation text inside its command ([#284](https://github.com/Miragon/egon-core/issues/284)) ([1ec02f4](https://github.com/Miragon/egon-core/commit/1ec02f48c4513546352c3bd10308311699b7417c))
+* a removed group's members keep their stacking order when lifted out ([#344](https://github.com/Miragon/egon-core/issues/344)) ([83d7dd4](https://github.com/Miragon/egon-core/commit/83d7dd440b62cf2a27b1c6bd8c5d259361a92553))
+* a rename never reaches an element without a label ([#342](https://github.com/Miragon/egon-core/issues/342)) ([e868051](https://github.com/Miragon/egon-core/commit/e868051ec7eacf32ed28455564faca170dc5db86))
+* a reversed activity between work objects gets no sequence number ([#291](https://github.com/Miragon/egon-core/issues/291)) ([3cd4cf4](https://github.com/Miragon/egon-core/commit/3cd4cf4932d351a1672c7bbcfbca859fc9ef3a90))
+* accept only sequence numbers from 1 to 9999 ([#295](https://github.com/Miragon/egon-core/issues/295)) ([ff5f742](https://github.com/Miragon/egon-core/commit/ff5f7421f8629d0cf66b34c2b70748246ce385f2))
+* activity popup closes on replay, opens on E and skips no-op edits ([#293](https://github.com/Miragon/egon-core/issues/293)) ([e559000](https://github.com/Miragon/egon-core/commit/e559000a3f30cd32f2e4bc5ce94b71080d7db490))
+* an annotation is fitted to its text, even when its element record carries a name ([#361](https://github.com/Miragon/egon-core/issues/361)) ([3010830](https://github.com/Miragon/egon-core/commit/3010830e6573e724e7996a980205a1e239d23c66))
+* base group membership under the space tool on where elements end up ([#322](https://github.com/Miragon/egon-core/issues/322)) ([a6eec91](https://github.com/Miragon/egon-core/commit/a6eec919c56d971cca9f2f2208345e0487a0cf9e))
+* change of type keeps the color, and an annotation recolor reaches every link ([#286](https://github.com/Miragon/egon-core/issues/286)) ([5f3f6ef](https://github.com/Miragon/egon-core/commit/5f3f6effabd09fad5f30166fcae6a005d8c573dd))
+* deny a group as the source of an activity or annotation link ([#290](https://github.com/Miragon/egon-core/issues/290)) ([cb46201](https://github.com/Miragon/egon-core/commit/cb46201404c23ae7ca7b8575d3efed3073be0da4))
+* import story documents with a null title, description or scope, or an unknown scope value ([#325](https://github.com/Miragon/egon-core/issues/325)) ([d11772f](https://github.com/Miragon/egon-core/commit/d11772fb261719dc1f03a77d9ce47f8d8e6e61df))
+* keep a missing sequence number missing after undo ([#321](https://github.com/Miragon/egon-core/issues/321)) ([26fe95e](https://github.com/Miragon/egon-core/commit/26fe95e5a5823978abdc3102b3e08ba306987c7a))
+* keep an open label editor or activity popup open when the host's container gets its size back ([#312](https://github.com/Miragon/egon-core/issues/312)) ([a5d88b0](https://github.com/Miragon/egon-core/commit/a5d88b0d6df35bb44546c7788612249dd9c73952))
+* PNG export cancellation paths and the colour picker's pointer drag ([#343](https://github.com/Miragon/egon-core/issues/343)) ([521f3b8](https://github.com/Miragon/egon-core/commit/521f3b810f37cfcca43704dd500644ffe83827c3))
+* refuse calls on a destroyed client and close four API edge cases ([#294](https://github.com/Miragon/egon-core/issues/294)) ([fcf9c90](https://github.com/Miragon/egon-core/commit/fcf9c90930780bab8a3544dacdd179bae9fbfe9e))
+* scope the label editor's lookups to the canvas container ([#340](https://github.com/Miragon/egon-core/issues/340)) ([52639dc](https://github.com/Miragon/egon-core/commit/52639dc6cfec23f26f7034e6b60a1d1d91c27cf8))
+
+
+### 🔨 Refactoring
+
+* a StoryGraph snapshot of the domain story ([#379](https://github.com/Miragon/egon-core/issues/379)) ([2ad78b5](https://github.com/Miragon/egon-core/commit/2ad78b55f930776331f74d5acd5eb89b9a28017c))
+* add ActivitySequence, which decides the sequence numbers of numbered activities ([#328](https://github.com/Miragon/egon-core/issues/328)) ([ab6bf40](https://github.com/Miragon/egon-core/commit/ab6bf4046c6d596b20e10c3be1d8a7df9a40ee07))
+* add GroupTree, which decides where a group lands, which members it takes in and which it keeps on removal ([#348](https://github.com/Miragon/egon-core/issues/348)) ([9eb2ff0](https://github.com/Miragon/egon-core/commit/9eb2ff014e451483fba6991c1a281d237e13c77e))
+* add prepareStoryDocument, which parses, validates and repairs a story document in one fixed order ([#333](https://github.com/Miragon/egon-core/issues/333)) ([5a6a291](https://github.com/Miragon/egon-core/commit/5a6a2917943f0f21a03d1d6261fe139d1791432f))
+* branches that decide nothing go, and the color picker seeds DEFAULT_COLOR ([#365](https://github.com/Miragon/egon-core/issues/365)) ([00cbbb2](https://github.com/Miragon/egon-core/commit/00cbbb2343b26d4537cee86878ebbc501777c022))
+* delete the dirty flag; the host tracks saved state ([#323](https://github.com/Miragon/egon-core/issues/323)) ([4aa7ac9](https://github.com/Miragon/egon-core/commit/4aa7ac9bd7e96c7e0e4854aa842520eaf6774015))
+* delete the unused filename sanitizer, and the last mutation floor goes ([#364](https://github.com/Miragon/egon-core/issues/364)) ([2b2e9de](https://github.com/Miragon/egon-core/commit/2b2e9de0a635e704df2f4bc19b3b276b5929f5c3))
+* DomainStoryUpdater applies GroupTree's landing and new members, and the groupAdoption hint goes ([#351](https://github.com/Miragon/egon-core/issues/351)) ([598a501](https://github.com/Miragon/egon-core/commit/598a5010566822d97b4e5f237cb153f61b333035))
+* drop the unused SVG text helpers and a nesting check that can never trigger ([#367](https://github.com/Miragon/egon-core/issues/367)) ([afb51ba](https://github.com/Miragon/egon-core/commit/afb51ba8d47508e18c426f32eece6226975aafd9))
+* element records are typed per element type ([#386](https://github.com/Miragon/egon-core/issues/386)) ([521432c](https://github.com/Miragon/egon-core/commit/521432c98e1a1d166fb2397d635cad85f0dba4b3))
+* import repair, replay and the renderer ask ActivitySequence for the sequence number ([#329](https://github.com/Miragon/egon-core/issues/329)) ([c492a5a](https://github.com/Miragon/egon-core/commit/c492a5ad51cfa98549a318686e7c3aa1103c0642))
+* labels.renameBatch applies a rename by element id ([#347](https://github.com/Miragon/egon-core/issues/347)) ([b12a633](https://github.com/Miragon/egon-core/commit/b12a63358b46a01074535c36935484dcaf335ad7))
+* no command mirrors geometry or ends into the element record ([#390](https://github.com/Miragon/egon-core/issues/390)) ([9e851c2](https://github.com/Miragon/egon-core/commit/9e851c2b1555b736a15f40ba4c0272744258dc42))
+* one decision chooses the interaction an element opens ([#387](https://github.com/Miragon/egon-core/issues/387)) ([9d136b2](https://github.com/Miragon/egon-core/commit/9d136b2aed12976331d5129cb36dc0b3718c21e5))
+* one writer applies sequence number changes on create, reconnect and reversing the direction ([#330](https://github.com/Miragon/egon-core/issues/330)) ([2a24a67](https://github.com/Miragon/egon-core/commit/2a24a6708b65d8250e815817adb9625837fc6617))
+* promote rolls back only what the refused moves changed ([#358](https://github.com/Miragon/egon-core/issues/358)) ([fdba2b4](https://github.com/Miragon/egon-core/commit/fdba2b4b52bbd48410d505e4a33ef5e7603b4081))
+* remove inert code that looks like live editor state ([#313](https://github.com/Miragon/egon-core/issues/313)) ([f727833](https://github.com/Miragon/egon-core/commit/f727833cfd8a6c09c48aca4dce147a03c5ef5b90))
+* sequence numbers are decided over the story graph ([#383](https://github.com/Miragon/egon-core/issues/383)) ([a162d9c](https://github.com/Miragon/egon-core/commit/a162d9c8ae4bef249e3926c9a0b7f17c5c1f7f34))
+* the change of type writes no activity ends after its command ([#360](https://github.com/Miragon/egon-core/issues/360)) ([aa78558](https://github.com/Miragon/egon-core/commit/aa785583233f4b1d10361874ccddb028c05161d0))
+* the collaborative engine follows the announcement ([#377](https://github.com/Miragon/egon-core/issues/377)) ([3bf54d2](https://github.com/Miragon/egon-core/commit/3bf54d212325bd211f9af75f4998df0bae471b29))
+* the EGN parser moves into story/domain under the mutation gate ([#331](https://github.com/Miragon/egon-core/issues/331)) ([fd6afb6](https://github.com/Miragon/egon-core/commit/fd6afb6da68ec84a03a2ef379093f211b0b3b19a))
+* the export projects geometry and ends from the canvas ([#388](https://github.com/Miragon/egon-core/issues/388)) ([e868901](https://github.com/Miragon/egon-core/commit/e86890134ff02320d87ddac58a736bb48735c59b))
+* the export reads element records through a port; ElementRegistryService goes ([#385](https://github.com/Miragon/egon-core/issues/385)) ([9a4f296](https://github.com/Miragon/egon-core/commit/9a4f296d795b138db9e3d2fd0003489631b5c377))
+* the import announces once per run that changed the live session ([#375](https://github.com/Miragon/egon-core/issues/375)) ([9ec21d5](https://github.com/Miragon/egon-core/commit/9ec21d5f51c56eeac9147e3e9d127352d2a7461d))
+* the import becomes one module ([#352](https://github.com/Miragon/egon-core/issues/352)) ([d39f758](https://github.com/Miragon/egon-core/commit/d39f7585110768bc38a065fbc313dc3a8116bb6b))
+* the import returns what it read, and the collaborative engine stops listening for it ([#354](https://github.com/Miragon/egon-core/issues/354)) ([c563f3f](https://github.com/Miragon/egon-core/commit/c563f3f9a2b70df3b622ae44bc245a5b726b2953))
+* the label dictionary projection in labelDictionary/domain (inert) ([#345](https://github.com/Miragon/egon-core/issues/345)) ([bfc89af](https://github.com/Miragon/egon-core/commit/bfc89af42d4c8d950f5a3c16a705766764f6c3b7))
+* the label dictionary reads the story graph ([#380](https://github.com/Miragon/egon-core/issues/380)) ([1071125](https://github.com/Miragon/egon-core/commit/10711256a6cf87b95b4ef9d9f896f8f1901e0283))
+* the label dictionary service gathers a snapshot and asks the projection ([#350](https://github.com/Miragon/egon-core/issues/350)) ([3c045fa](https://github.com/Miragon/egon-core/commit/3c045fa65da457ab9106a2f48ac1f5b9cee0c68b))
+* the label rename reaches diagram-js through LabelRenamePort ([#353](https://github.com/Miragon/egon-core/issues/353)) ([0298fdb](https://github.com/Miragon/egon-core/commit/0298fdbd86396d8d53ca9580f5877800bb1aa0f3))
+* the modeler's host subscriptions and the replay follow the announcement ([#376](https://github.com/Miragon/egon-core/issues/376)) ([68c7ccc](https://github.com/Miragon/egon-core/commit/68c7ccc7eac2a9b7891e0ab49cd0368b88470d57))
+* the replay walks the story graph ([#384](https://github.com/Miragon/egon-core/issues/384)) ([f587a6b](https://github.com/Miragon/egon-core/commit/f587a6baef37c74c0bd5605ffe9e145ad6d929b6))
+* the session owner announces a change of the live session ([#374](https://github.com/Miragon/egon-core/issues/374)) ([e6ddca3](https://github.com/Miragon/egon-core/commit/e6ddca3cd874a32f42b35ab9e44966fb292edbbd))
+* the session port draws a copy, so a prepared story draws any number of times ([#368](https://github.com/Miragon/egon-core/issues/368)) ([411df95](https://github.com/Miragon/egon-core/commit/411df95160f6df3ee9a88bf557415decd0c284c9))
+* the session port draws a new session in one operation ([#369](https://github.com/Miragon/egon-core/issues/369)) ([4c51e0c](https://github.com/Miragon/egon-core/commit/4c51e0c170259424e00d882ff05a44ff80b8a7b2))
+* the session port draws a story in place in one operation ([#371](https://github.com/Miragon/egon-core/issues/371)) ([530c879](https://github.com/Miragon/egon-core/commit/530c87962f64d61da87fca26c28e1a01fda9a672))
+* the session port hands on and snapshots a session in one read each ([#372](https://github.com/Miragon/egon-core/issues/372)) ([24cba90](https://github.com/Miragon/egon-core/commit/24cba9092451831b0bcb277c4e93073b12c28e10))
+* the session port holds a session still in one operation ([#370](https://github.com/Miragon/egon-core/issues/370)) ([84ba50f](https://github.com/Miragon/egon-core/commit/84ba50f236e498f1cb961ae5c5ac2965804015f0))
+* the session port's lifecycle checks hold for both adapters ([#373](https://github.com/Miragon/egon-core/issues/373)) ([c6ba915](https://github.com/Miragon/egon-core/commit/c6ba9151c08d5e800cb3990337f76b583d9bb2b3))
+* the story export's icon set comes from one domain function, which the fake session port shares ([#362](https://github.com/Miragon/egon-core/issues/362)) ([dcd5b9b](https://github.com/Miragon/egon-core/commit/dcd5b9b6f189f0c02539adab08ebf72a490c6a9a))
+* the story service draws through a port ([#378](https://github.com/Miragon/egon-core/issues/378)) ([9cd6b3a](https://github.com/Miragon/egon-core/commit/9cd6b3a70079229c329db2a90acaf3493b88a2c6))
+* used icons are read from the story graph ([#382](https://github.com/Miragon/egon-core/issues/382)) ([f20803b](https://github.com/Miragon/egon-core/commit/f20803bbd32b1094d919415b4435047c2339a32b))
+
+
+### 📔 Documentation
+
+* add the architecture review of 2026-12-10 ([#296](https://github.com/Miragon/egon-core/issues/296)) ([08bc466](https://github.com/Miragon/egon-core/commit/08bc466029ea42a8297bb8f3109a9d22d27048e4))
+* drop deleted group names from a spec, and ADR ARC-5 names its two-client browser specs ([#356](https://github.com/Miragon/egon-core/issues/356)) ([c7c8ea5](https://github.com/Miragon/egon-core/commit/c7c8ea5a369b0785620fe8533f51e7ac7538a852))
+* refresh the infrastructure decision audit ([#338](https://github.com/Miragon/egon-core/issues/338)) ([48c028a](https://github.com/Miragon/egon-core/commit/48c028ab620f15cfcdcd3c3f822b7ced7ff4a058))
+
+
+### 🛠️ Misc
+
+* add egon.io-written fixtures for annotations, nested groups, uploaded icons and parallel activities ([#326](https://github.com/Miragon/egon-core/issues/326)) ([e74f4cc](https://github.com/Miragon/egon-core/commit/e74f4cca42cb6fed69a7b07be184450684f6b6ff))
+* adopt Stryker mutation testing as the domain quality gate ([#310](https://github.com/Miragon/egon-core/issues/310)) ([825687e](https://github.com/Miragon/egon-core/commit/825687ecc4a133ff270b0d46b5d2bcf747f8224e))
+* **deps:** lock minimatch 11 to the patched 11.0.10 ([#287](https://github.com/Miragon/egon-core/issues/287)) ([b527ba0](https://github.com/Miragon/egon-core/commit/b527ba0bc74653d8ca31f57bd5ade4b610f0e9a4))
+* drop the Dependabot Gradle entry for a folder this repo does not have ([#288](https://github.com/Miragon/egon-core/issues/288)) ([2a0abea](https://github.com/Miragon/egon-core/commit/2a0abeab49465ef217c2444d7e5eb4af355ee9c9))
+* kill the surviving domain mutants outside the files under refactoring ([#327](https://github.com/Miragon/egon-core/issues/327)) ([57be7af](https://github.com/Miragon/egon-core/commit/57be7afe985687d1a1c949f1a31caab39f69ad56))
+* lock clearing an annotation's text as one undo step ([#292](https://github.com/Miragon/egon-core/issues/292)) ([73aa2ad](https://github.com/Miragon/egon-core/commit/73aa2ad52378e71b5c2d9adc7b7bc4230b68ddd4))
+* lock replay, group removal, copy and paste, and the SVG export in Playwright journeys ([#317](https://github.com/Miragon/egon-core/issues/317)) ([06cb317](https://github.com/Miragon/egon-core/commit/06cb3176fcd08c6f4c8561079538f0f090d785ca))
+* lock the connection grammar under real reconnect and connect drags ([#311](https://github.com/Miragon/egon-core/issues/311)) ([9983d8d](https://github.com/Miragon/egon-core/commit/9983d8d5890e360d9a68ecf5816621c152170059))
+* lock the editor's keyboard shortcuts and bind them regardless of module order ([#315](https://github.com/Miragon/egon-core/issues/315)) ([ce5a6f1](https://github.com/Miragon/egon-core/commit/ce5a6f14210e1f12ef68699bb4121ba91b5d41d9))
+* lock the label editor event order and group membership under resize and the space tool ([#314](https://github.com/Miragon/egon-core/issues/314)) ([30e245f](https://github.com/Miragon/egon-core/commit/30e245f06e36dd56d36e76a7f4c92b7a90a448af))
+* lock undo and redo symmetry of user actions on the exported story ([#316](https://github.com/Miragon/egon-core/issues/316)) ([06c6b33](https://github.com/Miragon/egon-core/commit/06c6b331d0faa4b088dacc21b6282c2c72665699))
+* pin the failure paths around a committed import and editor-session promotion ([#341](https://github.com/Miragon/egon-core/issues/341)) ([d76d53a](https://github.com/Miragon/egon-core/commit/d76d53a1102e2149d9f3ea2da104ac8dcb43b7f1))
+* report coverage in the CI job summary instead of a PR comment ([#289](https://github.com/Miragon/egon-core/issues/289)) ([bba783f](https://github.com/Miragon/egon-core/commit/bba783f752555788f877e9cf36304efd4af767fe))
+* scan with the organization's CodeQL default setup instead of codeql.yml ([#308](https://github.com/Miragon/egon-core/issues/308)) ([4676283](https://github.com/Miragon/egon-core/commit/4676283a2e6279593ef2dcf88060d922c73359f8))
+* semantic ratchets in the architecture spec, frozen at today's offenders ([#337](https://github.com/Miragon/egon-core/issues/337)) ([d208129](https://github.com/Miragon/egon-core/commit/d208129feda171686371e77ecf53f2740be86b57))
+* the in-place promotion's cases run through the import transaction ([#349](https://github.com/Miragon/egon-core/issues/349)) ([67d7e0e](https://github.com/Miragon/egon-core/commit/67d7e0e4e9cd7118690792b9771f6e7d7bc8aa7a))
+* the session fake restores the host's registrations only into an empty session ([#363](https://github.com/Miragon/egon-core/issues/363)) ([a07ab33](https://github.com/Miragon/egon-core/commit/a07ab3396ee8d4a6df11848567e155446f801350))
+
 ## [0.4.0](https://github.com/Miragon/egon-core/compare/v0.3.1...v0.4.0) (2026-12-09)
 
 
