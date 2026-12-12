@@ -4,30 +4,31 @@ import type {
     WorkObjectLabelEntry,
 } from "../domain/LabelDictionary";
 import type { LabelRenamePort } from "../domain/ports/LabelRenamePort";
-import type { LabelSnapshotPort } from "../domain/ports/LabelSnapshotPort";
 import {
     labelDictionaryOf,
     resolveRename,
     workObjectLabels,
 } from "../domain/labelDictionaryProjection";
+import { labeledElementsOf } from "../domain/labeledElement";
+import type { StoryGraphPort } from "../../story/domain/ports/StoryGraphPort";
 import type { IconDictionaryService } from "../../iconSet/service";
 
 export class LabelDictionaryService {
     static $inject: string[] = [
-        "domainStoryElementRegistryService",
+        "domainStoryGraph",
         "domainStoryIconDictionaryService",
         "domainStoryLabelRenamer",
     ];
 
     constructor(
-        private readonly labels: LabelSnapshotPort,
+        private readonly story: StoryGraphPort,
         private readonly icons: Pick<IconDictionaryService, "getIconSource">,
         private readonly renamer: LabelRenamePort,
     ) {}
 
     getLabelDictionary(): LabelDictionary {
         const { activities, workObjects } = labelDictionaryOf(
-            this.labels.labeledElements(),
+            this.labeledElements(),
         );
         return {
             activities: activities.map((label) => ({
@@ -50,7 +51,7 @@ export class LabelDictionaryService {
     }
 
     renameLabels(batch: LabelRenameBatch): readonly string[] {
-        const changes = resolveRename(this.labels.labeledElements(), batch);
+        const changes = resolveRename(this.labeledElements(), batch);
         if (changes.length > 0) {
             this.renamer.rename(changes);
         }
@@ -58,7 +59,11 @@ export class LabelDictionaryService {
     }
 
     workObjectLabels(): readonly string[] {
-        return workObjectLabels(this.labels.labeledElements());
+        return workObjectLabels(this.labeledElements());
+    }
+
+    private labeledElements() {
+        return labeledElementsOf(this.story.storyGraph());
     }
 }
 
