@@ -1,8 +1,11 @@
 import CommandInterceptor from "diagram-js/lib/command/CommandInterceptor";
 import EventBus from "diagram-js/lib/core/EventBus";
 
-import { ElementRegistryService } from "../../service/ElementRegistryService";
-import { ActivitySequence } from "../../../story/domain/activitySequence";
+import {
+    ActivitySequence,
+    sequencedActivitiesOf,
+} from "../../../story/domain/activitySequence";
+import type { StoryGraphPort } from "../../../story/domain/ports/StoryGraphPort";
 import { SequenceNumberWriter } from "./SequenceNumberWriter";
 
 /**
@@ -21,13 +24,13 @@ const SOURCE_CHANGING_COMMANDS = ["connection.create", "connection.reconnect"];
 export class DomainStoryActivityNumbering extends CommandInterceptor {
     static override $inject: string[] = [
         "eventBus",
-        "domainStoryElementRegistryService",
+        "domainStoryGraph",
         "sequenceNumberWriter",
     ];
 
     constructor(
         eventBus: EventBus,
-        elementRegistryService: ElementRegistryService,
+        storyGraph: StoryGraphPort,
         writer: SequenceNumberWriter,
     ) {
         super(eventBus);
@@ -38,7 +41,7 @@ export class DomainStoryActivityNumbering extends CommandInterceptor {
             const connection = event.context.connection;
             writer.apply(event.context, connection, () =>
                 new ActivitySequence(
-                    elementRegistryService.sequencedActivities(),
+                    sequencedActivitiesOf(storyGraph.storyGraph()),
                 ).changesFor({
                     type: "sourceChanged",
                     activityId: connection.id,

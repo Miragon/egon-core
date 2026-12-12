@@ -1,7 +1,7 @@
 import CommandStack from "diagram-js/lib/command";
 import DomainStoryModeling from "../modeling";
 import DomainStoryPopup from "../popup";
-import ElementRegistryService from "../../service";
+import StoryGraphModule from "../elements/storyGraphModule";
 import { DomainStoryUpdateHandler } from "./DomainStoryUpdateHandler";
 
 export default {
@@ -10,7 +10,7 @@ export default {
     __depends__: [
         DomainStoryModeling,
         DomainStoryPopup,
-        ElementRegistryService,
+        StoryGraphModule,
         CommandStack,
     ],
     __init__: ["domainStoryUpdateHandler"],

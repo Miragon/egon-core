@@ -5,10 +5,12 @@ import {
     isNumberedActivity,
     isSequenceNumber,
     MAX_SEQUENCE_NUMBER,
+    sequencedActivitiesOf,
     sequenceNumberFromInput,
     shownSequenceNumber,
 } from "../activitySequence";
 import type { SequencedActivity } from "../activitySequence";
+import type { StoryGraph, StoryGraphElement } from "../storyGraph";
 
 const ACTOR = "domainStory:actorPerson";
 const WORK_OBJECT = "domainStory:workObjectDocument";
@@ -27,6 +29,145 @@ describe("isNumberedActivity", () => {
             expect(isNumberedActivity(sourceType)).toBe(numbered);
         },
     );
+});
+
+describe("sequencedActivitiesOf", () => {
+    const BACKGROUND = "__implicitroot";
+    const outline = { x: 0, y: 0, width: 50, height: 50 };
+
+    function shape(id: string, type: string): StoryGraphElement {
+        return {
+            id,
+            type,
+            label: undefined,
+            containerId: BACKGROUND,
+            stackIndex: 0,
+            bounds: outline,
+        };
+    }
+
+    function line(
+        id: string,
+        type: string,
+        sourceId: string,
+        fields: Pick<
+            StoryGraphElement,
+            "sequenceNumber" | "allowsParallelActivities"
+        > = {},
+    ): StoryGraphElement {
+        return {
+            id,
+            type,
+            label: undefined,
+            containerId: BACKGROUND,
+            stackIndex: 0,
+            sourceId,
+            targetId: "target",
+            ...fields,
+        };
+    }
+
+    const graphOf = (...elements: StoryGraphElement[]): StoryGraph => ({
+        backgroundId: BACKGROUND,
+        elements,
+    });
+
+    it("an empty domain story has no activities", () => {
+        expect(sequencedActivitiesOf(graphOf())).toStrictEqual([]);
+    });
+
+    it("lists only the activities, in the order of the graph", () => {
+        const graph = graphOf(
+            shape("actor", ACTOR),
+            line("second", "domainStory:activity", "actor"),
+            shape("document", WORK_OBJECT),
+            shape("note", "domainStory:textAnnotation"),
+            line("link", "domainStory:connection", "note"),
+            shape("group", "domainStory:group"),
+            line("first", "domainStory:activity", "document"),
+        );
+
+        expect(
+            sequencedActivitiesOf(graph).map((activity) => activity.id),
+        ).toStrictEqual(["second", "first"]);
+    });
+
+    it("gives each activity the type of the element it starts at", () => {
+        const graph = graphOf(
+            line("from actor", "domainStory:activity", "actor"),
+            line("from work object", "domainStory:activity", "document"),
+            line("from group", "domainStory:activity", "group"),
+            shape("actor", ACTOR),
+            shape("document", WORK_OBJECT),
+            shape("group", "domainStory:group"),
+        );
+
+        expect(
+            sequencedActivitiesOf(graph).map((activity) => activity.sourceType),
+        ).toStrictEqual([ACTOR, WORK_OBJECT, "domainStory:group"]);
+    });
+
+    it("has no source type for an activity whose source is not in the domain story", () => {
+        const graph = graphOf(
+            shape("actor", ACTOR),
+            line("dangling", "domainStory:activity", "gone"),
+        );
+
+        expect(sequencedActivitiesOf(graph)).toStrictEqual([
+            {
+                id: "dangling",
+                sourceType: undefined,
+                sequenceNumber: undefined,
+                allowsParallelActivities: undefined,
+            },
+        ]);
+    });
+
+    it("copies the sequence fields verbatim, missing, empty and invalid ones included", () => {
+        const graph = graphOf(
+            shape("actor", ACTOR),
+            line("missing", "domainStory:activity", "actor"),
+            line("none", "domainStory:activity", "actor", {
+                sequenceNumber: null,
+                allowsParallelActivities: null,
+            }),
+            line("parallel", "domainStory:activity", "actor", {
+                sequenceNumber: 2,
+                allowsParallelActivities: true,
+            }),
+            line("invalid", "domainStory:activity", "actor", {
+                sequenceNumber: 1.5,
+                allowsParallelActivities: false,
+            }),
+        );
+
+        expect(sequencedActivitiesOf(graph)).toStrictEqual([
+            {
+                id: "missing",
+                sourceType: ACTOR,
+                sequenceNumber: undefined,
+                allowsParallelActivities: undefined,
+            },
+            {
+                id: "none",
+                sourceType: ACTOR,
+                sequenceNumber: null,
+                allowsParallelActivities: null,
+            },
+            {
+                id: "parallel",
+                sourceType: ACTOR,
+                sequenceNumber: 2,
+                allowsParallelActivities: true,
+            },
+            {
+                id: "invalid",
+                sourceType: ACTOR,
+                sequenceNumber: 1.5,
+                allowsParallelActivities: false,
+            },
+        ]);
+    });
 });
 
 describe("shownSequenceNumber", () => {

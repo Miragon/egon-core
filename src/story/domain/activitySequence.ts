@@ -1,5 +1,6 @@
 import { changesNumbering } from "./activityEdit";
-import { isActor } from "./elementPredicates";
+import { isActivity, isActor } from "./elementPredicates";
+import type { StoryGraph } from "./storyGraph";
 
 /**
  * One activity as the sequence sees it. The caller builds the snapshot per
@@ -20,6 +21,23 @@ export interface SequencedActivity {
     readonly sequenceNumber?: number | null;
     /** The element record's `multipleNumberAllowed`, copied verbatim. */
     readonly allowsParallelActivities?: boolean | null;
+}
+
+/**
+ * The snapshot `ActivitySequence` decides on: every activity of the graph, in
+ * its order, with the sequence fields as the graph holds them, because only
+ * the sequence judges them.
+ */
+export function sequencedActivitiesOf(graph: StoryGraph): SequencedActivity[] {
+    const typeById = new Map<string | undefined, string>(
+        graph.elements.map((element) => [element.id, element.type]),
+    );
+    return graph.elements.filter(isActivity).map((activity) => ({
+        id: activity.id,
+        sourceType: typeById.get(activity.sourceId),
+        sequenceNumber: activity.sequenceNumber,
+        allowsParallelActivities: activity.allowsParallelActivities,
+    }));
 }
 
 export type SequenceEvent =

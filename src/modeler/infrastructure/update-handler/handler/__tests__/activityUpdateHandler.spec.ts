@@ -7,8 +7,8 @@ import type EventBus from "diagram-js/lib/core/EventBus";
 import type { CommandContext } from "diagram-js/lib/command/CommandStack";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { Connection, Element } from "diagram-js/lib/model/Types";
-import { ElementRegistryService } from "../../../../service/ElementRegistryService";
-import type { CanvasObject } from "../../../../../story/domain/canvasObject";
+import type { StoryGraphPort } from "../../../../../story/domain/ports/StoryGraphPort";
+import type { StoryGraphElement } from "../../../../../story/domain/storyGraph";
 import { SequenceNumberWriter } from "../../../popup/SequenceNumberWriter";
 
 const ACTOR_TYPE = "domainStory:actorPerson";
@@ -43,6 +43,7 @@ function editedActivity(
         id,
         type: "domainStory:activity",
         source: {
+            id: `${id}_source`,
             type:
                 (options.startsAt ?? "actor") === "actor"
                     ? ACTOR_TYPE
@@ -53,9 +54,48 @@ function editedActivity(
 }
 
 /**
- * A real `SequenceNumberWriter` and `ElementRegistryService` over the given
- * activities: the edit and the sequence numbers it leads to are what is under
- * test, and the event bus is the only collaborator stubbed. No canvas, so
+ * The story graph of the given activities and the elements they start at,
+ * read afresh on every call as `DiagramJsStoryGraph` reads the canvas, so a
+ * handler's snapshot shows a swap it made before asking.
+ */
+function storyGraphOf(activities: readonly Connection[]): StoryGraphPort {
+    const graphElementsOf = (activity: Connection): StoryGraphElement[] => {
+        const source = activity.source!;
+        const record = activity.businessObject;
+        return [
+            {
+                id: source.id,
+                type: source["type"],
+                label: undefined,
+                containerId: "root",
+                stackIndex: 0,
+                bounds: { x: 0, y: 0, width: 50, height: 50 },
+            },
+            {
+                id: activity.id,
+                type: activity["type"],
+                label: record.name,
+                containerId: "root",
+                stackIndex: 0,
+                sourceId: source.id,
+                targetId: activity.target?.id ?? "",
+                sequenceNumber: record.number,
+                allowsParallelActivities: record.multipleNumberAllowed,
+            },
+        ];
+    };
+    return {
+        storyGraph: () => ({
+            backgroundId: "root",
+            elements: activities.flatMap(graphElementsOf),
+        }),
+    };
+}
+
+/**
+ * A real `SequenceNumberWriter` over the given activities: the edit and the
+ * sequence numbers it leads to are what is under test, and the event bus and
+ * the story graph port are the only collaborators stood in for. No canvas, so
  * unit tier (ADR TST-2).
  */
 function makeEditSut(activities: Connection[]) {
@@ -65,12 +105,8 @@ function makeEditSut(activities: Connection[]) {
         { get: (id: string) => byId.get(id) } as unknown as ElementRegistry,
         eventBus,
     );
-    const elementRegistryService = new ElementRegistryService({
-        getAll: () => activities as unknown as CanvasObject[],
-        find: () => undefined,
-    });
     const handler = new ActivityChangedHandler(
-        elementRegistryService,
+        storyGraphOf(activities),
         eventBus,
         writer,
     );
@@ -427,8 +463,8 @@ function directionActivity(
 }
 
 /**
- * A real `SequenceNumberWriter` and `ElementRegistryService` over a story that
- * holds only `element`: the sequence the swap leads to is what is under test.
+ * A real `SequenceNumberWriter` over a story that holds only `element` and the
+ * element it starts at: the sequence the swap leads to is what is under test.
  * No canvas, so unit tier (ADR TST-2).
  */
 function makeDirectionSut(element: Connection) {
@@ -437,14 +473,10 @@ function makeDirectionSut(element: Connection) {
         { get: () => element } as unknown as ElementRegistry,
         eventBus,
     );
-    const elementRegistryService = new ElementRegistryService({
-        getAll: () => [element as unknown as CanvasObject],
-        find: () => undefined,
-    });
     return new ActivityDirectionChangedHandler(
         eventBus,
         writer,
-        elementRegistryService,
+        storyGraphOf([element]),
     );
 }
 

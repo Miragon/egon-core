@@ -1,11 +1,11 @@
 import DomainStoryModeling from "../modeling";
-import ElementRegistryService from "../../service";
+import StoryGraphModule from "../elements/storyGraphModule";
 import { DomainStoryActivityNumbering } from "./DomainStoryActivityNumbering";
 import { DomainStoryPopupService } from "./DomainStoryPopupService";
 import { SequenceNumberWriter } from "./SequenceNumberWriter";
 
 export default {
-    __depends__: [DomainStoryModeling, ElementRegistryService],
+    __depends__: [DomainStoryModeling, StoryGraphModule],
     __init__: ["domainStoryActivityNumbering", "domainStoryNumberingUi"],
     sequenceNumberWriter: ["type", SequenceNumberWriter],
     // `__init__` is required, not optional: a CommandInterceptor only registers

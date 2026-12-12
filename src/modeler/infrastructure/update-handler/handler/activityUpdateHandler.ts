@@ -3,12 +3,15 @@ import EventBus from "diagram-js/lib/core/EventBus";
 import CommandHandler from "diagram-js/lib/command/CommandHandler";
 import { Connection, Element, ElementLike } from "diagram-js/lib/model/Types";
 import type { Point } from "diagram-js/lib/util/Types";
-import { ElementRegistryService } from "../../../service/ElementRegistryService";
 import {
     LiveWaypoint,
     waypointRecord,
 } from "../../../../story/domain/waypoint";
-import { ActivitySequence } from "../../../../story/domain/activitySequence";
+import {
+    ActivitySequence,
+    sequencedActivitiesOf,
+} from "../../../../story/domain/activitySequence";
+import type { StoryGraphPort } from "../../../../story/domain/ports/StoryGraphPort";
 import { SequenceNumberWriter } from "../../popup/SequenceNumberWriter";
 
 /**
@@ -18,13 +21,13 @@ import { SequenceNumberWriter } from "../../popup/SequenceNumberWriter";
  */
 export class ActivityChangedHandler implements CommandHandler {
     static $inject: string[] = [
-        "domainStoryElementRegistryService",
+        "domainStoryGraph",
         "eventBus",
         "sequenceNumberWriter",
     ];
 
     constructor(
-        private readonly elementRegistryService: ElementRegistryService,
+        private readonly storyGraph: StoryGraphPort,
         private readonly eventBus: EventBus,
         private readonly writer: SequenceNumberWriter,
     ) {}
@@ -51,7 +54,7 @@ export class ActivityChangedHandler implements CommandHandler {
         // means the same.
         this.writer.apply(context, element, () =>
             new ActivitySequence(
-                this.elementRegistryService.sequencedActivities(),
+                sequencedActivitiesOf(this.storyGraph.storyGraph()),
             ).changesFor({
                 type: "edited",
                 activityId: businessObject.id,
@@ -95,13 +98,13 @@ export class ActivityDirectionChangedHandler implements CommandHandler {
     static $inject: string[] = [
         "eventBus",
         "sequenceNumberWriter",
-        "domainStoryElementRegistryService",
+        "domainStoryGraph",
     ];
 
     constructor(
         private readonly eventBus: EventBus,
         private readonly writer: SequenceNumberWriter,
-        private readonly elementRegistryService: ElementRegistryService,
+        private readonly storyGraph: StoryGraphPort,
     ) {}
 
     /** Snapshots only: skipped on redo. */
@@ -128,7 +131,7 @@ export class ActivityDirectionChangedHandler implements CommandHandler {
         // After the swap: the sequence decides on the new source.
         this.writer.apply(context, element, () =>
             new ActivitySequence(
-                this.elementRegistryService.sequencedActivities(),
+                sequencedActivitiesOf(this.storyGraph.storyGraph()),
             ).changesFor({ type: "sourceChanged", activityId: element.id }),
         );
 
