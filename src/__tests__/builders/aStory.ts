@@ -3,11 +3,6 @@ import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument
 import { WRITTEN_EGN_VERSION } from "../../story/domain/storyDocument";
 import { ElementTypes } from "../../story/domain/elementTypes";
 import type { Scope } from "../../story/domain/scope";
-import {
-    type ElementGraph,
-    linkElements,
-    missingElementError,
-} from "./elementGraph";
 
 /**
  * Builds element records and story documents without a canvas, so specs in
@@ -212,10 +207,6 @@ export class StoryBuilder {
         return structuredClone(this.records);
     }
 
-    buildGraph(): ElementGraph {
-        return linkElements(this.build());
-    }
-
     toDocument(iconSet: DocumentIconSet): DomainStoryDocument {
         return {
             iconSet: {
@@ -347,4 +338,8 @@ function padded(bounds: Bounds, padding: number): Bounds {
         width: bounds.width + 2 * padding,
         height: bounds.height + 2 * padding,
     };
+}
+
+function missingElementError(id: string): Error {
+    return new Error(`No element ${JSON.stringify(id)} in the story`);
 }

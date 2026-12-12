@@ -574,9 +574,8 @@ function lineCount(source: string): number {
     return (source.match(/\n/g) ?? []).length + (/[^\n]$/.test(source) ? 1 : 0);
 }
 
-const ANY_IN_DOMAIN_RATCHET: FrozenSites = {
-    "src/story/domain/canvasObject.ts": 2,
-};
+/** Empty: no domain file holds an any, and a new one fails as an unlisted file. */
+const ANY_IN_DOMAIN_RATCHET: FrozenSites = {};
 
 const HAND_BUILT_ELEMENT_TYPE_RATCHET: FrozenSites = {
     "src/iconSet/service/IconSetImportExportService.ts": 2,

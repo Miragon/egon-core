@@ -21,8 +21,10 @@ const diagramPrimitives = {
     // diagram-js always registers `config`, and didi throws when it is absent
     // (IconCssInjector injects `config.domainStoryIconStyleSheet`).
     config: ["value", {}],
-    // The modeler plugin registers this port's adapter, not the export module.
+    // The modeler plugin registers these ports' adapters, not the export
+    // module.
     domainStoryGraph: ["value", { storyGraph() {} }],
+    domainStoryElementRecords: ["value", { elementRecords() {} }],
 };
 
 describe("service DI wiring", () => {

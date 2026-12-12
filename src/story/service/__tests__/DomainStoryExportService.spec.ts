@@ -1,15 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { DomainStoryExportService } from "../DomainStoryExportService";
 import { DomainStoryPropertiesService } from "../../../modeler/service/DomainStoryPropertiesService";
-import type { ElementRegistryService } from "../../../modeler/service/ElementRegistryService";
 import type { IconSetImportExportService } from "../../../iconSet/service/IconSetImportExportService";
+import type { ElementRecordsPort } from "../../domain/ports/ElementRecordsPort";
 import type { StoryGraphPort } from "../../domain/ports/StoryGraphPort";
 
-function makeRegistry(businessObjects: any[]): ElementRegistryService {
-    return {
-        createObjectListForDSTDownload: () =>
-            businessObjects.map((businessObject) => ({ businessObject })),
-    } as unknown as ElementRegistryService;
+function elementRecordsOf(records: any[]): ElementRecordsPort {
+    return { elementRecords: () => records };
 }
 
 function storyGraphOf(
@@ -47,7 +44,7 @@ describe("DomainStoryExportService", () => {
         // deliberately import version 1.5.0 to prove export forces 4.0.0
         properties.setProperties("My Title", "My Description", scope, "1.5.0");
 
-        const registry = makeRegistry([
+        const elementRecords = elementRecordsOf([
             { id: "shape_2", type: "domainStory:actorPerson" },
             { id: "connection_9", type: "domainStory:activity" },
             { id: "shape_1", type: "domainStory:workObjectDocument" },
@@ -60,7 +57,7 @@ describe("DomainStoryExportService", () => {
 
         const result = new DomainStoryExportService(
             storyGraphOf(),
-            registry,
+            elementRecords,
             iconService,
             properties,
         ).createDocument() as any;
@@ -86,7 +83,7 @@ describe("DomainStoryExportService", () => {
     });
 
     it("sorts element records by the code-point order of their ids, whatever the locale", () => {
-        const registry = makeRegistry([
+        const elementRecords = elementRecordsOf([
             { id: "shape_ky", type: "domainStory:actorPerson" },
             { id: "shape_a", type: "domainStory:actorPerson" },
             { id: "shape_kj", type: "domainStory:actorPerson" },
@@ -95,7 +92,7 @@ describe("DomainStoryExportService", () => {
 
         const result = new DomainStoryExportService(
             storyGraphOf(),
-            registry,
+            elementRecords,
             makeIconService(undefined),
             new DomainStoryPropertiesService(),
         ).createDocument();
@@ -109,6 +106,28 @@ describe("DomainStoryExportService", () => {
         ).toEqual(["shape_B", "shape_a", "shape_kj", "shape_ky"]);
     });
 
+    it("writes the same document whatever order the element records come in", () => {
+        const records = [
+            { id: "shape_2", type: "domainStory:actorPerson" },
+            { id: "connection_9", type: "domainStory:activity" },
+            { id: "shape_1", type: "domainStory:group" },
+        ];
+        const exportOf = (inOrder: any[]) =>
+            JSON.stringify(
+                new DomainStoryExportService(
+                    storyGraphOf(),
+                    elementRecordsOf(inOrder),
+                    makeIconService(undefined),
+                    new DomainStoryPropertiesService(),
+                ).createDocument(),
+            );
+
+        expect(exportOf([...records].reverse())).toBe(exportOf(records));
+        expect(exportOf([records[1], records[2], records[0]])).toBe(
+            exportOf(records),
+        );
+    });
+
     it("hands out a plain document that shares nothing with the live story", () => {
         const waypoints = [{ x: 1, y: 2, original: { x: 1, y: 2 } }];
         const live = {
@@ -120,7 +139,7 @@ describe("DomainStoryExportService", () => {
         const actors = { Person: "<svg/>" };
         const service = new DomainStoryExportService(
             storyGraphOf(),
-            makeRegistry([live]),
+            elementRecordsOf([live]),
             makeIconService({ name: "set", actors, workObjects: {} }),
             new DomainStoryPropertiesService(),
         );
@@ -159,7 +178,7 @@ describe("DomainStoryExportService", () => {
 
         const result = new DomainStoryExportService(
             storyGraphOf(),
-            makeRegistry([
+            elementRecordsOf([
                 {
                     id: "shape_1",
                     type: "domainStory:actorPerson",
@@ -206,7 +225,7 @@ describe("DomainStoryExportService", () => {
 
         const result = new DomainStoryExportService(
             storyGraphOf(),
-            makeRegistry([]),
+            elementRecordsOf([]),
             makeIconService(undefined),
             properties,
         ).createDocument() as any;
@@ -222,7 +241,7 @@ describe("DomainStoryExportService", () => {
     it("omits scope when none was set and defaults to an empty icon set", () => {
         const result = new DomainStoryExportService(
             storyGraphOf(),
-            makeRegistry([]),
+            elementRecordsOf([]),
             makeIconService(undefined),
             new DomainStoryPropertiesService(),
         ).createDocument() as any;
@@ -253,7 +272,7 @@ describe("DomainStoryExportService", () => {
 
         const result = new DomainStoryExportService(
             graph,
-            makeRegistry([]),
+            elementRecordsOf([]),
             iconService,
             new DomainStoryPropertiesService(),
         ).createDocument() as any;

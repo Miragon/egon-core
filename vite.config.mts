@@ -137,13 +137,13 @@ export default defineConfig({
                 },
                 "src/*/service/**": {
                     statements: 99,
-                    branches: 96,
+                    branches: 97,
                     functions: 100,
                     lines: 99,
                 },
                 "src/*/infrastructure/**": {
                     statements: 97,
-                    branches: 90,
+                    branches: 91,
                     functions: 98,
                     lines: 97,
                 },

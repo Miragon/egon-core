@@ -8,11 +8,13 @@ import type Keyboard from "diagram-js/lib/features/keyboard/Keyboard";
 import type { ModuleDeclaration } from "didi";
 
 import ContextPadModule from "../context-pad";
+import CopyPasteModule from "../copy-paste";
 import EditorActionsModule from "../editor-actions";
 import KeyboardModule from "../keyboard";
 import { DomainStoryKeyboardBindings } from "../keyboard/DomainStoryKeyboardBindings";
 import PopupModule from "../popup";
 import UpdateHandlerModule from "../update-handler";
+import UpdaterModule from "../updater";
 
 /**
  * Every feature module must boot alone: `plugin.ts` loads them together, which
@@ -137,5 +139,20 @@ describe("standalone module composition", () => {
         expect(diagram.get("sequenceNumberWriter")).toBeDefined();
         expect(diagram.get("domainStoryActivityNumbering")).toBeDefined();
         expect(diagram.get("domainStoryNumberingUi")).toBeDefined();
+    });
+
+    it("boots updater alone", () => {
+        const diagram = bootStandalone(UpdaterModule);
+
+        expect(diagram.get("domainStoryUpdater")).toBeDefined();
+        expect(diagram.get("domainStoryGraph")).toBeDefined();
+    });
+
+    it("boots copy-paste alone", () => {
+        const diagram = bootStandalone(CopyPasteModule);
+
+        expect(diagram.get("domainStoryCopyPaste")).toBeDefined();
+        expect(diagram.get("domainStoryScopedClipboard")).toBeDefined();
+        expect(diagram.get("copyPaste")).toBeDefined();
     });
 });

@@ -3,9 +3,9 @@ import type Canvas from "diagram-js/lib/core/Canvas";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
+import type { Connection } from "diagram-js/lib/model/Types";
 
 import { DomainStoryPopupService } from "../DomainStoryPopupService";
-import type { ActivityCanvasObject } from "../../../../story/domain/canvasObject";
 import { ElementTypes } from "../../../../story/domain/elementTypes";
 
 /**
@@ -24,7 +24,7 @@ describe("DomainStoryPopupService", () => {
     function makeActivity(
         businessObject: Record<string, unknown>,
         sourceType: string = ElementTypes.ACTOR + "Person",
-    ): ActivityCanvasObject {
+    ): Connection {
         return {
             id: businessObject["id"],
             type: ElementTypes.ACTIVITY,
@@ -34,7 +34,7 @@ describe("DomainStoryPopupService", () => {
                 { x: 100, y: 100 },
             ],
             businessObject,
-        } as unknown as ActivityCanvasObject;
+        } as unknown as Connection;
     }
 
     function makeSut(
@@ -69,7 +69,7 @@ describe("DomainStoryPopupService", () => {
     async function openPopup(
         listeners: Map<string, (event: unknown) => void>,
         container: HTMLElement,
-        element: ActivityCanvasObject,
+        element: Connection,
     ): Promise<HTMLElement> {
         listeners.get("element.dblclick")!({ element });
         await new Promise((resolve) => setTimeout(resolve, 0));

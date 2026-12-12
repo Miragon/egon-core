@@ -2,7 +2,6 @@ import EventBus from "diagram-js/lib/core/EventBus";
 import { isActivity } from "../../../story/domain/elementPredicates";
 import { html, render } from "diagram-js/lib/ui";
 import PopupMenu from "../../../shared/infrastructure/ui/PopupMenu";
-import { ActivityCanvasObject } from "../../../story/domain/canvasObject";
 import CommandStack from "diagram-js/lib/command/CommandStack";
 import { changesActivity } from "../../../story/domain/activityEdit";
 import {
@@ -12,7 +11,7 @@ import {
 } from "../../../story/domain/activitySequence";
 import Canvas from "diagram-js/lib/core/Canvas";
 import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
-import type { ElementLike } from "diagram-js/lib/model/Types";
+import type { Connection, ElementLike } from "diagram-js/lib/model/Types";
 import type {
     ActivityPopupFocus,
     SuspendedActivityPopup,
@@ -24,6 +23,17 @@ import {
     type ReopenedInput,
 } from "../../domain/model/InteractionInput";
 
+/** The fields of an activity's element record that the popup reads. */
+interface ActivityRecordFields {
+    name?: string;
+    number?: number | null;
+    multipleNumberAllowed?: boolean | null;
+}
+
+function recordOf(activity: Connection): ActivityRecordFields {
+    return activity.businessObject as ActivityRecordFields;
+}
+
 export class DomainStoryPopupService {
     static $inject: string[] = [
         "canvas",
@@ -34,7 +44,7 @@ export class DomainStoryPopupService {
 
     private popupMount: HTMLElement | null = null;
     private popupElement: HTMLElement | null = null;
-    private openActivity: ActivityCanvasObject | null = null;
+    private openActivity: Connection | null = null;
     private openedWith: ActivityPopupInput | null = null;
     private outsideClickRegistrationTimer: ReturnType<
         typeof setTimeout
@@ -99,7 +109,7 @@ export class DomainStoryPopupService {
         if (!element || !isActivity(element)) {
             return;
         }
-        const activity = element as ActivityCanvasObject;
+        const activity = element as Connection;
         const reopened = reopenInput(
             { label, sequenceNumber, allowsParallelActivities },
             openedWith,
@@ -121,11 +131,11 @@ export class DomainStoryPopupService {
         if (!isActivity(element)) {
             return false;
         }
-        this.open(element as ActivityCanvasObject);
+        this.open(element as Connection);
         return true;
     }
 
-    open(element: ActivityCanvasObject) {
+    open(element: Connection) {
         const current = this.currentInput(element);
         this.show(
             element,
@@ -136,7 +146,7 @@ export class DomainStoryPopupService {
     }
 
     private show(
-        element: ActivityCanvasObject,
+        element: Connection,
         reopened: ReopenedInput<ActivityPopupInput>,
         focus: ActivityPopupFocus | undefined,
         focusLabelOnMount: boolean,
@@ -249,7 +259,7 @@ export class DomainStoryPopupService {
      * An unchanged confirmation runs no command (ADR EDT-5).
      */
     private handleUpdate = (
-        element: ActivityCanvasObject,
+        element: Connection,
         label: string,
         sequenceNumberField: number | undefined,
         isMultiple: boolean,
@@ -260,15 +270,16 @@ export class DomainStoryPopupService {
         // only a spinner hint, so a typed value is brought into range here.
         const sequenceNumber = sequenceNumberFromInput(sequenceNumberField);
         const businessObject = element.businessObject;
+        const record = recordOf(element);
         const edit = {
             label,
             sequenceNumber,
             allowsParallelActivities: isMultiple,
         };
         const current = {
-            label: businessObject.name,
-            number: businessObject.number,
-            multipleNumberAllowed: businessObject.multipleNumberAllowed,
+            label: record.name,
+            number: record.number,
+            multipleNumberAllowed: record.multipleNumberAllowed,
         };
         if (!changesActivity(current, edit)) return;
 
@@ -318,9 +329,9 @@ export class DomainStoryPopupService {
         };
     }
 
-    private currentInput(element: ActivityCanvasObject): ActivityPopupInput {
-        const { name, number, multipleNumberAllowed } = element.businessObject;
-        const sourceType = element.source?.type;
+    private currentInput(element: Connection): ActivityPopupInput {
+        const { name, number, multipleNumberAllowed } = recordOf(element);
+        const sourceType = element.source?.["type"];
         return {
             label: name || "",
             // No sequence number shows as the field's empty value, 0, which
@@ -349,10 +360,9 @@ export class DomainStoryPopupService {
         };
     }
 
-    private calculatePosition(element: ActivityCanvasObject) {
-        const point1 = element["waypoints"][0];
-        const point2: any =
-            element["waypoints"][element["waypoints"].length - 1];
+    private calculatePosition(element: Connection) {
+        const point1 = element.waypoints[0]!;
+        const point2 = element.waypoints[element.waypoints.length - 1]!;
         const canvasX = (point1.x + point2.x) / 2;
         const canvasY = (point1.y + point2.y) / 2;
 
