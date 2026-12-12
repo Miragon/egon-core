@@ -7,6 +7,7 @@ import {
     type TestModeler,
 } from "../../../../__tests__/helpers/createTestModeler";
 import { canvasEvent } from "../../../../__tests__/helpers/canvasEvent";
+import { savedRecord } from "../../../../__tests__/helpers/savedRecord";
 import {
     addActor,
     addAnnotation,
@@ -212,8 +213,10 @@ describe("copy-paste integration (browser)", () => {
         // Fresh endpoints: the copy must not reference the originals.
         expect(pasted.source.id).not.toBe(actor.id);
         expect(pasted.target.id).not.toBe(workObject.id);
-        expect(pasted.businessObject.source).toBe(pasted.source.id);
-        expect(pasted.businessObject.target).toBe(pasted.target.id);
+        expect(savedRecord(modeler, pasted.id)).toMatchObject({
+            source: pasted.source.id,
+            target: pasted.target.id,
+        });
     });
 
     it("undo of a paste removes exactly the pasted elements", () => {

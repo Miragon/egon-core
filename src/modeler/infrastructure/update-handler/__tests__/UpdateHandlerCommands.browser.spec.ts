@@ -5,6 +5,7 @@ import {
     createTestModeler,
     type TestModeler,
 } from "../../../../__tests__/helpers/createTestModeler";
+import { savedRecord } from "../../../../__tests__/helpers/savedRecord";
 import {
     addActor,
     addAnnotation,
@@ -186,15 +187,19 @@ describe("update-handler commands (browser)", () => {
 
             expect(activity.source).toBe(workObject);
             expect(activity.target).toBe(actor);
-            // The export reads these ids, not the live element references.
-            expect(activity.businessObject.source).toBe(workObject.id);
-            expect(activity.businessObject.target).toBe(actor.id);
             expect(
                 activity.waypoints.map((point) => ({
                     x: point.x,
                     y: point.y,
                 })),
             ).toEqual([...waypointsBefore].reverse());
+            expect(savedRecord(modeler, activity.id)).toMatchObject({
+                source: workObject.id,
+                target: actor.id,
+                waypoints: [...waypointsBefore]
+                    .reverse()
+                    .map((point) => expect.objectContaining(point)),
+            });
             // `null`, never `0`, so the export writes `"number": null`.
             expect(activity.businessObject.number).toBeNull();
         });
@@ -216,7 +221,7 @@ describe("update-handler commands (browser)", () => {
             changeDirection(activity);
 
             expect(activity.source).toBe(actor);
-            expect(activity.businessObject.source).toBe(actor.id);
+            expect(savedRecord(modeler, activity.id)["source"]).toBe(actor.id);
             expect(activity.businessObject.number).toBe(2);
         });
 
@@ -241,14 +246,19 @@ describe("update-handler commands (browser)", () => {
 
             expect(activity.source).toBe(actor);
             expect(activity.target).toBe(workObject);
-            expect(activity.businessObject.source).toBe(actor.id);
-            expect(activity.businessObject.target).toBe(workObject.id);
             expect(
                 activity.waypoints.map((point) => ({
                     x: point.x,
                     y: point.y,
                 })),
             ).toEqual(waypointsBefore);
+            expect(savedRecord(modeler, activity.id)).toMatchObject({
+                source: actor.id,
+                target: workObject.id,
+                waypoints: waypointsBefore.map((point) =>
+                    expect.objectContaining(point),
+                ),
+            });
             expect(activity.businessObject.number).toBe(numberBefore);
             expect(activity.businessObject.name).toBe("orders");
         });

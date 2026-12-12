@@ -4,6 +4,7 @@ import {
     createTestModeler,
     type TestModeler,
 } from "../../../../__tests__/helpers/createTestModeler";
+import { savedRecord } from "../../../../__tests__/helpers/savedRecord";
 import {
     addActor,
     addGroup,
@@ -41,8 +42,8 @@ describe("group member keeping (browser)", () => {
             expect(actor.parent).toBe(modeler.root);
             expect(modeler.elementRegistry.get(actor.id)).toBe(actor);
             expect(group.children).not.toContain(actor);
-            // A stale `parent: <deletedGroupId>` would survive into the export.
-            expect(actor.businessObject.parent).toBeUndefined();
+            // A stale `parent: <deletedGroupId>` would fail the next import.
+            expect(savedRecord(modeler, actor.id)).not.toHaveProperty("parent");
         });
 
         it("keeps the members and restores them in one undo step", () => {
@@ -90,8 +91,7 @@ describe("group member keeping (browser)", () => {
 
             expect(actor.parent).toBe(group);
             expect(group.children).toContain(actor);
-            // The export reads this field, not the live parent reference.
-            expect(actor.businessObject.parent).toBe(group.id);
+            expect(savedRecord(modeler, actor.id)["parent"]).toBe(group.id);
         });
 
         it("keeps an activity's bendpoints when its source is lifted out", () => {
@@ -127,14 +127,9 @@ describe("group member keeping (browser)", () => {
                     y: point.y,
                 })),
             ).toEqual(waypointsBefore);
-            expect(
-                activity.businessObject.waypoints.map(
-                    (point: { x: number; y: number }) => ({
-                        x: point.x,
-                        y: point.y,
-                    }),
-                ),
-            ).toEqual(waypointsBefore);
+            expect(savedRecord(modeler, activity.id)["waypoints"]).toEqual(
+                waypointsBefore.map((point) => expect.objectContaining(point)),
+            );
         });
 
         it("keeps an activity that lies in the group being removed", () => {

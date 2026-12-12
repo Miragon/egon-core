@@ -12,8 +12,8 @@ import {
     addWorkObject,
     connect,
 } from "../../../__tests__/helpers/storyBuilder";
+import { savedRecord } from "../../../__tests__/helpers/savedRecord";
 import { ElementTypes } from "../../../story/domain/elementTypes";
-import type { DomainStoryExportService } from "../../../story/service";
 
 /**
  * Create/move/delete/resize through a real commandStack, proving the
@@ -31,15 +31,12 @@ describe("modeling commands (browser)", () => {
     });
 
     function exportedParent(booted: TestModeler, element: Element) {
-        const businessObjects = booted
-            .get<DomainStoryExportService>("domainStoryExportService")
-            .createDocument().domainStory.businessObjects as readonly {
-            id: string;
-            parent?: string;
-        }[];
-        return businessObjects.find(
-            (businessObject) => businessObject.id === element.id,
-        )?.parent;
+        return savedRecord(booted, element.id)["parent"];
+    }
+
+    function savedPosition(booted: TestModeler, element: Element) {
+        const { x, y } = savedRecord(booted, element.id);
+        return { x, y };
     }
 
     function expectGraphicsOwnedBy(
@@ -96,7 +93,7 @@ describe("modeling commands (browser)", () => {
             });
         });
 
-        it("has DomainStoryUpdater write the coordinates onto the businessObject", () => {
+        it("saves the position the shape was created at", () => {
             modeler = createTestModeler();
 
             // CreateShapeHandler centres the shape: 200 - round(75 / 2) = 162.
@@ -104,8 +101,10 @@ describe("modeling commands (browser)", () => {
 
             expect(actor.x).toBe(200 - Math.round(75 / 2));
             expect(actor.y).toBe(200 - Math.round(75 / 2));
-            expect(actor.businessObject.x).toBe(actor.x);
-            expect(actor.businessObject.y).toBe(actor.y);
+            expect(savedPosition(modeler, actor)).toEqual({
+                x: actor.x,
+                y: actor.y,
+            });
         });
 
         it("undo removes it from registry and DOM; redo restores the same id", () => {
@@ -130,7 +129,7 @@ describe("modeling commands (browser)", () => {
     });
 
     describe("shape.move", () => {
-        it("moves element and businessObject together, and undo restores both", () => {
+        it("moves the element and its saved position together, and undo restores both", () => {
             modeler = createTestModeler();
             const actor = addActor(modeler, { point: { x: 200, y: 200 } });
             const originalX = actor.x;
@@ -140,21 +139,24 @@ describe("modeling commands (browser)", () => {
 
             expect(actor.x).toBe(originalX + 60);
             expect(actor.y).toBe(originalY + 40);
-            expect(actor.businessObject.x).toBe(actor.x);
-            expect(actor.businessObject.y).toBe(actor.y);
+            expect(savedPosition(modeler, actor)).toEqual({
+                x: originalX + 60,
+                y: originalY + 40,
+            });
 
-            // Without the updater's revert branch the export keeps the move.
             modeler.commandStack.undo();
 
             expect(actor.x).toBe(originalX);
             expect(actor.y).toBe(originalY);
-            expect(actor.businessObject.x).toBe(originalX);
-            expect(actor.businessObject.y).toBe(originalY);
+            expect(savedPosition(modeler, actor)).toEqual({
+                x: originalX,
+                y: originalY,
+            });
         });
     });
 
     describe("shape.resize", () => {
-        it("updates a group's businessObject size and undo restores it", () => {
+        it("saves a group's new size, and undo restores it", () => {
             modeler = createTestModeler();
             const group = addGroup(modeler, { point: { x: 400, y: 300 } });
 
@@ -165,15 +167,18 @@ describe("modeling commands (browser)", () => {
                 height: 260,
             });
 
-            // Only groups are resizable, so only they persist width/height.
-            expect(group.businessObject.width).toBe(400);
-            expect(group.businessObject.height).toBe(260);
+            expect(savedRecord(modeler, group.id)).toMatchObject({
+                width: 400,
+                height: 260,
+            });
 
             modeler.commandStack.undo();
 
             expect(group.width).toBe(300);
-            expect(group.businessObject.width).toBe(300);
-            expect(group.businessObject.height).toBe(200);
+            expect(savedRecord(modeler, group.id)).toMatchObject({
+                width: 300,
+                height: 200,
+            });
         });
     });
 
@@ -207,8 +212,13 @@ describe("modeling commands (browser)", () => {
                     y: point.y,
                 })),
             ).toEqual(waypointsBefore);
-            expect(restored.businessObject.source).toBe(actor.id);
-            expect(restored.businessObject.target).toBe(workObject.id);
+            expect(savedRecord(modeler, activity.id)).toMatchObject({
+                source: actor.id,
+                target: workObject.id,
+                waypoints: waypointsBefore.map((point) =>
+                    expect.objectContaining(point),
+                ),
+            });
         });
     });
 
@@ -221,7 +231,7 @@ describe("modeling commands (browser)", () => {
             modeler.modeling.moveElements([actor], { x: 0, y: 0 }, group);
 
             expect(actor.parent).toBe(group);
-            expect(actor.businessObject.parent).toBe(group.id);
+            expect(exportedParent(modeler, actor)).toBe(group.id);
         });
 
         it("adopts the shapes a newly created group is dropped over", () => {
@@ -249,7 +259,6 @@ describe("modeling commands (browser)", () => {
             expect(
                 group.children.filter((child) => child === actor),
             ).toHaveLength(1);
-            expect(actor.businessObject.parent).toBe(group.id);
             expect(exportedParent(modeler, actor)).toBe(group.id);
             expect({ x: actor.x, y: actor.y }).toEqual(actorPosition);
             expectGraphicsOwnedBy(modeler, actor, group);
@@ -258,7 +267,6 @@ describe("modeling commands (browser)", () => {
 
             expect(modeler.elementRegistry.get(group.id)).toBeUndefined();
             expect(actor.parent).toBe(modeler.root);
-            expect(actor.businessObject.parent).toBeUndefined();
             expect(exportedParent(modeler, actor)).toBeUndefined();
             expect({ x: actor.x, y: actor.y }).toEqual(actorPosition);
 
@@ -266,7 +274,6 @@ describe("modeling commands (browser)", () => {
 
             expect(modeler.elementRegistry.get(group.id)).toBe(group);
             expect(actor.parent).toBe(group);
-            expect(actor.businessObject.parent).toBe(group.id);
             expect(exportedParent(modeler, actor)).toBe(group.id);
             expectGraphicsOwnedBy(modeler, actor, group);
 
@@ -336,8 +343,8 @@ describe("modeling commands (browser)", () => {
                 nestedGroup,
             ]);
             expect(nestedActor.parent).toBe(nestedGroup);
-            expect(newChild.businessObject.parent).toBe(group.id);
-            expect(nestedGroup.businessObject.parent).toBe(group.id);
+            expect(exportedParent(modeler, newChild)).toBe(group.id);
+            expect(exportedParent(modeler, nestedGroup)).toBe(group.id);
 
             modeler.commandStack.undo();
 
@@ -392,7 +399,7 @@ describe("modeling commands (browser)", () => {
             });
 
             expect(actor.parent).toBe(group);
-            expect(actor.businessObject.parent).toBe(group.id);
+            expect(exportedParent(modeler, actor)).toBe(group.id);
             expect({ x: actor.x, y: actor.y }).toEqual(actorPosition);
         });
 
@@ -480,7 +487,7 @@ describe("modeling commands (browser)", () => {
             );
 
             expect(actor.parent).toBe(modeler.root);
-            expect(actor.businessObject.parent).toBeUndefined();
+            expect(exportedParent(modeler, actor)).toBeUndefined();
         });
 
         it("adopts group-into-group and removes the whole stack at once, keeping its members", () => {

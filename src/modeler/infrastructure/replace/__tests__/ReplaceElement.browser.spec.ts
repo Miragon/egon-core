@@ -6,6 +6,7 @@ import {
     createTestModeler,
     type TestModeler,
 } from "../../../../__tests__/helpers/createTestModeler";
+import { savedRecord } from "../../../../__tests__/helpers/savedRecord";
 import {
     addActor,
     addGroup,
@@ -117,8 +118,7 @@ describe("replace element (browser)", () => {
             // `DomainStoryReplace` adds `ceil(75/2)` and `CreateShapeHandler`
             // subtracts `round(75/2)`; both are 38 only by coincidence.
             expect({ x: replaced.x, y: replaced.y }).toEqual({ x, y });
-            expect(replaced.businessObject.x).toBe(x);
-            expect(replaced.businessObject.y).toBe(y);
+            expect(savedRecord(modeler, replaced.id)).toMatchObject({ x, y });
 
             expect(modeler.elementRegistry.get(oldId)).toBeUndefined();
             expect(
@@ -140,8 +140,12 @@ describe("replace element (browser)", () => {
             const replaced = onlyElementOfType(ACTOR_GROUP);
             expect(outgoing.source).toBe(replaced);
             expect(incoming.target).toBe(replaced);
-            expect(outgoing.businessObject.source).toBe(replaced.id);
-            expect(incoming.businessObject.target).toBe(replaced.id);
+            expect(savedRecord(modeler, outgoing.id)["source"]).toBe(
+                replaced.id,
+            );
+            expect(savedRecord(modeler, incoming.id)["target"]).toBe(
+                replaced.id,
+            );
         });
 
         it("undo restores the old type and the old activity endpoints", () => {
@@ -170,12 +174,8 @@ describe("replace element (browser)", () => {
             expect(outgoing.source).toBe(restored);
             expect(incoming.target).toBe(restored);
 
-            // The updater records the ends on the reconnects nested in
-            // `shape.replace`, so undo takes them back with the command.
-            expect(outgoing.businessObject.source).toBe(oldId);
-            expect(incoming.businessObject.target).toBe(oldId);
-            expect(outgoing.businessObject.source).not.toBe(replacedId);
-            expect(incoming.businessObject.target).not.toBe(replacedId);
+            expect(savedRecord(modeler, outgoing.id)["source"]).toBe(oldId);
+            expect(savedRecord(modeler, incoming.id)["target"]).toBe(oldId);
         });
 
         it("keeps the color, and undo brings back the colored original", () => {
@@ -219,7 +219,9 @@ describe("replace element (browser)", () => {
                 x: workObject.x,
                 y: workObject.y,
             });
-            expect(activity.businessObject.target).toBe(replaced.id);
+            expect(savedRecord(modeler, activity.id)["target"]).toBe(
+                replaced.id,
+            );
         });
     });
 });
