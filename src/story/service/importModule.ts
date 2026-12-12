@@ -1,6 +1,7 @@
 import DomainServiceModule from "../../modeler/service";
 import IconSetModule from "../../iconSet/service";
 import { DomainStoryImportService } from "./DomainStoryImportService";
+import { CanvasStoryDrawer } from "../infrastructure/CanvasStoryDrawer";
 import { VersionBoxBanner } from "../infrastructure/VersionBoxBanner";
 
 export default {
@@ -9,6 +10,7 @@ export default {
     __depends__: [DomainServiceModule, IconSetModule],
     __init__: ["domainStoryImportService"],
     domainStoryImportService: ["type", DomainStoryImportService],
-    // The VersionBannerPort adapter keeps the import service DOM-free.
+    // The port adapters keep the import service free of diagram-js and DOM.
+    domainStoryDrawer: ["type", CanvasStoryDrawer],
     domainStoryVersionBanner: ["type", VersionBoxBanner],
 };
