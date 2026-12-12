@@ -11,7 +11,9 @@ invariants that every feature relies on.
   bounded context (ADR 0040); 2026-12-11 no service layer adds a package
   import, and the `story` and `labelDictionary` services' imports of the day
   are frozen to shrink ([ARC-9](#arc-9)); 2026-12-11 the `labelDictionary`
-  service imports no package any more, so only the `story` service is left
+  service imports no package any more, so only the `story` service is left;
+  2026-12-12 the `story` service draws through a port, so no service layer
+  imports a package and rule Q's frozen list is empty
 - Enforced by: architecture rules B–F and Q ([ARC-2](#arc-2))
 
 **Context.** The extraction inherited two structures side by side:
@@ -50,10 +52,10 @@ Dependency rules:
   (dynamic `import()` of the diagram-js adapters),
   `iconSet/service/index.ts`, and `story/service/importModule.ts`.
 - `modeler/service` is also framework-free: the only framework reference it
-  may make is didi types in the composition root. No other service layer adds
-  a package import either. The `story` service still imports diagram-js
-  types; those imports are frozen as the offenders of their day and only
-  shrink ([ARC-9](#arc-9)).
+  may make is didi types in the composition root. No other service layer
+  imports a package either. The `story` service reaches the canvas through
+  the drawing port `StoryDrawingPort`, implemented by `CanvasStoryDrawer`
+  in `story/infrastructure`.
 - A feature's public surface is its `domain/**` plus exactly its `service`
   barrel. Another feature's `infrastructure/` and concrete `service/<file>`
   are off-limits. Nothing inside `src/` imports `src/index.ts`.
@@ -72,7 +74,8 @@ Dependency rules:
   directly because domain purity is enforced.
 - **Framework-free services in every feature at once:** the `story` and
   `labelDictionary` services were written as diagram-js services. Their
-  imports are removed one refactor at a time behind a ratchet instead.
+  imports were removed one refactor at a time behind a ratchet instead
+  ([ARC-9](#arc-9)).
 
 **Consequences.**
 

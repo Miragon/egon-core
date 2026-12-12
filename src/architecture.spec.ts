@@ -593,14 +593,11 @@ const HAND_BUILT_ELEMENT_TYPE_RATCHET: FrozenSites = {
 /** Empty: every lookup is gone, and a new one fails as an unlisted file. */
 const GLOBAL_DOCUMENT_LOOKUP_RATCHET: FrozenSites = {};
 
-/** `file → package`; `EgonClient`'s didi types are rule D's exception, not an offender. */
-const SERVICE_PACKAGE_IMPORT_RATCHET: readonly string[] = [
-    "src/story/service/DomainStoryImportService.ts → diagram-js/lib/core/Canvas",
-    "src/story/service/DomainStoryImportService.ts → diagram-js/lib/core/ElementFactory",
-    "src/story/service/DomainStoryImportService.ts → diagram-js/lib/core/ElementRegistry",
-    "src/story/service/DomainStoryImportService.ts → diagram-js/lib/core/EventBus",
-    "src/story/service/DomainStoryImportService.ts → diagram-js/lib/model/Types",
-];
+/**
+ * Empty: no service layer imports a package any more, and a new import fails
+ * as an unlisted entry. `EgonClient`'s didi types are rule D's exception.
+ */
+const SERVICE_PACKAGE_IMPORT_RATCHET: readonly string[] = [];
 
 const SERVICE_PACKAGE_IMPORT_EXCEPTIONS: readonly string[] = [
     "src/modeler/service/EgonClient.ts → didi",
@@ -715,8 +712,8 @@ describe("architecture", () => {
     });
 
     // ─── D. Modeler service is framework-free (ADR ARC-1) ───────────────────
-    // Modeler's service is the pure use-case surface behind EgonClient, with
-    // no offender left; the other service layers are held by ratchet Q.
+    // Modeler's service is the pure use-case surface behind EgonClient; rule Q
+    // holds every other service layer to the same.
     describe("modeler service is framework-free", () => {
         it("service imports no framework module except didi types in the composition root", () => {
             const offenders = listSourceFiles()

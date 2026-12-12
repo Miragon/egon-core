@@ -1,53 +1,27 @@
-import Canvas from "diagram-js/lib/core/Canvas";
-import {
-    Connection,
-    Label,
-    Root,
-    Shape,
-    ShapeLike,
-} from "diagram-js/lib/model/Types";
-import EventBus from "diagram-js/lib/core/EventBus";
-import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
-import ElementFactory from "diagram-js/lib/core/ElementFactory";
 import { NO_IMPORTED_VERSION } from "../domain/domainStory";
+import type { StoryDrawingPort } from "../domain/ports/StoryDrawingPort";
 import { VersionBannerPort } from "../domain/ports/VersionBannerPort";
-import type {
-    PreparedConnection,
-    PreparedElement,
-    PreparedStoryDocument,
-} from "../domain/storyDocumentPreparation";
+import type { PreparedStoryDocument } from "../domain/storyDocumentPreparation";
 import { IconSetImportExportService } from "../../iconSet/service";
 import { IconSet } from "../domain/iconSet";
 import { DomainStoryPropertiesService } from "../../modeler/service";
 
 /**
  * Draws a story document that `prepareStoryDocument` has prepared. Parsing,
- * validation, import repair and group nesting all happen there, so this
- * service only puts the result on the canvas.
+ * validation, import repair and group nesting all happen there; the drawing
+ * port puts the result on the canvas, and this service imports its icon set
+ * and keeps its metadata.
  */
 export class DomainStoryImportService {
     static $inject: string[] = [
-        "eventBus",
-        "canvas",
-        "elementRegistry",
-        "elementFactory",
+        "domainStoryDrawer",
         "domainStoryIconSetImportExportService",
         "domainStoryPropertiesService",
         "domainStoryVersionBanner",
     ];
 
     constructor(
-        private readonly eventBus: EventBus,
-        private readonly canvas: Canvas,
-        private readonly elementRegistry: ElementRegistry,
-        // Typed as the base diagram-js factory so story does not depend on
-        // modeler infrastructure, which the architecture tests forbid.
-        private readonly elementFactory: ElementFactory<
-            Connection,
-            Label,
-            Root,
-            Shape
-        >,
+        private readonly drawer: StoryDrawingPort,
         private readonly iconSetImportExportService: IconSetImportExportService,
         private readonly propertiesService: DomainStoryPropertiesService,
         private readonly versionBanner: VersionBannerPort,
@@ -58,20 +32,11 @@ export class DomainStoryImportService {
             this.iconSetImportExportService.importDocumentIconSet(
                 prepared.iconSet,
             );
-        const drawn = new Map<string, ShapeLike>();
-
-        // Untyped: rule F keeps the typed helper in modeler infrastructure out
-        // of this layer, so keep the payload in step with EditorEventMap.
-        this.eventBus.fire("dst.config.changed", { iconSet });
-
-        // The draw order puts every group before what lies in it, so the
-        // group a member names is always on the canvas already.
-        prepared.elements.forEach((element) =>
-            drawn.set(element.id, this.addShape(element, drawn)),
-        );
-        prepared.connections.forEach((connection) =>
-            this.addConnection(connection),
-        );
+        this.drawer.draw({
+            iconSet,
+            elements: prepared.elements,
+            connections: prepared.connections,
+        });
 
         this.versionBanner.show(prepared.metadata.version);
 
@@ -97,48 +62,5 @@ export class DomainStoryImportService {
         if (version === NO_IMPORTED_VERSION) this.versionBanner.hide();
         else this.versionBanner.show(version);
         this.propertiesService.restoreVersion(version);
-    }
-
-    private addShape(
-        element: PreparedElement,
-        drawn: ReadonlyMap<string, ShapeLike>,
-    ): ShapeLike {
-        // The record already carries `parent` exactly where the element is
-        // nested, which is the group id EGN persists.
-        const record = element.record as unknown as Record<string, unknown>;
-        const shape = this.elementFactory.create("shape", {
-            businessObject: record,
-            id: element.id,
-            type: element.type,
-            x: element.x,
-            y: element.y,
-            width: element.width,
-            height: element.height,
-            name: record["name"] as string,
-            ...(typeof record["text"] === "string"
-                ? { text: record["text"] }
-                : {}),
-        });
-
-        if (element.groupId === undefined) {
-            return this.canvas.addShape(shape);
-        }
-        // No `parentIndex`, so diagram-js appends. A NaN index (from an id
-        // like "shape_1683") would splice at 0 and reverse the members.
-        return this.canvas.addShape(shape, drawn.get(element.groupId));
-    }
-
-    private addConnection(prepared: PreparedConnection): void {
-        const connection = this.elementFactory.create("connection", {
-            businessObject: prepared.record,
-            id: prepared.id,
-            type: prepared.type,
-            name: prepared.record.name,
-            waypoints: prepared.waypoints,
-            source: this.elementRegistry.get(prepared.sourceId),
-            target: this.elementRegistry.get(prepared.targetId),
-        } as any);
-
-        this.canvas.addConnection(connection);
     }
 }
