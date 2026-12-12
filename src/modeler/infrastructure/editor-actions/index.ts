@@ -3,10 +3,9 @@ import SelectionModule from "diagram-js/lib/features/selection";
 import SpaceToolModule from "diagram-js/lib/features/space-tool";
 import LassoToolModule from "diagram-js/lib/features/lasso-tool";
 import HandToolModule from "diagram-js/lib/features/hand-tool";
-import DirectEditingModule from "diagram-js-direct-editing";
 
 import DomainStoryModeling from "../modeling";
-import DomainStoryPopup from "../popup";
+import DomainStoryInteractions from "../interaction";
 import { DomainStoryEditorActions } from "./DomainStoryEditorActions";
 
 export default {
@@ -19,9 +18,8 @@ export default {
         SpaceToolModule,
         LassoToolModule,
         HandToolModule,
-        DirectEditingModule,
         DomainStoryModeling,
-        DomainStoryPopup,
+        DomainStoryInteractions,
     ],
     __init__: ["domainStoryEditorActions"],
     domainStoryEditorActions: ["type", DomainStoryEditorActions],

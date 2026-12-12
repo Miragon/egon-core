@@ -493,9 +493,14 @@ input.
 - History: 2026-12-09 decided and accepted, when the popup stole the focus
   from the sequence number field, a label-only edit renumbered other
   activities, a replay left the popup open, and `E` opened the label editor
-  on an activity
+  on an activity; 2026-12-12 which interaction an element opens is decided
+  once, in the domain, because six sites restated the choice, the domain's
+  label policy let an activity open the label editor, and a double-click on
+  an activity opened a label editor and completed it again before the popup
+  opened
 - Enforced by: `ActivityPopupConfirm.browser.spec.ts`,
-  `ActivityPopupFocus.browser.spec.ts`, `activityEdit.spec.ts`,
+  `ActivityPopupFocus.browser.spec.ts`, `ElementInteraction.browser.spec.ts`,
+  `interactionPolicy.spec.ts`, `activityEdit.spec.ts`,
   `activitySequence.spec.ts`
 
 **Context.** The activity popup is the only place where the user sets the
@@ -510,6 +515,14 @@ activity could change the sequence numbers of others.
 - An activity is edited in the activity popup, opened by a double-click or
   by `E` on the selected activity. Every other element keeps the label
   editor.
+- That choice is made once, by `interactionFor` in
+  `story/domain/interactionPolicy.ts`: the activity popup for an activity,
+  the label editor for every other element with a label, nothing on the
+  background or an annotation link ([ARC-3](architecture.md#arc-3)).
+  `DomainStoryInteractions` asks it on a double-click, on `E`, for a newly
+  created element and when it reopens a suspended interaction
+  ([EDT-7](#edt-7)). No label editor opens on an activity, not even for a
+  moment before the popup.
 - The popup puts the focus into the label field once, when it opens. After
   that, the focus stays where the user puts it. When it closes while it
   holds the focus, it hands the focus back to the canvas, as the label

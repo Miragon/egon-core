@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type Canvas from "diagram-js/lib/core/Canvas";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type EventBus from "diagram-js/lib/core/EventBus";
-import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { Connection } from "diagram-js/lib/model/Types";
 
 import { DomainStoryPopupService } from "../DomainStoryPopupService";
@@ -57,21 +56,23 @@ describe("DomainStoryPopupService", () => {
             restoreFocus: () => {},
         } as unknown as Canvas;
 
-        new DomainStoryPopupService(canvas, eventBus, commandStack, {
-            get: () => undefined,
-        } as unknown as ElementRegistry);
+        const service = new DomainStoryPopupService(
+            canvas,
+            eventBus,
+            commandStack,
+        );
         liveListeners.push(listeners);
 
-        return { commandStack, container, listeners };
+        return { commandStack, container, listeners, service };
     }
 
-    /** Opens via `element.dblclick` and waits for the outside-click handler's timer. */
+    /** Opens the popup and waits for the outside-click handler's timer. */
     async function openPopup(
-        listeners: Map<string, (event: unknown) => void>,
+        service: DomainStoryPopupService,
         container: HTMLElement,
         element: Connection,
     ): Promise<HTMLElement> {
-        listeners.get("element.dblclick")!({ element });
+        service.open(element);
         await new Promise((resolve) => setTimeout(resolve, 0));
         return container.querySelector<HTMLElement>(
             '[data-numbering-popup="true"]',
@@ -104,7 +105,7 @@ describe("DomainStoryPopupService", () => {
 
     describe("instance ownership and lifecycle", () => {
         it("mounts in its id-free canvas container", async () => {
-            const { container, listeners } = makeSut();
+            const { container, service } = makeSut();
             const element = makeActivity({
                 id: "activity_1",
                 name: "old",
@@ -112,7 +113,7 @@ describe("DomainStoryPopupService", () => {
                 multipleNumberAllowed: false,
             });
 
-            const popup = await openPopup(listeners, container, element);
+            const popup = await openPopup(service, container, element);
 
             expect(container.id).toBe("");
             expect(popup.parentElement?.parentElement).toBe(container);
@@ -140,12 +141,12 @@ describe("DomainStoryPopupService", () => {
             });
 
             const firstPopup = await openPopup(
-                first.listeners,
+                first.service,
                 first.container,
                 firstElement,
             );
             const secondPopup = await openPopup(
-                second.listeners,
+                second.service,
                 second.container,
                 secondElement,
             );
@@ -162,7 +163,7 @@ describe("DomainStoryPopupService", () => {
         });
 
         it("replaces a popup and submits the replacement on outside click", async () => {
-            const { commandStack, container, listeners } = makeSut();
+            const { commandStack, container, service } = makeSut();
             const firstElement = makeActivity({
                 id: "activity_1",
                 name: "first",
@@ -177,12 +178,12 @@ describe("DomainStoryPopupService", () => {
             });
 
             const firstPopup = await openPopup(
-                listeners,
+                service,
                 container,
                 firstElement,
             );
             const secondPopup = await openPopup(
-                listeners,
+                service,
                 container,
                 secondElement,
             );
@@ -209,14 +210,14 @@ describe("DomainStoryPopupService", () => {
         });
 
         it("submits current form values on an outside click", async () => {
-            const { commandStack, container, listeners } = makeSut();
+            const { commandStack, container, service } = makeSut();
             const element = makeActivity({
                 id: "activity_1",
                 name: "old",
                 number: 3,
                 multipleNumberAllowed: false,
             });
-            const popup = await openPopup(listeners, container, element);
+            const popup = await openPopup(service, container, element);
             await setInputValue(inputNamed(popup, "label"), "outside update");
 
             document.body.dispatchEvent(
@@ -231,14 +232,14 @@ describe("DomainStoryPopupService", () => {
         });
 
         it("cancels without submitting", async () => {
-            const { commandStack, container, listeners } = makeSut();
+            const { commandStack, container, service } = makeSut();
             const element = makeActivity({
                 id: "activity_1",
                 name: "old",
                 number: 3,
                 multipleNumberAllowed: false,
             });
-            const popup = await openPopup(listeners, container, element);
+            const popup = await openPopup(service, container, element);
 
             Array.from(popup.querySelectorAll("button"))
                 .find((button) => button.textContent?.trim() === "Cancel")!
@@ -250,7 +251,7 @@ describe("DomainStoryPopupService", () => {
 
         it("destroys cleanly before outside-click registration", () => {
             vi.useFakeTimers();
-            const { commandStack, container, listeners } = makeSut();
+            const { commandStack, container, listeners, service } = makeSut();
             const element = makeActivity({
                 id: "activity_1",
                 name: "old",
@@ -258,7 +259,7 @@ describe("DomainStoryPopupService", () => {
                 multipleNumberAllowed: false,
             });
 
-            listeners.get("element.dblclick")!({ element });
+            service.open(element);
             listeners.get("diagram.destroy")!({});
             vi.runAllTimers();
             document.body.dispatchEvent(
@@ -272,7 +273,7 @@ describe("DomainStoryPopupService", () => {
         });
 
         it("destroys cleanly after outside-click registration", async () => {
-            const { commandStack, container, listeners } = makeSut();
+            const { commandStack, container, listeners, service } = makeSut();
             const element = makeActivity({
                 id: "activity_1",
                 name: "old",
@@ -280,7 +281,7 @@ describe("DomainStoryPopupService", () => {
                 multipleNumberAllowed: false,
             });
 
-            await openPopup(listeners, container, element);
+            await openPopup(service, container, element);
             listeners.get("diagram.destroy")!({});
             document.body.dispatchEvent(
                 new MouseEvent("click", { bubbles: true }),
@@ -295,14 +296,14 @@ describe("DomainStoryPopupService", () => {
 
     describe("handleUpdate", () => {
         it("executes exactly one activity.changed carrying the form values", async () => {
-            const { commandStack, container, listeners } = makeSut();
+            const { commandStack, container, service } = makeSut();
             const element = makeActivity({
                 id: "activity_1",
                 name: "old",
                 number: 3,
                 multipleNumberAllowed: false,
             });
-            const popup = await openPopup(listeners, container, element);
+            const popup = await openPopup(service, container, element);
 
             await setInputValue(inputNamed(popup, "label"), "new label");
             await setInputValue(inputNamed(popup, "index"), "1");
@@ -323,14 +324,14 @@ describe("DomainStoryPopupService", () => {
 
         // Module code is strict mode, so a write to a frozen object throws.
         it("does not write to the model", async () => {
-            const { container, listeners } = makeSut();
+            const { container, service } = makeSut();
             const element = makeActivity({
                 id: "activity_1",
                 name: "old",
                 number: 3,
                 multipleNumberAllowed: false,
             });
-            const popup = await openPopup(listeners, container, element);
+            const popup = await openPopup(service, container, element);
             await setInputValue(inputNamed(popup, "index"), "1");
 
             Object.freeze(element.businessObject);
@@ -342,14 +343,14 @@ describe("DomainStoryPopupService", () => {
         // `PopupMenu` reads an empty field as 0; the handler must see no
         // sequence number, not a sequence number to cascade from.
         it("submits null for an empty sequence number field", async () => {
-            const { commandStack, container, listeners } = makeSut();
+            const { commandStack, container, service } = makeSut();
             const element = makeActivity({
                 id: "activity_1",
                 name: "old",
                 number: 3,
                 multipleNumberAllowed: false,
             });
-            const popup = await openPopup(listeners, container, element);
+            const popup = await openPopup(service, container, element);
 
             await setInputValue(inputNamed(popup, "index"), "");
             clickUpdate(popup);
@@ -371,14 +372,14 @@ describe("DomainStoryPopupService", () => {
         ])(
             "submits $expected for a typed $typed ($why)",
             async ({ typed, expected }) => {
-                const { commandStack, container, listeners } = makeSut();
+                const { commandStack, container, service } = makeSut();
                 const element = makeActivity({
                     id: "activity_1",
                     name: "old",
                     number: 5,
                     multipleNumberAllowed: false,
                 });
-                const popup = await openPopup(listeners, container, element);
+                const popup = await openPopup(service, container, element);
 
                 await setInputValue(inputNamed(popup, "index"), typed);
                 clickUpdate(popup);
@@ -391,14 +392,14 @@ describe("DomainStoryPopupService", () => {
         );
 
         it("submits a clamped sequence number on an outside click too", async () => {
-            const { commandStack, container, listeners } = makeSut();
+            const { commandStack, container, service } = makeSut();
             const element = makeActivity({
                 id: "activity_1",
                 name: "old",
                 number: 3,
                 multipleNumberAllowed: false,
             });
-            const popup = await openPopup(listeners, container, element);
+            const popup = await openPopup(service, container, element);
 
             await setInputValue(inputNamed(popup, "index"), "-1");
             document.body.dispatchEvent(
@@ -413,14 +414,14 @@ describe("DomainStoryPopupService", () => {
 
         // An unchecked box would clear the allowance on a plain re-save.
         it("opens an already-multiple activity checked and submits true", async () => {
-            const { commandStack, container, listeners } = makeSut();
+            const { commandStack, container, service } = makeSut();
             const element = makeActivity({
                 id: "activity_1",
                 name: "old",
                 number: 1,
                 multipleNumberAllowed: true,
             });
-            const popup = await openPopup(listeners, container, element);
+            const popup = await openPopup(service, container, element);
 
             expect(inputNamed(popup, "multiple").checked).toBe(true);
 
@@ -434,7 +435,7 @@ describe("DomainStoryPopupService", () => {
         });
 
         it("submits no sequence number for an unnumbered activity", async () => {
-            const { commandStack, container, listeners } = makeSut();
+            const { commandStack, container, service } = makeSut();
             const element = makeActivity(
                 {
                     id: "activity_1",
@@ -444,7 +445,7 @@ describe("DomainStoryPopupService", () => {
                 },
                 ElementTypes.WORKOBJECT + "Document",
             );
-            const popup = await openPopup(listeners, container, element);
+            const popup = await openPopup(service, container, element);
 
             // No sequence number input is rendered at all for it.
             expect(popup.querySelector('input[name="index"]')).toBeNull();
@@ -459,14 +460,14 @@ describe("DomainStoryPopupService", () => {
         });
 
         it("executes nothing when the form is confirmed unchanged", async () => {
-            const { commandStack, container, listeners } = makeSut();
+            const { commandStack, container, service } = makeSut();
             const element = makeActivity({
                 id: "activity_1",
                 name: "old",
                 number: 1,
                 multipleNumberAllowed: false,
             });
-            const popup = await openPopup(listeners, container, element);
+            const popup = await openPopup(service, container, element);
 
             clickUpdate(popup);
 

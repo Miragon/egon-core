@@ -49,20 +49,9 @@ function setup() {
         directEditing,
         resizeHandles,
         commandStack,
-        { get: vi.fn() } as any,
     );
 
-    return { provider, updateLabel, eventBus, directEditing, canvas };
-}
-
-function capturedHandler(eventBus: any, event: string): (e: any) => void {
-    const call = eventBus.on.mock.calls.find(
-        ([registeredEvent]: [string]) => registeredEvent === event,
-    );
-    if (!call) {
-        throw new Error(`no handler registered for "${event}"`);
-    }
-    return call[call.length - 1];
+    return { provider, updateLabel, canvas };
 }
 
 /** A non-text-annotation shape, which keeps its own external-label layout. */
@@ -163,6 +152,19 @@ describe("DomainStoryLabelEditingProvider.activate", () => {
         expect(canvas.getAbsoluteBBox).not.toHaveBeenCalled();
     });
 
+    it("blocks an activity, which the activity popup edits instead", () => {
+        const { provider, canvas } = setup();
+
+        expect(
+            provider.activate({
+                ...makeElement(),
+                type: ElementTypes.ACTIVITY,
+                businessObject: { type: ElementTypes.ACTIVITY, name: "orders" },
+            } as Shape),
+        ).toBeUndefined();
+        expect(canvas.getAbsoluteBBox).not.toHaveBeenCalled();
+    });
+
     it("blocks unsupported semantic types before opening an editor", () => {
         const { provider, canvas } = setup();
 
@@ -176,60 +178,5 @@ describe("DomainStoryLabelEditingProvider.activate", () => {
             } as Shape),
         ).toBeUndefined();
         expect(canvas.getAbsoluteBBox).not.toHaveBeenCalled();
-    });
-});
-
-describe("DomainStoryLabelEditingProvider create.end", () => {
-    function fireCreateEnd(hints?: Record<string, unknown>) {
-        const { eventBus, directEditing } = setup();
-
-        capturedHandler(
-            eventBus,
-            "create.end",
-        )({
-            shape: makeElement(),
-            context: { canExecute: true, hints },
-        });
-
-        return directEditing;
-    }
-
-    it("opens the editor for a freshly created element", () => {
-        expect(fireCreateEnd().activate).toHaveBeenCalledTimes(1);
-    });
-
-    it("stays out of the way of a paste", () => {
-        const directEditing = fireCreateEnd({
-            createElementsBehavior: false,
-        });
-
-        expect(directEditing.activate).not.toHaveBeenCalled();
-    });
-});
-
-describe("DomainStoryLabelEditingProvider dblclick", () => {
-    it("closes the inline editing box again for an activity", () => {
-        const { eventBus, directEditing } = setup();
-        const dblclick = capturedHandler(eventBus, "element.dblclick");
-
-        dblclick({
-            element: {
-                type: ElementTypes.ACTIVITY,
-                businessObject: { type: ElementTypes.ACTIVITY, number: 5 },
-            },
-        });
-
-        expect(directEditing.activate).toHaveBeenCalledTimes(1);
-        expect(directEditing.complete).toHaveBeenCalledTimes(1);
-    });
-
-    it("leaves the editing box open for a work object", () => {
-        const { eventBus, directEditing } = setup();
-        const dblclick = capturedHandler(eventBus, "element.dblclick");
-
-        dblclick({ element: makeElement() });
-
-        expect(directEditing.activate).toHaveBeenCalledTimes(1);
-        expect(directEditing.complete).not.toHaveBeenCalled();
     });
 });
