@@ -13,7 +13,11 @@ import type { EditorSessionOwner } from "./EditorSessionOwner";
 import { fireEditorEvent } from "./events/editorEvents";
 import { HostEventHub } from "./events/HostEventHub";
 import { iconHostEventChannels } from "./events/hostEventChannels";
-import type { ElementRegistryService } from "../service/ElementRegistryService";
+import type { StoryGraphPort } from "../../story/domain/ports/StoryGraphPort";
+import {
+    usedIconsOf,
+    type UsedIconList,
+} from "../../story/domain/UsedIconList";
 
 import { IconPort } from "../domain/ports";
 import {
@@ -143,9 +147,7 @@ export class DiagramJsIconAdapter implements IconPort {
 
     getIconConfiguration(): IconConfiguration {
         const dictionary = this.iconDictionaryService();
-        const used = this.diagram()
-            .get<ElementRegistryService>("domainStoryElementRegistryService")
-            .getUsedIcons();
+        const used = this.usedIcons(this.diagram());
         return {
             name: dictionary.getIconSetName(),
             catalog: dictionary.getFullDictionary().toRecord(),
@@ -236,12 +238,14 @@ export class DiagramJsIconAdapter implements IconPort {
     /** Whether the edit changed the story document an export writes (ADR ICO-6). */
     private storyChangedBy(diagram: Diagram, edit: () => void): boolean {
         return this.iconSetImportExportService(diagram).storyChangedBy(
-            diagram
-                .get<ElementRegistryService>(
-                    "domainStoryElementRegistryService",
-                )
-                .getUsedIcons(),
+            this.usedIcons(diagram),
             edit,
+        );
+    }
+
+    private usedIcons(diagram: Diagram): UsedIconList {
+        return usedIconsOf(
+            diagram.get<StoryGraphPort>("domainStoryGraph").storyGraph(),
         );
     }
 
