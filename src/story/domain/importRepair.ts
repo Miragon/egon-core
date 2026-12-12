@@ -1,11 +1,15 @@
-import { BusinessObject } from "./businessObject";
-import { ActivityBusinessObject } from "./activityBusinessObject";
+import {
+    isConnectionRecord,
+    type ActivityRecord,
+    type AnnotationRecord,
+    type ConnectionRecord,
+    type ElementRecord,
+} from "./elementRecord";
 import { ElementTypes } from "./elementTypes";
 import {
     isActivity,
     isActor,
     isAnnotation,
-    isConnection,
     isWorkObject,
 } from "./elementPredicates";
 import { ActivitySequence, type SequencedActivity } from "./activitySequence";
@@ -31,14 +35,9 @@ import type { Scope } from "./scope";
  */
 export interface PrunedStory {
     /** A new array; the input is untouched. */
-    readonly elements: BusinessObject[];
+    readonly elements: ElementRecord[];
     /** In document order. */
-    readonly removedConnections: readonly ActivityBusinessObject[];
-}
-
-/** Only activities and annotation connections carry `source`/`target`. */
-function isEdge(element: BusinessObject): boolean {
-    return isActivity(element) || isConnection(element);
+    readonly removedConnections: readonly ConnectionRecord[];
 }
 
 /**
@@ -47,27 +46,26 @@ function isEdge(element: BusinessObject): boolean {
  * splicing in place, so no dangling edge can be skipped mid-iteration.
  */
 export function pruneUnreferencedConnections(
-    elements: readonly BusinessObject[],
+    elements: readonly ElementRecord[],
 ): PrunedStory {
     const shapeIds = new Set(
         elements
-            .filter((element) => !isEdge(element))
+            .filter((element) => !isConnectionRecord(element))
             .map((element) => element.id),
     );
 
-    const keptElements: BusinessObject[] = [];
-    const removedConnections: ActivityBusinessObject[] = [];
+    const keptElements: ElementRecord[] = [];
+    const removedConnections: ConnectionRecord[] = [];
 
     for (const element of elements) {
-        if (!isEdge(element)) {
+        if (!isConnectionRecord(element)) {
             keptElements.push(element);
             continue;
         }
-        const edge = element as ActivityBusinessObject;
-        if (shapeIds.has(edge.source) && shapeIds.has(edge.target)) {
-            keptElements.push(edge);
+        if (shapeIds.has(element.source) && shapeIds.has(element.target)) {
+            keptElements.push(element);
         } else {
-            removedConnections.push(edge);
+            removedConnections.push(element);
         }
     }
 
@@ -78,17 +76,17 @@ export function pruneUnreferencedConnections(
  * Maps pre-v0.5.0 work-object types onto today's names (`workObject` meant
  * Document; Bubble became Conversation), or the shape renders blank.
  *
- * Mutates in place on purpose: business object identity must survive into
- * `shape.businessObject` and back out on export.
+ * Mutates in place on purpose: the identity of an element record must
+ * survive into `shape.businessObject` and back out on export.
  */
 export function renameLegacyWorkObjectTypes(
-    elements: BusinessObject[],
-): BusinessObject[] {
+    elements: ElementRecord[],
+): ElementRecord[] {
     for (const element of elements) {
         if (element.type === ElementTypes.WORKOBJECT) {
-            element.type = ElementTypes.WORKOBJECT + "Document";
+            element.type = `${ElementTypes.WORKOBJECT}Document`;
         } else if (element.type === ElementTypes.WORKOBJECT + "Bubble") {
-            element.type = ElementTypes.WORKOBJECT + "Conversation";
+            element.type = `${ElementTypes.WORKOBJECT}Conversation`;
         }
     }
     return elements;
@@ -101,9 +99,9 @@ export function renameLegacyWorkObjectTypes(
  * Mutates in place, see {@link renameLegacyWorkObjectTypes}.
  */
 export function normalizeIconNameWhitespace(
-    elements: BusinessObject[],
+    elements: ElementRecord[],
     availableIconNames: ReadonlySet<string>,
-): BusinessObject[] {
+): ElementRecord[] {
     for (const element of elements) {
         if (!isActor(element) && !isWorkObject(element)) {
             continue;
@@ -120,7 +118,7 @@ export function normalizeIconNameWhitespace(
 
         const legacyName = iconName.replace(/ /g, "-");
         if (availableIconNames.has(legacyName)) {
-            element.type = typePrefix + legacyName;
+            element.type = `${typePrefix}${legacyName}`;
         }
     }
     return elements;
@@ -133,17 +131,18 @@ export function normalizeIconNameWhitespace(
  * Mutates in place, see {@link renameLegacyWorkObjectTypes}.
  */
 export function useLegacyAnnotationNumberAsHeight(
-    elements: BusinessObject[],
-): BusinessObject[] {
+    elements: ElementRecord[],
+): ElementRecord[] {
     for (const element of elements) {
         if (!isAnnotation(element)) {
             continue;
         }
+        const annotation = element as AnnotationRecord;
         const legacy = element as unknown as Record<string, unknown>;
         const legacyHeight = legacy["number"];
 
-        if (!element.height && typeof legacyHeight === "number") {
-            element.height = legacyHeight;
+        if (!annotation.height && typeof legacyHeight === "number") {
+            annotation.height = legacyHeight;
         }
         delete legacy["number"];
     }
@@ -157,17 +156,17 @@ export function useLegacyAnnotationNumberAsHeight(
  * records here. Mutates in place, see {@link renameLegacyWorkObjectTypes}.
  */
 export function repairSequenceNumbers(
-    elements: BusinessObject[],
-): BusinessObject[] {
+    elements: ElementRecord[],
+): ElementRecord[] {
     const typeById = new Map(elements.map((element) => [element.id, element]));
 
-    const activities = new Map<string, ActivityBusinessObject>();
+    const activities = new Map<string, ActivityRecord>();
     const entries: SequencedActivity[] = [];
     for (const element of elements) {
         if (!isActivity(element)) {
             continue;
         }
-        const activity = element as ActivityBusinessObject;
+        const activity = element as ActivityRecord;
         activities.set(activity.id, activity);
         entries.push({
             id: activity.id,
@@ -188,13 +187,13 @@ export function repairSequenceNumbers(
 }
 
 /**
- * `delete`, not `= undefined`: import spreads the business object into the
+ * `delete`, not `= undefined`: import spreads the element record into the
  * diagram-js attrs, where `$type: undefined` would shadow diagram-js' own
  * bookkeeping. Mutates in place, see {@link renameLegacyWorkObjectTypes}.
  */
 export function stripBpmnProperties(
-    elements: BusinessObject[],
-): BusinessObject[] {
+    elements: ElementRecord[],
+): ElementRecord[] {
     for (const element of elements) {
         for (const property of BPMN_PROPERTIES) {
             delete (element as unknown as Record<string, unknown>)[property];

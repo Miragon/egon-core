@@ -1,4 +1,4 @@
-import type { BusinessObject } from "../businessObject";
+import type { ElementRecord } from "../elementRecord";
 
 /**
  * Hands the export the element records of the domain story, read afresh from
@@ -9,5 +9,5 @@ import type { BusinessObject } from "../businessObject";
  * `domainStoryElementRecords`.
  */
 export interface ElementRecordsPort {
-    elementRecords(): BusinessObject[];
+    elementRecords(): ElementRecord[];
 }

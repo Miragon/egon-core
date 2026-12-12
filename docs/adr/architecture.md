@@ -101,7 +101,9 @@ Dependency rules:
   into it in place, which the rule has checked since the session port
   offers them instead of the clear ([ARC-6](#arc-6)); 2026-12-11 the row of
   rule T names announcing a session where it named renewing it, because the
-  session port's renewal became the announcement ([ARC-6](#arc-6))
+  session port's renewal became the announcement ([ARC-6](#arc-6));
+  2026-12-12 rule V keeps the fields of diagram-js's element graph out of
+  domain types ([ARC-7](#arc-7))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -141,6 +143,7 @@ decision that owns it.
 | S    | only `prepareStoryDocument` runs the steps of preparing a story document                                                                                                                                                                       | [DOC-2](documents.md#doc-2)                                |
 | T    | only the import holds a session still, draws into it in place, promotes it or announces it                                                                                                                                                     | [ARC-6](#arc-6)                                            |
 | U    | only `DomainStoryUpdater` moves an element between containers in infrastructure                                                                                                                                                                | [ARC-7](#arc-7)                                            |
+| V    | no domain type declares `attachers`, `host`, `incoming`, `outgoing` or `labelTarget`, the fields of diagram-js's element graph                                                                                                                 | [ARC-7](#arc-7)                                            |
 
 **Rejected alternatives.**
 
@@ -657,13 +660,21 @@ change the public surface.
   architecture rule U keeps it the only infrastructure file that moves an
   element between containers; 2026-12-12 the label dictionary service reads
   its snapshot from the `StoryGraph` instead of a port of its own, so one
-  snapshot of the domain story serves it
+  snapshot of the domain story serves it; 2026-12-12 `StoryGraph` exists:
+  infrastructure builds it from the element registry on every call of
+  `StoryGraphPort`, and the queries over it are domain functions beside the
+  decisions they feed; `CanvasObject` and `ElementRegistryService` are gone,
+  the export reads element records through `ElementRecordsPort`, and the
+  element record types are one per element type, with no `children` on a
+  group; architecture rule V keeps the fields of diagram-js's element graph
+  out of domain types
 - Enforced by: architecture rule M (the rule that an activity is numbered
   when it starts at an actor is written once); architecture rule U (only
   `DomainStoryUpdater` calls `moveShape`, `moveConnection` or
   `moveElements`, or executes a `shape.move`, `connection.move` or
-  `elements.move` command, in infrastructure); the per-file mutation gate
-  ([TST-4](testing.md#tst-4))
+  `elements.move` command, in infrastructure); architecture rule V (no
+  domain type declares `attachers`, `host`, `incoming`, `outgoing` or
+  `labelTarget`); the per-file mutation gate ([TST-4](testing.md#tst-4))
 
 **Context.** The domain layers were a functional core of interfaces and free
 functions, and no domain object owned an invariant. An architecture review
@@ -673,13 +684,13 @@ found the cost of that:
   infrastructure sites each restated "a step is an actor-sourced activity".
 - Group nesting, cycle prevention, and adoption lived entirely in
   `DomainStoryUpdater`, a diagram-js `CommandInterceptor`.
-- `CanvasObject` (`story/domain/canvasObject.ts`) mirrors diagram-js's element
-  graph (`host: any`, `attachers: any`, `incoming`, `outgoing`). The
+- `CanvasObject` (`story/domain/canvasObject.ts`) mirrored diagram-js's
+  element graph (`host: any`, `attachers: any`, `incoming`, `outgoing`). The
   import-based purity rule cannot detect framework leakage through a type's
   shape.
-- `BusinessObject` serves as the wire DTO, the domain record, and the
-  diagram-js attribute bag at once. This is the root of the bugs where
-  drawing wrote to the persisted model.
+- `BusinessObject`, the type of an element record, served as the wire DTO,
+  the domain record, and the diagram-js attribute bag at once. This is the
+  root of the bugs where drawing wrote to the persisted model.
 
 diagram-js owns element identity, mutation, and undo through its command
 stack.
@@ -690,9 +701,21 @@ interceptors apply those decisions through diagram-js, so identity, mutation,
 and undo stay with diagram-js. This extends [ARC-3](#arc-3) from free
 functions to objects that protect an invariant.
 
-- **Inputs are domain snapshots**, not framework-shaped objects. A
-  `StoryGraph` and persisted element records are built by infrastructure from
-  the element registry, and they replace `CanvasObject`.
+- **Inputs are domain snapshots**, not framework-shaped objects.
+  Infrastructure builds the `StoryGraph` from the element registry on every
+  call of `StoryGraphPort`, so a command handler gets one per command. It
+  holds every element with its id, type, label, container and place in its
+  container's drawing order, its bounds, a connection's ends by id and an
+  activity's sequence number. The queries over it are domain functions
+  beside the decisions they feed: `sequencedActivitiesOf`,
+  `labeledElementsOf`, `usedIconsOf`, `placedStoryOf` and
+  `createReplayStory`. The export reads copies of the element records
+  through `ElementRecordsPort`. `ElementRecord` has one type per element
+  type, each declaring only the fields the core reads or writes; a group
+  record has no `children`, because the import drops it
+  ([DOC-2](documents.md#doc-2)) and an export never writes it
+  ([DOC-1](documents.md#doc-1)). No domain type declares a field of
+  diagram-js's element graph (architecture rule V).
 - **A classic aggregate only where diagram-js does not own the state.**
   `IconCatalog` owns the icon catalog of an editor session: its artwork and
   the host's registrations, kept apart from the artwork a story document
@@ -725,8 +748,7 @@ functions to objects that protect an invariant.
   each question and applies the answers through `modeling.moveShape` and
   `modeling.moveConnection`, inside the user action's command, so undo
   reverts them with it ([EDT-5](editor-features.md#edt-5)).
-- **Planned objects:** `ElementType`, the icon set inside `IconCatalog`, and
-  `StoryGraph`.
+- **Planned objects:** `ElementType` and the icon set inside `IconCatalog`.
 - **Classes only for invariants.** Pure functions that own no invariant stay
   functions.
 - **Names follow the domain language.** A domain object, and the logic that

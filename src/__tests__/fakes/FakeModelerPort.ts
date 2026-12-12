@@ -14,8 +14,6 @@ import type {
     ImportRepairData,
     ModelerPort,
 } from "../../modeler/domain/ports/ModelerPort";
-import type { ActivityBusinessObject } from "../../story/domain/activityBusinessObject";
-import type { BusinessObject } from "../../story/domain/businessObject";
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
 import { ElementTypes } from "../../story/domain/elementTypes";
 import type {
@@ -40,9 +38,25 @@ type FakeModelerEvents = {
 
 export type FakeModelerEventName = keyof FakeModelerEvents;
 
-type MutableRecord = BusinessObject & {
+/**
+ * An element record of any element type, as the fake reads and writes it:
+ * the fields of the other element types are absent.
+ */
+interface MutableRecord {
+    id: string;
+    type: string;
+    name: string;
+    pickedColor?: string;
+    x: number;
+    y: number;
+    width?: number;
+    height?: number;
+    source?: string;
+    target?: string;
+    number?: number | null;
+    multipleNumberAllowed?: boolean;
     waypoints?: { x: number; y: number; original?: { x: number; y: number } }[];
-};
+}
 
 /** The view a client starts with, before any story is shown. */
 export const INITIAL_FAKE_VIEWPORT: ViewportData = {
@@ -75,7 +89,7 @@ function emptyStory(): DomainStoryDocument {
     };
 }
 
-function isConnection(record: BusinessObject): boolean {
+function isConnection(record: MutableRecord): boolean {
     return (
         record.type === ElementTypes.ACTIVITY ||
         record.type === ElementTypes.CONNECTION
@@ -101,13 +115,12 @@ function storyGraphOf(records: readonly MutableRecord[]): StoryGraph {
                 stackIndex,
             };
             if (!isConnection(record)) return element;
-            const activity = record as ActivityBusinessObject;
             return {
                 ...element,
-                sourceId: activity.source,
-                targetId: activity.target,
-                sequenceNumber: activity.number,
-                allowsParallelActivities: activity.multipleNumberAllowed,
+                sourceId: record.source,
+                targetId: record.target,
+                sequenceNumber: record.number,
+                allowsParallelActivities: record.multipleNumberAllowed,
             };
         }),
     };

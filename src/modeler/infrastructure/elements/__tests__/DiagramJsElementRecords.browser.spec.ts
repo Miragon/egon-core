@@ -14,7 +14,7 @@ import {
 } from "../../../../__tests__/helpers/storyBuilder";
 import { TEST_ICON_NAMES } from "../../../../__tests__/helpers/testIconSet";
 import { ElementTypes } from "../../../../story/domain/elementTypes";
-import type { BusinessObject } from "../../../../story/domain/businessObject";
+import type { ElementRecord } from "../../../../story/domain/elementRecord";
 import type { ElementRecordsPort } from "../../../../story/domain/ports/ElementRecordsPort";
 
 /**
@@ -33,18 +33,18 @@ describe("element records (browser)", () => {
         modeler = undefined;
     });
 
-    function elementRecordsOf(current: TestModeler): BusinessObject[] {
+    function elementRecordsOf(current: TestModeler): ElementRecord[] {
         return current
             .get<ElementRecordsPort>("domainStoryElementRecords")
             .elementRecords();
     }
 
-    function recordOf(current: TestModeler, id: string): BusinessObject {
+    function recordOf(current: TestModeler, id: string): ElementRecord {
         const record = elementRecordsOf(current).find(
             (candidate) => candidate.id === id,
         );
         expect(record).toBeDefined();
-        return record as BusinessObject;
+        return record as ElementRecord;
     }
 
     it("holds the record of every element type, and none for the background", () => {

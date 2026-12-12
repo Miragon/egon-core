@@ -1,5 +1,5 @@
 import { DomainStoryPropertiesService } from "../../modeler/service";
-import { BusinessObject } from "../domain/businessObject";
+import { ElementRecord } from "../domain/elementRecord";
 import { IconSetImportExportService } from "../../iconSet/service";
 import { EMPTY_STORY_ICON_SET } from "../../iconSet/domain/storyIconSet";
 import { createStoryDocument } from "../domain/storyDocument";
@@ -44,10 +44,10 @@ export class DomainStoryExportService {
      * Sorted by id so diffs between saves stay meaningful (ADR DOC-1). Ids
      * are unique, so the order the port hands the records in never shows.
      */
-    private getStory(): BusinessObject[] {
+    private getStory(): ElementRecord[] {
         return this.elementRecords
             .elementRecords()
-            .sort((objA: BusinessObject, objB: BusinessObject) => {
+            .sort((objA: ElementRecord, objB: ElementRecord) => {
                 if (objA.id !== undefined && objB.id !== undefined) {
                     return compareElementIds(objA.id, objB.id);
                 }
@@ -56,7 +56,7 @@ export class DomainStoryExportService {
     }
 
     private createExportFile(
-        businessObjects: BusinessObject[],
+        businessObjects: ElementRecord[],
     ): DomainStoryDocument {
         const iconSet =
             this.iconSetImportExportService.getConfigurationForStoryExport(

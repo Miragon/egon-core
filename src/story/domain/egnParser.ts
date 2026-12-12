@@ -1,5 +1,5 @@
 import { DomainStory, ImportedScope, UNKNOWN_EGN_VERSION } from "./domainStory";
-import { BusinessObject } from "./businessObject";
+import { ElementRecord } from "./elementRecord";
 import { IconSetExportConfiguration } from "./iconSet";
 import { isActivity, isConnection } from "./elementPredicates";
 import {
@@ -151,7 +151,7 @@ function extractDomainStory(parsed: unknown): DomainStory {
     const contentRecord = readDomainStoryRecord(content);
     if (contentRecord) {
         domainStory.businessObjects =
-            contentRecord.businessObjects as BusinessObject[];
+            contentRecord.businessObjects as ElementRecord[];
         if (hasOwn(contentRecord, "version")) {
             domainStory.version = contentRecord.version as string;
         }
@@ -230,7 +230,7 @@ function extractFromElementArray(
             domainStory.businessObjects.push(
                 copyImportedElementRecord(
                     element as ImportRecord,
-                ) as unknown as BusinessObject,
+                ) as unknown as ElementRecord,
             );
         }
         if (hasOwn(element, "info")) {
@@ -254,7 +254,7 @@ function extractFromBareArray(
         const record = asOptionalRecord(entry);
         if (record?.type) {
             domainStory.businessObjects.push(
-                record as unknown as BusinessObject,
+                record as unknown as ElementRecord,
             );
         } else if (record?.version) {
             domainStory.version = record.version as string;
@@ -316,8 +316,8 @@ function isInheritedPropertyName(id: string): boolean {
     return id in Object.prototype;
 }
 
-function validateElements(elements: readonly unknown[]): BusinessObject[] {
-    const result: BusinessObject[] = [];
+function validateElements(elements: readonly unknown[]): ElementRecord[] {
+    const result: ElementRecord[] = [];
     const ids = new Set<string>();
 
     elements.forEach((value, index) => {
@@ -361,7 +361,7 @@ function validateElements(elements: readonly unknown[]): BusinessObject[] {
             positiveOptionalNumber(record, "height", elementPath);
         }
 
-        result.push(copyBusinessObject(record, id, type));
+        result.push(copyElementRecord(record, id, type));
     });
 
     return result;
@@ -369,7 +369,7 @@ function validateElements(elements: readonly unknown[]): BusinessObject[] {
 
 /** Validate geometry only after dangling connections have been repaired away. */
 export function validateRetainedGeometry(
-    elements: readonly BusinessObject[],
+    elements: readonly ElementRecord[],
 ): void {
     for (const element of elements) {
         const record = element as unknown as ImportRecord;
@@ -444,16 +444,16 @@ function validateOptionalRenderingFields(
     }
 }
 
-function copyBusinessObject(
+function copyElementRecord(
     source: ImportRecord,
     id: string,
     type: string,
-): BusinessObject {
+): ElementRecord {
     const copy = copyImportedElementRecord(source) as ImportRecord;
     copy.id = id;
     copy.type = type;
     copy.name ??= "";
-    return copy as unknown as BusinessObject;
+    return copy as unknown as ElementRecord;
 }
 
 function validateIconDictionary(

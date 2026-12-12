@@ -2,14 +2,14 @@ import type Canvas from "diagram-js/lib/core/Canvas";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { ElementLike } from "diagram-js/lib/model/Types";
 
-import type { BusinessObject } from "../../../story/domain/businessObject";
+import type { ElementRecord } from "../../../story/domain/elementRecord";
 import type { ElementRecordsPort } from "../../../story/domain/ports/ElementRecordsPort";
 import { savedElementRecord } from "../../../story/domain/savedElementRecord";
 
 /** What the export reads of a diagram-js element. */
 interface RecordedItem {
     readonly type: string;
-    readonly businessObject: BusinessObject;
+    readonly businessObject: ElementRecord;
     readonly width: number;
     readonly height: number;
 }
@@ -27,7 +27,7 @@ export class DiagramJsElementRecords implements ElementRecordsPort {
         private readonly elementRegistry: ElementRegistry,
     ) {}
 
-    elementRecords(): BusinessObject[] {
+    elementRecords(): ElementRecord[] {
         const background = this.canvas.getRootElement();
         return this.elementRegistry
             .getAll()
@@ -36,7 +36,7 @@ export class DiagramJsElementRecords implements ElementRecordsPort {
     }
 }
 
-function recordOf(element: ElementLike): BusinessObject {
+function recordOf(element: ElementLike): ElementRecord {
     const { type, businessObject, width, height } =
         element as unknown as RecordedItem;
     return savedElementRecord(type, businessObject, { width, height });

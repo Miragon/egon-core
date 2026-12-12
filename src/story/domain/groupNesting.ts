@@ -1,10 +1,10 @@
-import type { BusinessObject } from "./businessObject";
+import type { ElementRecord } from "./elementRecord";
 import { isGroup } from "./elementPredicates";
 
 /** An element that is not a connection, ready to draw. */
 export interface PreparedElement {
     /** A fresh copy; it becomes the record of the drawn element. */
-    readonly record: BusinessObject;
+    readonly record: ElementRecord;
     readonly id: string;
     readonly type: string;
     readonly x: number;
@@ -71,8 +71,7 @@ export function nestInGroups(
 }
 
 function parentOf(element: PreparedElement): string | undefined {
-    return (element.record as unknown as Record<string, unknown>)["parent"] as
-        string | undefined;
+    return element.record.parent;
 }
 
 /** `groupId` empty or left out: the element lies at the root. */

@@ -574,6 +574,60 @@ function lineCount(source: string): number {
     return (source.match(/\n/g) ?? []).length + (/[^\n]$/.test(source) ? 1 : 0);
 }
 
+/**
+ * Rule V. The fields by which diagram-js links its elements to each other.
+ * `parent` is left out: it is the field by which an element record names
+ * its group (ADR DOC-1). `children` too: the parser still reads it from
+ * older story documents to check it before group nesting drops it.
+ */
+const ELEMENT_GRAPH_FIELDS: ReadonlySet<string> = new Set([
+    "attachers",
+    "host",
+    "incoming",
+    "outgoing",
+    "labelTarget",
+]);
+
+/**
+ * Rule V. Parsed, so a variable, a plain parameter, an object literal or a
+ * property access of the same name never counts; only a field a type
+ * declares does: in an interface, a type literal or a class, a constructor
+ * parameter property included.
+ */
+function elementGraphFields(source: string): string[] {
+    const sourceFile = ts.createSourceFile(
+        "scanned.ts",
+        source,
+        ts.ScriptTarget.Latest,
+        true,
+    );
+    const fields: string[] = [];
+    const visit = (node: ts.Node): void => {
+        const declaresField =
+            ts.isPropertySignature(node) ||
+            ts.isPropertyDeclaration(node) ||
+            (ts.isParameter(node) &&
+                ts.isConstructorDeclaration(node.parent) &&
+                (ts.getModifiers(node) ?? []).length > 0);
+        if (declaresField) {
+            const name = node.name;
+            const text =
+                ts.isIdentifier(name) || ts.isStringLiteral(name)
+                    ? name.text
+                    : undefined;
+            if (text !== undefined && ELEMENT_GRAPH_FIELDS.has(text)) {
+                const { line } = sourceFile.getLineAndCharacterOfPosition(
+                    name.getStart(),
+                );
+                fields.push(`${line + 1} → ${text}`);
+            }
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+    return fields;
+}
+
 /** Empty: no domain file holds an any, and a new one fails as an unlisted file. */
 const ANY_IN_DOMAIN_RATCHET: FrozenSites = {};
 
@@ -1664,6 +1718,67 @@ describe("architecture", () => {
         it("still finds the applier's own moves", () => {
             expect(readSource(applier)).toMatch(membershipMove);
         });
+    });
+
+    // ─── V. Domain types are not formed like diagram-js (ADR ARC-7) ─────────
+    // Domain code takes snapshots in which a connection names its ends by
+    // id. A domain type with diagram-js's links between elements invites
+    // passing diagram-js elements in, which the import-based purity rule
+    // cannot see: the type imports nothing.
+    describe("no domain type declares a field of diagram-js's element graph", () => {
+        it.each([
+            "interface Element { incoming: Connection[] }",
+            "interface Element { readonly outgoing?: readonly Connection[] }",
+            "type Shape = { host: Shape | undefined };",
+            "interface Shape { attachers: Shape[] }",
+            "interface Label { labelTarget?: Element }",
+            'interface Quoted { "incoming": string[] }',
+            "class Node { outgoing: Edge[] = []; }",
+            "class Holder { constructor(private readonly host: Shape) {} }",
+            "function walk(): { incoming: string[] } { return read(); }",
+        ])("rejects %j", (code) => {
+            expect(elementGraphFields(code)).toHaveLength(1);
+        });
+
+        it.each([
+            "interface Activity { readonly sourceId: string; readonly targetId: string }",
+            "interface Member { readonly parent?: string }",
+            "interface Placed { readonly contents: readonly Placed[] }",
+            "const host = readHost();",
+            "function attach(host: Shape) {}",
+            "class Holder { constructor(host: Shape) {} }",
+            "const element = { incoming: [] };",
+            "element.outgoing.forEach(visit);",
+            "// the host never sees incoming connections",
+            'const field = "labelTarget";',
+        ])("allows %j", (code) => {
+            expect(elementGraphFields(code)).toEqual([]);
+        });
+
+        it("names the line of each field", () => {
+            expect(
+                elementGraphFields(
+                    "interface Element {\n    incoming: string[];\n    outgoing: string[];\n}",
+                ),
+            ).toEqual(["2 → incoming", "3 → outgoing"]);
+        });
+
+        // Parses every domain file, so it gets the timeout of rule K's scan.
+        it("no domain type declares one", () => {
+            const offenders = listSourceFiles()
+                .filter(isDomainFile)
+                .flatMap((file) =>
+                    elementGraphFields(readSource(file)).map(
+                        (field) => `${file}:${field}`,
+                    ),
+                );
+            expect(
+                offenders,
+                `remove the field: name a connection's ends by id, such as ` +
+                    `sourceId and targetId, and let infrastructure build the ` +
+                    `snapshot from the element registry (ADR ARC-7)`,
+            ).toEqual([]);
+        }, 60_000);
     });
 });
 
