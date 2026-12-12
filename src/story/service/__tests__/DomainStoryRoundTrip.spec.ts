@@ -7,6 +7,7 @@ import { IconDictionaryService } from "../../../iconSet/service/IconDictionarySe
 import { IconSetImportExportService } from "../../../iconSet/service/IconSetImportExportService";
 import { IconStyleSheetPort } from "../../../iconSet/domain/ports/IconStyleSheetPort";
 import type { ElementRegistryService } from "../../../modeler/service/ElementRegistryService";
+import type { StoryGraphPort } from "../../domain/ports/StoryGraphPort";
 import { passThroughIconSanitizer } from "../../../__tests__/helpers/passThroughIconSanitizer";
 
 // This proves metadata survival, not CSS injection.
@@ -15,9 +16,15 @@ const noopStyleSheet: IconStyleSheetPort = {
     clearIconStyles() {},
 };
 
+// The export keeps every icon of the icon set whether or not an element uses it.
+const noUsedIcons: StoryGraphPort = {
+    storyGraph: () => ({ backgroundId: "root", elements: [] }),
+};
+
 /**
  * Drives the real icon and properties services on both sides and stubs only the
- * element registry (it needs a live canvas), so metadata must actually survive.
+ * element registry and the story graph (they need a live canvas), so metadata
+ * must actually survive.
  */
 describe("v4.0.0 open→save round-trip", () => {
     it("preserves title/description/scope and the icon-set name, converges on 4.0.0, and emits no trailer", () => {
@@ -54,10 +61,10 @@ describe("v4.0.0 open→save round-trip", () => {
                 records.map((businessObject) => ({
                     businessObject,
                 })),
-            getUsedIcons: () => ({ actors: [], workObjects: [] }),
         } as unknown as ElementRegistryService;
 
         const result = new DomainStoryExportService(
+            noUsedIcons,
             registry,
             iconService,
             properties,
@@ -123,10 +130,10 @@ describe("v4.0.0 open→save round-trip", () => {
                 records.map((businessObject) => ({
                     businessObject,
                 })),
-            getUsedIcons: () => ({ actors: [], workObjects: [] }),
         } as unknown as ElementRegistryService;
 
         const result = new DomainStoryExportService(
+            noUsedIcons,
             registry,
             iconService,
             properties,

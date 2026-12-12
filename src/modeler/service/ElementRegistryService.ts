@@ -6,13 +6,11 @@ import {
 import { getIconId } from "../../story/domain/elementTypes";
 import {
     isActivity,
-    isActor,
     isGroup,
     isWorkObject,
 } from "../../story/domain/elementPredicates";
 import { SequencedActivity } from "../../story/domain/activitySequence";
 import { GroupCanvasObject } from "../../story/domain/groupCanvasObject";
-import { UsedIconList } from "../../story/domain/UsedIconList";
 import type { LabeledElement } from "../../labelDictionary/domain/labeledElement";
 
 export class ElementRegistryService {
@@ -99,20 +97,6 @@ export class ElementRegistryService {
         return labeledElements;
     }
 
-    getUsedIcons(): UsedIconList {
-        const actors = this.getAllActors();
-        const workObjects = this.getAllWorkObjects();
-
-        return {
-            actors: actors.map((a) => getIconId(a.type)),
-            workObjects: workObjects.map((w) => getIconId(w.type)),
-        };
-    }
-
-    getAllWorkObjects() {
-        return this.getAllCanvasObjects().filter((co) => isWorkObject(co));
-    }
-
     private fillListOfCanvasObjects(
         allObjectsFromCanvas: CanvasObject[],
         objectList: CanvasObject[],
@@ -151,9 +135,5 @@ export class ElementRegistryService {
                 }
             }
         }
-    }
-
-    private getAllActors() {
-        return this.getAllCanvasObjects().filter((co) => isActor(co));
     }
 }
