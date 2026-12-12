@@ -155,7 +155,8 @@ It no longer decides group nesting. Where a dropped group lands, that a
 group never lands in itself or a group inside it, and which elements a group
 takes in are decided by `GroupTree` (`story/domain/groupTree.ts`, ADR EDT-6,
 ADR ARC-7) over a nested snapshot of the domain story that `placedStoryOf`
-(`modeling/storyTree.ts`) builds afresh for every question. The updater keeps
+(`story/domain/placedStory.ts`) builds from a `StoryGraph` the updater asks
+`domainStoryGraph` for afresh for every question. The updater keeps
 the command list, one depth counter, the `preExecute` write-back and the
 private `applying` guard. The nesting of a story document that
 `prepareStoryDocument` prepares is decided by `nestInGroups`
