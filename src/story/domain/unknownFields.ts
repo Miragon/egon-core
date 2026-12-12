@@ -200,11 +200,13 @@ export function copyImportedElementRecord(
 }
 
 /**
- * A validated waypoint keeps every field in source order, so an untouched
- * import → export stays byte-stable. diagram-js gets this record as its point and
- * moves it in place, which carries the unknown fields along.
+ * A deep copy of a waypoint with every field in its own order, `original` and
+ * unknown fields included (ADR DOC-4). An import takes a validated point so,
+ * and diagram-js gets that copy as its point and moves it in place; an export
+ * saves the point the canvas holds so. An untouched import → export therefore
+ * stays byte-stable.
  */
-export function copyImportedWaypointRecord(
+export function copyWaypointRecord(
     record: FieldRecord,
 ): Record<string, unknown> {
     return copyFields(record, EVERY_FIELD);

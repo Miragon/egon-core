@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     NO_UNKNOWN_FIELDS,
     copyImportedElementRecord,
-    copyImportedWaypointRecord,
+    copyWaypointRecord,
     exportedElementRecord,
     readUnknownFields,
     replacementElementRecord,
@@ -266,9 +266,9 @@ describe("copyImportedElementRecord", () => {
     });
 });
 
-describe("copyImportedWaypointRecord", () => {
+describe("copyWaypointRecord", () => {
     it("keeps every field of a waypoint and of its original, in the order the file lists them", () => {
-        const copy = copyImportedWaypointRecord({
+        const copy = copyWaypointRecord({
             y: 2,
             curve: "smooth",
             original: { snapped: true, y: 4, x: 3 },
@@ -300,7 +300,7 @@ describe("copyImportedWaypointRecord", () => {
     it("returns a deep copy, so later changes to the input do not reach it", () => {
         const input = { x: 1, y: 2, original: { x: 1, y: 2 } };
 
-        const copy = copyImportedWaypointRecord(input);
+        const copy = copyWaypointRecord(input);
         input.original.x = 99;
 
         expect(copy).toEqual({ x: 1, y: 2, original: { x: 1, y: 2 } });

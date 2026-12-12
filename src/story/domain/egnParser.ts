@@ -4,7 +4,7 @@ import { IconSetExportConfiguration } from "./iconSet";
 import { isActivity, isConnection } from "./elementPredicates";
 import {
     copyImportedElementRecord,
-    copyImportedWaypointRecord,
+    copyWaypointRecord,
     readUnknownFields,
     StoryDocumentUnknownFields,
 } from "./unknownFields";
@@ -397,7 +397,7 @@ export function validateRetainedGeometry(
                     finiteNumber(original.y, `${waypointPath}.original.y`);
                 }
 
-                return copyImportedWaypointRecord(waypoint);
+                return copyWaypointRecord(waypoint);
             });
         } else {
             finiteNumber(record.x, `${path}.x`);
