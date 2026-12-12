@@ -3,19 +3,24 @@ import { LabelDictionaryService } from "../LabelDictionaryService";
 import { IconDictionaryService } from "../../../iconSet/service";
 import { IconStyleSheetPort } from "../../../iconSet/domain/ports/IconStyleSheetPort";
 import { ElementTypes } from "../../../story/domain/elementTypes";
-import type { LabelChange, LabeledElement } from "../../domain/labeledElement";
+import type { StoryGraphPort } from "../../../story/domain/ports/StoryGraphPort";
+import type {
+    StoryGraph,
+    StoryGraphElement,
+} from "../../../story/domain/storyGraph";
+import type { LabelChange } from "../../domain/labeledElement";
 import type { LabelRenamePort } from "../../domain/ports/LabelRenamePort";
-import type { LabelSnapshotPort } from "../../domain/ports/LabelSnapshotPort";
 import { passThroughIconSanitizer } from "../../../__tests__/helpers/passThroughIconSanitizer";
 
 /**
- * No canvas: the service reads its snapshot through `LabelSnapshotPort` and
+ * No canvas: the service reads the story graph through `StoryGraphPort` and
  * has a rename applied through `LabelRenamePort`, so one in-memory story
  * stands in for the canvas behind both ports (ADR TST-2, TST-5).
  * `IconDictionaryService` is real because turning artwork into a
  * `data:image/svg+xml,` URL depends on its ""-on-miss contract. The
- * projection's rules are pinned in the domain spec; one case each here shows
- * the service asks it.
+ * projection's rules and which elements carry a label in the label
+ * dictionary are pinned in the domain specs; one case each here shows the
+ * service asks them.
  */
 
 /** The style-sheet port is irrelevant here; icons are only ever read back. */
@@ -25,18 +30,18 @@ class NoopStyleSheetPort implements IconStyleSheetPort {
 }
 
 /**
- * The labels of a story, which a rename changes as the canvas would: every
- * change of one call lands together, and an unknown element id changes
- * nothing.
+ * The elements of a story, whose labels a rename changes as the canvas
+ * would: every change of one call lands together, and an unknown element id
+ * changes nothing.
  */
-class InMemoryLabels implements LabelSnapshotPort, LabelRenamePort {
+class InMemoryStory implements StoryGraphPort, LabelRenamePort {
     /** One entry per rename the service had applied, i.e. per undo step. */
     readonly renames: (readonly LabelChange[])[] = [];
 
-    constructor(private elements: readonly LabeledElement[]) {}
+    constructor(private elements: readonly StoryGraphElement[]) {}
 
-    labeledElements(): readonly LabeledElement[] {
-        return this.elements;
+    storyGraph(): StoryGraph {
+        return { backgroundId: "root", elements: this.elements };
     }
 
     rename(changes: readonly LabelChange[]): void {
@@ -56,33 +61,52 @@ class InMemoryLabels implements LabelSnapshotPort, LabelRenamePort {
         this.renames.push(changes);
     }
 
-    /** Stands in for the user editing labels between two reads. */
-    replace(elements: readonly LabeledElement[]): void {
+    /** Stands in for the user editing the story between two reads. */
+    replace(elements: readonly StoryGraphElement[]): void {
         this.elements = elements;
     }
 }
 
-const activity = (id: string, label?: string): LabeledElement => ({
+const activity = (id: string, label?: string): StoryGraphElement => ({
     id,
-    category: "activity",
+    type: "domainStory:activity",
     label,
+    containerId: "root",
+    stackIndex: 0,
+    sourceId: "actor",
+    targetId: "work",
 });
 const workObject = (
     id: string,
     iconName: string,
     label?: string,
-): LabeledElement => ({ id, category: "workObject", label, iconName });
+): StoryGraphElement => ({
+    id,
+    type: `domainStory:workObject${iconName}`,
+    label,
+    containerId: "root",
+    stackIndex: 0,
+    bounds: { x: 0, y: 0, width: 50, height: 50 },
+});
+const actor = (id: string, label?: string): StoryGraphElement => ({
+    id,
+    type: "domainStory:actorPerson",
+    label,
+    containerId: "root",
+    stackIndex: 0,
+    bounds: { x: 0, y: 0, width: 50, height: 50 },
+});
 
-function makeSut(elements: readonly LabeledElement[]) {
+function makeSut(elements: readonly StoryGraphElement[]) {
     const iconDictionaryService = new IconDictionaryService(
         new NoopStyleSheetPort(),
         passThroughIconSanitizer,
     );
-    const labels = new InMemoryLabels(elements);
+    const story = new InMemoryStory(elements);
     const service = new LabelDictionaryService(
-        labels,
+        story,
         iconDictionaryService,
-        labels,
+        story,
     );
     const artwork = (iconName: string, source: string) =>
         iconDictionaryService.upsertIconForType(
@@ -91,13 +115,14 @@ function makeSut(elements: readonly LabeledElement[]) {
             source,
         );
 
-    return { service, artwork, labels };
+    return { service, artwork, story };
 }
 
 describe("LabelDictionaryService", () => {
     describe("getLabelDictionary", () => {
         it("lists each distinct label once per category, sorted for reading, without empty or missing labels", () => {
             const { service, artwork } = makeSut([
+                actor("p1", "Alice"),
                 activity("a1", "send"),
                 activity("a2", "send"),
                 activity("a3", "Banana"),
@@ -200,13 +225,13 @@ describe("LabelDictionaryService", () => {
         });
 
         it("reads the labels anew on every call, so a changed label shows up", () => {
-            const { service, labels } = makeSut([
+            const { service, story } = makeSut([
                 activity("a1", "send"),
                 workObject("w1", "Missing", "invoice"),
             ]);
             service.getLabelDictionary();
 
-            labels.replace([
+            story.replace([
                 activity("a1", "receive"),
                 workObject("w1", "Missing", "receipt"),
             ]);
@@ -253,12 +278,12 @@ describe("LabelDictionaryService", () => {
         });
 
         it("reads the labels anew on every call, so a new label is suggested and a removed one is not", () => {
-            const { service, labels } = makeSut([
+            const { service, story } = makeSut([
                 workObject("w1", "Doc", "receipt"),
             ]);
             service.workObjectLabels();
 
-            labels.replace([workObject("w2", "Doc", "invoice")]);
+            story.replace([workObject("w2", "Doc", "invoice")]);
 
             expect(service.workObjectLabels()).toEqual(["invoice"]);
         });
@@ -266,7 +291,7 @@ describe("LabelDictionaryService", () => {
 
     describe("renameLabels", () => {
         it("applies the new labels, so the label dictionary shows them", () => {
-            const { service, labels } = makeSut([
+            const { service, story } = makeSut([
                 activity("a", "send"),
                 workObject("w", "Missing", "invoice"),
             ]);
@@ -284,14 +309,14 @@ describe("LabelDictionaryService", () => {
                 activities: [{ name: "post", originalName: "post" }],
                 workObjects: [{ name: "bill", originalName: "bill" }],
             });
-            expect(labels.renames).toHaveLength(1);
+            expect(story.renames).toHaveLength(1);
         });
 
         it("resolves each rename against the labels as they are now", () => {
-            const { service, labels } = makeSut([activity("a", "send")]);
+            const { service, story } = makeSut([activity("a", "send")]);
             service.getLabelDictionary();
 
-            labels.replace([activity("b", "send")]);
+            story.replace([activity("b", "send")]);
 
             expect(
                 service.renameLabels([
@@ -302,11 +327,13 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toEqual(["b"]);
-            expect(labels.labeledElements()).toEqual([activity("b", "post")]);
+            expect(story.storyGraph().elements).toEqual([
+                activity("b", "post"),
+            ]);
         });
 
         it("resolves swaps and category-specific mappings against one snapshot, as one rename", () => {
-            const { service, labels } = makeSut([
+            const { service, story } = makeSut([
                 activity("a", "send"),
                 activity("b", "receive"),
                 workObject("w", "Doc", "send"),
@@ -331,12 +358,12 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toEqual(["a", "b", "w"]);
-            expect(labels.labeledElements()).toEqual([
+            expect(story.storyGraph().elements).toEqual([
                 activity("a", "receive"),
                 activity("b", "send"),
                 workObject("w", "Doc", "stored"),
             ]);
-            expect(labels.renames).toHaveLength(1);
+            expect(story.renames).toHaveLength(1);
         });
 
         it("returns the renamed element ids in the order of the story, not of the batch", () => {
@@ -362,7 +389,7 @@ describe("LabelDictionaryService", () => {
         });
 
         it("applies one rename per batch", () => {
-            const { service, labels } = makeSut([activity("a", "send")]);
+            const { service, story } = makeSut([activity("a", "send")]);
 
             service.renameLabels([
                 { category: "activity", originalName: "send", name: "post" },
@@ -371,14 +398,14 @@ describe("LabelDictionaryService", () => {
                 { category: "activity", originalName: "post", name: "mail" },
             ]);
 
-            expect(labels.renames).toEqual([
+            expect(story.renames).toEqual([
                 [{ elementId: "a", label: "post" }],
                 [{ elementId: "a", label: "mail" }],
             ]);
         });
 
         it("rejects conflicting replacements before any label changes", () => {
-            const { service, labels } = makeSut([activity("a", "send")]);
+            const { service, story } = makeSut([activity("a", "send")]);
 
             expect(() =>
                 service.renameLabels([
@@ -396,12 +423,14 @@ describe("LabelDictionaryService", () => {
             ).toThrow(
                 new Error("Conflicting replacements for activity label send"),
             );
-            expect(labels.renames).toEqual([]);
-            expect(labels.labeledElements()).toEqual([activity("a", "send")]);
+            expect(story.renames).toEqual([]);
+            expect(story.storyGraph().elements).toEqual([
+                activity("a", "send"),
+            ]);
         });
 
         it("rejects an unknown category before any label changes", () => {
-            const { service, labels } = makeSut([activity("a", "send")]);
+            const { service, story } = makeSut([activity("a", "send")]);
 
             expect(() =>
                 service.renameLabels([
@@ -412,12 +441,14 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toThrow(new TypeError("Unknown label category: actor"));
-            expect(labels.renames).toEqual([]);
-            expect(labels.labeledElements()).toEqual([activity("a", "send")]);
+            expect(story.renames).toEqual([]);
+            expect(story.storyGraph().elements).toEqual([
+                activity("a", "send"),
+            ]);
         });
 
         it("applies no rename for unchanged or unmatched entries", () => {
-            const { service, labels } = makeSut([activity("a", "send")]);
+            const { service, story } = makeSut([activity("a", "send")]);
 
             expect(
                 service.renameLabels([
@@ -433,11 +464,11 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toEqual([]);
-            expect(labels.renames).toEqual([]);
+            expect(story.renames).toEqual([]);
         });
 
         it('never reaches an activity or a work object without a label when renaming "undefined"', () => {
-            const { service, labels } = makeSut([
+            const { service, story } = makeSut([
                 activity("a", undefined),
                 workObject("w", "Doc", undefined),
             ]);
@@ -456,12 +487,12 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toEqual([]);
-            expect(labels.renames).toEqual([]);
+            expect(story.renames).toEqual([]);
         });
 
         it('never reaches an element whose label is null when renaming "null"', () => {
             // An untyped host can leave null where the type says a string.
-            const { service, labels } = makeSut([
+            const { service, story } = makeSut([
                 activity("a", null as unknown as string),
             ]);
 
@@ -474,11 +505,11 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toEqual([]);
-            expect(labels.renames).toEqual([]);
+            expect(story.renames).toEqual([]);
         });
 
         it('renames an element whose label is the text "undefined"', () => {
-            const { service, labels } = makeSut([
+            const { service, story } = makeSut([
                 activity("a", "undefined"),
                 activity("b", undefined),
             ]);
@@ -492,14 +523,14 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toEqual(["a"]);
-            expect(labels.labeledElements()).toEqual([
+            expect(story.storyGraph().elements).toEqual([
                 activity("a", "x"),
                 activity("b", undefined),
             ]);
         });
 
         it("renames an element whose label is empty, but not one without a label", () => {
-            const { service, labels } = makeSut([
+            const { service, story } = makeSut([
                 workObject("w", "Doc", ""),
                 workObject("u", "Doc", undefined),
             ]);
@@ -513,7 +544,7 @@ describe("LabelDictionaryService", () => {
                     },
                 ]),
             ).toEqual(["w"]);
-            expect(labels.labeledElements()).toEqual([
+            expect(story.storyGraph().elements).toEqual([
                 workObject("w", "Doc", "invoice"),
                 workObject("u", "Doc", undefined),
             ]);
