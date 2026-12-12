@@ -414,11 +414,16 @@ must work with negative coordinates.
   spec moved into the domain as `egnParser.spec.ts`, because the parser
   moved there ([DOC-1](#doc-1)); 2026-12-11 each field of the public `Scope`
   type admits any string besides the enum members, because the type should
-  state what an import can hand back
+  state what an import can hand back; 2026-12-12 a saved waypoint is the
+  point as the canvas holds it, so an imported point keeps its field order
+  while diagram-js moves it in place, not only until the first edit, because
+  the export now projects position, size, group, ends and waypoints from the
+  canvas into a copy of the live record instead of reading what each command
+  had copied into it ([DOC-3](#doc-3))
 - Enforced by: `unknownFields.spec.ts`, `storyDocument.spec.ts`,
-  `waypoint.spec.ts`, `importRepair.spec.ts`, `egnParser.spec.ts` and
-  `scope.spec.ts` (domain), `UnknownFieldsRoundTrip.browser.spec.ts`,
-  `ImportAcceptance.browser.spec.ts`, and law L6 of the conformance kit in
+  `waypoint.spec.ts`, `savedElementRecord.spec.ts`, `importRepair.spec.ts`,
+  `egnParser.spec.ts` and `scope.spec.ts` (domain),
+  `UnknownFieldsRoundTrip.browser.spec.ts`, `ImportAcceptance.browser.spec.ts`, and law L6 of the conformance kit in
   `CollaborativeConformance.browser.spec.ts`
 
 **Context.** The parser kept unknown fields on elements, apart from the keys
@@ -456,9 +461,12 @@ ignores the rest.
 - On the envelope, on `domainStory`, on `scope` and on `iconSet`,
   `EgonClient.export()` writes the known fields first and the unknown ones
   after them. An element record keeps the field order it was imported with,
-  and a field the editor adds later comes last. A waypoint keeps its
-  imported field order until an edit writes its record anew; then its known
-  fields come first. The text of the collaborative client does not keep any
+  and a field the editor adds later comes last. A saved waypoint is the
+  point as the canvas holds it, `original` and unknown fields included, in
+  its own field order: an imported point keeps that order while diagram-js
+  moves it in place. A point that a layout lays out anew carries no unknown
+  fields: only `x`, `y` and, where diagram-js docks it at an element,
+  `original`. The text of the collaborative client does not keep any
   imported order: it writes every level in the canonical order of
   [DOC-5](#doc-5), the known fields in a fixed order and the unknown ones
   sorted after them.
@@ -492,9 +500,9 @@ ignores the rest.
   with its own fields. A pasted copy gets a new id and none of the unknown
   fields of its original, because the original stays; the copy carries only
   what the editor knows, such as its label and color.
-- A waypoint keeps its unknown fields while diagram-js moves it, because
-  diagram-js moves a point in place, and when the direction of its activity
-  is reversed, because that reuses the points. A layout that replaces the
+- A waypoint keeps its unknown fields and its field order while diagram-js
+  moves it, because diagram-js moves a point in place, and when the direction
+  of its activity is reversed, because that reuses the points. A layout that replaces the
   route of a connection replaces its points, and the new points carry none.
   An undo restores the old points and their fields.
 - The parser and the export need a pass-through for each level, and specs
