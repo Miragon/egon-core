@@ -655,7 +655,9 @@ change the public surface.
   which members a removal keeps; `DomainStoryUpdater` applies its decisions,
   and the hint flags between it and a second interceptor are gone;
   architecture rule U keeps it the only infrastructure file that moves an
-  element between containers
+  element between containers; 2026-12-12 the label dictionary service reads
+  its snapshot from the `StoryGraph` instead of a port of its own, so one
+  snapshot of the domain story serves it
 - Enforced by: architecture rule M (the rule that an activity is numbered
   when it starts at an actor is written once); architecture rule U (only
   `DomainStoryUpdater` calls `moveShape`, `moveConnection` or
@@ -708,8 +710,9 @@ functions to objects that protect an invariant.
   output of the domain, and undefined only means a field the element record
   leaves out.
 - **The label-dictionary projection** (`labelDictionaryOf`,
-  `workObjectLabels`, `resolveRename`) gets a snapshot of the labeled
-  activities and work objects through `LabelSnapshotPort`. It decides which
+  `workObjectLabels`, `resolveRename`) gets the labeled activities and work
+  objects that `labeledElementsOf` picks from the `StoryGraph`, which the
+  label dictionary service reads through `StoryGraphPort`. It decides which
   labels the label dictionary lists, in which order, and which elements a
   rename changes, by element id. The label dictionary service adds the
   artwork and hands the changes to `LabelRenamePort`, whose adapter applies
