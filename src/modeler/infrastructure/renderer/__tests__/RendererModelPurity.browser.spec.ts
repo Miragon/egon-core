@@ -260,7 +260,7 @@ describe("renderer model purity (browser)", () => {
             );
             const model = (
                 services.elementRegistry().get(NUDGED_ACTIVITY) as Connection
-            ).businessObject.waypoints;
+            ).waypoints;
 
             const line = drawnLine(diagram.container, NUDGED_ACTIVITY);
             const start = line.getPointAtLength(0);
@@ -280,7 +280,7 @@ describe("renderer model purity (browser)", () => {
             );
             const model = (
                 services.elementRegistry().get(UNNUDGED_ACTIVITY) as Connection
-            ).businessObject.waypoints;
+            ).waypoints;
 
             // Control: the start sits above `source.y + 60`, so nothing is nudged.
             const start = drawnLine(
@@ -306,7 +306,7 @@ describe("renderer model purity (browser)", () => {
             );
             const model = (
                 services.elementRegistry().get(NUDGED_ACTIVITY) as Connection
-            ).businessObject.waypoints;
+            ).waypoints;
 
             const start = drawnLine(
                 diagram.container,

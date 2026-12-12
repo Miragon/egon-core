@@ -5,6 +5,7 @@ import {
     createTestModeler,
     type TestModeler,
 } from "../../../../__tests__/helpers/createTestModeler";
+import { savedRecord } from "../../../../__tests__/helpers/savedRecord";
 import {
     addActor,
     addAnnotation,
@@ -179,6 +180,27 @@ describe("element records (browser)", () => {
             width: group.width,
             height: group.height,
         });
+    });
+
+    it("saves a new group's position and size after the fields of its live record, in the order of a story document", () => {
+        modeler = createTestModeler();
+        const group = addGroup(modeler, { point: { x: 500, y: 400 } });
+        modeler.modeling.resizeShape(group, {
+            x: group.x,
+            y: group.y,
+            width: 320,
+            height: 240,
+        });
+
+        expect(Object.keys(savedRecord(modeler, group.id))).toEqual([
+            "type",
+            "name",
+            "id",
+            "x",
+            "y",
+            "width",
+            "height",
+        ]);
     });
 
     it("names no group for an element on the background, whatever its live record says", () => {

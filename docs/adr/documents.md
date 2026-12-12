@@ -335,7 +335,10 @@ save.
   after it cleared the live canvas cancels a pending export only when its
   last fallback replaces the editor session ([ARC-8](architecture.md#arc-8));
   2026-12-10 the context no longer names a dirty mark of the core, because
-  the core keeps none ([API-6](public-api.md#api-6))
+  the core keeps none ([API-6](public-api.md#api-6)); 2026-12-12 the export
+  takes position, size, group, ends and waypoints from the canvas alone,
+  because no command copies them into the element record any more
+  ([ARC-4](architecture.md#arc-4))
 
 **Context.** Hosts save on `story.changed`. An export that writes to the
 model or aligns it would fire that event again and therefore cause a loop. A visual export
@@ -344,8 +347,10 @@ must work with negative coordinates.
 
 **Decision.**
 
-- `export()` builds a new v4 document from the live session. It copies
-  geometry such as annotation size and never writes it back. It includes the
+- `export()` builds a new v4 document from the live session. It takes where
+  each element lies, its size, its group and a connection's ends and
+  waypoints from the canvas into a copy of the element record, and never
+  writes them back. It includes the
   icon assets used by live elements, even after they left the selection
   ([ICO-4](icons.md#ico-4)). It creates no history, CSS, or events.
 - `exportSVG()` captures the current EGN document, rebuilds it in an isolated
@@ -419,12 +424,17 @@ must work with negative coordinates.
   while diagram-js moves it in place, not only until the first edit, because
   the export now projects position, size, group, ends and waypoints from the
   canvas into a copy of the live record instead of reading what each command
-  had copied into it ([DOC-3](#doc-3))
+  had copied into it ([DOC-3](#doc-3)); 2026-12-12 the record of an element
+  the editor created gets its position, size, group, ends and waypoints
+  after its other fields, and a group its size as `width`, `height`, because
+  no command writes them into the live record any more
+  ([ARC-4](architecture.md#arc-4))
 - Enforced by: `unknownFields.spec.ts`, `storyDocument.spec.ts`,
-  `waypoint.spec.ts`, `savedElementRecord.spec.ts`, `importRepair.spec.ts`,
-  `egnParser.spec.ts` and `scope.spec.ts` (domain),
-  `UnknownFieldsRoundTrip.browser.spec.ts`, `ImportAcceptance.browser.spec.ts`, and law L6 of the conformance kit in
-  `CollaborativeConformance.browser.spec.ts`
+  `savedElementRecord.spec.ts`, `importRepair.spec.ts`, `egnParser.spec.ts`
+  and `scope.spec.ts` (domain), `UnknownFieldsRoundTrip.browser.spec.ts`,
+  `ImportAcceptance.browser.spec.ts`,
+  `DiagramJsElementRecords.browser.spec.ts`, and law L6 of the conformance
+  kit in `CollaborativeConformance.browser.spec.ts`
 
 **Context.** The parser kept unknown fields on elements, apart from the keys
 that import repair strips, but rebuilt the envelope, `domainStory`, `scope`,
@@ -461,7 +471,10 @@ ignores the rest.
 - On the envelope, on `domainStory`, on `scope` and on `iconSet`,
   `EgonClient.export()` writes the known fields first and the unknown ones
   after them. An element record keeps the field order it was imported with,
-  and a field the editor adds later comes last. A saved waypoint is the
+  and a field the editor adds later comes last. The export takes position,
+  size, group, ends and waypoints from the canvas: they keep their place in
+  a record that has them, and the record of an element the editor created
+  gets them after all its other fields. A saved waypoint is the
   point as the canvas holds it, `original` and unknown fields included, in
   its own field order: an imported point keeps that order while diagram-js
   moves it in place. A point that a layout lays out anew carries no unknown

@@ -8,7 +8,7 @@ import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type CopyPaste from "diagram-js/lib/features/copy-paste/CopyPaste";
 import type Dragging from "diagram-js/lib/features/dragging/Dragging";
 import type Selection from "diagram-js/lib/features/selection/Selection";
-import type { Element } from "diagram-js/lib/model/Types";
+import type { Connection, Element, Shape } from "diagram-js/lib/model/Types";
 
 import { aStory } from "../../../__tests__/builders/aStory";
 import { canvasEvent } from "../../../__tests__/helpers/canvasEvent";
@@ -24,6 +24,7 @@ import { expectUndoRedoSymmetry } from "../../../__tests__/helpers/undoRedoSymme
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import { ElementTypes } from "../../../story/domain/elementTypes";
 import type { ColorPickerProvider } from "../../service/ColorPickerProvider";
+import type { DomainStoryModeling } from "../modeling/DomainStoryModeling";
 
 /**
  * Undo and redo replay a user action exactly as the exported story document
@@ -35,6 +36,11 @@ import type { ColorPickerProvider } from "../../service/ColorPickerProvider";
  * host exports when the command stack reports the change. The user actions
  * that write the sequence number of an unnumbered activity run once more on
  * one without a `number` field, as older story documents have it.
+ *
+ * The user actions that change only where elements lie, their size, their
+ * group or a connection's ends and points run too: the export projects
+ * those from the canvas (ADR DOC-3), so no command writes them into an
+ * element record.
  *
  * Browser tier (ADR TST-2): every case imports a story into a real canvas
  * and acts on it through diagram-js commands.
@@ -409,6 +415,131 @@ describe("undo and redo replay a user action on the exported story", () => {
                 "invoice",
                 "receipt",
             ]);
+        });
+    });
+
+    describe("moving, resizing and reconnecting", () => {
+        function modeling(): DomainStoryModeling {
+            return get<DomainStoryModeling>("modeling");
+        }
+
+        function shape(id: string): Shape {
+            return element(id) as Shape;
+        }
+
+        function connection(id: string): Connection {
+            return element(id) as Connection;
+        }
+
+        function saved(
+            document: DomainStoryDocument,
+            id: string,
+        ): Record<string, unknown> {
+            return records(document).find((record) => record["id"] === id)!;
+        }
+
+        function centreOf(id: string): { x: number; y: number } {
+            const { x, y, width, height } = shape(id);
+            return { x: x + width / 2, y: y + height / 2 };
+        }
+
+        it("moving an actor, which its activities follow", async () => {
+            await showBillingStory();
+            const { x, y } = shape("bob");
+
+            const { afterAction } = await symmetry(() =>
+                modeling().moveElements([shape("bob")], { x: 40, y: 150 }),
+            );
+
+            expect(saved(afterAction, "bob")).toMatchObject({
+                x: x + 40,
+                y: y + 150,
+            });
+        });
+
+        it("moving an element into a group", async () => {
+            await showBillingStory();
+
+            const { before, afterAction } = await symmetry(() =>
+                modeling().moveElements(
+                    [shape("receipt")],
+                    { x: 0, y: 0 },
+                    shape("billing"),
+                ),
+            );
+
+            expect(saved(before, "receipt")).not.toHaveProperty("parent");
+            expect(saved(afterAction, "receipt")).toHaveProperty(
+                "parent",
+                "billing",
+            );
+        });
+
+        it("moving a member out of its group", async () => {
+            await showBillingStory();
+            const root = get<Canvas>("canvas").getRootElement() as Shape;
+
+            const { before, afterAction } = await symmetry(() =>
+                modeling().moveElements(
+                    [shape("alice")],
+                    { x: 0, y: 500 },
+                    root,
+                ),
+            );
+
+            expect(saved(before, "alice")).toHaveProperty("parent", "billing");
+            expect(saved(afterAction, "alice")).not.toHaveProperty("parent");
+        });
+
+        it.each([
+            {
+                what: "a group, which takes in what it grows over",
+                id: "billing",
+            },
+            { what: "an annotation", id: "note" },
+        ])("resizing $what", async ({ id }) => {
+            await showBillingStory();
+            const { x, y, width, height } = shape(id);
+            const grown = { x, y, width: width + 400, height: height + 60 };
+
+            const { afterAction } = await symmetry(() =>
+                modeling().resizeShape(shape(id), grown),
+            );
+
+            expect(saved(afterAction, id)).toMatchObject(grown);
+        });
+
+        it("reconnecting the end of an activity", async () => {
+            await showBillingStory();
+
+            const { afterAction } = await symmetry(() =>
+                modeling().reconnectEnd(
+                    connection("files"),
+                    shape("invoice"),
+                    centreOf("invoice"),
+                ),
+            );
+
+            expect(saved(afterAction, "files")).toMatchObject({
+                source: "bob",
+                target: "invoice",
+            });
+        });
+
+        it("moving the points of an activity", async () => {
+            await showBillingStory();
+            const [start, end] = connection("goes").waypoints;
+            const bent = [
+                { x: start.x, y: start.y },
+                { x: 550, y: 250 },
+                { x: end.x, y: end.y },
+            ];
+
+            const { afterAction } = await symmetry(() =>
+                modeling().updateWaypoints(connection("goes"), bent),
+            );
+
+            expect(saved(afterAction, "goes")["waypoints"]).toEqual(bent);
         });
     });
 

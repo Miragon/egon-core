@@ -1,4 +1,4 @@
-import type { ElementRecord } from "./elementRecord";
+import type { ElementRecord, LiveElementRecord } from "./elementRecord";
 import {
     isActivity,
     isAnnotation,
@@ -50,7 +50,7 @@ function isDrawnConnection(drawn: DrawnElement): drawn is DrawnConnection {
  * record names.
  */
 export function savedElementRecord(
-    record: ElementRecord,
+    record: LiveElementRecord,
     drawn: DrawnElement,
 ): ElementRecord {
     const saved: Record<string, unknown> = { ...record };

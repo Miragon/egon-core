@@ -3,17 +3,14 @@ import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import EventBus from "diagram-js/lib/core/EventBus";
 import CroppingConnectionDocking from "diagram-js/lib/layout/CroppingConnectionDocking";
 import { Point } from "diagram-js/lib/util/Types";
-import { assign, pick } from "min-dash";
 import { Connection, Element, Shape } from "diagram-js/lib/model/Types";
 import { isConnection } from "diagram-js/lib/util/ModelUtil";
-import { isGroup } from "../../../story/domain/elementPredicates";
 import {
     GroupTree,
     type MembershipChange,
 } from "../../../story/domain/groupTree";
 import { placedStoryOf } from "../../../story/domain/placedStory";
 import type { StoryGraphPort } from "../../../story/domain/ports/StoryGraphPort";
-import { LiveWaypoint, waypointRecord } from "../../../story/domain/waypoint";
 import { DomainStoryModeling } from "../modeling/DomainStoryModeling";
 
 const NO_MOVE: Point = { x: 0, y: 0 };
@@ -122,7 +119,6 @@ export class DomainStoryUpdater extends CommandInterceptor {
             );
         });
 
-        // Order matters: cropping must run before updateElement.
         this.executed(
             ["connection.layout", "connection.create"],
             this.cropConnection(),
@@ -131,66 +127,6 @@ export class DomainStoryUpdater extends CommandInterceptor {
         this.reverted(["connection.layout"], function (e) {
             delete e.context.cropped;
         });
-
-        const SHAPE_COMMANDS = [
-            "shape.create",
-            "shape.move",
-            "shape.delete",
-            "shape.resize",
-        ];
-
-        this.executed(SHAPE_COMMANDS, this.updateElement());
-
-        this.reverted(SHAPE_COMMANDS, this.updateElement());
-
-        this.executed(
-            [
-                "connection.create",
-                "connection.reconnect",
-                "connection.updateWaypoints",
-                "connection.delete",
-                "connection.layout",
-                "connection.move",
-            ],
-            this.updateConnection(),
-        );
-
-        this.reverted(
-            [
-                "connection.create",
-                "connection.reconnect",
-                "connection.updateWaypoints",
-                "connection.delete",
-                "connection.layout",
-                "connection.move",
-            ],
-            this.updateConnection(),
-        );
-    }
-
-    private updateElement(): (event: any) => void {
-        return (event: any) => {
-            const context = event.context,
-                shape: Shape = context.shape;
-
-            if (!shape) {
-                return;
-            }
-            const businessObject = shape.businessObject;
-            assign(businessObject, pick(shape, ["x", "y"]));
-
-            if (isGroup(shape)) {
-                assign(businessObject, pick(shape, ["height", "width"]));
-            }
-            // Clear on leaving a group, or the export names a stale group.
-            if (shape.parent && isGroup(shape.parent)) {
-                assign(businessObject, {
-                    parent: shape.parent.id,
-                });
-            } else {
-                delete businessObject.parent;
-            }
-        };
     }
 
     private land(
@@ -252,30 +188,6 @@ export class DomainStoryUpdater extends CommandInterceptor {
         return new GroupTree(placedStoryOf(this.storyGraph.storyGraph()));
     }
 
-    private updateConnection(): (event: any) => void {
-        return (event: any) => {
-            const context = event.context,
-                connection: Connection = context.connection,
-                businessObject = connection.businessObject;
-
-            // Read the ends off the connection: by `executed`/`reverted` the
-            // reconnect has already written them there.
-            const source = connection.source,
-                target = connection.target;
-
-            assign(businessObject, {
-                waypoints: this.copyWaypoints(connection),
-            });
-
-            if (source) {
-                businessObject.source = source.id;
-            }
-            if (target) {
-                businessObject.target = target.id;
-            }
-        };
-    }
-
     private cropConnection(): (event: any) => void {
         return (event: any) => {
             const context = event.context,
@@ -292,16 +204,5 @@ export class DomainStoryUpdater extends CommandInterceptor {
                 context.cropped = true;
             }
         };
-    }
-
-    /**
-     * diagram-js moves a point in place and replaces only the points a layout
-     * recomputes, so an imported point keeps its unknown fields until its
-     * route changes, and an undo restores them (ADR DOC-4).
-     */
-    private copyWaypoints(connection: Connection): Record<string, unknown>[] {
-        return connection.waypoints.map((point) =>
-            waypointRecord(point as unknown as LiveWaypoint),
-        );
     }
 }

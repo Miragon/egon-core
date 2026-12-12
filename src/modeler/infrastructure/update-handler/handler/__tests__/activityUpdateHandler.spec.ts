@@ -446,10 +446,7 @@ function directionActivity(
         startsAt === "actor" ? [actor, workObject] : [workObject, actor];
     const businessObject = {
         id: "activity_1",
-        source: source.id,
-        target: target.id,
         number: startsAt === "actor" ? 1 : null,
-        waypoints,
     };
 
     return {
@@ -499,7 +496,7 @@ describe("ActivityDirectionChangedHandler", () => {
             ],
         },
     ])(
-        "keeps complete persisted geometry synchronized through execute → undo → redo → undo ($name)",
+        "keeps the canvas geometry in step through execute → undo → redo → undo ($name)",
         ({ waypoints }) => {
             const element = directionActivity(waypoints);
             const handler = makeDirectionSut(element);
@@ -513,52 +510,24 @@ describe("ActivityDirectionChangedHandler", () => {
 
             expect(element.source?.id).toBe("work_object_1");
             expect(element.target?.id).toBe("actor_1");
-            expect(element.businessObject.source).toBe("work_object_1");
-            expect(element.businessObject.target).toBe("actor_1");
             expect(element.waypoints).toEqual([...originalGeometry].reverse());
-            expect(element.businessObject.waypoints).toEqual(
-                [...originalGeometry].reverse(),
-            );
             expect(element.waypoints).not.toBe(originalArray);
-            expect(element.businessObject.waypoints).not.toBe(
-                element.waypoints,
-            );
             // The undo snapshot must survive reversal unmutated.
             expect(originalArray).toEqual(originalGeometry);
             expect(originalArray).toEqual(originalPoints);
-            const liveWaypoints = element.waypoints as TestWaypoint[];
-            const persistedWaypoints = element.businessObject
-                .waypoints as TestWaypoint[];
-            liveWaypoints.forEach((point, index) => {
-                expect(persistedWaypoints[index]).not.toBe(point);
-                if (point.original) {
-                    expect(persistedWaypoints[index].original).not.toBe(
-                        point.original,
-                    );
-                }
-            });
 
             handler.revert!(context);
             expect(element.source?.id).toBe("actor_1");
             expect(element.target?.id).toBe("work_object_1");
-            expect(element.businessObject.source).toBe("actor_1");
-            expect(element.businessObject.target).toBe("work_object_1");
             expect(element.waypoints).toEqual(originalGeometry);
-            expect(element.businessObject.waypoints).toEqual(originalGeometry);
-            expect(element.businessObject.waypoints).not.toBe(
-                element.waypoints,
-            );
 
             handler.execute!(context);
             expect(element.waypoints).toEqual([...originalGeometry].reverse());
-            expect(element.businessObject.waypoints).toEqual(
-                [...originalGeometry].reverse(),
-            );
 
             handler.revert!(context);
             expect(element.source?.id).toBe("actor_1");
             expect(element.target?.id).toBe("work_object_1");
-            expect(element.businessObject.waypoints).toEqual(originalGeometry);
+            expect(element.waypoints).toEqual(originalGeometry);
         },
     );
 
@@ -581,11 +550,7 @@ describe("ActivityDirectionChangedHandler", () => {
 
         expect(element.source?.id).toBe("actor_1");
         expect(element.target?.id).toBe("work_object_1");
-        expect(element.businessObject.source).toBe("actor_1");
-        expect(element.businessObject.target).toBe("work_object_1");
         expect(element.waypoints).toEqual(expected);
-        expect(element.businessObject.waypoints).toEqual(expected);
-        expect(element.businessObject.waypoints).not.toBe(element.waypoints);
     });
 
     it.each([

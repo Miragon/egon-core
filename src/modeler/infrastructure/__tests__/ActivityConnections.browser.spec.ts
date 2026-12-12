@@ -9,6 +9,7 @@ import {
     type TestModeler,
 } from "../../../__tests__/helpers/createTestModeler";
 import { canvasEvent } from "../../../__tests__/helpers/canvasEvent";
+import { savedRecord } from "../../../__tests__/helpers/savedRecord";
 import {
     addActor,
     addAnnotation,
@@ -48,7 +49,7 @@ describe("activity connections (browser)", () => {
     }
 
     describe("connection.create", () => {
-        it("types an actor→work object edge as an activity and mirrors the endpoint ids", () => {
+        it("types an actor→work object edge as an activity and saves the ids of its ends", () => {
             modeler = createTestModeler();
             const { actor, workObject } = addHorizontalPair(modeler);
 
@@ -65,9 +66,11 @@ describe("activity connections (browser)", () => {
 
             expect(activity["type"]).toBe(ElementTypes.ACTIVITY);
             expect(activity.businessObject.type).toBe(ElementTypes.ACTIVITY);
-            // Ids, not element references: the exporter reads only these.
-            expect(activity.businessObject.source).toBe(actor.id);
-            expect(activity.businessObject.target).toBe(workObject.id);
+            // Ids, not element references, as a story document names them.
+            expect(savedRecord(modeler, activity.id)).toMatchObject({
+                source: actor.id,
+                target: workObject.id,
+            });
             expect(actor.outgoing).toContain(activity);
             expect(workObject.incoming).toContain(activity);
             // Keyed on the diagram-js *factory* type, as in ModelingCommands.
@@ -99,8 +102,10 @@ describe("activity connections (browser)", () => {
             )!;
 
             expect(connection["type"]).toBe(ElementTypes.CONNECTION);
-            expect(connection.businessObject.source).toBe(workObject.id);
-            expect(connection.businessObject.target).toBe(annotation.id);
+            expect(savedRecord(modeler, connection.id)).toMatchObject({
+                source: workObject.id,
+                target: annotation.id,
+            });
         });
 
         it("refuses an actor→actor edge at the rule layer", () => {
@@ -264,10 +269,12 @@ describe("activity connections (browser)", () => {
 
             expect(annotationLink.source).toBe(group);
             expect(annotationLink.target).toBe(annotation);
-            expect(annotationLink.businessObject.source).toBe(group.id);
+            expect(savedRecord(modeler, annotationLink.id)["source"]).toBe(
+                group.id,
+            );
         });
 
-        it("moves the target and has the businessObject follow; undo restores it", () => {
+        it("moves the target and saves it; undo restores it", () => {
             modeler = createTestModeler();
             const { actor, workObject } = addHorizontalPair(modeler);
             const secondWorkObject = addWorkObject(modeler, {
@@ -281,17 +288,21 @@ describe("activity connections (browser)", () => {
             });
 
             expect(activity.target).toBe(secondWorkObject);
-            expect(activity.businessObject.target).toBe(secondWorkObject.id);
+            expect(savedRecord(modeler, activity.id)["target"]).toBe(
+                secondWorkObject.id,
+            );
             expect(workObject.incoming).toHaveLength(0);
 
             modeler.commandStack.undo();
 
             expect(activity.target).toBe(workObject);
-            expect(activity.businessObject.target).toBe(workObject.id);
+            expect(savedRecord(modeler, activity.id)["target"]).toBe(
+                workObject.id,
+            );
             expect(secondWorkObject.incoming).toHaveLength(0);
         });
 
-        it("moves the source and has the businessObject follow; undo restores it", () => {
+        it("moves the source and saves it; undo restores it", () => {
             modeler = createTestModeler();
             const { actor, workObject } = addHorizontalPair(modeler);
             const secondActor = addActor(modeler, {
@@ -305,12 +316,14 @@ describe("activity connections (browser)", () => {
             });
 
             expect(activity.source).toBe(secondActor);
-            expect(activity.businessObject.source).toBe(secondActor.id);
+            expect(savedRecord(modeler, activity.id)["source"]).toBe(
+                secondActor.id,
+            );
 
             modeler.commandStack.undo();
 
             expect(activity.source).toBe(actor);
-            expect(activity.businessObject.source).toBe(actor.id);
+            expect(savedRecord(modeler, activity.id)["source"]).toBe(actor.id);
         });
     });
 
@@ -338,25 +351,19 @@ describe("activity connections (browser)", () => {
             expect(start.x).toBeLessThan(end.x);
         });
 
-        it("copies the cropped waypoints onto the businessObject", () => {
+        it("saves the cropped waypoints", () => {
             modeler = createTestModeler();
             const { actor, workObject } = addHorizontalPair(modeler);
 
             const activity = connect(modeler, actor, workObject)!;
 
-            // Cloned, not aliased, keeping the `original` anchor for the importer.
-            expect(activity.businessObject.waypoints).not.toBe(
-                activity.waypoints,
-            );
-            expect(activity.businessObject.waypoints).toEqual(
+            // With the `original` anchor, which the import docks the ends by.
+            expect(savedRecord(modeler, activity.id)["waypoints"]).toEqual(
                 croppedWaypoints(activity.waypoints).map((point) => ({
                     x: point.x,
                     y: point.y,
                     original: { ...point.original },
                 })),
-            );
-            expect(activity.businessObject.waypoints[0]).not.toBe(
-                activity.waypoints[0],
             );
         });
 
