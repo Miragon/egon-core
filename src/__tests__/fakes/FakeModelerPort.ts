@@ -14,16 +14,20 @@ import type {
     ImportRepairData,
     ModelerPort,
 } from "../../modeler/domain/ports/ModelerPort";
+import type { ActivityBusinessObject } from "../../story/domain/activityBusinessObject";
 import type { BusinessObject } from "../../story/domain/businessObject";
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
 import { ElementTypes } from "../../story/domain/elementTypes";
+import type {
+    StoryGraph,
+    StoryGraphElement,
+} from "../../story/domain/storyGraph";
 import {
     createReplayStory,
     type ReplayStartOptions,
     type ReplayState,
     type ReplayStory,
 } from "../../story/domain/replay";
-import { linkElements } from "../builders/elementGraph";
 import { InjectedFailures, Subscriptions } from "./Subscriptions";
 
 type FakeModelerEvents = {
@@ -76,6 +80,37 @@ function isConnection(record: BusinessObject): boolean {
         record.type === ElementTypes.ACTIVITY ||
         record.type === ElementTypes.CONNECTION
     );
+}
+
+const FAKE_BACKGROUND_ID = "__implicitroot";
+
+/**
+ * The records as the canvas would hand them to a decision: every element on
+ * the background, stacked in record order. Outlines are left out: the fake's
+ * replay walks connections only.
+ */
+function storyGraphOf(records: readonly MutableRecord[]): StoryGraph {
+    return {
+        backgroundId: FAKE_BACKGROUND_ID,
+        elements: records.map((record, stackIndex): StoryGraphElement => {
+            const element = {
+                id: record.id,
+                type: record.type,
+                label: record.name,
+                containerId: FAKE_BACKGROUND_ID,
+                stackIndex,
+            };
+            if (!isConnection(record)) return element;
+            const activity = record as ActivityBusinessObject;
+            return {
+                ...element,
+                sourceId: activity.source,
+                targetId: activity.target,
+                sequenceNumber: activity.number,
+                allowsParallelActivities: activity.multipleNumberAllowed,
+            };
+        }),
+    };
 }
 
 /**
@@ -270,8 +305,7 @@ export class FakeModelerPort implements ModelerPort {
             if (options.showGroups !== undefined) {
                 this.replayShowsGroups = options.showGroups;
             }
-            const graph = linkElements(this.records());
-            this.replay = createReplayStory(graph.elements, graph.groups);
+            this.replay = createReplayStory(storyGraphOf(this.records()));
             this.replayActive = this.replay.steps.length > 0;
             this.replayStepIndex = this.replayActive ? 0 : null;
         });
