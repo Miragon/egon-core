@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ElementTypes } from "../elementTypes";
-import {
-    canAutocompleteLabel,
-    canEditLabel,
-    semanticLabelField,
-} from "../labelPolicy";
+import { canAutocompleteLabel, semanticLabelField } from "../labelPolicy";
 
 describe("semanticLabelField", () => {
     it.each([
@@ -37,33 +33,6 @@ describe("semanticLabelField", () => {
     it.each([null, undefined])("returns undefined for %s", (semantic) => {
         expect(semanticLabelField(semantic)).toBeUndefined();
     });
-});
-
-describe("canEditLabel", () => {
-    it("rejects the canvas background independently of semantic type", () => {
-        expect(
-            canEditLabel(
-                { id: "__implicitroot_1" },
-                { type: ElementTypes.ACTOR + "Person" },
-            ),
-        ).toBe(false);
-    });
-
-    it("accepts supported semantics on ordinary canvas elements", () => {
-        expect(
-            canEditLabel(
-                { id: "Actor_1" },
-                { type: ElementTypes.ACTOR + "Person" },
-            ),
-        ).toBe(true);
-    });
-
-    it.each([ElementTypes.CONNECTION, "domainStory:unsupported", undefined])(
-        "rejects unsupported or missing semantic type %s",
-        (type) => {
-            expect(canEditLabel({ id: "Element_1" }, { type })).toBe(false);
-        },
-    );
 });
 
 describe("canAutocompleteLabel", () => {

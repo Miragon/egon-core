@@ -1,5 +1,4 @@
 import EventBus from "diagram-js/lib/core/EventBus";
-import { isActivity } from "../../../story/domain/elementPredicates";
 import { html, render } from "diagram-js/lib/ui";
 import PopupMenu from "../../../shared/infrastructure/ui/PopupMenu";
 import CommandStack from "diagram-js/lib/command/CommandStack";
@@ -10,8 +9,7 @@ import {
     shownSequenceNumber,
 } from "../../../story/domain/activitySequence";
 import Canvas from "diagram-js/lib/core/Canvas";
-import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
-import type { Connection, ElementLike } from "diagram-js/lib/model/Types";
+import type { Connection } from "diagram-js/lib/model/Types";
 import type {
     ActivityPopupFocus,
     SuspendedActivityPopup,
@@ -35,12 +33,7 @@ function recordOf(activity: Connection): ActivityRecordFields {
 }
 
 export class DomainStoryPopupService {
-    static $inject: string[] = [
-        "canvas",
-        "eventBus",
-        "commandStack",
-        "elementRegistry",
-    ];
+    static $inject: string[] = ["canvas", "eventBus", "commandStack"];
 
     private popupMount: HTMLElement | null = null;
     private popupElement: HTMLElement | null = null;
@@ -61,11 +54,7 @@ export class DomainStoryPopupService {
         private readonly canvas: Canvas,
         private readonly eventBus: EventBus,
         private readonly commandStack: CommandStack,
-        private readonly elementRegistry: ElementRegistry,
     ) {
-        this.eventBus.on("element.dblclick", (event: any) => {
-            this.openIfActivity(event.element);
-        });
         this.eventBus.on("diagram.destroy", this.destroy);
     }
 
@@ -97,19 +86,16 @@ export class DomainStoryPopupService {
      * The field that had the focus gets it back at once, so no key the user
      * types after a host's view change goes elsewhere.
      */
-    resume({
-        elementId,
-        label,
-        sequenceNumber,
-        allowsParallelActivities,
-        openedWith,
-        focus,
-    }: SuspendedActivityPopup): void {
-        const element = this.elementRegistry.get(elementId);
-        if (!element || !isActivity(element)) {
-            return;
-        }
-        const activity = element as Connection;
+    resume(
+        activity: Connection,
+        {
+            label,
+            sequenceNumber,
+            allowsParallelActivities,
+            openedWith,
+            focus,
+        }: SuspendedActivityPopup,
+    ): void {
         const reopened = reopenInput(
             { label, sequenceNumber, allowsParallelActivities },
             openedWith,
@@ -124,15 +110,6 @@ export class DomainStoryPopupService {
                 ? { field: "label" as const, selection: undefined }
                 : focus;
         this.show(activity, reopened, keptFocus, false);
-    }
-
-    /** Reports whether `element` is an activity, which the popup then edits. */
-    openIfActivity(element: ElementLike): boolean {
-        if (!isActivity(element)) {
-            return false;
-        }
-        this.open(element as Connection);
-        return true;
     }
 
     open(element: Connection) {

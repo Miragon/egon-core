@@ -9,7 +9,6 @@ import {
 } from "diagram-js-direct-editing";
 import ResizeHandles from "diagram-js/lib/features/resize/ResizeHandles";
 import CommandStack from "diagram-js/lib/command/CommandStack";
-import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 
 import { DomainStoryModeling } from "../modeling/DomainStoryModeling";
 import { DomainStoryTextRenderer } from "../text-renderer/DomainStoryTextRenderer";
@@ -19,7 +18,7 @@ import { DomainStoryUpdateLabelHandler } from "./handler/DomainStoryUpdateLabelH
 import { isActor, isWorkObject } from "../../../story/domain/elementPredicates";
 import { getBusinessObject, is } from "../../../shared/infrastructure/util";
 import { createAutocompleteForEdit, getLabel } from "./utils";
-import { canEditLabel } from "../../../story/domain/labelPolicy";
+import { interactionFor } from "../../../story/domain/interactionPolicy";
 import type { SuspendedLabelEditor } from "../../domain/ports/EditorSessionPort";
 import {
     reopenInput,
@@ -46,7 +45,6 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
         "directEditing",
         "resizeHandles",
         "commandStack",
-        "elementRegistry",
     ];
 
     private editedElement: Element | undefined;
@@ -61,7 +59,6 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
         private readonly directEditing: DirectEditing,
         resizeHandles: ResizeHandles,
         commandStack: CommandStack,
-        private readonly elementRegistry: ElementRegistry,
     ) {
         commandStack.registerHandler(
             "element.updateLabel",
@@ -69,14 +66,6 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
         );
 
         this.directEditing.registerProvider(this);
-
-        eventBus.on("element.dblclick", (event: any) => {
-            this.activateDirectEdit(event.element);
-            if (is(event.element, ElementTypes.ACTIVITY)) {
-                // Activities are edited in the numbering popup instead.
-                this.directEditing.complete();
-            }
-        });
 
         eventBus.on(
             [
@@ -110,28 +99,11 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
             this.editedElement = undefined;
             this.openedWith = undefined;
         });
-
-        eventBus.on("create.end", 500, (event: any) => {
-            const element = event.shape,
-                canExecute = event.context.canExecute;
-
-            if (!canExecute) {
-                return;
-            }
-            // A paste (`createElementsBehavior: false`) is already labelled.
-            if (event.context.hints?.createElementsBehavior === false) {
-                return;
-            }
-            if (!is(element, ElementTypes.ACTIVITY)) {
-                // Its `directEditing.activate` listener focuses the editor.
-                this.activateDirectEdit(element);
-            }
-        });
     }
 
     activate(element: Shape): any {
         const semanticObject = getBusinessObject(element);
-        if (!canEditLabel(element, semanticObject)) {
+        if (interactionFor(element, semanticObject) !== "labelEditor") {
             return;
         }
         const text = getLabel(element);
@@ -269,6 +241,11 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
         this.modeling.updateLabel(element, newLabel, newBounds);
     }
 
+    /** Its `directEditing.activate` listener gives the editor the focus. */
+    open(element: Element): void {
+        this.directEditing.activate(element);
+    }
+
     /**
      * Closes the open label editor without committing it and hands back the
      * raw typed text, trailing spaces included, and the selection
@@ -301,18 +278,10 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
      * goes back where it was. An open editor has the focus: diagram-js
      * completes it when the focus leaves.
      */
-    resume({
-        elementId,
-        text,
-        openedWith,
-        selection,
-    }: SuspendedLabelEditor): void {
-        const element = this.elementRegistry.get(elementId) as
-            Element | undefined;
-        // An activity is edited in its popup, never in the inline editor.
-        if (!element || is(element, ElementTypes.ACTIVITY)) {
-            return;
-        }
+    resume(
+        element: Element,
+        { text, openedWith, selection }: SuspendedLabelEditor,
+    ): void {
         if (!this.directEditing.activate(element)) {
             return;
         }
@@ -330,10 +299,6 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
         return this.directEditing.$textbox.querySelector<HTMLElement>(
             ".djs-direct-editing-content",
         )!;
-    }
-
-    private activateDirectEdit(element: Element) {
-        this.directEditing.activate(element);
     }
 
     private createAutocomplete(element: Element) {
