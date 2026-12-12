@@ -4,7 +4,7 @@ import type EventBus from "diagram-js/lib/core/EventBus";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { ElementLike } from "diagram-js/lib/model/Types";
 
-import type { ElementRegistryService } from "../../service";
+import type { StoryGraphPort } from "../../../story/domain/ports/StoryGraphPort";
 import {
     createReplayStory,
     type ReplayStartOptions,
@@ -22,7 +22,7 @@ export interface ReplaySessionServices {
     readonly eventBus: EventBus;
     readonly canvas: Canvas;
     readonly elementRegistry: ElementRegistry;
-    readonly storyElements: ElementRegistryService;
+    readonly storyGraph: StoryGraphPort;
     /**
      * The transient UI a replay start closes. Each may be missing from a
      * session whose host replaced the module that provides it.
@@ -40,9 +40,7 @@ export function replaySessionServices(diagram: Diagram): ReplaySessionServices {
         eventBus: diagram.get<EventBus>("eventBus"),
         canvas: diagram.get<Canvas>("canvas"),
         elementRegistry: diagram.get<ElementRegistry>("elementRegistry"),
-        storyElements: diagram.get<ElementRegistryService>(
-            "domainStoryElementRegistryService",
-        ),
+        storyGraph: diagram.get<StoryGraphPort>("domainStoryGraph"),
         directEditing: diagram.get("directEditing", false),
         contextPad: diagram.get("contextPad", false),
         selection: diagram.get("selection", false),
@@ -101,9 +99,7 @@ export class ReplayController {
             this.showGroups = options.showGroups;
         }
 
-        const elements = this.services.storyElements.getAllCanvasObjects();
-        const groups = this.services.storyElements.getAllGroups();
-        this.story = createReplayStory(elements, groups);
+        this.story = createReplayStory(this.services.storyGraph.storyGraph());
         this.hasGroups = this.story.groupElementIds.length > 0;
         this.closeTransientUi();
 

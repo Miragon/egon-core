@@ -1,67 +1,101 @@
 import { describe, expect, it } from "vitest";
 
-import type { ActivityCanvasObject, CanvasObject } from "../canvasObject";
 import { ElementTypes } from "../elementTypes";
 import { createReplayStory } from "../replay";
-import { aStory } from "../../../__tests__/builders/aStory";
+import type { StoryGraph, StoryGraphElement } from "../storyGraph";
 
-/**
- * Hand-built canvas objects remain for the malformed shapes the builder
- * refuses to produce: missing sources, dangling targets and stray attachers.
- */
-function shape(id: string, type: string): CanvasObject {
+const BACKGROUND = "__implicitroot_1";
+const ACTOR = `${ElementTypes.ACTOR}Person`;
+const WORK_OBJECT = `${ElementTypes.WORKOBJECT}Document`;
+
+/** The elements in the order given; containers and outlines play no part. */
+function story(...elements: StoryGraphElement[]): StoryGraph {
+    return { backgroundId: BACKGROUND, elements };
+}
+
+function shape(id: string, type: string): StoryGraphElement {
     return {
         id,
         type,
-        businessObject: { id, type, name: "" },
-        outgoing: [],
-    } as unknown as CanvasObject;
+        label: "",
+        containerId: BACKGROUND,
+        stackIndex: 0,
+        bounds: { x: 0, y: 0, width: 75, height: 75 },
+    };
+}
+
+function actor(id: string): StoryGraphElement {
+    return shape(id, ACTOR);
+}
+
+function workObject(id: string): StoryGraphElement {
+    return shape(id, WORK_OBJECT);
+}
+
+function annotation(id: string): StoryGraphElement {
+    return shape(id, ElementTypes.TEXTANNOTATION);
+}
+
+function group(id: string): StoryGraphElement {
+    return shape(id, ElementTypes.GROUP);
+}
+
+function connection(
+    id: string,
+    type: string,
+    sourceId: string,
+    targetId: string,
+    sequenceNumber?: number | null,
+): StoryGraphElement {
+    return {
+        id,
+        type,
+        label: "",
+        containerId: BACKGROUND,
+        stackIndex: 0,
+        sourceId,
+        targetId,
+        sequenceNumber,
+        allowsParallelActivities: false,
+    };
 }
 
 function activity(
     id: string,
-    source: CanvasObject,
-    target: CanvasObject,
-    number?: number,
-): ActivityCanvasObject {
-    const edge = {
+    sourceId: string,
+    targetId: string,
+    sequenceNumber?: number | null,
+): StoryGraphElement {
+    return connection(
         id,
-        type: ElementTypes.ACTIVITY,
-        source,
-        target,
-        outgoing: [],
-        businessObject: {
-            id,
-            type: ElementTypes.ACTIVITY,
-            name: "",
-            number,
-        },
-    } as unknown as ActivityCanvasObject;
-    source.outgoing = [...(source.outgoing ?? []), edge];
-    return edge;
+        ElementTypes.ACTIVITY,
+        sourceId,
+        targetId,
+        sequenceNumber,
+    );
+}
+
+function annotationLink(
+    id: string,
+    sourceId: string,
+    targetId: string,
+): StoryGraphElement {
+    return connection(id, ElementTypes.CONNECTION, sourceId, targetId);
 }
 
 describe("createReplayStory", () => {
-    it("keeps work-object annotations while tolerating malformed downstream metadata", () => {
-        const actor = shape("actor", ElementTypes.ACTOR + "Person");
-        const receiver = shape("receiver", ElementTypes.ACTOR + "Person");
-        const work = shape("work", ElementTypes.WORKOBJECT + "Document");
-        const note = shape("note", ElementTypes.TEXTANNOTATION);
-        const root = activity("root", actor, work, 1);
-        const downstream = {
-            ...activity("downstream", work, receiver),
-            source: undefined,
-        } as unknown as ActivityCanvasObject;
-        const noteLink = {
-            id: "note-link",
-            type: ElementTypes.CONNECTION,
-            target: note,
-        } as unknown as ActivityCanvasObject;
-        work.outgoing = [noteLink, downstream];
-        work.attachers = [shape("", ElementTypes.TEXTANNOTATION)];
+    it("follows an unnumbered activity to the next actor and keeps the annotations of the work object between", () => {
+        const graph = story(
+            actor("actor"),
+            activity("root", "actor", "work", 1),
+            workObject("work"),
+            annotationLink("note-link", "work", "note"),
+            activity("downstream", "work", "receiver"),
+            actor("receiver"),
+            annotation("note"),
+        );
 
-        const replay = createReplayStory([actor, root, work], []);
-        expect(replay.steps[0].visibleElementIds).toEqual([
+        expect(createReplayStory(graph).steps[0].visibleElementIds).toEqual([
             "actor",
             "root",
             "work",
@@ -71,47 +105,50 @@ describe("createReplayStory", () => {
             "receiver",
         ]);
     });
+
     it("returns no steps without finite numbered activities", () => {
-        expect(createReplayStory([], [])).toEqual({
+        expect(createReplayStory(story())).toEqual({
             steps: [],
             groupElementIds: [],
         });
 
-        const graph = aStory()
-            .actor("actor")
-            .workObject("work")
-            .activity("actor", "work", { id: "unnumbered" })
-            .activity("actor", "work", { id: "non-finite", number: Infinity })
-            .activity("work", "actor", { id: "from-work", number: 1 })
-            .buildGraph();
+        const graph = story(
+            actor("actor"),
+            workObject("work"),
+            activity("unnumbered", "actor", "work"),
+            activity("no-number", "actor", "work", null),
+            activity("non-finite", "actor", "work", Infinity),
+            activity("from-work", "work", "actor", 1),
+        );
 
-        expect(createReplayStory(graph.elements, []).steps).toEqual([]);
+        expect(createReplayStory(graph).steps).toEqual([]);
     });
 
     it("starts no replay step at an activity whose source is missing", () => {
-        const actor = shape("actor", ElementTypes.ACTOR + "Person");
-        const work = shape("work", ElementTypes.WORKOBJECT + "Document");
-        const orphan = {
-            ...activity("orphan", actor, work, 1),
-            source: undefined,
-        } as unknown as ActivityCanvasObject;
+        const graph = story(
+            activity("orphan", "gone", "work", 1),
+            workObject("work"),
+        );
 
-        expect(createReplayStory([actor, orphan, work], []).steps).toEqual([]);
+        expect(createReplayStory(graph).steps).toEqual([]);
     });
 
     it("sorts roots numerically, groups equal numbers, and accumulates", () => {
-        const graph = aStory()
-            .actor("actor")
-            .workObject("work-a")
-            .workObject("work-b")
-            .activity("actor", "work-a", { id: "second", number: 9 })
-            .activity("actor", "work-b", { id: "first-b", number: 1 })
-            .activity("actor", "work-a", { id: "first-a", number: 1 })
-            .buildGraph();
+        const graph = story(
+            actor("actor"),
+            workObject("work-a"),
+            workObject("work-b"),
+            activity("tenth", "actor", "work-b", 10),
+            activity("second", "actor", "work-a", 9),
+            activity("first-b", "actor", "work-b", 1),
+            activity("first-a", "actor", "work-a", 1),
+        );
 
-        const replay = createReplayStory(graph.elements, []);
+        const replay = createReplayStory(graph);
 
-        expect(replay.steps.map((step) => step.activityNumber)).toEqual([1, 9]);
+        expect(replay.steps.map((step) => step.activityNumber)).toEqual([
+            1, 9, 10,
+        ]);
         expect(replay.steps[0].highlightedElementIds).toEqual([
             "actor",
             "first-a",
@@ -119,80 +156,90 @@ describe("createReplayStory", () => {
             "first-b",
             "work-b",
         ]);
-        expect(replay.steps[1].visibleElementIds).toEqual(
-            expect.arrayContaining(["first-a", "first-b", "second"]),
-        );
+        expect(replay.steps[1].visibleElementIds).toEqual([
+            "actor",
+            "first-a",
+            "work-a",
+            "first-b",
+            "work-b",
+            "second",
+        ]);
     });
 
     it("tells parallel activities in the code-point order of their ids", () => {
         // A locale-aware order would put "activity_a" before "activity_B".
-        const graph = aStory()
-            .actor("actor")
-            .workObject("work-a")
-            .workObject("work-b")
-            .activity("actor", "work-a", { id: "activity_a", number: 1 })
-            .activity("actor", "work-b", { id: "activity_B", number: 1 })
-            .buildGraph();
+        const graph = story(
+            actor("actor"),
+            workObject("work-a"),
+            workObject("work-b"),
+            activity("activity_a", "actor", "work-a", 1),
+            activity("activity_B", "actor", "work-b", 1),
+        );
 
-        const replay = createReplayStory(graph.elements, []);
-
-        expect(replay.steps[0].highlightedElementIds).toEqual([
-            "actor",
-            "activity_B",
-            "work-b",
-            "activity_a",
-            "work-a",
-        ]);
-    });
-
-    it("traces downstream work objects, includes annotations, and terminates cycles", () => {
-        const graph = aStory()
-            .actor("actor")
-            .workObject("work")
-            .annotation("note", { annotates: "actor" })
-            .activity("actor", "work", { id: "root", number: 3 })
-            .activity("work", "work", { id: "cycle" })
-            .buildGraph();
-
-        const replay = createReplayStory(graph.elements, []);
-
-        expect(replay.steps).toHaveLength(1);
-        expect(replay.steps[0].visibleElementIds).toEqual(
-            expect.arrayContaining([
-                "actor",
-                "root",
-                "work",
-                "cycle",
-                "annotation_link_1",
-                "note",
-            ]),
+        expect(createReplayStory(graph).steps[0].highlightedElementIds).toEqual(
+            ["actor", "activity_B", "work-b", "activity_a", "work-a"],
         );
     });
 
-    it("keeps group presentation separate from story steps", () => {
-        const graph = aStory()
-            .actor("actor")
-            .workObject("work")
-            .activity("actor", "work", { number: 1 })
-            .group([], { id: "group" })
-            .buildGraph();
+    it("traces downstream work objects, includes annotations, and terminates cycles", () => {
+        const graph = story(
+            actor("actor"),
+            workObject("work"),
+            annotation("note"),
+            annotationLink("annotation_link_1", "actor", "note"),
+            activity("root", "actor", "work", 3),
+            activity("cycle", "work", "work"),
+        );
 
-        const replay = createReplayStory(graph.elements, graph.groups);
+        const replay = createReplayStory(graph);
+
+        expect(replay.steps).toEqual([
+            {
+                activityNumber: 3,
+                visibleElementIds: [
+                    "actor",
+                    "annotation_link_1",
+                    "note",
+                    "root",
+                    "work",
+                    "cycle",
+                ],
+                highlightedElementIds: [
+                    "actor",
+                    "annotation_link_1",
+                    "note",
+                    "root",
+                    "work",
+                    "cycle",
+                ],
+            },
+        ]);
+    });
+
+    it("keeps group presentation separate from story steps", () => {
+        const graph = story(
+            actor("actor"),
+            workObject("work"),
+            activity("activity_1", "actor", "work", 1),
+            group("group"),
+        );
+
+        const replay = createReplayStory(graph);
 
         expect(replay.groupElementIds).toEqual(["group"]);
         expect(replay.steps[0].visibleElementIds).not.toContain("group");
     });
 
     it("stops at an actor until that actor's own numbered step", () => {
-        const graph = aStory()
-            .actor("first-actor")
-            .actor("second-actor")
-            .workObject("work")
-            .activity("first-actor", "second-actor", { id: "first", number: 1 })
-            .activity("second-actor", "work", { id: "second", number: 2 })
-            .buildGraph();
+        const graph = story(
+            actor("first-actor"),
+            actor("second-actor"),
+            workObject("work"),
+            activity("first", "first-actor", "second-actor", 1),
+            activity("second", "second-actor", "work", 2),
+        );
 
-        const replay = createReplayStory(graph.elements, []);
+        const replay = createReplayStory(graph);
 
         expect(replay.steps[0].visibleElementIds).toEqual([
             "first-actor",
@@ -213,34 +260,37 @@ describe("createReplayStory", () => {
         ]);
     });
 
-    it("includes attached annotations on terminal work objects without mutating them", () => {
-        const actor = shape("actor", ElementTypes.ACTOR + "Person");
-        const work = shape("work", ElementTypes.WORKOBJECT + "Document");
-        const note = shape("note", ElementTypes.TEXTANNOTATION);
-        work.outgoing = undefined;
-        work.attachers = [note];
-        const root = activity("root", actor, work, 1);
-        const elements = [actor, work, note, root];
-        const before = structuredClone(elements);
+    it("includes the annotations of a terminal work object without changing the story graph", () => {
+        const graph = story(
+            actor("actor"),
+            workObject("work"),
+            annotation("note"),
+            annotationLink("note-link", "work", "note"),
+            activity("root", "actor", "work", 1),
+        );
+        const before = structuredClone(graph);
 
-        expect(createReplayStory(elements, []).steps[0]).toEqual({
+        expect(createReplayStory(graph).steps[0]).toEqual({
             activityNumber: 1,
-            visibleElementIds: ["actor", "root", "work", "note"],
-            highlightedElementIds: ["actor", "root", "work", "note"],
+            visibleElementIds: ["actor", "root", "work", "note-link", "note"],
+            highlightedElementIds: [
+                "actor",
+                "root",
+                "work",
+                "note-link",
+                "note",
+            ],
         });
-        expect(elements).toEqual(before);
+        expect(graph).toEqual(before);
     });
 
     it("terminates a dangling activity while retaining its identifiable source", () => {
-        const actor = shape("actor", ElementTypes.ACTOR + "Person");
-        const work = shape("work", ElementTypes.WORKOBJECT + "Document");
-        const root = activity("root", actor, work, 1);
-        const dangling = {
-            ...root,
-            target: undefined,
-        } as unknown as ActivityCanvasObject;
+        const graph = story(
+            actor("actor"),
+            activity("root", "actor", "gone", 1),
+        );
 
-        expect(createReplayStory([actor, dangling], []).steps[0]).toEqual({
+        expect(createReplayStory(graph).steps[0]).toEqual({
             activityNumber: 1,
             visibleElementIds: ["actor", "root"],
             highlightedElementIds: ["actor", "root"],
@@ -248,22 +298,19 @@ describe("createReplayStory", () => {
     });
 
     it("tells no sentence for an annotation link from an actor, even one whose record carries a number", () => {
-        const actor = shape("actor", ElementTypes.ACTOR + "Person");
-        const note = shape("note", ElementTypes.TEXTANNOTATION);
-        const noteLink = {
-            id: "note-link",
-            type: ElementTypes.CONNECTION,
-            source: actor,
-            target: note,
-            businessObject: {
-                id: "note-link",
-                type: ElementTypes.CONNECTION,
-                number: 1,
-            },
-        } as unknown as ActivityCanvasObject;
-        actor.outgoing = [noteLink];
+        const graph = story(
+            actor("actor"),
+            connection(
+                "note-link",
+                ElementTypes.CONNECTION,
+                "actor",
+                "note",
+                1,
+            ),
+            annotation("note"),
+        );
 
-        expect(createReplayStory([actor, noteLink, note], [])).toEqual({
+        expect(createReplayStory(graph)).toEqual({
             steps: [],
             groupElementIds: [],
         });
@@ -271,21 +318,15 @@ describe("createReplayStory", () => {
 
     // The grammar denies both connections, but a story document can hold them.
     it("continues a sentence only along activities, not along a connection into an actor", () => {
-        const actor = shape("actor", ElementTypes.ACTOR + "Person");
-        const receiver = shape("receiver", ElementTypes.ACTOR + "Person");
-        const work = shape("work", ElementTypes.WORKOBJECT + "Document");
-        const root = activity("root", actor, work, 1);
-        work.outgoing = [
-            {
-                id: "stray-link",
-                type: ElementTypes.CONNECTION,
-                target: receiver,
-            } as unknown as ActivityCanvasObject,
-        ];
+        const graph = story(
+            actor("actor"),
+            activity("root", "actor", "work", 1),
+            workObject("work"),
+            annotationLink("stray-link", "work", "receiver"),
+            actor("receiver"),
+        );
 
-        expect(
-            createReplayStory([actor, root, work, receiver], []).steps,
-        ).toEqual([
+        expect(createReplayStory(graph).steps).toEqual([
             {
                 activityNumber: 1,
                 visibleElementIds: ["actor", "root", "work"],
@@ -295,15 +336,15 @@ describe("createReplayStory", () => {
     });
 
     it("counts an activity into an annotation as no annotation of its actor", () => {
-        const actor = shape("actor", ElementTypes.ACTOR + "Person");
-        const work = shape("work", ElementTypes.WORKOBJECT + "Document");
-        const note = shape("note", ElementTypes.TEXTANNOTATION);
-        const first = activity("first", actor, work, 1);
-        const second = activity("second", actor, note, 2);
+        const graph = story(
+            actor("actor"),
+            activity("first", "actor", "work", 1),
+            workObject("work"),
+            activity("second", "actor", "note", 2),
+            annotation("note"),
+        );
 
-        expect(
-            createReplayStory([actor, first, work, second, note], []).steps,
-        ).toEqual([
+        expect(createReplayStory(graph).steps).toEqual([
             {
                 activityNumber: 1,
                 visibleElementIds: ["actor", "first", "work"],
@@ -318,20 +359,16 @@ describe("createReplayStory", () => {
     });
 
     it("includes group annotations but ignores non-groups and unrelated connections", () => {
-        const group = shape("group", ElementTypes.GROUP);
-        const note = shape("note", ElementTypes.TEXTANNOTATION);
-        const work = shape("work", ElementTypes.WORKOBJECT + "Document");
-        group.outgoing = [note, work, undefined].map(
-            (target, index) =>
-                ({
-                    id: `link-${index}`,
-                    type: ElementTypes.CONNECTION,
-                    source: group,
-                    target,
-                }) as unknown as ActivityCanvasObject,
+        const graph = story(
+            workObject("work"),
+            group("group"),
+            annotation("note"),
+            annotationLink("link-0", "group", "note"),
+            annotationLink("link-1", "group", "work"),
+            annotationLink("link-2", "group", "gone"),
         );
 
-        expect(createReplayStory([], [work, group])).toEqual({
+        expect(createReplayStory(graph)).toEqual({
             steps: [],
             groupElementIds: ["group", "link-0", "note"],
         });
