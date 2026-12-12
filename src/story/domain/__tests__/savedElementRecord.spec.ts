@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { BusinessObject } from "../businessObject";
+import type { ElementRecord } from "../elementRecord";
 import { savedElementRecord } from "../savedElementRecord";
 
-function recordOf(fields: Record<string, unknown>): BusinessObject {
-    return fields as unknown as BusinessObject;
+function recordOf(fields: Record<string, unknown>): ElementRecord {
+    return fields as unknown as ElementRecord;
 }
 
 describe("savedElementRecord", () => {

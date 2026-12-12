@@ -1,4 +1,4 @@
-import { BusinessObject } from "./businessObject";
+import { ElementRecord } from "./elementRecord";
 import { Scope } from "./scope";
 
 /** The `version` of a story read from a file that states none. */
@@ -46,5 +46,5 @@ export interface StoryMetadata {
  * diagram-js registry does not hold.
  */
 export interface DomainStory extends ImportedStoryMetadata {
-    businessObjects: BusinessObject[];
+    businessObjects: ElementRecord[];
 }

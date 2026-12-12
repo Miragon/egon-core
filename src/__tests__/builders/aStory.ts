@@ -1,4 +1,7 @@
-import type { BusinessObject } from "../../story/domain/businessObject";
+import type {
+    ConnectionRecord,
+    ElementRecord,
+} from "../../story/domain/elementRecord";
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
 import { WRITTEN_EGN_VERSION } from "../../story/domain/storyDocument";
 import { ElementTypes } from "../../story/domain/elementTypes";
@@ -77,7 +80,7 @@ const GROUP_PADDING = 40;
 const FIRST_SLOT: Point = { x: 100, y: 100 };
 const SLOT_STEP = 200;
 
-type ElementRecord = BusinessObject & Record<string, unknown>;
+type BuiltRecord = ElementRecord & Record<string, unknown>;
 
 interface Bounds {
     readonly x: number;
@@ -91,7 +94,7 @@ export function aStory(): StoryBuilder {
 }
 
 export class StoryBuilder {
-    private readonly records: ElementRecord[] = [];
+    private readonly records: BuiltRecord[] = [];
     private title = "";
     private description = "";
     private scope?: Scope;
@@ -148,7 +151,7 @@ export class StoryBuilder {
                 ? { multipleNumberAllowed: options.multipleNumberAllowed }
                 : {}),
             waypoints: this.waypointsBetween(sourceId, targetId),
-        } as unknown as ElementRecord);
+        } as unknown as BuiltRecord);
         return this;
     }
 
@@ -174,7 +177,7 @@ export class StoryBuilder {
             ...(options.color !== undefined
                 ? { pickedColor: options.color }
                 : {}),
-        } as unknown as ElementRecord);
+        } as unknown as BuiltRecord);
         return this;
     }
 
@@ -186,7 +189,7 @@ export class StoryBuilder {
             text: options.text ?? "",
             ...(options.at ?? this.nextSlot()),
             ...(options.size ?? ANNOTATION_SIZE),
-        } as unknown as ElementRecord);
+        } as unknown as BuiltRecord);
 
         if (options.annotates !== undefined) {
             this.annotationLinkCount++;
@@ -197,13 +200,13 @@ export class StoryBuilder {
                 source: options.annotates,
                 target: id,
                 waypoints: this.waypointsBetween(options.annotates, id),
-            } as unknown as ElementRecord);
+            } as unknown as BuiltRecord);
         }
         return this;
     }
 
     /** Fresh copies, so a spec may mutate them without changing the builder. */
-    build(): BusinessObject[] {
+    build(): ElementRecord[] {
         return structuredClone(this.records);
     }
 
@@ -240,7 +243,7 @@ export class StoryBuilder {
             ...(options.color !== undefined
                 ? { pickedColor: options.color }
                 : {}),
-        } as unknown as ElementRecord);
+        } as unknown as BuiltRecord);
         return this;
     }
 
@@ -251,7 +254,7 @@ export class StoryBuilder {
         return { x: FIRST_SLOT.x + placedCount * SLOT_STEP, y: FIRST_SLOT.y };
     }
 
-    private record(id: string): ElementRecord {
+    private record(id: string): BuiltRecord {
         const record = this.records.find((candidate) => candidate.id === id);
         if (!record) throw missingElementError(id);
         return record;
@@ -296,13 +299,13 @@ export class StoryBuilder {
     }
 }
 
-function boundsOf(record: ElementRecord): Bounds {
-    return {
-        x: record.x,
-        y: record.y,
-        width: record.width ?? 0,
-        height: record.height ?? 0,
-    };
+/** Only for an element that is no connection. */
+function boundsOf(record: BuiltRecord): Bounds {
+    const { x, y, width, height } = record as Exclude<
+        ElementRecord,
+        ConnectionRecord
+    >;
+    return { x, y, width: width ?? 0, height: height ?? 0 };
 }
 
 function centerOf(bounds: Bounds): Point {

@@ -5,7 +5,7 @@ import {
 } from "../storyDocument";
 import { NO_UNKNOWN_FIELDS } from "../unknownFields";
 import { DomainPurity, Granularity_Grain, PointInTime } from "../scope";
-import type { BusinessObject } from "../businessObject";
+import type { ElementRecord } from "../elementRecord";
 
 const actor = {
     id: "shape_1",
@@ -13,7 +13,7 @@ const actor = {
     name: "Alice",
     x: 10,
     y: 20,
-} as unknown as BusinessObject;
+} as unknown as ElementRecord;
 
 const content: StoryDocumentContent = {
     iconSet: {
@@ -161,7 +161,7 @@ describe("createStoryDocument", () => {
             children: ["shape_2"],
             di: {},
             incoming: [],
-        } as unknown as BusinessObject;
+        } as unknown as ElementRecord;
 
         const file = createStoryDocument(
             { ...content, businessObjects: [live] },
@@ -181,7 +181,7 @@ describe("createStoryDocument", () => {
     });
 
     it("keeps the order of the elements it is given", () => {
-        const second = { ...actor, id: "shape_0" } as BusinessObject;
+        const second = { ...actor, id: "shape_0" } as ElementRecord;
 
         const file = createStoryDocument(
             { ...content, businessObjects: [actor, second] },

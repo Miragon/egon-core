@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { aStory } from "../aStory";
-import type { ActivityBusinessObject } from "../../../story/domain/activityBusinessObject";
+import type { ActivityRecord } from "../../../story/domain/elementRecord";
 import { PointInTime } from "../../../story/domain/scope";
 
 /**
@@ -91,7 +91,7 @@ describe("aStory", () => {
                 .activity("invoice", "alice")
                 .build();
 
-            expect((activity as ActivityBusinessObject).waypoints).toEqual([
+            expect((activity as ActivityRecord).waypoints).toEqual([
                 { x: 137.5, y: 300, original: { x: 137.5, y: 300 } },
                 { x: 137.5, y: 175, original: { x: 137.5, y: 175 } },
             ]);

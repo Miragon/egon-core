@@ -1,4 +1,4 @@
-import type { BusinessObject } from "./businessObject";
+import type { ElementRecord } from "./elementRecord";
 import type {
     DomainStoryContent,
     DomainStoryDocument,
@@ -18,7 +18,7 @@ export const WRITTEN_EGN_VERSION = "4.0.0";
 export interface StoryDocumentContent {
     readonly iconSet: IconSetExportConfiguration;
     /** In the order the file lists them. */
-    readonly businessObjects: readonly BusinessObject[];
+    readonly businessObjects: readonly ElementRecord[];
     readonly title: string;
     readonly description: string;
     readonly scope?: Scope;

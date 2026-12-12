@@ -10,23 +10,23 @@ import {
     useLegacyAnnotationNumberAsHeight,
 } from "../importRepair";
 import { ElementTypes } from "../elementTypes";
-import { BusinessObject } from "../businessObject";
+import type { AnnotationRecord, ElementRecord } from "../elementRecord";
 import { aStory } from "../../../__tests__/builders/aStory";
 
 const shape = (id: string, type = ElementTypes.ACTOR + "Person") =>
-    ({ id, type }) as unknown as BusinessObject;
+    ({ id, type }) as unknown as ElementRecord;
 
 /**
  * A story that lost some elements: the connections that pointed at them now
  * dangle, as they do in a damaged file.
  */
 const withoutElements = (
-    records: readonly BusinessObject[],
+    records: readonly ElementRecord[],
     ...removedIds: string[]
-): BusinessObject[] =>
+): ElementRecord[] =>
     records.filter((record) => !removedIds.includes(record.id));
 
-const ids = (records: readonly BusinessObject[]) =>
+const ids = (records: readonly ElementRecord[]) =>
     records.map((record) => record.id);
 
 describe("pruneUnreferencedConnections", () => {
@@ -88,11 +88,11 @@ describe("pruneUnreferencedConnections", () => {
     it.each([
         {
             position: "at index 0",
-            order: (story: BusinessObject[]) => [story[1], story[0]],
+            order: (story: ElementRecord[]) => [story[1], story[0]],
         },
         {
             position: "at the tail",
-            order: (story: BusinessObject[]) => story,
+            order: (story: ElementRecord[]) => story,
         },
     ])("prunes a dangling activity $position", ({ order }) => {
         const story = withoutElements(
@@ -142,7 +142,7 @@ describe("pruneUnreferencedConnections", () => {
             ...story[2],
             id: "chained",
             source: "activity_1",
-        } as unknown as BusinessObject;
+        } as unknown as ElementRecord;
 
         const result = pruneUnreferencedConnections([...story, chained]);
 
@@ -297,7 +297,7 @@ describe("normalizeIconNameWhitespace", () => {
     });
 
     it("does not throw on an element without a type", () => {
-        const untyped = { id: "a" } as unknown as BusinessObject;
+        const untyped = { id: "a" } as unknown as ElementRecord;
 
         expect(() =>
             normalizeIconNameWhitespace([untyped], new Set()),
@@ -328,7 +328,7 @@ describe("stripBpmnProperties", () => {
             $type: "domainStory:actor",
             $descriptor: { name: "x" },
             di: { id: "di_a" },
-        } as unknown as BusinessObject;
+        } as unknown as ElementRecord;
 
         stripBpmnProperties([element]);
 
@@ -389,7 +389,7 @@ const annotation = (id: string, extra: Record<string, unknown> = {}) =>
         id,
         type: ElementTypes.TEXTANNOTATION,
         ...extra,
-    }) as unknown as BusinessObject;
+    }) as unknown as AnnotationRecord;
 
 describe("useLegacyAnnotationNumberAsHeight", () => {
     it("moves a legacy `number` into `height` and retires the field", () => {
@@ -447,7 +447,7 @@ describe("useLegacyAnnotationNumberAsHeight", () => {
     });
 });
 
-const numbers = (records: readonly BusinessObject[]) =>
+const numbers = (records: readonly ElementRecord[]) =>
     records.map((record) => (record as { number?: number | null }).number);
 
 describe("repairSequenceNumbers", () => {

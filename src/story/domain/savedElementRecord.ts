@@ -1,4 +1,4 @@
-import type { BusinessObject } from "./businessObject";
+import type { AnnotationRecord, ElementRecord } from "./elementRecord";
 import { isAnnotation } from "./elementPredicates";
 
 /** The size of an element's shape as the canvas holds it. */
@@ -16,13 +16,14 @@ export interface ShapeSize {
  */
 export function savedElementRecord(
     elementType: string,
-    record: BusinessObject,
+    record: ElementRecord,
     size: ShapeSize,
-): BusinessObject {
+): ElementRecord {
     const saved = { ...record };
     if (isAnnotation({ type: elementType })) {
-        saved.width = size.width;
-        saved.height = size.height;
+        const annotation = saved as AnnotationRecord;
+        annotation.width = size.width;
+        annotation.height = size.height;
     }
     return saved;
 }

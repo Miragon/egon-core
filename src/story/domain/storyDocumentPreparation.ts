@@ -1,12 +1,11 @@
-import type { BusinessObject } from "./businessObject";
+import {
+    isConnectionRecord,
+    type ConnectionRecord,
+    type ElementRecord,
+} from "./elementRecord";
 import type { StoryMetadata } from "./domainStory";
 import { parseEgn, validateRetainedGeometry } from "./egnParser";
-import {
-    isActivity,
-    isAnnotation,
-    isConnection,
-    isGroup,
-} from "./elementPredicates";
+import { isAnnotation, isGroup } from "./elementPredicates";
 import { nestInGroups, type PreparedElement } from "./groupNesting";
 import type { IconSetExportConfiguration } from "./iconSet";
 import {
@@ -37,7 +36,7 @@ export type ResolvableIconNames = (
 /** An activity or an annotation link, ready to draw. */
 export interface PreparedConnection {
     /** A fresh copy; it becomes the record of the drawn connection. */
-    readonly record: BusinessObject;
+    readonly record: ConnectionRecord;
     readonly id: string;
     readonly type: string;
     /** Always the id of an entry in {@link PreparedStoryDocument.elements}. */
@@ -75,7 +74,7 @@ export interface PreparedStoryDocument {
      * the only import repair that loses data, so the only one a host is told
      * about (ADR DOC-2).
      */
-    readonly removedConnections: readonly BusinessObject[];
+    readonly removedConnections: readonly ConnectionRecord[];
 }
 
 /**
@@ -122,7 +121,7 @@ export function prepareStoryDocument(
     const elements: PreparedElement[] = [];
     const connections: PreparedConnection[] = [];
     for (const record of retained) {
-        if (isActivity(record) || isConnection(record)) {
+        if (isConnectionRecord(record)) {
             connections.push(preparedConnection(record));
         } else {
             elements.push(preparedElement(record));
@@ -152,7 +151,9 @@ export function assertImportable(documentAsRead: unknown): void {
     prepareStoryDocument(documentAsRead, () => new Set());
 }
 
-function preparedElement(record: BusinessObject): PreparedElement {
+function preparedElement(
+    record: Exclude<ElementRecord, ConnectionRecord>,
+): PreparedElement {
     const defaultSize = isGroup(record)
         ? { width: 300, height: 200 }
         : isAnnotation(record)
@@ -169,14 +170,13 @@ function preparedElement(record: BusinessObject): PreparedElement {
     };
 }
 
-function preparedConnection(record: BusinessObject): PreparedConnection {
-    const fields = record as unknown as Record<string, unknown>;
+function preparedConnection(record: ConnectionRecord): PreparedConnection {
     return {
         record,
         id: record.id,
         type: record.type,
-        sourceId: fields["source"] as string,
-        targetId: fields["target"] as string,
-        waypoints: fields["waypoints"] as LiveWaypoint[],
+        sourceId: record.source,
+        targetId: record.target,
+        waypoints: record.waypoints,
     };
 }

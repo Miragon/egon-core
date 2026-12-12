@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nestInGroups, type PreparedElement } from "../groupNesting";
-import type { BusinessObject } from "../businessObject";
+import type { ElementRecord } from "../elementRecord";
 import { ElementTypes } from "../elementTypes";
 
 function element(
@@ -35,7 +35,7 @@ function drawOrder(elements: readonly PreparedElement[]): string[] {
     );
 }
 
-function fieldsOf(record: BusinessObject): Record<string, unknown> {
+function fieldsOf(record: ElementRecord): Record<string, unknown> {
     return record as unknown as Record<string, unknown>;
 }
 
