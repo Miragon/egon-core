@@ -1,5 +1,4 @@
 import CommandInterceptor from "diagram-js/lib/command/CommandInterceptor";
-import Canvas from "diagram-js/lib/core/Canvas";
 import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import EventBus from "diagram-js/lib/core/EventBus";
 import CroppingConnectionDocking from "diagram-js/lib/layout/CroppingConnectionDocking";
@@ -12,9 +11,10 @@ import {
     GroupTree,
     type MembershipChange,
 } from "../../../story/domain/groupTree";
+import { placedStoryOf } from "../../../story/domain/placedStory";
+import type { StoryGraphPort } from "../../../story/domain/ports/StoryGraphPort";
 import { LiveWaypoint, waypointRecord } from "../../../story/domain/waypoint";
 import { DomainStoryModeling } from "../modeling/DomainStoryModeling";
-import { placedStoryOf } from "../modeling/storyTree";
 
 const NO_MOVE: Point = { x: 0, y: 0 };
 
@@ -42,7 +42,7 @@ export class DomainStoryUpdater extends CommandInterceptor {
         "eventBus",
         "connectionDocking",
         "modeling",
-        "canvas",
+        "domainStoryGraph",
         "elementRegistry",
     ];
 
@@ -55,7 +55,7 @@ export class DomainStoryUpdater extends CommandInterceptor {
         eventBus: EventBus,
         private readonly connectionDocking: CroppingConnectionDocking,
         private readonly modeling: DomainStoryModeling,
-        private readonly canvas: Canvas,
+        private readonly storyGraph: StoryGraphPort,
         private readonly elementRegistry: ElementRegistry,
     ) {
         super(eventBus);
@@ -249,7 +249,7 @@ export class DomainStoryUpdater extends CommandInterceptor {
 
     /** Fresh for every question: a cached tree would miss the last command. */
     private tree(): GroupTree {
-        return new GroupTree(placedStoryOf(this.canvas));
+        return new GroupTree(placedStoryOf(this.storyGraph.storyGraph()));
     }
 
     private updateConnection(): (event: any) => void {

@@ -11,7 +11,8 @@ import type { Element } from "diagram-js/lib/model/Types";
 import type { Tree } from "diagram-js/lib/features/copy-paste/CopyPaste";
 
 import { GroupTree } from "../../../story/domain/groupTree";
-import { placedStoryOf } from "../modeling/storyTree";
+import { placedStoryOf } from "../../../story/domain/placedStory";
+import type { StoryGraphPort } from "../../../story/domain/ports/StoryGraphPort";
 
 /** A cut while it builds its clipboard tree. */
 interface ActiveCut {
@@ -37,12 +38,13 @@ export class CutKeepingGroupMembers extends CopyPaste {
         "modeling",
         "mouse",
         "rules",
+        "domainStoryGraph",
     ];
 
     private activeCut: ActiveCut | undefined;
 
     constructor(
-        private readonly canvas: Canvas,
+        canvas: Canvas,
         create: Create,
         clipboard: Clipboard,
         elementFactory: ElementFactory,
@@ -50,6 +52,7 @@ export class CutKeepingGroupMembers extends CopyPaste {
         modeling: Modeling,
         mouse: Mouse,
         rules: Rules,
+        private readonly storyGraph: StoryGraphPort,
     ) {
         super(
             canvas,
@@ -81,7 +84,7 @@ export class CutKeepingGroupMembers extends CopyPaste {
 
     override cut(elements: Element[]): Tree {
         const keptMembers = new GroupTree(
-            placedStoryOf(this.canvas),
+            placedStoryOf(this.storyGraph.storyGraph()),
         ).membersKeptOnRemoval(elements.map(({ id }) => id));
         this.activeCut = {
             cutElements: new Set(elements),
