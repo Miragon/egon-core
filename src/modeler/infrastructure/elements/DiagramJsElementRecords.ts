@@ -3,7 +3,10 @@ import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { ElementLike } from "diagram-js/lib/model/Types";
 import { isConnection } from "diagram-js/lib/util/ModelUtil";
 
-import type { ElementRecord } from "../../../story/domain/elementRecord";
+import type {
+    ElementRecord,
+    LiveElementRecord,
+} from "../../../story/domain/elementRecord";
 import type { ElementRecordsPort } from "../../../story/domain/ports/ElementRecordsPort";
 import { savedElementRecord } from "../../../story/domain/savedElementRecord";
 import type { LiveWaypoint } from "../../../story/domain/waypoint";
@@ -11,7 +14,7 @@ import type { LiveWaypoint } from "../../../story/domain/waypoint";
 /** What the export reads of a diagram-js element. */
 interface RecordedItem {
     readonly type: string;
-    readonly businessObject: ElementRecord;
+    readonly businessObject: LiveElementRecord;
     readonly x: number;
     readonly y: number;
     readonly width: number;

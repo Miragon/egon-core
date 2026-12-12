@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import type { ConnectionRecord, ElementRecord } from "../elementRecord";
+import type { ConnectionRecord, LiveElementRecord } from "../elementRecord";
 import {
     savedElementRecord,
     type DrawnConnection,
     type DrawnPlacedElement,
 } from "../savedElementRecord";
 
-function recordOf(fields: Record<string, unknown>): ElementRecord {
-    return fields as unknown as ElementRecord;
+function recordOf(fields: Record<string, unknown>): LiveElementRecord {
+    return fields as unknown as LiveElementRecord;
 }
 
 const BACKGROUND = { id: "__implicitroot" };

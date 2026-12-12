@@ -420,7 +420,6 @@ const INFRASTRUCTURE_PREDICATE_IMPORT_ALLOWLIST: readonly string[] = [
     "src/modeler/infrastructure/renderer/DomainStoryRenderer.ts",
     "src/modeler/infrastructure/replace/DomainStoryReplaceMenuProvider.ts",
     "src/modeler/infrastructure/rules/DomainStoryRules.ts",
-    "src/modeler/infrastructure/updater/DomainStoryUpdater.ts",
 ];
 
 /**
@@ -666,6 +665,52 @@ const LONG_FILE_RATCHET: FrozenSites = {
     "src/story/domain/egnParser.ts": 546,
     "src/story/domain/storyDocumentMerge.ts": 522,
 };
+
+/**
+ * Rule W. The fields of an element record that the canvas holds, and the
+ * names infrastructure gives the record a canvas element holds.
+ */
+const CANVAS_HELD_FIELD = "(?:x|y|width|height|parent|source|target|waypoints)";
+const LIVE_RECORD = "(?:businessObject|semantic)";
+const QUOTED_CANVAS_HELD_FIELD = `["'\`]${CANVAS_HELD_FIELD}["'\`]`;
+const CANVAS_HELD_ACCESS = `(?:\\.${CANVAS_HELD_FIELD}\\b|\\[\\s*${QUOTED_CANVAS_HELD_FIELD}\\s*\\])`;
+
+/** Rule W. Each way a command could write such a field into the record. */
+const CANVAS_HELD_WRITES: readonly { what: string; pattern: RegExp }[] = [
+    {
+        what: "an assignment",
+        pattern: new RegExp(
+            `\\b${LIVE_RECORD}${CANVAS_HELD_ACCESS}\\s*(?:\\?\\?|\\|\\||&&)?=(?!=)`,
+            "g",
+        ),
+    },
+    {
+        what: "a delete",
+        pattern: new RegExp(
+            `\\bdelete\\s+[\\w$.]*\\b${LIVE_RECORD}${CANVAS_HELD_ACCESS}`,
+            "g",
+        ),
+    },
+    {
+        what: "an assign",
+        pattern: new RegExp(
+            `\\bassign\\(\\s*[\\w$.]*\\b${LIVE_RECORD}\\s*,\\s*` +
+                `(?:\\{(?:[^}]*?,)?\\s*["'\`]?${CANVAS_HELD_FIELD}["'\`]?\\s*[:,}]` +
+                `|pick\\([^)]*${QUOTED_CANVAS_HELD_FIELD})`,
+            "g",
+        ),
+    },
+];
+
+/** Rule W. Whole source, so a Prettier-wrapped write is caught too. */
+function canvasHeldWrites(source: string): string[] {
+    return CANVAS_HELD_WRITES.flatMap(({ what, pattern }) =>
+        [...source.matchAll(pattern)].map(
+            (match) =>
+                `${source.slice(0, match.index).split("\n").length} → ${what}`,
+        ),
+    );
+}
 
 describe("architecture", () => {
     let edges: Edge[] = [];
@@ -1779,6 +1824,71 @@ describe("architecture", () => {
                     `snapshot from the element registry (ADR ARC-7)`,
             ).toEqual([]);
         }, 60_000);
+    });
+
+    // ─── W. No command mirrors the canvas into the record (ADR ARC-4) ───────
+    // The export projects position, size, group, ends and waypoints from the
+    // canvas. A command that wrote them into the live element record as
+    // well would keep a second copy that nothing reads, and a reader that
+    // trusted it would go stale with the next command that forgot it.
+    describe("no command writes a field the canvas holds into the live element record", () => {
+        it.each([
+            "businessObject.source = source.id;",
+            "semantic.target = swapSource?.id;",
+            "businessObject.waypoints = copyWaypoints(newWaypoints);",
+            'element.businessObject["parent"] = group.id;',
+            "businessObject.x ??= shape.x;",
+            "delete businessObject.parent;",
+            "delete shape.businessObject['width'];",
+            'assign(businessObject, pick(shape, ["x", "y"]));',
+            'assign(businessObject, pick(shape, ["height", "width"]));',
+            "assign(businessObject, {\n    parent: shape.parent.id,\n});",
+            "assign(businessObject, { waypoints: this.copyWaypoints(connection) });",
+            "Object.assign(element.businessObject, { name, x: 1 });",
+        ])("rejects %j", (code) => {
+            expect(canvasHeldWrites(code)).toHaveLength(1);
+        });
+
+        it.each([
+            "businessObject.name = context.newLabel;",
+            "elements[index].businessObject.number = change.after;",
+            "delete businessObject.number;",
+            "semantic.pickedColor = context.newColor;",
+            "assign(attrs.businessObject, { id: attrs.id });",
+            "assign(newShapeData, { name: oldShape.businessObject.name });",
+            "assign(businessObject, { name: shape.x });",
+            "const x = businessObject.x;",
+            "if (businessObject.parent === group.id) return;",
+            "businessObject.xOffset = 3;",
+            "connection.waypoints = cropped;",
+            "const shape = create({ businessObject: record, x: element.x });",
+        ])("allows %j", (code) => {
+            expect(canvasHeldWrites(code)).toEqual([]);
+        });
+
+        it("names the line of each write", () => {
+            expect(
+                canvasHeldWrites(
+                    "const a = 1;\nbusinessObject.x = 2;\ndelete businessObject.parent;",
+                ),
+            ).toEqual(["2 → an assignment", "3 → a delete"]);
+        });
+
+        it("no file outside the domain writes one", () => {
+            const offenders = listSourceFiles()
+                .filter((file) => !isDomainFile(file))
+                .flatMap((file) =>
+                    canvasHeldWrites(readSource(file)).map(
+                        (write) => `${file}:${write}`,
+                    ),
+                );
+            expect(
+                offenders,
+                `the export takes these fields from the canvas; write the ` +
+                    `canvas element through a diagram-js command instead ` +
+                    `(ADR ARC-4, ADR DOC-3)`,
+            ).toEqual([]);
+        });
     });
 });
 

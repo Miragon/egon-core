@@ -2,11 +2,6 @@ import { CommandContext } from "diagram-js/lib/command/CommandStack";
 import EventBus from "diagram-js/lib/core/EventBus";
 import CommandHandler from "diagram-js/lib/command/CommandHandler";
 import { Connection, Element, ElementLike } from "diagram-js/lib/model/Types";
-import type { Point } from "diagram-js/lib/util/Types";
-import {
-    LiveWaypoint,
-    waypointRecord,
-} from "../../../../story/domain/waypoint";
 import {
     ActivitySequence,
     sequencedActivitiesOf,
@@ -113,20 +108,14 @@ export class ActivityDirectionChangedHandler implements CommandHandler {
     }
 
     execute(context: CommandContext): ElementLike[] {
-        const businessObject = context.businessObject;
         const element: Connection = context.element;
         const swapSource = element.source;
-        const waypoints = element.waypoints;
-        // Copy, never reverse in place: imported connections can alias
-        // `element.waypoints` and `businessObject.waypoints`.
-        const newWaypoints = [...waypoints].reverse();
+        // Copy, never reverse in place: undo restores the points it saved.
+        const newWaypoints = [...element.waypoints].reverse();
 
         element.source = element.target;
-        businessObject.source = businessObject.target;
         element.target = swapSource;
-        businessObject.target = swapSource?.id;
         element.waypoints = newWaypoints;
-        businessObject.waypoints = copyWaypoints(newWaypoints);
 
         // After the swap: the sequence decides on the new source.
         this.writer.apply(context, element, () =>
@@ -141,30 +130,16 @@ export class ActivityDirectionChangedHandler implements CommandHandler {
     }
 
     revert(context: CommandContext): ElementLike[] {
-        const semantic = context.businessObject;
         const element: Connection = context.element;
         this.writer.revert(context);
 
         const swapSource = element.source;
         element.source = element.target;
-        semantic.source = semantic.target;
         element.target = swapSource;
-        semantic.target = swapSource?.id;
         element.waypoints = context.oldWaypoints;
-        semantic.waypoints = copyWaypoints(context.oldWaypoints);
 
         this.eventBus.fire("element.changed", { element });
 
         return [element];
     }
-}
-
-/**
- * Fresh records, so persisted geometry never aliases the live points, and each
- * keeps the unknown fields its point carried in (ADR DOC-4).
- */
-function copyWaypoints(waypoints: readonly Point[]): Record<string, unknown>[] {
-    return waypoints.map((point) =>
-        waypointRecord(point as unknown as LiveWaypoint),
-    );
 }

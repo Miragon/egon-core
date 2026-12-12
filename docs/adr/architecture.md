@@ -103,7 +103,9 @@ Dependency rules:
   rule T names announcing a session where it named renewing it, because the
   session port's renewal became the announcement ([ARC-6](#arc-6));
   2026-12-12 rule V keeps the fields of diagram-js's element graph out of
-  domain types ([ARC-7](#arc-7))
+  domain types ([ARC-7](#arc-7)); 2026-12-12 rule W keeps every file outside
+  the domain from writing a field the canvas holds into the live element
+  record ([ARC-4](#arc-4))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -144,6 +146,7 @@ decision that owns it.
 | T    | only the import holds a session still, draws into it in place, promotes it or announces it                                                                                                                                                     | [ARC-6](#arc-6)                                            |
 | U    | only `DomainStoryUpdater` moves an element between containers in infrastructure                                                                                                                                                                | [ARC-7](#arc-7)                                            |
 | V    | no domain type declares `attachers`, `host`, `incoming`, `outgoing` or `labelTarget`, the fields of diagram-js's element graph                                                                                                                 | [ARC-7](#arc-7)                                            |
+| W    | no file outside the domain writes position, size, group, ends or waypoints into the live element record                                                                                                                                        | [ARC-4](#arc-4)                                            |
 
 **Rejected alternatives.**
 
@@ -249,8 +252,15 @@ For all other adapters:
   ([API-6](public-api.md#api-6)); 2026-12-11 the commands that change an
   activity's source ask `ActivitySequence` for the sequence numbers and one
   writer applies them, `activity.directionChange` included, which had its
-  sequence number computed before the command ([ARC-7](#arc-7))
-- Enforced by: architecture rule I; `RendererModelPurity.browser.spec.ts`
+  sequence number computed before the command ([ARC-7](#arc-7));
+  2026-12-12 no command mirrors where an element lies, its size, its group,
+  or a connection's ends and waypoints into the element record any more:
+  the export projects them from the canvas, so a new command cannot leave
+  the story document behind the canvas; the per-command mirror of the
+  updater and of the direction change is gone ([DOC-3](documents.md#doc-3),
+  [DOC-4](documents.md#doc-4))
+- Enforced by: architecture rules I and W;
+  `RendererModelPurity.browser.spec.ts`; `UndoRedoSymmetry.browser.spec.ts`
 
 **Context.** `DomainStoryRenderer` wrote to the model it painted. Some writes
 were corrections (the activity overlap nudge, the default color). Others
@@ -275,6 +285,12 @@ model mutation belongs to one of three places, all visible to undo and review:
 The renderer may read session-local presentation state, such as color
 previews ([EDT-2](editor-features.md#edt-2)), but never writes it.
 
+What the canvas holds, where an element lies, its size, the group it lies
+in and a connection's ends and waypoints, a command writes onto the canvas
+element alone. The export projection takes it from there
+([DOC-3](documents.md#doc-3)); no command copies it into the element record
+as well (architecture rule W).
+
 **Consequences.**
 
 - Behavior that existed only because a repaint ran had to move somewhere
@@ -296,6 +312,10 @@ previews ([EDT-2](editor-features.md#edt-2)), but never writes it.
   read of unchanged business objects.
 - Rule I is syntactic. The browser spec, which repaints and diffs every
   business object, is the proof.
+- A new command that moves, resizes or reconnects an element needs nothing
+  beyond its diagram-js command for the export to follow it. Rule W is
+  syntactic too; `UndoRedoSymmetry.browser.spec.ts` replays moving,
+  resizing, reconnecting and moving points on the exported story document.
 
 ## <a id="arc-5"></a>ARC-5 — Mutable state is per instance; module scope stays pure
 
@@ -667,7 +687,9 @@ change the public surface.
   the export reads element records through `ElementRecordsPort`, and the
   element record types are one per element type, with no `children` on a
   group; architecture rule V keeps the fields of diagram-js's element graph
-  out of domain types
+  out of domain types; 2026-12-12 `LiveElementRecord`, the type of the
+  record a canvas element holds, leaves out the fields the canvas holds,
+  because no command writes them there any more ([ARC-4](#arc-4))
 - Enforced by: architecture rule M (the rule that an activity is numbered
   when it starts at an actor is written once); architecture rule U (only
   `DomainStoryUpdater` calls `moveShape`, `moveConnection` or
@@ -714,7 +736,10 @@ functions to objects that protect an invariant.
   type, each declaring only the fields the core reads or writes; a group
   record has no `children`, because the import drops it
   ([DOC-2](documents.md#doc-2)) and an export never writes it
-  ([DOC-1](documents.md#doc-1)). No domain type declares a field of
+  ([DOC-1](documents.md#doc-1)). `LiveElementRecord`, the record a canvas
+  element holds, leaves out where the element lies, its size, its group and
+  a connection's ends and waypoints: the export takes those from the canvas
+  ([ARC-4](#arc-4)). No domain type declares a field of
   diagram-js's element graph (architecture rule V).
 - **A classic aggregate only where diagram-js does not own the state.**
   `IconCatalog` owns the icon catalog of an editor session: its artwork and

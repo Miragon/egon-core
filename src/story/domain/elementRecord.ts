@@ -16,6 +16,32 @@ export type ElementRecord =
     | AnnotationLinkRecord
     | GroupRecord;
 
+/**
+ * The fields of an element record the canvas holds: where the element lies,
+ * its size, the group it lies in, and a connection's ends and points. The
+ * export takes them from the canvas (ADR DOC-3), so the type of the live
+ * element record leaves them out.
+ */
+type CanvasHeldField = keyof BoundsFields | keyof EndFields | "parent";
+
+/** Omits per element type, so the result still narrows by `type`. */
+type WithoutCanvasHeldFields<R> = R extends unknown
+    ? Omit<R, CanvasHeldField>
+    : never;
+
+/**
+ * The element record as the editor holds it while the domain story is
+ * edited: only what the canvas does not hold, such as the label, the
+ * sequence number, the allowance for parallel activities, the color and the
+ * unknown fields. `savedElementRecord` makes the element record from it and
+ * the canvas. A record from an import still carries fields the canvas
+ * holds, and no command writes them. The export keeps their place in the
+ * saved field order (ADR DOC-4), and keeps as they stand the ones it does
+ * not take from the canvas: an actor's or a work object's size, and the
+ * group a connection's record names.
+ */
+export type LiveElementRecord = WithoutCanvasHeldFields<ElementRecord>;
+
 /** An activity or an annotation link. */
 export type ConnectionRecord = ActivityRecord | AnnotationLinkRecord;
 
