@@ -3,19 +3,31 @@ import { DomainStoryExportService } from "../DomainStoryExportService";
 import { DomainStoryPropertiesService } from "../../../modeler/service/DomainStoryPropertiesService";
 import type { ElementRegistryService } from "../../../modeler/service/ElementRegistryService";
 import type { IconSetImportExportService } from "../../../iconSet/service/IconSetImportExportService";
+import type { StoryGraphPort } from "../../domain/ports/StoryGraphPort";
 
-function makeRegistry(
-    businessObjects: any[],
-    usedIcons: { actors: string[]; workObjects: string[] } = {
-        actors: [],
-        workObjects: [],
-    },
-): ElementRegistryService {
+function makeRegistry(businessObjects: any[]): ElementRegistryService {
     return {
         createObjectListForDSTDownload: () =>
             businessObjects.map((businessObject) => ({ businessObject })),
-        getUsedIcons: () => usedIcons,
     } as unknown as ElementRegistryService;
+}
+
+function storyGraphOf(
+    ...elements: { id: string; type: string }[]
+): StoryGraphPort {
+    return {
+        storyGraph: () => ({
+            backgroundId: "root",
+            elements: elements.map(({ id, type }) => ({
+                id,
+                type,
+                label: undefined,
+                containerId: "root",
+                stackIndex: 0,
+                bounds: { x: 0, y: 0, width: 50, height: 50 },
+            })),
+        }),
+    };
 }
 
 function makeIconService(config: any): IconSetImportExportService {
@@ -47,6 +59,7 @@ describe("DomainStoryExportService", () => {
         });
 
         const result = new DomainStoryExportService(
+            storyGraphOf(),
             registry,
             iconService,
             properties,
@@ -81,6 +94,7 @@ describe("DomainStoryExportService", () => {
         ]);
 
         const result = new DomainStoryExportService(
+            storyGraphOf(),
             registry,
             makeIconService(undefined),
             new DomainStoryPropertiesService(),
@@ -105,6 +119,7 @@ describe("DomainStoryExportService", () => {
         };
         const actors = { Person: "<svg/>" };
         const service = new DomainStoryExportService(
+            storyGraphOf(),
             makeRegistry([live]),
             makeIconService({ name: "set", actors, workObjects: {} }),
             new DomainStoryPropertiesService(),
@@ -143,6 +158,7 @@ describe("DomainStoryExportService", () => {
         );
 
         const result = new DomainStoryExportService(
+            storyGraphOf(),
             makeRegistry([
                 {
                     id: "shape_1",
@@ -189,6 +205,7 @@ describe("DomainStoryExportService", () => {
         });
 
         const result = new DomainStoryExportService(
+            storyGraphOf(),
             makeRegistry([]),
             makeIconService(undefined),
             properties,
@@ -204,6 +221,7 @@ describe("DomainStoryExportService", () => {
 
     it("omits scope when none was set and defaults to an empty icon set", () => {
         const result = new DomainStoryExportService(
+            storyGraphOf(),
             makeRegistry([]),
             makeIconService(undefined),
             new DomainStoryPropertiesService(),
@@ -218,11 +236,12 @@ describe("DomainStoryExportService", () => {
         expect("scope" in result.domainStory).toBe(false);
     });
 
-    it("passes live actor and work-object references to the icon export builder", () => {
-        const registry = makeRegistry([], {
-            actors: ["Person"],
-            workObjects: ["Document"],
-        });
+    it("hands the icon export builder the icons the story graph uses", () => {
+        const graph = storyGraphOf(
+            { id: "shape_1", type: "domainStory:actorPerson" },
+            { id: "connection_1", type: "domainStory:activity" },
+            { id: "shape_2", type: "domainStory:workObjectDocument" },
+        );
         const getConfigurationForStoryExport = vi.fn((usedIcons: any) => ({
             name: "retained",
             actors: { [usedIcons.actors[0]]: "<actor/>" },
@@ -233,7 +252,8 @@ describe("DomainStoryExportService", () => {
         } as unknown as IconSetImportExportService;
 
         const result = new DomainStoryExportService(
-            registry,
+            graph,
+            makeRegistry([]),
             iconService,
             new DomainStoryPropertiesService(),
         ).createDocument() as any;
