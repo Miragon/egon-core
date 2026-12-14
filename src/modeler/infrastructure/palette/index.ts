@@ -5,6 +5,7 @@ import CreateModule from "diagram-js/lib/features/create";
 import IconDictionaryService from "../../../iconSet/service";
 
 import { DomainStoryPaletteProvider } from "./DomainStoryPalette";
+import { PaletteTooltipTeardown } from "./PaletteTooltipTeardown";
 
 export default {
     __depends__: [
@@ -14,6 +15,7 @@ export default {
         LassoToolModule,
         PaletteModule,
     ],
-    __init__: ["domainStoryPaletteProvider"],
+    __init__: ["domainStoryPaletteProvider", "paletteTooltipTeardown"],
     domainStoryPaletteProvider: ["type", DomainStoryPaletteProvider],
+    paletteTooltipTeardown: ["type", PaletteTooltipTeardown],
 };

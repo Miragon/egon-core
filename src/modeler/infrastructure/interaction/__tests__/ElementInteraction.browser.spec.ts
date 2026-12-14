@@ -51,10 +51,10 @@ describe("the interaction an element opens (browser)", () => {
      * The real pointer outlives the canvas and stays where the spec left it
      * on the screen. The activity popup scrolls the narrow test page when it
      * takes the focus, so once the page scrolls back that place can lie over
-     * the palette of the next spec's canvas; a `mouseover` there starts
-     * diagram-js's palette tooltip, whose delayed render fails once that
-     * canvas is destroyed. Parking the pointer at the canvas corner, clear
-     * of the palette, scrolls the page back and leaves nothing to hover.
+     * the palette of the next spec's canvas, which would then get a
+     * `mouseover` it never asked for. Parking the pointer at the canvas
+     * corner, clear of the palette, scrolls the page back and leaves
+     * nothing to hover.
      */
     async function parkThePointer(booted: TestModeler): Promise<void> {
         await userEvent.hover(booted.container, {
