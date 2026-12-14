@@ -464,12 +464,15 @@ instance anyway, so clients contaminated each other.
   move inside the promotion; a redraw in place still leaves the engine
   where it is, so a selection that was empty is not reported again
   ([ARC-8](#arc-8)); every follower of the live session now hears one
-  signal at one moment
+  signal at one moment; 2026-12-14 the core cancels the palette tooltip
+  diagram-js still has pending when a session is destroyed, because
+  diagram-js does not, and its timer then threw from a destroyed canvas
 - Enforced by: architecture rule T ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `editorSessionPortContract.ts` (against both session
   ports), `EditorSessionOwner.browser.spec.ts` (one case per follower of
-  the announcement), `AtomicImport.browser.spec.ts`
+  the announcement), `AtomicImport.browser.spec.ts`,
+  `PaletteTooltip.browser.spec.ts`
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -604,6 +607,11 @@ change the public surface.
   `diagram.clear` on each import applied in place instead
   ([ARC-8](#arc-8)). The core can roll back only effects the session owns.
   Extensions manage their own external effects.
+- diagram-js's palette tooltip keeps its show timer running when its
+  session is destroyed, so the core cancels it on `diagram.destroy`
+  (`PaletteTooltipTeardown`). It reads a private field of diagram-js; an
+  update that renames it fails `PaletteTooltip.browser.spec.ts`, and once
+  diagram-js cancels the timer itself the teardown goes.
 - Errors in host observers or in cleanup of the old session happen after the
   swap. They are reported through browser error reporting (with a console
   fallback) and do not make a successful import look like a failure.
