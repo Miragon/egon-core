@@ -7,6 +7,7 @@ import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type Canvas from "diagram-js/lib/core/Canvas";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type EventBus from "diagram-js/lib/core/EventBus";
+import type Clipboard from "diagram-js/lib/features/clipboard/Clipboard";
 import type ContextPad from "diagram-js/lib/features/context-pad/ContextPad";
 import type PopupMenu from "diagram-js/lib/features/popup-menu/PopupMenu";
 import type Selection from "diagram-js/lib/features/selection/Selection";
@@ -293,6 +294,59 @@ describe("an import applied in place", () => {
                 destroys: 0,
             });
             expect(rehearsals.map(({ destroys }) => destroys)).toEqual([1, 1]);
+        });
+    });
+
+    describe("after the user copied an element", () => {
+        function copyOnTheCanvas(diagram: TestDiagram, id: string): void {
+            select(diagram, id);
+            const svg = canvasElement(diagram);
+            svg.focus();
+            press(svg, { key: "c", code: "KeyC", ...primaryModifier() });
+            expect(diagram.services.get<Clipboard>("clipboard").isEmpty()).toBe(
+                false,
+            );
+        }
+
+        it("shows only the imported story when its elements have other ids", async () => {
+            const diagram = await mount();
+            diagram.client.import(story("before"));
+            copyOnTheCanvas(diagram, "first_actor");
+
+            diagram.client.import(story("after", "second"));
+
+            expect(elementIds(diagram)).toEqual([
+                "second_actor",
+                "second_invoice",
+                "second_writes",
+            ]);
+        });
+
+        it("shows the story once when the same story is imported again", async () => {
+            const diagram = await mount();
+            diagram.client.import(story("before"));
+            copyOnTheCanvas(diagram, "first_actor");
+
+            expect(() => diagram.client.import(story("before"))).not.toThrow();
+
+            expect(elementIds(diagram)).toEqual([
+                "first_actor",
+                "first_invoice",
+                "first_writes",
+            ]);
+        });
+
+        it("hands extension modules of the live session diagram.clear", async () => {
+            const probe = sessionProbe();
+            const diagram = await mount({}, [probe.module]);
+            diagram.client.import(story("before"));
+            copyOnTheCanvas(diagram, "first_actor");
+            const [live] = probe.sessions;
+            const clearsBefore = live!.clears;
+
+            diagram.client.import(story("after", "second"));
+
+            expect(live!.clears - clearsBefore).toBe(1);
         });
     });
 

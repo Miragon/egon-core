@@ -11,6 +11,10 @@ export class StoryScopedClipboard {
     static $inject: string[] = ["eventBus", "clipboard"];
 
     constructor(eventBus: EventBus, clipboard: Clipboard) {
-        eventBus.on("diagram.clear", () => clipboard.clear());
+        // `clear()` returns what was copied, and a listener that returns a
+        // value stops `diagram.clear` before the canvas removes its elements.
+        eventBus.on("diagram.clear", () => {
+            clipboard.clear();
+        });
     }
 }
