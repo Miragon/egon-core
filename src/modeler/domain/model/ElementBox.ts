@@ -1,6 +1,6 @@
 import {
     isActivity,
-    isConnection,
+    isAnnotationLink,
 } from "../../../story/domain/elementPredicates";
 import {
     isListedElement,
@@ -16,9 +16,8 @@ interface Point {
 
 /**
  * The element's box in diagram coordinates: a shape's own box, or the box
- * around the waypoints of a connection, an activity or an annotation link
- * (`isConnection` matches only the annotation link's type). A box without
- * width or height is a box. One that is not finite or has a negative size is
+ * around the waypoints of a connection, an activity or an annotation link. A
+ * box without width or height is a box. One that is not finite or has a negative size is
  * unknown rather than a guessed box, so a caller never fits, reveals or
  * outlines a broken element at a made-up place.
  */
@@ -26,7 +25,7 @@ export function elementBox(
     element: CanvasItemSnapshot,
 ): ContentBoundsData | undefined {
     const box =
-        isActivity(element) || isConnection(element)
+        isActivity(element) || isAnnotationLink(element)
             ? boxAroundPoints(element.waypoints)
             : element.box;
     return box !== undefined && isMeasurable(box)

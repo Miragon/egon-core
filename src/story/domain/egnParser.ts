@@ -1,7 +1,7 @@
 import { DomainStory, ImportedScope, UNKNOWN_EGN_VERSION } from "./domainStory";
 import { ElementRecord } from "./elementRecord";
 import { IconSetExportConfiguration } from "./iconSet";
-import { isActivity, isConnection } from "./elementPredicates";
+import { isActivity, isAnnotationLink } from "./elementPredicates";
 import {
     copyImportedElementRecord,
     copyWaypointRecord,
@@ -342,7 +342,7 @@ function validateElements(elements: readonly unknown[]): ElementRecord[] {
                 `${elementPath}.id: reserved element id ${JSON.stringify(id)}, a name every JavaScript object already has`,
             );
         }
-        const edge = isActivity({ type }) || isConnection({ type });
+        const edge = isActivity({ type }) || isAnnotationLink({ type });
         if (!edge && !isSupportedShapeType(type)) {
             throw new Error(
                 `${elementPath}.type: unsupported element family ${JSON.stringify(type)}`,
@@ -374,7 +374,7 @@ export function validateRetainedGeometry(
     for (const element of elements) {
         const record = element as unknown as ImportRecord;
         const path = `element ${JSON.stringify(element.id)}`;
-        if (isActivity(element) || isConnection(element)) {
+        if (isActivity(element) || isAnnotationLink(element)) {
             if (
                 !Array.isArray(record.waypoints) ||
                 record.waypoints.length < 2

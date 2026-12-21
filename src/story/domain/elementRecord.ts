@@ -1,4 +1,4 @@
-import { isActivity, isConnection } from "./elementPredicates";
+import { isActivity, isAnnotationLink } from "./elementPredicates";
 import type { LiveWaypoint } from "./waypoint";
 
 /**
@@ -49,7 +49,7 @@ export type ConnectionRecord = ActivityRecord | AnnotationLinkRecord;
 export function isConnectionRecord(
     record: ElementRecord,
 ): record is ConnectionRecord {
-    return isActivity(record) || isConnection(record);
+    return isActivity(record) || isAnnotationLink(record);
 }
 
 interface RecordFields {

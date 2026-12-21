@@ -176,7 +176,8 @@ decision that owns it.
 - Status: accepted
 - History: 2026-07-26 typed rule verdicts (ADR 0015); 2026-09-06 extended to
   all adapters with the predicate-import ratchet (ADR 0020); 2026-10-26
-  extended to domain objects that own invariants ([ARC-7](#arc-7))
+  extended to domain objects that own invariants ([ARC-7](#arc-7));
+  2026-12-21 the rule path of a pasted connection made explicit
 - Enforced by: the compiler (`noImplicitReturns`, an exhaustive `switch`);
   architecture rule J
 
@@ -242,6 +243,12 @@ For all other adapters:
 - A `noOpinion` collapses to "denied" under `elements.create` but stays a
   deferral under `elements.move`. This behavior predates the decision and is
   now explicit where the result is folded. Changing it is a separate decision.
+- Under `elements.create`, which only a paste reaches with connections, an
+  annotation link is judged by its ends and an activity by where it lands, as
+  a shape is. The paths differ only for an activity whose ends the grammar
+  denies, which an imported story can hold; judging it by its ends would
+  silently refuse the whole paste. This behavior predates the decision, and
+  the `DomainStoryRules` specs pin it. Changing it is a separate decision.
 - Rule J limits only direct dependencies. It cannot prove that adapters are
   free of policy, so review and the audit are still needed.
 

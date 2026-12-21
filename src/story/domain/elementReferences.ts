@@ -1,4 +1,4 @@
-import { isActivity, isConnection, isGroup } from "./elementPredicates";
+import { isActivity, isAnnotationLink, isGroup } from "./elementPredicates";
 
 /**
  * The fields of an element record that name another element, as the parser
@@ -211,7 +211,7 @@ function parentReferenceOf(record: ReferencingRecord): string | undefined {
     return isConnectionElement(record) ? undefined : record.parent || undefined;
 }
 
-/** An activity or an annotation link; `isConnection` means the latter only. */
+/** An activity or an annotation link; `isAnnotationLink` means the latter only. */
 function isConnectionElement(record: ReferencingRecord): boolean {
-    return isActivity(record) || isConnection(record);
+    return isActivity(record) || isAnnotationLink(record);
 }
