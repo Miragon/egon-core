@@ -1,19 +1,15 @@
-import { ElementTypes } from "./elementTypes";
-
-export type ReplaceableElementFamily =
-    ElementTypes.ACTOR | ElementTypes.WORKOBJECT;
+import type { IconOffer } from "./iconOffers";
 
 /**
- * Excludes only the exactly composed type, case-sensitively and without
- * assuming it is registered, so overlapping icon names stay independent
- * candidates.
+ * The offers a change of type shows: every offer whose type is not exactly
+ * the element's own. Case-sensitive and without assuming the own type is
+ * offered, so overlapping icon names stay independent candidates.
  */
-export function isReplacementEligible(
+export function replacementOffers(
+    offers: readonly IconOffer[],
     currentType: string | undefined,
-    family: ReplaceableElementFamily,
-    candidateIconName: string,
-): boolean {
-    return currentType !== `${family}${candidateIconName}`;
+): IconOffer[] {
+    return offers.filter((offer) => offer.type !== currentType);
 }
 
 /** The known fields of the element a change of type creates. */

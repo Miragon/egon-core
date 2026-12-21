@@ -11,6 +11,7 @@ import LassoTool from "diagram-js/lib/features/lasso-tool/LassoTool";
 import Palette from "diagram-js/lib/features/palette/Palette";
 import { IconDictionaryService } from "../../../iconSet/service";
 import { ElementTypes } from "../../../story/domain/elementTypes";
+import type { IconOffer } from "../../../story/domain/iconOffers";
 import EventBus from "diagram-js/lib/core/EventBus";
 import { onEditorEvent } from "../events/editorEvents";
 
@@ -51,20 +52,14 @@ export class DomainStoryPaletteProvider implements PaletteProvider {
     private initPalette(): PaletteEntries {
         const actions: Record<string, PaletteEntry> = {};
 
-        const actorTypes = this.iconDictionaryService.getIconsAssignedAs(
-            ElementTypes.ACTOR,
-        );
-
-        actorTypes?.keysArray().forEach((name: any) => {
-            const entries = this.addCanvasObjectTypes(
-                name,
-                "actor",
-                ElementTypes.ACTOR,
-            );
-            Object.entries(entries).forEach(([key, value]) => {
-                actions[key] = value;
+        // The key names the group as well: one icon may be offered for actors
+        // and for work objects.
+        this.iconDictionaryService
+            .iconOffers(ElementTypes.ACTOR)
+            .forEach((offer) => {
+                actions[`domainStory-actor${offer.iconName}`] =
+                    this.offerAction(offer, "actor");
             });
-        });
 
         actions["actor-separator"] = {
             group: "actor",
@@ -72,20 +67,12 @@ export class DomainStoryPaletteProvider implements PaletteProvider {
             action: () => {},
         };
 
-        const workObjectTypes = this.iconDictionaryService.getIconsAssignedAs(
-            ElementTypes.WORKOBJECT,
-        );
-
-        workObjectTypes?.keysArray().forEach((name) => {
-            const entries = this.addCanvasObjectTypes(
-                name,
-                "workObject",
-                ElementTypes.WORKOBJECT,
-            );
-            Object.entries(entries).forEach(([key, value]) => {
-                actions[key] = value;
+        this.iconDictionaryService
+            .iconOffers(ElementTypes.WORKOBJECT)
+            .forEach((offer) => {
+                actions[`domainStory-workObject${offer.iconName}`] =
+                    this.offerAction(offer, "workObject");
             });
-        });
 
         actions["workObject-separator"] = {
             group: "workObject",
@@ -128,26 +115,14 @@ export class DomainStoryPaletteProvider implements PaletteProvider {
         return actions;
     }
 
-    /** `group` namespaces the key: an icon may be actor and work object. */
-    private addCanvasObjectTypes(
-        name: string,
-        group: string,
-        elementType: ElementTypes,
-    ): PaletteEntries {
-        const icon = this.iconDictionaryService.getCSSClassOfIcon(name);
-
-        const key = `domainStory-${group}${name}`;
-        const value = this.createAction(
-            `${elementType}${name}`,
+    private offerAction(offer: IconOffer, group: string): PaletteEntry {
+        return this.createAction(
+            offer.type,
             group,
-            icon ?? "",
-            name,
+            this.iconDictionaryService.getCSSClassOfIcon(offer.iconName),
+            offer.iconName,
             {},
         );
-
-        return {
-            [key]: value,
-        };
     }
 
     private createAction(
@@ -169,12 +144,10 @@ export class DomainStoryPaletteProvider implements PaletteProvider {
             this.create.start(event, shape);
         };
 
-        const shortType = type.replace(/^domainStory:/, "");
-
         return {
             group: group,
             className: className,
-            title: "Create " + (title || shortType),
+            title: "Create " + (title || group),
             action: {
                 dragstart: createListener,
                 click: createListener,

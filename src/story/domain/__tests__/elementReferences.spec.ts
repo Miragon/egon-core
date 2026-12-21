@@ -423,7 +423,9 @@ describe("resolveElementReferences connection ends (ADR DOC-2)", () => {
 });
 
 // Walking the enclosing groups anew for every element took about 23 s on an
-// untrusted story document whose groups nest 20,000 deep.
+// untrusted story document whose groups nest 20,000 deep. The linear walk takes
+// well under 100 ms; the 5 s budget leaves room for the mutation run, which
+// instruments every statement on a slower CI runner, and still fails the walk.
 describe("resolveElementReferences resolves a deep nesting in linear time", () => {
     const depth = 20000;
     const chain = Array.from({ length: depth }, (_, level) =>
@@ -448,7 +450,7 @@ describe("resolveElementReferences resolves a deep nesting in linear time", () =
                 ),
             ).toEqual([]);
         },
-        1000,
+        5000,
     );
 
     it("puts every group of a cycle of 20,000 groups at the root", () => {
@@ -469,7 +471,7 @@ describe("resolveElementReferences resolves a deep nesting in linear time", () =
             field: "parent",
             referencedId: "g0",
         });
-    }, 1000);
+    }, 5000);
 
     it("checks 20,000 records that are not in the story document against a chain of 20,000 groups", () => {
         const references = resolveElementReferences(chain);
@@ -485,5 +487,5 @@ describe("resolveElementReferences resolves a deep nesting in linear time", () =
         expect(
             references.unresolvedReferencesOf(group("g0", "g19999")),
         ).toEqual([{ field: "parent", referencedId: "g19999" }]);
-    }, 1000);
+    }, 5000);
 });

@@ -1,7 +1,10 @@
 import { IconDictionaryService } from "../../../iconSet/service";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import {
+    ElementTypes,
+    type ElementTypeWithIcon,
+} from "../../../story/domain/elementTypes";
 import { Shape } from "diagram-js/lib/model/Types";
-import { isReplacementEligible } from "../../../story/domain/replacementPolicy";
+import { replacementOffers } from "../../../story/domain/replacementPolicy";
 
 export type ReplaceOption = {
     label: string;
@@ -17,63 +20,29 @@ export class DomainStoryReplaceOption {
         private readonly iconDictionaryService: IconDictionaryService,
     ) {}
 
-    /**
-     * `push`, not index assignment: the current type is skipped, and a hole would
-     * render as an empty menu slot.
-     */
-    actorReplaceOptions(name: string) {
-        const actors = this.iconDictionaryService.getIconsAssignedAs(
-            ElementTypes.ACTOR,
-        );
-
-        const replaceOption: ReplaceOption[] = [];
-
-        actors.keysArray().forEach((actorType) => {
-            if (isReplacementEligible(name, ElementTypes.ACTOR, actorType)) {
-                replaceOption.push({
-                    label: "Change to " + actorType,
-                    actionName: "replace-with-actor-" + actorType.toLowerCase(),
-                    className:
-                        this.iconDictionaryService.getCSSClassOfIcon(actorType),
-                    target: {
-                        type: `${ElementTypes.ACTOR}${actorType}`,
-                    },
-                });
-            }
-        });
-        return replaceOption;
+    actorReplaceOptions(name: string): ReplaceOption[] {
+        return this.replaceOptions(ElementTypes.ACTOR, "actor", name);
     }
 
-    workObjectReplaceOptions(name: string) {
-        const workObjects = this.iconDictionaryService.getIconsAssignedAs(
-            ElementTypes.WORKOBJECT,
-        );
+    workObjectReplaceOptions(name: string): ReplaceOption[] {
+        return this.replaceOptions(ElementTypes.WORKOBJECT, "workobject", name);
+    }
 
-        const replaceOption: ReplaceOption[] = [];
-
-        workObjects.keysArray().forEach((workObjectType) => {
-            if (
-                isReplacementEligible(
-                    name,
-                    ElementTypes.WORKOBJECT,
-                    workObjectType,
-                )
-            ) {
-                replaceOption.push({
-                    label: "Change to " + workObjectType,
-                    actionName:
-                        "replace-with-workobject-" +
-                        workObjectType.toLowerCase(),
-                    className:
-                        this.iconDictionaryService.getCSSClassOfIcon(
-                            workObjectType,
-                        ),
-                    target: {
-                        type: `${ElementTypes.WORKOBJECT}${workObjectType}`,
-                    },
-                });
-            }
-        });
-        return replaceOption;
+    private replaceOptions(
+        elementType: ElementTypeWithIcon,
+        actionCategory: string,
+        currentType: string,
+    ): ReplaceOption[] {
+        return replacementOffers(
+            this.iconDictionaryService.iconOffers(elementType),
+            currentType,
+        ).map((offer) => ({
+            label: "Change to " + offer.iconName,
+            actionName: `replace-with-${actionCategory}-${offer.iconName.toLowerCase()}`,
+            className: this.iconDictionaryService.getCSSClassOfIcon(
+                offer.iconName,
+            ),
+            target: { type: offer.type },
+        }));
     }
 }

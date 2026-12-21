@@ -7,6 +7,9 @@ import {
     DomainStoryContextPadProvider,
 } from "../DomainStoryContextPadProvider";
 import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { Dictionary } from "../../../../story/domain/dictionary";
+import { IconDictionaryService } from "../../../../iconSet/service";
+import { passThroughIconSanitizer } from "../../../../__tests__/helpers/passThroughIconSanitizer";
 
 /**
  * Unit tier on jsdom. jsdom returns all-zero `getBoundingClientRect()`, so the
@@ -105,6 +108,19 @@ function element(id: string, type: ElementTypes, pickedColor?: string): any {
     return { id, type, businessObject: { pickedColor } };
 }
 
+function emptyIconService(): IconDictionaryService {
+    const service = new IconDictionaryService(
+        { addIconStyle() {}, clearIconStyles() {} },
+        passThroughIconSanitizer,
+    );
+    service.updateIconRegistries({
+        name: "icons",
+        actors: new Dictionary<string>(),
+        workObjects: new Dictionary<string>(),
+    });
+    return service;
+}
+
 /** A real event bus: ctrl-drop depends on listener priority order. */
 function provider(
     rulesOverride?: { allowed: (...args: any[]) => unknown },
@@ -131,11 +147,8 @@ function provider(
         {} as any, // elementFactory
         {} as any, // modeling
         {} as any, // replaceMenuProvider
-        // iconDictionaryService: no icons, so no append entries.
-        {
-            getIconsAssignedAs: () => ({ keysArray: () => [] }),
-            getCSSClassOfIcon: () => "",
-        } as any,
+        // iconDictionaryService: an empty icon set, so no append entries.
+        emptyIconService(),
         rules as any,
         connect as any,
         (text: string) => text, // translate (identity)
