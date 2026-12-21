@@ -20,6 +20,7 @@ import {
     type ActivityPopupInput,
     type ReopenedInput,
 } from "../../domain/model/InteractionInput";
+import { listen } from "../../../shared/infrastructure/eventBusListeners";
 
 /** The fields of an activity's element record that the popup reads. */
 interface ActivityRecordFields {
@@ -55,7 +56,7 @@ export class DomainStoryPopupService {
         private readonly eventBus: EventBus,
         private readonly commandStack: CommandStack,
     ) {
-        this.eventBus.on("diagram.destroy", this.destroy);
+        listen(this.eventBus, "diagram.destroy", this.destroy);
     }
 
     /**

@@ -1,4 +1,4 @@
-import CommandInterceptor from "diagram-js/lib/command/CommandInterceptor";
+import { QuietCommandInterceptor } from "../../../shared/infrastructure/eventBusListeners";
 import EventBus from "diagram-js/lib/core/EventBus";
 
 import {
@@ -21,7 +21,7 @@ const SOURCE_CHANGING_COMMANDS = ["connection.create", "connection.reconnect"];
  * inside the command that changed it, so undo sees the write. An interceptor
  * because the handlers it extends belong to diagram-js.
  */
-export class DomainStoryActivityNumbering extends CommandInterceptor {
+export class DomainStoryActivityNumbering extends QuietCommandInterceptor {
     static override $inject: string[] = [
         "eventBus",
         "domainStoryGraph",

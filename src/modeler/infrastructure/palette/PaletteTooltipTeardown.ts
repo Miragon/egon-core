@@ -1,5 +1,6 @@
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type HoverTooltip from "diagram-js/lib/features/hover-tooltip/HoverTooltip";
+import { listen } from "../../../shared/infrastructure/eventBusListeners";
 
 /** The private show timer of diagram-js's hover tooltip. */
 interface PendingHoverTooltip {
@@ -16,7 +17,7 @@ export class PaletteTooltipTeardown {
     static $inject: string[] = ["eventBus", "hoverTooltip"];
 
     constructor(eventBus: EventBus, hoverTooltip: HoverTooltip) {
-        eventBus.on("diagram.destroy", () => {
+        listen(eventBus, "diagram.destroy", () => {
             clearTimeout(
                 (hoverTooltip as unknown as PendingHoverTooltip)._showTimer ??
                     undefined,

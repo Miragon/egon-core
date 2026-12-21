@@ -13,6 +13,7 @@ import { Viewport } from "../../domain/model/Viewport";
 import type { CanvasElementsPort } from "../../domain/ports/CanvasElementsPort";
 import type { DomainStoryInteractions } from "../interaction/DomainStoryInteractions";
 import type { CanvasViewport } from "../viewport/CanvasViewport";
+import { listen } from "../../../shared/infrastructure/eventBusListeners";
 
 /** The room, in diagram units, a revealed element gets from the view's edge. */
 const REVEAL_PADDING = 50;
@@ -70,7 +71,8 @@ export class DiagramJsElementSnapshots implements CanvasElementsPort {
         // Every change of what is drawn, never a change of the view: a
         // browser lays out text differently at each zoom, so a box measured
         // again after a zoom would differ from the one before.
-        eventBus.on(
+        listen(
+            eventBus,
             [
                 "elements.changed",
                 "shape.added",
@@ -99,9 +101,12 @@ export class DiagramJsElementSnapshots implements CanvasElementsPort {
     }
 
     onSelectionChanged(listener: () => void): () => void {
-        const notify = (): void => listener();
-        this.eventBus.on("selection.changed", AFTER_THE_CANVAS, notify);
-        return () => this.eventBus.off("selection.changed", notify);
+        return listen(
+            this.eventBus,
+            "selection.changed",
+            listener,
+            AFTER_THE_CANVAS,
+        );
     }
 
     /**

@@ -1,5 +1,6 @@
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type Clipboard from "diagram-js/lib/features/clipboard/Clipboard";
+import { listen } from "../../../shared/infrastructure/eventBusListeners";
 
 /**
  * Empties the clipboard when the canvas is cleared for the next domain story.
@@ -11,9 +12,7 @@ export class StoryScopedClipboard {
     static $inject: string[] = ["eventBus", "clipboard"];
 
     constructor(eventBus: EventBus, clipboard: Clipboard) {
-        // `clear()` returns what was copied, and a listener that returns a
-        // value stops `diagram.clear` before the canvas removes its elements.
-        eventBus.on("diagram.clear", () => {
+        listen(eventBus, "diagram.clear", () => {
             clipboard.clear();
         });
     }

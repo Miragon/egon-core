@@ -8,6 +8,10 @@ import EgonPlugin from "./plugin";
 import type { DomainStoryTextRendererConfig } from "../domain";
 import { FALLBACK_CANVAS_SIZE } from "../domain/model/ViewportKeeper";
 import { reportPostCommitError } from "../../shared/infrastructure/reportError";
+import {
+    listen,
+    type CancelableEvent,
+} from "../../shared/infrastructure/eventBusListeners";
 
 export interface EditorSession {
     readonly diagram: Diagram;
@@ -39,17 +43,23 @@ function destroyEventBus(
     reportCleanupError: (error: unknown) => void = reportPostCommitError,
 ): void {
     const cleanupErrors: unknown[] = [];
-    const handleCleanupError = (event: unknown): false => {
-        cleanupErrors.push((event as { error: unknown }).error);
-        return false;
-    };
-    eventBus.on("error", handleCleanupError);
+    // Prevented, the error counts as handled: diagram-js goes on with the
+    // next listener instead of rethrowing.
+    const stopListening = listen(
+        eventBus,
+        "error",
+        (event: CancelableEvent & { error: unknown }) => {
+            cleanupErrors.push(event.error);
+            event.stopPropagation();
+            event.preventDefault();
+        },
+    );
     try {
         destroy();
     } catch (error) {
         cleanupErrors.push(error);
     } finally {
-        eventBus.off("error", handleCleanupError);
+        stopListening();
     }
     cleanupErrors.forEach((error) => reportCleanupError(error));
 }

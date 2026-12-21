@@ -38,6 +38,7 @@ import { IconDictionaryService } from "../../../iconSet/service";
 import { DEFAULT_COLOR } from "../../../story/domain/color";
 import type { IconSanitizerPort } from "../../../iconSet/domain/ports/IconSanitizerPort";
 import { ColorPickerPreviewState } from "../color-picker/ColorPickerPreviewState";
+import { listen } from "../../../shared/infrastructure/eventBusListeners";
 
 /**
  * Draws Domain Storytelling elements and never writes to the model (ADR ARC-4).
@@ -71,27 +72,26 @@ export class DomainStoryRenderer extends BaseRenderer {
     ) {
         super(eventBus, 2000);
 
-        eventBus.on("bendpoint.move.start", 200, function (event: any) {
-            // the bendpoint which we are dragging will otherwise be displayed with 0.3 opacity
-            // through bendpoint-dragging we match the CSS class more specifically, hence our style applies
-            svgClasses(event.context.draggerGfx).add("bendpoint-dragging");
-            // the old path of the activity will otherwise be displayed in gray
-            canvas.addMarker(event.context.connection, "djs-element-hidden");
-        });
+        // The class outranks diagram-js's CSS; the marker hides the old path.
+        listen(
+            eventBus,
+            "bendpoint.move.start",
+            ({ context }: any) => {
+                svgClasses(context.draggerGfx).add("bendpoint-dragging");
+                canvas.addMarker(context.connection, "djs-element-hidden");
+            },
+            200,
+        );
 
         // An ESC-aborted drag fires only `.cancel`, never `.end`; without it the
-        // connection stays hidden until the next successful drag.
-        eventBus.on(
+        // connection stays hidden until the next successful drag. Early, before
+        // any listener that stops the event.
+        listen(
+            eventBus,
             ["bendpoint.move.end", "bendpoint.move.cancel"],
+            ({ context }: any) =>
+                canvas.removeMarker(context.connection, "djs-element-hidden"),
             2000,
-            function (event: any) {
-                // the acitvity will not be displayed if we don't remove the marker we added during bendpoint.move.start
-                // high priority is neccessary, so we come before something that might stop the execution
-                canvas.removeMarker(
-                    event.context.connection,
-                    "djs-element-hidden",
-                );
-            },
         );
     }
 

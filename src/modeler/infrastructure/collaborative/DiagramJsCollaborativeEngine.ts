@@ -19,7 +19,6 @@ import { postCommitErrorReporter } from "../postCommitErrorReporter";
 import { createDefaultColorPickerProvider } from "../color-picker/DefaultColorPickerProvider";
 import { hostOwnedHistoryKeysModule } from "../keyboard/HostOwnedHistoryKeys";
 import {
-    offEditorEvent,
     onEditorEvent,
     type EditorEventListener,
 } from "../events/editorEvents";
@@ -60,6 +59,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     private readonly gestureListeners = new Set<(running: boolean) => void>();
     private readonly stopFollowingAnnouncements: () => void;
     private stopFollowingSession: () => void;
+    private stopFollowingStoryChanges: () => void;
     private importing = false;
     private selectionReportWaits = false;
     private readonly afterImport: (() => void)[] = [];
@@ -89,7 +89,9 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
             createDefaultColorPickerProvider(container),
             postCommitErrorReporter,
         );
-        this.followStoryChanges(sessionOwner.getActiveSession().eventBus);
+        this.stopFollowingStoryChanges = this.followStoryChanges(
+            sessionOwner.getActiveSession().eventBus,
+        );
         this.stopFollowingSession = this.followSession(
             sessionOwner.getActiveSession(),
         );
@@ -101,8 +103,10 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         this.stopFollowingAnnouncements = sessionOwner.onSessionChanged(
             ({ previous, current }) => {
                 if (previous === current) return;
-                this.stopFollowingStoryChanges(previous.eventBus);
-                this.followStoryChanges(current.eventBus);
+                this.stopFollowingStoryChanges();
+                this.stopFollowingStoryChanges = this.followStoryChanges(
+                    current.eventBus,
+                );
                 this.moveToSession(previous, current);
             },
         );
@@ -202,9 +206,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         this.gestureListeners.clear();
         this.afterImport.length = 0;
         this.selectionReportWaits = false;
-        this.stopFollowingStoryChanges(
-            this.modelerAdapter.getSessionOwner().getActiveSession().eventBus,
-        );
+        this.stopFollowingStoryChanges();
         this.storyListeners.clear();
         this.colorPickerController.destroy();
         // First, since the modeler adapter tears down the sessions it reads.
@@ -294,27 +296,21 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
      * reacted to the command before the host hears of it: a replay the
      * command ends has stopped (ADR EDT-4).
      */
-    private followStoryChanges(eventBus: EventBus): void {
-        onEditorEvent(
-            eventBus,
-            "commandStack.changed",
-            this.onCommandStackChanged,
-            AFTER_THE_EDITOR,
-        );
-        onEditorEvent(eventBus, "dst.iconSet.edited", this.deliverStoryChanged);
-    }
-
-    private stopFollowingStoryChanges(eventBus: EventBus): void {
-        offEditorEvent(
-            eventBus,
-            "commandStack.changed",
-            this.onCommandStackChanged,
-        );
-        offEditorEvent(
-            eventBus,
-            "dst.iconSet.edited",
-            this.deliverStoryChanged,
-        );
+    private followStoryChanges(eventBus: EventBus): () => void {
+        const stops = [
+            onEditorEvent(
+                eventBus,
+                "commandStack.changed",
+                this.onCommandStackChanged,
+                AFTER_THE_EDITOR,
+            ),
+            onEditorEvent(
+                eventBus,
+                "dst.iconSet.edited",
+                this.deliverStoryChanged,
+            ),
+        ];
+        return () => stops.forEach((stop) => stop());
     }
 
     private readonly deliverStoryChanged = (): void => {

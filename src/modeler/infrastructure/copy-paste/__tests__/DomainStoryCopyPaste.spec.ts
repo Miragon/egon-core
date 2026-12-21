@@ -50,6 +50,28 @@ describe("DomainStoryCopyPaste", () => {
         expect(descriptor.businessObject.type).toBe(ElementTypes.ACTIVITY);
     });
 
+    describe("the listeners after it on copyPaste.copyElement", () => {
+        function laterListenerRuns(descriptor: Record<string, unknown>) {
+            let ran = false;
+            eventBus.on("copyPaste.copyElement", 500, () => {
+                ran = true;
+            });
+            eventBus.fire("copyPaste.copyElement", {
+                descriptor,
+                element: { type: ElementTypes.ACTOR + "Person" },
+            });
+            return ran;
+        }
+
+        it("never see an external label: its target carries it", () => {
+            expect(laterListenerRuns({ labelTarget: "shape_1" })).toBe(false);
+        });
+
+        it("see every element that is no label", () => {
+            expect(laterListenerRuns({})).toBe(true);
+        });
+    });
+
     it("copies type, label and color, and nothing else", () => {
         // A pasted element is new and must not inherit id, number or geometry.
         const type = ElementTypes.ACTIVITY;

@@ -1,7 +1,10 @@
 import type EventBus from "diagram-js/lib/core/EventBus";
-import type { EventBusEventCallback } from "diagram-js/lib/core/EventBus";
 import type { ElementLike } from "diagram-js/lib/core/Types";
 
+import {
+    listen,
+    type Unsubscribe,
+} from "../../../shared/infrastructure/eventBusListeners";
 import type { IconSet } from "../../../iconSet/domain/IconTypes";
 import type { ViewportData } from "../../domain";
 
@@ -42,29 +45,18 @@ export type EditorEventListener<Name extends EditorEventName> = (
     event: EditorEventMap[Name],
 ) => void;
 
-/** `priority` as diagram-js takes it: higher runs first, 1000 by default. */
+/**
+ * `priority` as diagram-js takes it: higher runs first, 1000 by default. The
+ * listener's value never reaches the bus (ADR ARC-10); the returned function
+ * ends the registration.
+ */
 export function onEditorEvent<Name extends EditorEventName>(
     eventBus: EventBus,
     name: Name,
     listener: EditorEventListener<Name>,
     priority?: number,
-): void {
-    if (priority === undefined) {
-        eventBus.on<EditorEventMap[Name]>(name, listener);
-    } else {
-        eventBus.on<EditorEventMap[Name]>(name, priority, listener);
-    }
-}
-
-export function offEditorEvent<Name extends EditorEventName>(
-    eventBus: EventBus,
-    name: Name,
-    listener: EditorEventListener<Name>,
-): void {
-    // diagram-js removes a listener by identity whatever its payload, but
-    // types `off` for a listener that accepts any event. This is the one
-    // place the typed listener is widened back to that.
-    eventBus.off(name, listener as unknown as EventBusEventCallback<unknown>);
+): Unsubscribe {
+    return listen(eventBus, name, listener, priority);
 }
 
 export function fireEditorEvent<Name extends EditorEventName>(

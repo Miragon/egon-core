@@ -9,6 +9,7 @@ import {
     type DiagramPoint,
     type ViewOrigin,
 } from "../../domain/model/PanAnchor";
+import { listen } from "../../../shared/infrastructure/eventBusListeners";
 
 /** Above the hand tool's own listener, which scrolls by the move's delta. */
 const BEFORE_THE_HAND_TOOL = 1500;
@@ -47,24 +48,26 @@ export class HandPanAnchor {
         private readonly canvas: Canvas,
         private readonly dragging: Dragging,
     ) {
-        eventBus.on("hand.move.init", () => {
+        listen(eventBus, "hand.move.init", () => {
             this.viewThePanLeft = this.view();
             this.pointerWas = this.heldDrag()?.globalStart;
         });
-        eventBus.on(
+        listen(
+            eventBus,
             "hand.move.move",
-            BEFORE_THE_HAND_TOOL,
             (event: HandPanMove) => this.goOnFromTheView(event),
+            BEFORE_THE_HAND_TOOL,
         );
-        eventBus.on(
+        listen(
+            eventBus,
             "hand.move.move",
-            AFTER_THE_HAND_TOOL,
             (event: HandPanMove) => {
                 this.viewThePanLeft = this.view();
                 this.pointerWas = toPoint(event.originalEvent) ?? undefined;
             },
+            AFTER_THE_HAND_TOOL,
         );
-        eventBus.on("hand.move.cleanup", () => {
+        listen(eventBus, "hand.move.cleanup", () => {
             this.viewThePanLeft = undefined;
             this.pointerWas = undefined;
         });

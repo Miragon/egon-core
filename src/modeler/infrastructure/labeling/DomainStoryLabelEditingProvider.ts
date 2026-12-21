@@ -28,6 +28,7 @@ import {
     readContentSelection,
     restoreContentSelection,
 } from "./contentSelection";
+import { listen } from "../../../shared/infrastructure/eventBusListeners";
 
 export function focusElement(element: HTMLElement) {
     // Deferred as a workaround: after a host (Angular) dialog opened, a
@@ -67,7 +68,8 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
 
         this.directEditing.registerProvider(this);
 
-        eventBus.on(
+        listen(
+            eventBus,
             [
                 "element.mousedown",
                 "drag.init",
@@ -81,13 +83,13 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
             },
         );
 
-        eventBus.on(["commandStack.changed"], () => {
+        listen(eventBus, ["commandStack.changed"], () => {
             if (this.directEditing.isActive()) {
                 this.directEditing.cancel();
             }
         });
 
-        eventBus.on("directEditing.activate", (event: any) => {
+        listen(eventBus, "directEditing.activate", (event: any) => {
             resizeHandles.removeResizers();
             const element = event.active.element;
             this.editedElement = element;
@@ -95,7 +97,7 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
             this.createAutocomplete(element);
         });
 
-        eventBus.on("directEditing.deactivate", () => {
+        listen(eventBus, "directEditing.deactivate", () => {
             this.editedElement = undefined;
             this.openedWith = undefined;
         });

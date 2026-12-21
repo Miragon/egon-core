@@ -2,6 +2,7 @@ import EventBus from "diagram-js/lib/core/EventBus";
 import { getBusinessObject } from "../../../shared/infrastructure/util";
 import { isLabel } from "diagram-js/lib/util/ModelUtil";
 import { fieldsAPasteKeeps } from "../../../story/domain/copiedElement";
+import { listen } from "../../../shared/infrastructure/eventBusListeners";
 
 const LOW_PRIORITY = 750;
 
@@ -16,9 +17,9 @@ export class DomainStoryCopyPaste {
     static $inject: string[] = ["eventBus"];
 
     constructor(eventBus: EventBus) {
-        eventBus.on(
+        listen(
+            eventBus,
             "copyPaste.copyElement",
-            LOW_PRIORITY,
             function (context: any) {
                 const descriptor = context.descriptor,
                     element = context.element;
@@ -31,13 +32,16 @@ export class DomainStoryCopyPaste {
                 // the paste.
                 descriptor[KEPT_BY_PASTE] = fieldsAPasteKeeps(businessObject);
 
+                // A label shares its target's business object, which the
+                // target's own copy carries: later listeners leave it alone.
                 if (isLabel(descriptor)) {
-                    return descriptor;
+                    context.stopPropagation();
                 }
             },
+            LOW_PRIORITY,
         );
 
-        eventBus.on("copyPaste.pasteElement", (context: any) => {
+        listen(eventBus, "copyPaste.pasteElement", (context: any) => {
             const cache = context.cache,
                 descriptor = context.descriptor,
                 newBusinessObject: Record<string, any> = {};

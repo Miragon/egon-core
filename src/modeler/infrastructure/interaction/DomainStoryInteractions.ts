@@ -13,6 +13,7 @@ import {
 import { getBusinessObject } from "../../../shared/infrastructure/util";
 import type { DomainStoryLabelEditingProvider } from "../labeling/DomainStoryLabelEditingProvider";
 import type { DomainStoryPopupService } from "../popup/DomainStoryPopupService";
+import { listen } from "../../../shared/infrastructure/eventBusListeners";
 
 /** Below diagram-js's own `create.end`, so the created element exists. */
 const AFTER_THE_CREATE = 500;
@@ -36,13 +37,13 @@ export class DomainStoryInteractions implements SessionInteraction {
         private readonly labelEditor: DomainStoryLabelEditingProvider,
         private readonly activityPopup: DomainStoryPopupService,
     ) {
-        eventBus.on("element.dblclick", (event: { element: Element }) => {
+        listen(eventBus, "element.dblclick", (event: { element: Element }) => {
             this.open(event.element);
         });
 
-        eventBus.on(
+        listen(
+            eventBus,
             "create.end",
-            AFTER_THE_CREATE,
             (event: {
                 shape: Element;
                 context: {
@@ -57,6 +58,7 @@ export class DomainStoryInteractions implements SessionInteraction {
                 }
                 this.open(event.shape);
             },
+            AFTER_THE_CREATE,
         );
     }
 

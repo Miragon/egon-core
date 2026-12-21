@@ -5,6 +5,7 @@ import {
     canAutocompleteLabel,
     semanticLabelField,
 } from "../../../story/domain/labelPolicy";
+import { listenOnce } from "../../../shared/infrastructure/eventBusListeners";
 
 export function getLabel(element: Element) {
     let semantic;
@@ -236,5 +237,9 @@ export function createAutocompleteForEdit(
     }
 
     recycledEditingBox.__egonAutocompleteTeardown = teardown;
-    eventBus.once(["directEditing.complete", "directEditing.cancel"], teardown);
+    listenOnce(
+        eventBus,
+        ["directEditing.complete", "directEditing.cancel"],
+        teardown,
+    );
 }
