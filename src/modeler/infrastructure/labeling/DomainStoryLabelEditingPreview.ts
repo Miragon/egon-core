@@ -20,6 +20,7 @@ import {
     isWorkObject,
 } from "../../../story/domain/elementPredicates";
 import { Rect } from "diagram-js/lib/util/Types";
+import { listen } from "../../../shared/infrastructure/eventBusListeners";
 
 const MARKER_HIDDEN = "djs-element-hidden",
     MARKER_LABEL_HIDDEN = "djs-label-hidden";
@@ -40,7 +41,7 @@ export class DomainStoryLabelEditingPreview {
     constructor(eventBus: EventBus, canvas: Canvas) {
         this.defaultLayer = canvas.getDefaultLayer();
 
-        eventBus.on("directEditing.activate", (context: any) => {
+        listen(eventBus, "directEditing.activate", (context: any) => {
             const activeProvider = context.active;
 
             this.element = (activeProvider.element.label ||
@@ -86,7 +87,7 @@ export class DomainStoryLabelEditingPreview {
             }
         });
 
-        eventBus.on("directEditing.resize", (context: any) => {
+        listen(eventBus, "directEditing.resize", (context: any) => {
             if (is(this.element, ElementTypes.TEXTANNOTATION)) {
                 const height = context.height,
                     dy = context.dy;
@@ -104,7 +105,8 @@ export class DomainStoryLabelEditingPreview {
             }
         });
 
-        eventBus.on(
+        listen(
+            eventBus,
             ["directEditing.complete", "directEditing.cancel"],
             (context: any) => {
                 const activeProvider = context.active;

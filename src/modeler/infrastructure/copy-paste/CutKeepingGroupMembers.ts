@@ -13,6 +13,7 @@ import type { Tree } from "diagram-js/lib/features/copy-paste/CopyPaste";
 import { GroupTree } from "../../../story/domain/groupTree";
 import { placedStoryOf } from "../../../story/domain/placedStory";
 import type { StoryGraphPort } from "../../../story/domain/ports/StoryGraphPort";
+import { listen } from "../../../shared/infrastructure/eventBusListeners";
 
 /** A cut while it builds its clipboard tree. */
 interface ActiveCut {
@@ -69,7 +70,7 @@ export class CutKeepingGroupMembers extends CopyPaste {
         // change it in place. A kept member gives way to the cut elements
         // beneath it: diagram-js reaches those only through the walk, because
         // it drops every selected element that lies inside another one.
-        eventBus.on("copyPaste.createTree", (event: any) => {
+        listen(eventBus, "copyPaste.createTree", (event: any) => {
             const activeCut = this.activeCut;
             if (!activeCut) return;
             const children: Element[] = event.children;

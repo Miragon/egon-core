@@ -4,6 +4,7 @@ import {
     newElementId,
     type RandomIndexSource,
 } from "../../../story/domain/elementId";
+import { listen } from "../../../shared/infrastructure/eventBusListeners";
 
 /** The didi token of the random source, so a spec can fix the draws. */
 export const ELEMENT_ID_RANDOM_INDEX = "elementIdRandomIndex";
@@ -31,7 +32,7 @@ export class DomainStoryIdFactory {
         // undo history that could bring a deleted element back, so the ids of
         // the replaced story are free again, as in a fresh client; the next
         // story registers its own ids as it is drawn (ADR DOC-6).
-        eventBus.on("diagram.clear", () => this.ids.clear());
+        listen(eventBus, "diagram.clear", () => this.ids.clear());
     }
 
     getId(prefix: string): string {

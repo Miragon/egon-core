@@ -5,8 +5,8 @@ import {
     type DebouncedCallback,
 } from "../../../shared/infrastructure/debounce";
 import { reportPostCommitError } from "../../../shared/infrastructure/reportError";
+import type { Unsubscribe } from "../../../shared/infrastructure/eventBusListeners";
 import {
-    offEditorEvent,
     onEditorEvent,
     type EditorEventMap,
     type EditorEventName,
@@ -49,6 +49,8 @@ interface Subscription {
     readonly listeners: ReadonlyMap<EditorEventName, (event: unknown) => void>;
     readonly dispatch: (event: unknown, trigger?: EditorEventName) => void;
     readonly pending?: DebouncedCallback;
+    /** The registrations on the current session's event bus. */
+    readonly attached: Unsubscribe[];
 }
 
 /**
@@ -177,19 +179,19 @@ export class HostEventHub<Channels extends HostEventChannels> {
         channel.triggers.forEach((trigger) =>
             listeners.set(trigger, (event) => dispatch(event, trigger)),
         );
-        return { delivery, listeners, dispatch, pending };
+        return { delivery, listeners, dispatch, pending, attached: [] };
     }
 
     private attach(subscription: Subscription): void {
         subscription.listeners.forEach((listener, trigger) =>
-            onEditorEvent(this.eventBus, trigger, listener),
+            subscription.attached.push(
+                onEditorEvent(this.eventBus, trigger, listener),
+            ),
         );
     }
 
     private detach(subscription: Subscription): void {
-        subscription.listeners.forEach((listener, trigger) =>
-            offEditorEvent(this.eventBus, trigger, listener),
-        );
+        subscription.attached.splice(0).forEach((unsubscribe) => unsubscribe());
         // Cancel too, or an armed timer still calls the host after off().
         subscription.pending?.cancel();
     }

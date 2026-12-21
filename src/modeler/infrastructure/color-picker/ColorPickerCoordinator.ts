@@ -19,6 +19,7 @@ import {
 import { reportPostCommitError } from "../../../shared/infrastructure/reportError";
 import { ColorPickerPreviewState } from "./ColorPickerPreviewState";
 import { fireEditorEvent } from "../events/editorEvents";
+import { listen } from "../../../shared/infrastructure/eventBusListeners";
 
 interface ActiveColorPickerRequest {
     readonly id: string;
@@ -52,15 +53,15 @@ export class ColorPickerCoordinator {
         private readonly commandStack: CommandStack,
         private readonly previewState: ColorPickerPreviewState,
     ) {
-        eventBus.on("selection.changed", () => this.cancelActive());
-        eventBus.on("contextPad.close", () => this.cancelActive());
-        eventBus.on(["commandStack.execute", "commandStack.revert"], () =>
+        listen(eventBus, "selection.changed", () => this.cancelActive());
+        listen(eventBus, "contextPad.close", () => this.cancelActive());
+        listen(eventBus, ["commandStack.execute", "commandStack.revert"], () =>
             this.cancelActive(),
         );
-        eventBus.on(["shape.remove", "connection.remove"], () =>
+        listen(eventBus, ["shape.remove", "connection.remove"], () =>
             this.cancelActive(),
         );
-        eventBus.on("diagram.destroy", () => {
+        listen(eventBus, "diagram.destroy", () => {
             this.destroyed = true;
             this.active = undefined;
             this.previewState.clear();

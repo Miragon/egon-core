@@ -711,6 +711,61 @@ function canvasHeldWrites(source: string): string[] {
     );
 }
 
+/** Rule X. The one module that registers on the event bus (ADR ARC-10). */
+const EVENT_BUS_LISTENERS = "src/shared/infrastructure/eventBusListeners.ts";
+const COMMAND_INTERCEPTOR = "diagram-js/lib/command/CommandInterceptor";
+/** `eventBus`, `this.eventBus`, `session.eventBus`, `injector.get("eventBus")`. */
+const EVENT_BUS_RECEIVER = /(?:eventBus|\.get\(\s*["'`]eventBus["'`]\s*\))$/i;
+
+/**
+ * Rule X. Parsed, so a comment, a string or another emitter's `on` never
+ * counts, and a Prettier-wrapped call or a type argument does not hide one.
+ */
+function directBusRegistrations(source: string): string[] {
+    const sourceFile = ts.createSourceFile(
+        "scanned.ts",
+        source,
+        ts.ScriptTarget.Latest,
+        true,
+    );
+    const sites: string[] = [];
+    const record = (node: ts.Node, what: string): void => {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(
+            node.getStart(),
+        );
+        sites.push(`${line + 1} → ${what}`);
+    };
+    const visit = (node: ts.Node): void => {
+        if (
+            ts.isCallExpression(node) &&
+            ts.isPropertyAccessExpression(node.expression) &&
+            ["on", "once"].includes(node.expression.name.text) &&
+            EVENT_BUS_RECEIVER.test(node.expression.expression.getText())
+        ) {
+            record(node, `eventBus.${node.expression.name.text}`);
+        }
+        if (
+            ts.isHeritageClause(node) &&
+            node.token === ts.SyntaxKind.ExtendsKeyword &&
+            node.types.some(
+                (type) => type.expression.getText() === "CommandInterceptor",
+            )
+        ) {
+            record(node, "extends CommandInterceptor");
+        }
+        if (
+            ts.isImportDeclaration(node) &&
+            ts.isStringLiteral(node.moduleSpecifier) &&
+            node.moduleSpecifier.text === COMMAND_INTERCEPTOR
+        ) {
+            record(node, "imports CommandInterceptor");
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+    return sites;
+}
+
 describe("architecture", () => {
     let edges: Edge[] = [];
 
@@ -1887,6 +1942,88 @@ describe("architecture", () => {
                     `canvas element through a diagram-js command instead ` +
                     `(ADR ARC-4, ADR DOC-3)`,
             ).toEqual([]);
+        });
+    });
+
+    // ─── X. One module listens on the event bus (ADR ARC-10) ─────────────────
+    // diagram-js reads a listener's return value as "stop this event", and
+    // `false` as "cancel it". The listener module discards the value, so a
+    // forwarding arrow such as `() => clipboard.clear()` cannot skip
+    // `Canvas._clear` or a host's listener. A registration past it would
+    // bring that back without a trace.
+    describe("no listener is registered on the event bus outside its module", () => {
+        it.each([
+            [
+                'eventBus.on("diagram.clear", () => clipboard.clear());',
+                "eventBus.on",
+            ],
+            [
+                'this.eventBus.on(\n    "selection.changed",\n    notify,\n);',
+                "eventBus.on",
+            ],
+            ['eventBus.once(["a", "b"], teardown);', "eventBus.once"],
+            ['eventBus.on<Payload>("a", 500, listener);', "eventBus.on"],
+            ['session.eventBus.on("diagram.destroy", destroy);', "eventBus.on"],
+            ['injector.get("eventBus").on("error", handle);', "eventBus.on"],
+            [
+                "class Numbering extends CommandInterceptor {}",
+                "extends CommandInterceptor",
+            ],
+            [
+                'import CommandInterceptor from "diagram-js/lib/command/CommandInterceptor";',
+                "imports CommandInterceptor",
+            ],
+        ])("rejects %j", (code, what) => {
+            expect(directBusRegistrations(code)).toEqual([`1 → ${what}`]);
+        });
+
+        it.each([
+            'listen(eventBus, "diagram.clear", () => clipboard.clear());',
+            'listenOnce(eventBus, ["a", "b"], teardown);',
+            "class Numbering extends QuietCommandInterceptor {}",
+            "keyboard.addListener(onKey);",
+            'this.addRule("connection.create", canConnect);',
+            'popupMenu.on("x");',
+            'element.addEventListener("input", onInput);',
+            'eventBus.fire("dst.config.changed", {});',
+            'eventBus.off("selection.changed", notify);',
+            "// eventBus.on(",
+            'const name = "eventBus.on(";',
+        ])("allows %j", (code) => {
+            expect(directBusRegistrations(code)).toEqual([]);
+        });
+
+        it("names the line of each site", () => {
+            expect(
+                directBusRegistrations(
+                    'const a = 1;\neventBus.on("a", f);\neventBus.once("b", g);',
+                ),
+            ).toEqual(["2 → eventBus.on", "3 → eventBus.once"]);
+        });
+
+        // Parses every source file, so it gets the timeout of rule K's scan.
+        it("no file but the listener module registers on the event bus", () => {
+            const offenders = listSourceFiles()
+                .filter((file) => file !== EVENT_BUS_LISTENERS)
+                .flatMap((file) =>
+                    directBusRegistrations(readSource(file)).map(
+                        (site) => `${file}:${site}`,
+                    ),
+                );
+            expect(
+                offenders,
+                `register through listen() or listenOnce(), or extend ` +
+                    `QuietCommandInterceptor, from ` +
+                    `shared/infrastructure/eventBusListeners; stop or cancel ` +
+                    `an event with event.stopPropagation() or ` +
+                    `event.preventDefault() (ADR ARC-10)`,
+            ).toEqual([]);
+        }, 60_000);
+
+        it("still finds the listener module's own registrations", () => {
+            expect(
+                directBusRegistrations(readSource(EVENT_BUS_LISTENERS)),
+            ).not.toEqual([]);
         });
     });
 });

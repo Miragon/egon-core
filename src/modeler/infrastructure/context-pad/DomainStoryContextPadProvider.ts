@@ -30,6 +30,7 @@ import {
     isWorkObject,
 } from "../../../story/domain/elementPredicates";
 import { ColorPickerCoordinator } from "../color-picker/ColorPickerCoordinator";
+import { listen } from "../../../shared/infrastructure/eventBusListeners";
 
 /**
  * Positions the replace menu below the open context pad. Queries the DOM because
@@ -114,25 +115,30 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
         // diagram-js closes a popup menu only on diagram.destroy, but an
         // import applied in place clears the canvas (ADR ARC-8): a menu left
         // open would offer entries for an element that is gone.
-        eventBus.on("diagram.clear", () => popupMenu.close());
+        listen(eventBus, "diagram.clear", () => popupMenu.close());
 
         // Below SelectionBehavior (500), whose selection opens the pad; at the
         // default priority this always sees a closed pad. bpmn-js uses 250 too.
-        eventBus.on("create.end", 250, (event: any) => {
-            const context = event.context,
-                shape = context.shape;
+        listen(
+            eventBus,
+            "create.end",
+            (event: any) => {
+                const context = event.context,
+                    shape = context.shape;
 
-            if (!hasPrimaryModifier(event) || !contextPad.isOpen(shape)) {
-                return;
-            }
+                if (!hasPrimaryModifier(event) || !contextPad.isOpen(shape)) {
+                    return;
+                }
 
-            const entries = contextPad.getEntries(shape);
+                const entries = contextPad.getEntries(shape);
 
-            if (entries["replace"]) {
-                // @ts-expect-error Action has attribute "click"
-                entries["replace"].action.click(event, shape);
-            }
-        });
+                if (entries["replace"]) {
+                    // @ts-expect-error Action has attribute "click"
+                    entries["replace"].action.click(event, shape);
+                }
+            },
+            250,
+        );
     }
 
     getContextPadEntries(element: Element): ContextPadEntries {

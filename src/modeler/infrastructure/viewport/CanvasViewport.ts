@@ -11,6 +11,7 @@ import {
     type ViewportDecision,
 } from "../../domain/model/ViewportKeeper";
 import type { DomainStoryInteractions } from "../interaction/DomainStoryInteractions";
+import { listen } from "../../../shared/infrastructure/eventBusListeners";
 
 interface CanvasSize {
     readonly width: number;
@@ -46,8 +47,8 @@ export class CanvasViewport {
         eventBus: EventBus,
         private readonly interactions: DomainStoryInteractions,
     ) {
-        eventBus.on("canvas.resized", () => this.canvasResized());
-        eventBus.on("canvas.viewbox.changed", () => {
+        listen(eventBus, "canvas.resized", () => this.canvasResized());
+        listen(eventBus, "canvas.viewbox.changed", () => {
             // The keeper keeps a requested viewport as it was asked for: a
             // canvas of another aspect ratio shows a wider box.
             if (!this.showingRequested) {
@@ -60,7 +61,7 @@ export class CanvasViewport {
         const Observer = this.window?.ResizeObserver;
         const observer = Observer && new Observer(() => this.followSize());
         observer?.observe(container);
-        eventBus.on("diagram.destroy", () => {
+        listen(eventBus, "diagram.destroy", () => {
             observer?.disconnect();
             if (this.pendingRecheck !== undefined) {
                 this.window?.cancelAnimationFrame(this.pendingRecheck);

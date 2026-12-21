@@ -105,7 +105,8 @@ Dependency rules:
   2026-12-12 rule V keeps the fields of diagram-js's element graph out of
   domain types ([ARC-7](#arc-7)); 2026-12-12 rule W keeps every file outside
   the domain from writing a field the canvas holds into the live element
-  record ([ARC-4](#arc-4))
+  record ([ARC-4](#arc-4)); 2026-12-21 rule X keeps every registration on
+  the diagram-js event bus in the listener module ([ARC-10](#arc-10))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -147,6 +148,7 @@ decision that owns it.
 | U    | only `DomainStoryUpdater` moves an element between containers in infrastructure                                                                                                                                                                | [ARC-7](#arc-7)                                            |
 | V    | no domain type declares `attachers`, `host`, `incoming`, `outgoing` or `labelTarget`, the fields of diagram-js's element graph                                                                                                                 | [ARC-7](#arc-7)                                            |
 | W    | no file outside the domain writes position, size, group, ends or waypoints into the live element record                                                                                                                                        | [ARC-4](#arc-4)                                            |
+| X    | no `eventBus.on` or `eventBus.once`, and no `CommandInterceptor` import or subclass, outside `shared/infrastructure/eventBusListeners.ts`                                                                                                      | [ARC-10](#arc-10)                                          |
 
 **Rejected alternatives.**
 
@@ -466,7 +468,10 @@ instance anyway, so clients contaminated each other.
   ([ARC-8](#arc-8)); every follower of the live session now hears one
   signal at one moment; 2026-12-14 the core cancels the palette tooltip
   diagram-js still has pending when a session is destroyed, because
-  diagram-js does not, and its timer then threw from a destroyed canvas
+  diagram-js does not, and its timer then threw from a destroyed canvas;
+  2026-12-21 an extension module's listener on `diagram.destroy` or
+  `diagram.clear` returns nothing, because a value skips the rest of the
+  teardown or the clear ([ARC-10](#arc-10))
 - Enforced by: architecture rule T ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `editorSessionPortContract.ts` (against both session
@@ -606,7 +611,9 @@ change the public surface.
   clean up on `diagram.destroy`. An instance in the live session sees
   `diagram.clear` on each import applied in place instead
   ([ARC-8](#arc-8)). The core can roll back only effects the session owns.
-  Extensions manage their own external effects.
+  Extensions manage their own external effects. A listener on either event
+  returns nothing: a value skips every listener after it, the teardown of
+  diagram-js's canvas and event bus included ([ARC-10](#arc-10)).
 - diagram-js's palette tooltip keeps its show timer running when its
   session is destroyed, so the core cancels it on `diagram.destroy`
   (`PaletteTooltipTeardown`). It reads a private field of diagram-js; an
@@ -874,7 +881,10 @@ functions to objects that protect an invariant.
   2026-12-11 the rehearsed document is no longer prepared a second time
   before the clear, because the session port draws a copy of a prepared
   story ([ARC-6](#arc-6)), so its failure no longer sends an import to the
-  swap
+  swap; 2026-12-21 an extension module's `diagram.clear` listener must
+  return nothing, because a value skipped `Canvas._clear` after the user
+  copied an element and the import drew the next story on top of the
+  previous one ([ARC-10](#arc-10))
 - Enforced by: `InPlaceImport.browser.spec.ts` (through `EgonClient`),
   `CollaborativeKeys.browser.spec.ts`,
   `DiagramJsCollaborativeEngine.browser.spec.ts` and the conformance kit's
@@ -976,7 +986,7 @@ listener with the elements it started on.
   execution state, because the public `commandStack` events do not bracket
   one: a command's own start event reaches its listeners before the
   generic one, and a listener that returns a value stops the generic end
-  event. `runningCommand.browser.spec.ts` pins both. diagram-js never ends
+  event ([ARC-10](#arc-10)). `runningCommand.browser.spec.ts` pins both. diagram-js never ends
   a command that threw, so the next import takes the swap too, which
   discards that broken command stack.
 - An import also takes the swap when the live session could not be held
@@ -1021,7 +1031,8 @@ listener with the elements it started on.
   ([DOC-2](documents.md#doc-2)).
 - **Tell a running command from the public `commandStack` events:** a
   counter on them misses a listener of a command's own start event and
-  stays up for good after a listener that returns a value.
+  stays up for good after a listener that returns a value, which the core
+  rules out only for its own listeners ([ARC-10](#arc-10)).
 - **Reject or defer an import requested inside a running command:**
   `EgonClient.import` is synchronous and has never failed for that reason
   ([DOC-2](documents.md#doc-2)), so a rejection would break hosts and a
@@ -1033,7 +1044,11 @@ listener with the elements it started on.
   imports, except across an import that takes the swap and the last
   fallback.
 - An extension module that resets per-document state on `diagram.destroy`
-  must also reset it on `diagram.clear`.
+  must also reset it on `diagram.clear`. Its `diagram.clear` listener must
+  return nothing: a value stops the event, so every later listener is
+  skipped, `Canvas._clear` included, and the import draws the next story
+  on top of the previous one or fails on an element id that already exists
+  ([ARC-10](#arc-10)).
 - Every import applied in place draws the story twice, in the rehearsal and
   in place, so it costs about twice the drawing work of the swap, and the
   peak memory of two sessions from [ARC-6](#arc-6) stays. The redraw
@@ -1142,3 +1157,91 @@ any rule kept by discipline.
   not proofs.
 - A PR that removes an offender has to touch the architecture spec as well.
   This friction is deliberate: it records the progress where it is checked.
+
+## <a id="arc-10"></a>ARC-10 — A listener on the event bus stops an event only by calling for it
+
+- Status: accepted
+- History: 2026-12-21 decided, because a listener that forwarded a call
+  returned the value of that call: after the user copied an element, the
+  clipboard's `diagram.clear` listener returned what was copied, and the
+  import drew the next story on top of the previous one
+- Enforced by: architecture rule X ([ARC-2](#arc-2)),
+  `eventBusListeners.spec.ts`
+
+**Context.** diagram-js reads anything a listener on its event bus returns
+other than `undefined` as "stop this event": it skips every later
+listener, those of a lower priority and those of the same priority
+registered later. `false` also cancels the event. For a command hook, a
+stopped specific event (`commandStack.<command>.<hook>`) skips the generic
+one as well. Its types do not say so: a listener is typed to return
+anything, and a function that returns a value stands in for one typed to
+return `void`. The usual carrier is an arrow that forwards a call, such as
+`() => clipboard.clear()`, whose value comes from a return type nobody
+checked. diagram-js's `Clipboard.clear()` returns what was copied. The
+clipboard's listener was the last of its priority on `diagram.clear`, so
+after a copy it skipped `Canvas._clear` and every extension module's
+listener. Forty registrations in nineteen files and two command
+interceptors each had to avoid this by care alone. [ARC-8](#arc-8) already
+had to work around it: it reads a running command from diagram-js's state
+because a value can stop the generic end event.
+
+**Decision.**
+
+- egon-core registers on a diagram-js event bus only through
+  `shared/infrastructure/eventBusListeners.ts`. `listen()` and
+  `listenOnce()` register a wrapper that discards whatever the listener
+  returns, and return the function that ends the registration.
+  `QuietCommandInterceptor` extends diagram-js's `CommandInterceptor` and
+  wraps every hook the same way; `canExecute` keeps its value, because it
+  is the verdict of a rule. The editor events of `editorEvents.ts` go
+  through `listen()`.
+- A listener stops an event only with `event.stopPropagation()` and
+  cancels it only with `event.preventDefault()`. Both say in the code that
+  the stop is meant.
+- The value protocols that diagram-js names in its own API stay as they
+  are and do not go through the module: `RuleProvider.addRule` (a verdict),
+  `Keyboard.addListener` (`true` for a handled key), the render hooks of
+  `BaseRenderer`, and command handlers (the changed elements).
+- Host code, such as an extension module, is out of the module's reach.
+  [ARC-6](#arc-6) and [ARC-8](#arc-8) tell hosts that its listeners on
+  `diagram.clear` and `diagram.destroy` return nothing.
+
+**Rejected alternatives.**
+
+- **A listener type that must return `undefined`:** it still compiles a
+  listener typed `any`, a block that returns a value of type `any`, and a
+  value forwarded from a port, and it costs annotations on named members.
+  The wrapper closes all of them.
+- **Removal by identity (`off(listener)`):** the bus holds the wrapper, not
+  the listener. Finding the wrapper again would need diagram-js's private
+  key or a module-level map ([ARC-5](#arc-5)). A returned function to end
+  the registration is the pattern `EditorSessionOwner.onSessionChanged`
+  already followed.
+- **A free function that re-implements the command hooks:** it would repeat
+  diagram-js's event naming and priority defaults. Overriding the one
+  method every hook reaches keeps both diagram-js's own.
+- **A rule against arrows that forward a call:** it misses method
+  references and `return` in a block body.
+- **ESLint rules:** as for [ARC-2](#arc-2), one mechanism keeps the rules
+  and their reasons in one place, and `no-confusing-void-expression` would
+  not flag `() => clipboard.clear()`, whose value is not `void`.
+- **Patching `EventBus.prototype.on` for every listener:** it would break
+  the value protocols above and diagram-js's own listeners, and it is state
+  shared across instances ([ARC-5](#arc-5)).
+
+**Consequences.**
+
+- No listener of the core can skip `Canvas._clear`, the teardown on
+  `diagram.destroy`, a host's listener or the generic command hook by its
+  return value.
+- An author who returns `false` to cancel an event cancels nothing. The
+  failure message of rule X and its failing spec ([TST-5](testing.md#tst-5)) point to
+  `event.preventDefault()`.
+- `QuietCommandInterceptor` relies on every hook method of
+  `CommandInterceptor` reaching `on(events, hook, priority, handlerFn,
+unwrap, that)`. An update of diagram-js that changes this fails
+  `eventBusListeners.spec.ts`, which runs against the real class.
+- Rule X is syntactic: a bus held under another name than `eventBus`
+  slips past, as [ARC-2](#arc-2) accepts for its other scans.
+- A host's listener that returns a value still skips every listener after
+  it. The core does not detect it.

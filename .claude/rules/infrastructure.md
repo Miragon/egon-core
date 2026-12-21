@@ -26,6 +26,11 @@ shared harness and the code it exercises (ADR ARC-2).
 - Compose and parse element types in `story/domain`, never by hand here, and
   test an element with `story/domain/elementPredicates`, not `is()`
   (ADR ARC-9, rule O).
+- Register on the diagram-js event bus only through `listen()`,
+  `listenOnce()` or `QuietCommandInterceptor` from
+  `shared/infrastructure/eventBusListeners`; a listener's return value never
+  reaches the bus. Stop or cancel an event with `event.stopPropagation()` or
+  `event.preventDefault()` (ADR ARC-10, rule X).
 - Import another feature only through its `domain/**` or its `service` barrel
   (ADR ARC-1, rule F).
 - Start every behaviour change with a failing spec. Wiring, type-only changes

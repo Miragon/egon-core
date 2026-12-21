@@ -12,7 +12,8 @@ import {
     type ReplayStory,
 } from "../../../story/domain/replay";
 import { ColorPickerCoordinator } from "../color-picker/ColorPickerCoordinator";
-import { offEditorEvent, onEditorEvent } from "../events/editorEvents";
+import type { Unsubscribe } from "../../../shared/infrastructure/eventBusListeners";
+import { onEditorEvent } from "../events/editorEvents";
 
 const HIDDEN_MARKER = "egon-replay-hidden";
 const CURRENT_MARKER = "egon-replay-current";
@@ -60,7 +61,7 @@ export class ReplayController {
     private hasGroups = false;
     private showGroups = false;
     private destroyed = false;
-    private commandListening = false;
+    private stopCommandListening: Unsubscribe | undefined;
     private readonly eventBus: EventBus;
     private readonly canvas: Canvas;
     private readonly registry: ElementRegistry;
@@ -228,9 +229,7 @@ export class ReplayController {
     }
 
     private listenForCommands(): void {
-        if (this.commandListening) return;
-        this.commandListening = true;
-        onEditorEvent(
+        this.stopCommandListening ??= onEditorEvent(
             this.eventBus,
             "commandStack.changed",
             this.commandChanged,
@@ -238,13 +237,8 @@ export class ReplayController {
     }
 
     private stopListeningForCommands(): void {
-        if (!this.commandListening) return;
-        this.commandListening = false;
-        offEditorEvent(
-            this.eventBus,
-            "commandStack.changed",
-            this.commandChanged,
-        );
+        this.stopCommandListening?.();
+        this.stopCommandListening = undefined;
     }
 
     private publishIfChanged(previous: ReplayState): ReplayState {

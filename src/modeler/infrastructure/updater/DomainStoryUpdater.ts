@@ -1,4 +1,4 @@
-import CommandInterceptor from "diagram-js/lib/command/CommandInterceptor";
+import { QuietCommandInterceptor } from "../../../shared/infrastructure/eventBusListeners";
 import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import EventBus from "diagram-js/lib/core/EventBus";
 import CroppingConnectionDocking from "diagram-js/lib/layout/CroppingConnectionDocking";
@@ -34,7 +34,7 @@ const ACTION_COMMANDS = [
 
 type LandingKey = "parent" | "newParent";
 
-export class DomainStoryUpdater extends CommandInterceptor {
+export class DomainStoryUpdater extends QuietCommandInterceptor {
     static override $inject: string[] = [
         "eventBus",
         "connectionDocking",

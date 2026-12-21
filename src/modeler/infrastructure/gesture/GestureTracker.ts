@@ -9,6 +9,7 @@ import {
     type PointerActivity,
     type ScreenPoint,
 } from "../../domain/model/Gesture";
+import { listen } from "../../../shared/infrastructure/eventBusListeners";
 
 /**
  * The prefixes under which diagram-js's modules run what the pointer does on
@@ -64,18 +65,21 @@ export class GestureTracker implements GesturePort {
         private readonly dragging: Dragging,
     ) {
         // Not at `drag.start`, which a module such as Move can still veto.
-        eventBus.on("drag.move", (event: { originalEvent: Event }) =>
+        listen(eventBus, "drag.move", (event: { originalEvent: Event }) =>
             this.dragMoved(event.originalEvent),
         );
         // Not at `drag.cleanup`: Dragging still holds the drag there, and a
         // listener that destroys the diagram would make it read a drag
         // that is gone.
-        eventBus.on(["drag.ended", "drag.canceled"], () =>
+        listen(eventBus, ["drag.ended", "drag.canceled"], () =>
             this.changeTo(false),
         );
         // A destroy cancels a held drag; nothing is called after it.
-        eventBus.on("diagram.destroy", BEFORE_DRAGGING_CANCELS, () =>
-            this.listeners.clear(),
+        listen(
+            eventBus,
+            "diagram.destroy",
+            () => this.listeners.clear(),
+            BEFORE_DRAGGING_CANCELS,
         );
     }
 
