@@ -2,6 +2,11 @@ import type { DomainStoryDocument } from "./DomainStoryDocument";
 import { compareByCodePoint } from "./codePointOrder";
 import { compareElementIds } from "./elementId";
 import { isActor, isWorkObject } from "./elementPredicates";
+import {
+    resolveElementReferences,
+    type ElementReferences,
+    type ReferencingRecord,
+} from "./elementReferences";
 import { getIconId } from "./elementTypes";
 
 /**
@@ -20,10 +25,8 @@ export type StoryDocumentMerge =
       };
 
 type FieldRecord = Readonly<Record<string, unknown>>;
-type ElementRecord = FieldRecord & {
-    readonly id: string;
-    readonly type: string;
-};
+/** The parser validated the fields an element names another one by. */
+type ElementRecord = FieldRecord & ReferencingRecord;
 
 interface Sides<T> {
     readonly base: T;
@@ -50,13 +53,6 @@ const ICON_CATEGORIES: readonly IconCategory[] = Object.freeze([
     "workObjects",
 ]);
 
-/** The fields of an element that name another element. */
-const REFERENCE_FIELDS: readonly string[] = Object.freeze([
-    "source",
-    "target",
-    "parent",
-]);
-
 /**
  * Merges two story documents that both started from `base` (ADR DOC-7):
  * elements as a whole by id, metadata and unknown fields value by value,
@@ -81,8 +77,7 @@ export function mergeStoryDocuments(
     const mergedStory = merged as unknown as DomainStoryDocument;
     const elements = mergedStory.domainStory.businessObjects as ElementRecord[];
 
-    checkReferences(elements, context);
-    checkGroupCycles(elements, context.conflicts);
+    checkReferences(elements, sides, context);
     const mergedIconSet = asFieldRecord(merged["iconSet"]);
     checkUsedIcons(elements, sides, mergedIconSet, context);
     checkNameOfIconSetWithoutIcons(mergedIconSet, context.conflicts);
@@ -310,58 +305,56 @@ function sameRelativeOrder(
 }
 
 /**
- * Rule 2 and its kin: an element that a side added, changed or kept may not
- * name an element the merge removed, because the import would drop the
- * connection or move the member to the background. Both are named.
+ * Rule 2 and its kin: each reference of an element resolves in the merged
+ * document as on a side that holds the element as merged, so that the import
+ * drops, keeps and nests by it as it did on that side (ADR DOC-2): an end or
+ * group the merge removed, a cycle of groups it closed, or an end it added.
+ * Otherwise the element and every id it names differently are named. A
+ * reference to an element that conflicts is named by that element already.
  */
 function checkReferences(
     elements: readonly ElementRecord[],
+    sides: Sides<FieldRecord>,
     context: MergeContext,
 ): void {
-    const presentIds = new Set([
-        ...elements.map(({ id }) => id),
-        ...context.conflictingRecords.map(({ id }) => id),
-    ]);
+    const conflictingIds = new Set(
+        context.conflictingRecords.map(({ id }) => id),
+    );
+    const merged = resolveElementReferences(elements);
+    const onSides = [sides.base, sides.external, sides.draft]
+        .map(elementsOf)
+        .map((records) => ({
+            byId: indexById(records),
+            references: resolveElementReferences(records),
+        }));
     for (const element of [...elements, ...context.conflictingRecords]) {
-        for (const field of REFERENCE_FIELDS) {
-            const referencedId = element[field];
-            if (
-                typeof referencedId === "string" &&
-                !presentIds.has(referencedId)
-            ) {
-                context.conflicts.add(element.id);
-                context.conflicts.add(referencedId);
-            }
+        const unresolved = unresolvedIds(merged, element);
+        const changes = onSides
+            .filter(({ byId }) => sameJsonValue(byId.get(element.id), element))
+            .map(({ references }) => {
+                const ownUnresolved = unresolvedIds(references, element);
+                return [...unresolved, ...ownUnresolved].filter(
+                    (id) =>
+                        unresolved.includes(id) !==
+                            ownUnresolved.includes(id) &&
+                        !conflictingIds.has(id),
+                );
+            });
+        if (changes.some((referencedIds) => referencedIds.length === 0)) {
+            continue;
         }
+        context.conflicts.add(element.id);
+        changes.flat().forEach((id) => context.conflicts.add(id));
     }
 }
 
-/**
- * Two groups that each side put into the other form a cycle, which the
- * import would break by moving them to the background. Every group in the
- * cycle is named.
- */
-function checkGroupCycles(
-    elements: readonly ElementRecord[],
-    conflicts: Set<string>,
-): void {
-    const parentOf = new Map<string, string>();
-    for (const element of elements) {
-        const parent = element["parent"];
-        if (typeof parent === "string") parentOf.set(element.id, parent);
-    }
-    for (const start of parentOf.keys()) {
-        const chain = new Set<string>();
-        let current: string | undefined = start;
-        while (current !== undefined && !chain.has(current)) {
-            chain.add(current);
-            current = parentOf.get(current);
-        }
-        if (current !== undefined) {
-            const ids = [...chain];
-            ids.slice(ids.indexOf(current)).forEach((id) => conflicts.add(id));
-        }
-    }
+function unresolvedIds(
+    references: ElementReferences,
+    element: ElementRecord,
+): string[] {
+    return references
+        .unresolvedReferencesOf(element)
+        .map(({ referencedId }) => referencedId);
 }
 
 /**
@@ -427,14 +420,16 @@ function offersIcon(
     return hasOwnField(asFieldRecord(iconSet[category]), iconName);
 }
 
+function elementsOf(document: FieldRecord): readonly ElementRecord[] {
+    const story = asFieldRecord(document["domainStory"]);
+    return story["businessObjects"] as readonly ElementRecord[];
+}
+
 function elementOf(
     document: FieldRecord,
     id: string,
 ): ElementRecord | undefined {
-    const story = asFieldRecord(document["domainStory"]);
-    return (story["businessObjects"] as readonly ElementRecord[]).find(
-        (element) => element.id === id,
-    );
+    return elementsOf(document).find((element) => element.id === id);
 }
 
 function iconCategoryOf(element: ElementRecord): IconCategory | undefined {

@@ -185,6 +185,76 @@ describe("mergeDomainStoryText", () => {
         );
     });
 
+    describe("a reference a side's own text leaves unresolved", () => {
+        interface EditableText {
+            domainStory: {
+                title: string;
+                businessObjects: Record<string, unknown>[];
+            };
+        }
+
+        function editedBase(edit: (story: EditableText) => void): string {
+            const story = JSON.parse(MERGE_BASE) as EditableText;
+            edit(story);
+            return JSON.stringify(story, null, 4);
+        }
+
+        it("M1: keeps a text whose activity names a missing group in parent, which the import keeps as it stands", () => {
+            const withStrayParent = (story: EditableText) => {
+                story.domainStory.businessObjects.find(
+                    (record) => record["id"] === "connection_buys",
+                )!["parent"] = "shape_gone";
+            };
+            const base = editedBase(withStrayParent);
+            const draft = editedBase((story) => {
+                withStrayParent(story);
+                story.domainStory.title = "After";
+            });
+
+            expect(compact(mergeDomainStoryText(base, base, draft))).toBe(
+                compact(draft),
+            );
+            expect(compact(mergeDomainStoryText(draft, draft, draft))).toBe(
+                compact(draft),
+            );
+        });
+
+        it("throws a conflict, not a text the import rejects, when the outside adds the missing end of a connection the draft holds without waypoints", () => {
+            const external = editedBase((story) => {
+                story.domainStory.businessObjects.push({
+                    id: "shape_popcorn",
+                    type: "domainStory:workObjectDocument",
+                    name: "Popcorn",
+                    x: 500,
+                    y: 300,
+                });
+            });
+            const draft = editedBase((story) => {
+                story.domainStory.businessObjects.push({
+                    id: "connection_pays",
+                    type: "domainStory:activity",
+                    name: "pays",
+                    number: 3,
+                    source: "shape_customer",
+                    target: "shape_popcorn",
+                    waypoints: [],
+                });
+            });
+            expect(() => readStoryDocumentText(draft)).not.toThrow();
+
+            for (const [outside, own] of [
+                [external, draft],
+                [draft, external],
+            ] as const) {
+                expect(
+                    conflictOf(() =>
+                        mergeDomainStoryText(MERGE_BASE, outside, own),
+                    ).conflictingIds,
+                ).toEqual(["connection_pays", "shape_popcorn"]);
+            }
+        });
+    });
+
     it("writes the canonical text also for texts in another layout", () => {
         const [fixture] = DISJOINT_MERGES;
         expect(

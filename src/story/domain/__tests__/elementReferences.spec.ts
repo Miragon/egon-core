@@ -24,15 +24,29 @@ const annotation = (id: string, parent?: string): ReferencingRecord => ({
     type: "domainStory:textAnnotation",
     parent,
 });
-const activity = (id: string, parent?: string): ReferencingRecord => ({
+const activity = (
+    id: string,
+    parent?: string,
+    source?: string,
+    target?: string,
+): ReferencingRecord => ({
     id,
     type: "domainStory:activity",
     parent,
+    source,
+    target,
 });
-const annotationLink = (id: string, parent?: string): ReferencingRecord => ({
+const annotationLink = (
+    id: string,
+    parent?: string,
+    source?: string,
+    target?: string,
+): ReferencingRecord => ({
     id,
     type: "domainStory:connection",
     parent,
+    source,
+    target,
 });
 
 describe("resolveElementReferences group membership (ADR DOC-2)", () => {
@@ -268,5 +282,121 @@ describe("resolveElementReferences checks a record that is not in the story docu
                 group("m", "m"),
             ),
         ).toEqual([{ field: "parent", referencedId: "m" }]);
+    });
+});
+
+describe("resolveElementReferences connection ends (ADR DOC-2)", () => {
+    const story = [
+        actor("alice"),
+        workObject("invoice"),
+        annotation("note"),
+        group("office"),
+        activity("sends", undefined, "alice", "invoice"),
+    ];
+
+    it.each([
+        {
+            what: "an actor and a work object",
+            source: "alice",
+            target: "invoice",
+        },
+        {
+            what: "an annotation and a work object",
+            source: "note",
+            target: "invoice",
+        },
+        {
+            what: "a work object and a group",
+            source: "invoice",
+            target: "office",
+        },
+    ])(
+        "resolves the ends of a connection between $what",
+        ({ source, target }) => {
+            const references = resolveElementReferences(story);
+
+            for (const connection of [
+                activity("c1", undefined, source, target),
+                annotationLink("c1", undefined, source, target),
+            ]) {
+                expect(references.unresolvedReferencesOf(connection)).toEqual(
+                    [],
+                );
+            }
+        },
+    );
+
+    it("reports an end that names a missing element", () => {
+        const sends = activity("c1", undefined, "alice", "gone");
+        const references = resolveElementReferences([...story, sends]);
+
+        expect(references.unresolvedReferencesOf(sends)).toEqual([
+            { field: "target", referencedId: "gone" },
+        ]);
+        expect(
+            references.unresolvedReferencesOf(
+                activity("c1", undefined, "ghost", "invoice"),
+            ),
+        ).toEqual([{ field: "source", referencedId: "ghost" }]);
+    });
+
+    it("reports both ends, the source before the target", () => {
+        const references = resolveElementReferences(story);
+
+        expect(
+            references.unresolvedReferencesOf(
+                annotationLink("c1", undefined, "ghost", "gone"),
+            ),
+        ).toEqual([
+            { field: "source", referencedId: "ghost" },
+            { field: "target", referencedId: "gone" },
+        ]);
+    });
+
+    it("reports an end that names a connection", () => {
+        const link = annotationLink("c2", undefined, "note", "sends");
+        const references = resolveElementReferences([
+            ...story,
+            annotationLink("c1", undefined, "note", "alice"),
+            link,
+        ]);
+
+        expect(references.unresolvedReferencesOf(link)).toEqual([
+            { field: "target", referencedId: "sends" },
+        ]);
+        expect(
+            references.unresolvedReferencesOf(
+                activity("c3", undefined, "c1", "invoice"),
+            ),
+        ).toEqual([{ field: "source", referencedId: "c1" }]);
+    });
+
+    it("reports an end that names the connection itself, whatever the story document holds", () => {
+        const loop = activity("c1", undefined, "c1", "alice");
+
+        expect(
+            resolveElementReferences([
+                ...story,
+                actor("c1"),
+            ]).unresolvedReferencesOf(loop),
+        ).toEqual([{ field: "source", referencedId: "c1" }]);
+    });
+
+    it("reads an absent end as no reference", () => {
+        const references = resolveElementReferences(story);
+
+        expect(references.unresolvedReferencesOf(activity("c1"))).toEqual([]);
+    });
+
+    it("reads the ends of an element that is no connection as no reference", () => {
+        const references = resolveElementReferences(story);
+
+        expect(
+            references.unresolvedReferencesOf({
+                ...actor("bob"),
+                source: "ghost",
+                target: "gone",
+            }),
+        ).toEqual([]);
     });
 });

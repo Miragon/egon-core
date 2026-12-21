@@ -37,8 +37,8 @@ type WithoutCanvasHeldFields<R> = R extends unknown
  * the canvas. A record from an import still carries fields the canvas
  * holds, and no command writes them. The export keeps their place in the
  * saved field order (ADR DOC-4), and keeps as they stand the ones it does
- * not take from the canvas: an actor's or a work object's size, and the
- * group a connection's record names.
+ * not take from the canvas: an actor's or a work object's size, and a
+ * connection's `parent`, which names nothing the core resolves (ADR DOC-1).
  */
 export type LiveElementRecord = WithoutCanvasHeldFields<ElementRecord>;
 
@@ -55,7 +55,11 @@ interface RecordFields {
     id: string;
     /** The label; empty when the element has none. */
     name: string;
-    /** The id of the group the element lies in; absent at the root (ADR DOC-1). */
+    /**
+     * The id of the group the element lies in; absent at the root. A
+     * connection is no member: its `parent` is kept as it was read and
+     * names nothing (ADR DOC-1).
+     */
     parent?: string;
 }
 

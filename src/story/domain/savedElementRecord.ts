@@ -46,8 +46,8 @@ function isDrawnConnection(drawn: DrawnElement): drawn is DrawnConnection {
  * The copy keeps the field order of the live record: a field the record has
  * keeps its place with the canvas value, and a field it lacks comes last. An
  * actor or a work object saves its record's own size, or none; an annotation
- * and a group save the size of their shape. A connection keeps the group its
- * record names.
+ * and a group save the size of their shape. A connection is no member: it
+ * keeps a `parent` its record was read with as it stands (ADR DOC-1).
  */
 export function savedElementRecord(
     record: LiveElementRecord,
