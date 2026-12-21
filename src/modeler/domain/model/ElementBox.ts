@@ -14,9 +14,9 @@ interface Point {
 /**
  * The element's box in diagram coordinates: a shape's own box, or the box
  * around the waypoints of a connection, an activity or an annotation link. A
- * box without width or height is a box. One that is not finite or has a negative size is
- * unknown rather than a guessed box, so a caller never fits, reveals or
- * outlines a broken element at a made-up place.
+ * box without width or height is a box. One that is not finite or has a
+ * negative size is unknown rather than a guessed box, so a caller never fits,
+ * reveals or outlines a broken element at a made-up place.
  */
 export function elementBox(
     element: CanvasItemSnapshot,
