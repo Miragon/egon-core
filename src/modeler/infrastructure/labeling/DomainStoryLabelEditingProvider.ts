@@ -13,10 +13,14 @@ import CommandStack from "diagram-js/lib/command/CommandStack";
 import { DomainStoryModeling } from "../modeling/DomainStoryModeling";
 import { DomainStoryTextRenderer } from "../text-renderer/DomainStoryTextRenderer";
 import { LabelDictionaryService } from "../../../labelDictionary/service";
-import { ElementTypes } from "../../../story/domain/elementTypes";
 import { DomainStoryUpdateLabelHandler } from "./handler/DomainStoryUpdateLabelHandler";
-import { isActor, isWorkObject } from "../../../story/domain/elementPredicates";
-import { getBusinessObject, is } from "../../../shared/infrastructure/util";
+import {
+    isActor,
+    isAnnotation,
+    isGroup,
+    isWorkObject,
+} from "../../../story/domain/elementPredicates";
+import { getBusinessObject } from "../../../shared/infrastructure/util";
 import { createAutocompleteForEdit, getLabel } from "./utils";
 import { interactionFor } from "../../../story/domain/interactionPolicy";
 import type { SuspendedLabelEditor } from "../../domain/ports/EditorSessionPort";
@@ -124,7 +128,7 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
 
         const options = {};
 
-        if (is(element, ElementTypes.TEXTANNOTATION)) {
+        if (isAnnotation(element)) {
             assign(options, {
                 resizable: true,
                 autoResize: true,
@@ -160,7 +164,7 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
                 this.domainStoryTextRenderer.getDefaultStyle()?.fontWeight,
         };
 
-        if (is(element, ElementTypes.GROUP)) {
+        if (isGroup(element)) {
             assign(bounds, {
                 minWidth: bbox.width / 2.5 > 125 ? bbox.width / 2.5 : 125,
                 maxWidth: bbox.width,
@@ -198,7 +202,7 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
             });
         }
 
-        if (is(element, ElementTypes.TEXTANNOTATION)) {
+        if (isAnnotation(element)) {
             assign(bounds, {
                 width: bbox.width,
                 height: bbox.height,
@@ -229,7 +233,7 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
         const bbox = this.canvas.getAbsoluteBBox(element);
 
         let newBounds: Rect | undefined;
-        if (is(element, ElementTypes.TEXTANNOTATION)) {
+        if (isAnnotation(element)) {
             newBounds = {
                 x: element.x,
                 y: element.y,

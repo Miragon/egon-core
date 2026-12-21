@@ -3,9 +3,8 @@ import CommandHandler from "diagram-js/lib/command/CommandHandler";
 import { Element, ElementLike } from "diagram-js/lib/model/Types";
 import { DomainStoryTextRenderer } from "../../text-renderer/DomainStoryTextRenderer";
 import { DomainStoryModeling } from "../../modeling/DomainStoryModeling";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
 import { getLabel, setLabel } from "../utils";
-import { is } from "../../../../shared/infrastructure/util";
+import { labelSizesElement } from "../../../../story/domain/labelPolicy";
 
 const NULL_DIMENSIONS = {
     width: 0,
@@ -35,7 +34,7 @@ export class DomainStoryUpdateLabelHandler implements CommandHandler {
 
         let newBounds = context.newBounds;
 
-        if (is(element, ElementTypes.TEXTANNOTATION)) {
+        if (labelSizesElement(element)) {
             const text = getLabel(label);
 
             if (!text) {

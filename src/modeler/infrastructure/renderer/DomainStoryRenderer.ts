@@ -679,7 +679,7 @@ export class DomainStoryRenderer extends BaseRenderer {
         options: any,
         parentGfx: SVGElement,
     ) {
-        if (/:activity$/.test(type)) {
+        if (isActivity({ type })) {
             text.innerHTML = this.manipulateInnerHTMLXLabel(
                 text.children,
                 options.box.x,
@@ -690,7 +690,7 @@ export class DomainStoryRenderer extends BaseRenderer {
                 options.box.y,
                 0,
             );
-        } else if (/:actor/.test(type)) {
+        } else if (isActor({ type })) {
             const h: string =
                 (parentGfx.firstChild as SVGElement)?.getAttribute("height") ??
                 "";
@@ -699,7 +699,7 @@ export class DomainStoryRenderer extends BaseRenderer {
                 h,
                 0,
             );
-        } else if (/:workObject/.test(type)) {
+        } else if (isWorkObject({ type })) {
             const h: string =
                 (parentGfx.firstChild as SVGElement)?.getAttribute("height") ??
                 "";

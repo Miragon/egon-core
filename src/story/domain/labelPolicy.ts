@@ -33,3 +33,13 @@ export function canAutocompleteLabel(
 ): boolean {
     return isWorkObject(semanticObject);
 }
+
+/**
+ * An annotation's text box is the annotation, so its text sets its size;
+ * every other label sits beside its element.
+ */
+export function labelSizesElement(
+    semanticObject: TypedSemanticObject,
+): boolean {
+    return isAnnotation(semanticObject);
+}
