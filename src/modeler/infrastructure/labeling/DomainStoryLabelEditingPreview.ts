@@ -8,14 +8,11 @@ import {
 } from "tiny-svg";
 import { translate } from "diagram-js/lib/util/SvgTransformUtil";
 import { Shape } from "diagram-js/lib/model/Types";
-import {
-    getAnnotationBracketSvg,
-    is,
-} from "../../../shared/infrastructure/util";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { getAnnotationBracketSvg } from "../../../shared/infrastructure/util";
 import {
     isActivity,
     isActor,
+    isAnnotation,
     isGroup,
     isWorkObject,
 } from "../../../story/domain/elementPredicates";
@@ -47,7 +44,7 @@ export class DomainStoryLabelEditingPreview {
             this.element = (activeProvider.element.label ||
                 activeProvider.element) as Shape;
 
-            if (is(this.element, ElementTypes.TEXTANNOTATION)) {
+            if (isAnnotation(this.element)) {
                 this.absoluteElementBBox = canvas.getAbsoluteBBox(this.element);
                 this.gfx = svgCreate("g");
 
@@ -72,10 +69,7 @@ export class DomainStoryLabelEditingPreview {
 
             // Outside the annotation branch: every element type hides its text
             // behind the edit box.
-            if (
-                is(this.element, ElementTypes.TEXTANNOTATION) ||
-                this.element["labelTarget"]
-            ) {
+            if (isAnnotation(this.element) || this.element["labelTarget"]) {
                 canvas.addMarker(this.element, MARKER_HIDDEN);
             } else if (
                 isActor(this.element) ||
@@ -88,7 +82,7 @@ export class DomainStoryLabelEditingPreview {
         });
 
         listen(eventBus, "directEditing.resize", (context: any) => {
-            if (is(this.element, ElementTypes.TEXTANNOTATION)) {
+            if (isAnnotation(this.element)) {
                 const height = context.height,
                     dy = context.dy;
 

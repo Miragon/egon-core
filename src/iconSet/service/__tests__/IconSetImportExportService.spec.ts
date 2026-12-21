@@ -100,6 +100,38 @@ describe("IconSetImportExportService dot-named icons", () => {
 });
 
 /**
+ * Icon names are verbatim data (ADR ICO-1), even one that holds an element
+ * type.
+ */
+describe("IconSetImportExportService icon names holding an element type", () => {
+    let service: IconSetImportExportService;
+
+    beforeEach(() => {
+        service = new IconSetImportExportService(
+            new IconDictionaryService(noopStyleSheet, passThroughIconSanitizer),
+        );
+    });
+
+    it("exports an icon name that holds an element type verbatim", () => {
+        service.loadConfiguration({
+            name: "element types in names",
+            actors: Dictionary.fromRecord({
+                "domainStory:actorAgent": "<svg/>",
+            }),
+            workObjects: Dictionary.fromRecord({
+                "FilledIn domainStory:workObject": "<svg/>",
+            }),
+        });
+
+        expect(service.getCurrentConfigurationForExport()).toEqual({
+            name: "element types in names",
+            actors: { "domainStory:actorAgent": "<svg/>" },
+            workObjects: { "FilledIn domainStory:workObject": "<svg/>" },
+        });
+    });
+});
+
+/**
  * A half-empty icon set is legal; the populated half must survive export.
  */
 describe("IconSetImportExportService half-empty icon sets", () => {

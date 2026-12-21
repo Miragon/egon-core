@@ -9,7 +9,6 @@ import {
     storyIconSetForExport,
 } from "../domain/storyIconSet";
 import { Dictionary } from "../../story/domain/dictionary";
-import { ElementTypes } from "../../story/domain/elementTypes";
 import { UsedIconList } from "../../story/domain/UsedIconList";
 
 export type { IconSetExportConfiguration };
@@ -145,44 +144,14 @@ export class IconSetImportExportService {
         const workObjects =
             this.iconDictionaryService.getWorkObjectsDictionary();
 
-        let iconSetConfiguration;
-
         // `||`, not `&&`: a set with only actors or only work objects is legal.
         if (actors.length > 0 || workObjects.length > 0) {
-            iconSetConfiguration = this.createConfigFromDictionaries(
+            return {
+                name: this.iconDictionaryService.getIconSetName(),
                 actors,
                 workObjects,
-            );
+            };
         }
-        return iconSetConfiguration;
-    }
-
-    private createConfigFromDictionaries(
-        actorsDict: Dictionary<string>,
-        workObjectsDict: Dictionary<string>,
-    ): IconSet {
-        const actorNames = actorsDict.keysArray();
-        const workobjectNames = workObjectsDict.keysArray();
-        const newActors = new Dictionary<string>();
-        const newWorkobjects = new Dictionary<string>();
-
-        actorNames.forEach((actor) => {
-            newActors.set(
-                actor.replace(ElementTypes.ACTOR, ""),
-                actorsDict.get(actor),
-            );
-        });
-        workobjectNames.forEach((workObject) => {
-            newWorkobjects.set(
-                workObject.replace(ElementTypes.WORKOBJECT, ""),
-                workObjectsDict.get(workObject),
-            );
-        });
-
-        return {
-            name: this.iconDictionaryService.getIconSetName(),
-            actors: newActors,
-            workObjects: newWorkobjects,
-        };
+        return undefined;
     }
 }

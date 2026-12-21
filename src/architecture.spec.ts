@@ -629,13 +629,11 @@ function elementGraphFields(source: string): string[] {
 /** Empty: no domain file holds an any, and a new one fails as an unlisted file. */
 const ANY_IN_DOMAIN_RATCHET: FrozenSites = {};
 
-const HAND_BUILT_ELEMENT_TYPE_RATCHET: FrozenSites = {
-    "src/iconSet/service/IconSetImportExportService.ts": 2,
-    "src/modeler/infrastructure/labeling/DomainStoryLabelEditingPreview.ts": 3,
-    "src/modeler/infrastructure/labeling/DomainStoryLabelEditingProvider.ts": 4,
-    "src/modeler/infrastructure/labeling/handler/DomainStoryUpdateLabelHandler.ts": 1,
-    "src/modeler/infrastructure/renderer/DomainStoryRenderer.ts": 3,
-};
+/**
+ * Empty: no element type is composed or parsed by hand outside story/domain
+ * any more, and a new one fails as an unlisted file.
+ */
+const HAND_BUILT_ELEMENT_TYPE_RATCHET: FrozenSites = {};
 
 /** Empty: every lookup is gone, and a new one fails as an unlisted file. */
 const GLOBAL_DOCUMENT_LOOKUP_RATCHET: FrozenSites = {};
