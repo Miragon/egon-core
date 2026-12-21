@@ -144,6 +144,8 @@ source. Upstream adoption is welcome, but it is not a design constraint.
 
 - `yarn tsc` uses TypeScript 7 via `@typescript/native`; the `typescript`
   alias supplies the TypeScript 6 JavaScript API for linting and declarations.
-  Shared configs use ESNext modules with Bundler resolution.
+  Shared configs use ESNext modules with Bundler resolution; the declaration
+  emit rewrites relative specifiers to explicit `.js` paths, so the published
+  `.d.ts` also resolve under Node16 and NodeNext (ADR REL-1).
 - `sideEffects` in package.json only lists styles — keep runtime modules free
   of import-time side effects or bundlers will tree-shake incorrectly.

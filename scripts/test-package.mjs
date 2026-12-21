@@ -25,6 +25,8 @@ const READY_TIMEOUT_MS = 120_000;
 const STARTER_ICON_MARKERS = ["M12 4a4 4 0 1 1 0 8", "M6 2h8l6 6v16"];
 // A string the contract package's error class keeps through minification.
 const CONTRACT_PACKAGE_MARKER = "MergeConflictError";
+// Consumer files that are only type-checked, never bundled or run.
+const CONSUMER_TYPE_CHECKS = ["hostTestDouble.ts", "consumerTypeProbe.ts"];
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 const activeChildren = new Set();
 let interrupted = false;
@@ -101,12 +103,16 @@ try {
         installedPackageRoot,
         repositoryPackage.dependencies?.preact,
     );
-    await run(
-        "yarn",
-        ["tsc", "--project", "tsconfig.json", "--noEmit"],
-        consumerRoot,
-        isolatedEnvironment,
-    );
+    // A host bundles at runtime but may type-check with Node16 or NodeNext,
+    // which resolves the declarations differently from Bundler.
+    for (const tsconfig of ["tsconfig.json", "tsconfig.nodenext.json"]) {
+        await run(
+            "yarn",
+            ["tsc", "--project", tsconfig, "--noEmit"],
+            consumerRoot,
+            isolatedEnvironment,
+        );
+    }
     await run(
         "yarn",
         ["vite", "build", "--config", "vite.config.mts"],
@@ -232,10 +238,12 @@ async function stageConsumer(root, archivePath, repositoryPackage) {
     ]) {
         await cp(join(repositoryRoot, "demo", file), join(root, file));
     }
-    await cp(
-        join(repositoryRoot, "demo", "__tests__", "hostTestDouble.ts"),
-        join(root, "hostTestDouble.ts"),
-    );
+    for (const file of CONSUMER_TYPE_CHECKS) {
+        await cp(
+            join(repositoryRoot, "demo", "__tests__", file),
+            join(root, file),
+        );
+    }
 
     const packageManifest = {
         name: "egon-core-package-consumer",
@@ -281,11 +289,32 @@ async function stageConsumer(root, archivePath, repositoryPackage) {
                     module: "ESNext",
                     moduleResolution: "Bundler",
                     noEmit: true,
+                    // Skipping library checks would hide an unresolvable
+                    // declaration behind silently degraded types.
+                    skipLibCheck: false,
                     strict: true,
                     target: "ES2022",
                     types: ["vite/client"],
                 },
-                include: ["main.ts", "collaborative.ts", "hostTestDouble.ts"],
+                include: [
+                    "main.ts",
+                    "collaborative.ts",
+                    ...CONSUMER_TYPE_CHECKS,
+                ],
+            },
+            null,
+            4,
+        )}\n`,
+    );
+    await writeFile(
+        join(root, "tsconfig.nodenext.json"),
+        `${JSON.stringify(
+            {
+                extends: "./tsconfig.json",
+                compilerOptions: {
+                    module: "NodeNext",
+                    moduleResolution: "NodeNext",
+                },
             },
             null,
             4,

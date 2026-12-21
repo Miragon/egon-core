@@ -9,11 +9,19 @@ What the package ships and how a version is released.
   stylesheet (ADR 0028); 2026-09-13 bundled color picker (ADR 0038);
   2026-09-15 `./icons` entry (ADR 0039); 2026-12-07 `./collaborative` entry
   and `@miragon/modeler-api` as a runtime dependency, because the
-  collaborative-modeler facade is published ([API-4](public-api.md#api-4))
-- Enforced by: architecture rule G; `yarn test:package` ([TST-3](testing.md#tst-3))
+  collaborative-modeler facade is published ([API-4](public-api.md#api-4));
+  2026-12-21 the declarations resolve under Node16 and NodeNext as well as
+  Bundler, with the host requirements stated, because under NodeNext every
+  export silently degraded to TypeScript's error type
+- Enforced by: architecture rule G; `yarn test:package`, which type-checks
+  the installed declarations under Bundler and NodeNext
+  ([TST-3](testing.md#tst-3)); the build, which fails on a declaration
+  specifier it cannot resolve
 
-**Context.** Hosts use the package through a bundler. Whether the published
-archive is usable depends on what a host has to import and configure.
+**Context.** Hosts bundle the package at runtime, but they type-check it with
+their own compiler settings. A VS Code webview, for example, often shares a
+Node16 or NodeNext tsconfig with its extension. Whether the published archive
+is usable depends on what a host has to import and configure.
 
 **Decision.**
 
@@ -24,6 +32,19 @@ archive is usable depends on what a host has to import and configure.
   share chunks, so a host that imports two of them loads the shared code
   once. `exports` and `files` are locked
   ([API-1](public-api.md#api-1)).
+- **Type declarations:** each entry's declarations resolve under
+  `moduleResolution` `Bundler`, `Node16` and `NodeNext`, whether or not the
+  host skips library checks. The package is `"type": "module"`, so every
+  relative specifier in an emitted `.d.ts` carries an explicit `.js` path,
+  and a directory becomes its `/index.js`. The build rewrites them from the
+  Bundler-style sources ([ENG-1](engineering-practices.md#eng-1)). Hosts need
+  the `DOM` lib, because the declarations, and those of
+  `@miragon/modeler-api`, name DOM types such as `HTMLElement`,
+  `AbortSignal` and `Element`. Hosts need TypeScript 5.0 or newer, the first
+  version with Bundler resolution. The package test checks only the
+  repository's TypeScript 7, so a declaration that needs a newer version
+  changes this decision. `moduleResolution` `node10` and CommonJS host files
+  are not supported.
 - **Styles:** there is one host-facing stylesheet, `egon-core/style.css`. It
   contains diagram-js's base stylesheet, egon-core's font, minimap, and mask
   rules, and their assets. Hosts import only this stylesheet, and they still
@@ -42,12 +63,27 @@ archive is usable depends on what a host has to import and configure.
 **Rejected alternatives.**
 
 - **A CJS build:** the targets are browser apps that use bundlers.
+- **Bundle the declarations per entry** (vite-plugin-dts `bundleTypes`,
+  API Extractor): the main and collaborative entries share `EgonClient`, a
+  class with private members, and the scope enums. Per-entry copies would be
+  nominally incompatible across `egon-core` and `egon-core/collaborative`.
+- **Author the sources under NodeNext, or write `.js` into every source
+  import:** a sweep across all sources for what one build step fixes, and
+  diagram-js has no `exports` map for its deep subpaths.
+- **A `dist/package.json` with `"type": "commonjs"`, or `.d.cts`
+  declarations:** both misstate the module format of an ESM package.
+- **`typesVersions` for `node10`:** TypeScript 7 removed `node10`.
 - **Have hosts import diagram-js and bpmn-font styles themselves:** the source
   demo hid missing package CSS exactly this way.
 
 **Consequences.**
 
 - Consumers on legacy CJS setups need a bundler.
+- Declarations outside the entries' type closure keep Bundler-only imports,
+  such as deep diagram-js subpaths and a repository-only ambient module. No
+  host reaches them, because `exports` blocks deep imports and diagram-js
+  types stay off the public surface ([API-1](public-api.md#api-1)). If the
+  surface ever reaches them, the NodeNext package check fails.
 - Package-level guarantees are checked by tests ([TST-3](testing.md#tst-3)),
   not assumed.
 

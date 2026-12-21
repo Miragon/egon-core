@@ -220,7 +220,12 @@ creates.
   bundles, because the `egon-core/collaborative` entry is published
   ([API-4](public-api.md#api-4)); 2026-12-10 journeys for replay, group
   removal, copy and paste, and the SVG export, and CI fails a journey that
-  passes only on its retry, because a retry hid flaky journeys
+  passes only on its retry, because a retry hid flaky journeys; 2026-12-21
+  the consumer type check runs under NodeNext as well as Bundler, without
+  skipping library checks, and a probe catches exports that degrade to
+  TypeScript's error type, because declarations that NodeNext hosts could
+  not resolve passed the Bundler-only check
+  ([REL-1](release-and-distribution.md#rel-1))
 
 **Context.** Browser-tier fixtures may use infrastructure classes and the
 injector. That is right for focused tests, but it does not prove that a host
@@ -232,6 +237,7 @@ also pass while the package itself is broken, for example through:
 - invalid CSS asset URLs
 - undeclared runtime dependencies
 - an incomplete `egon-core/style.css`
+- type declarations that only the repository's own module resolution reads
 
 **Decision.**
 
@@ -262,8 +268,12 @@ also pass while the package itself is broken, for example through:
     2. It copies only the demo into a temporary project outside the repository.
     3. It installs the archive with exactly pinned Vite and TypeScript 7.
     4. It validates the asset URLs in the installed stylesheet.
-    5. It type-checks the consumer and a host test double written only
-       against the exported port types, then production-builds the consumer.
+    5. It type-checks the consumer, a host test double written only against
+       the exported port types, and a probe that fails when an entry export
+       degrades to TypeScript's error type. It does so once under Bundler and
+       once under NodeNext resolution, neither skipping library checks
+       ([REL-1](release-and-distribution.md#rel-1)). Then it
+       production-builds the consumer.
     6. It runs the same Playwright suite against that build on its own portless
        route.
 
