@@ -158,6 +158,20 @@ describe("explicit extensions in emitted declarations", () => {
         );
     });
 
+    it('reads a path ending in "/.." or "/." as a directory even beside a same-named file', async () => {
+        const { rewrite } = await sourceTree([
+            "a.ts",
+            "a/index.ts",
+            "a/b/c.ts",
+            "a/b/c/index.ts",
+            "a/b/c/x.ts",
+        ]);
+
+        expect(
+            rewrite("a/b/c/x.d.ts", "import '../..';\nimport '../c/.';\n"),
+        ).toBe("import '../../index.js';\nimport '../c/./index.js';\n");
+    });
+
     it("leaves a file that is no declaration, such as a source map, untouched", async () => {
         const { rewrite } = await sourceTree(["a/x.ts", "a/b.ts"]);
         const map = '{"version":3,"sources":["./b"],"mappings":""}';

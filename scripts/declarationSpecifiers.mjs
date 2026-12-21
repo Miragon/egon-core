@@ -5,8 +5,9 @@ import ts from "typescript";
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".d.ts"];
 const RELATIVE_SPECIFIER = /^\.\.?(?:\/|$)/;
 const EXPLICIT_EXTENSION = /\.(?:[cm]?js|json|css)$/;
-// Bundler resolution reads these as directories only, never as files.
-const DIRECTORY_SPECIFIER = /(?:^\.\.?|\/)$/;
+// Bundler resolution reads these as directories only, never as files: a
+// trailing slash, and a last segment of "." or "..".
+const DIRECTORY_SPECIFIER = /(?:^|\/)\.\.?$|\/$/;
 
 /**
  * Gives every relative specifier of an emitted declaration file the explicit
