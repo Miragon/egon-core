@@ -263,6 +263,27 @@ describe("resolveElementReferences checks a record that is not in the story docu
         expect(references.unresolvedReferencesOf(group("m", "b"))).toEqual([]);
     });
 
+    it("checks the record against a group that lies in one group with others", () => {
+        const references = resolveElementReferences([
+            group("headOffice"),
+            group("accounting", "headOffice"),
+            group("sales", "headOffice"),
+            group("desk", "sales"),
+            group("branch"),
+        ]);
+
+        expect(
+            ["sales", "accounting", "headOffice", "branch"].map((id) =>
+                references.unresolvedReferencesOf(group(id, "desk")),
+            ),
+        ).toEqual([
+            [{ field: "parent", referencedId: "desk" }],
+            [],
+            [{ field: "parent", referencedId: "desk" }],
+            [],
+        ]);
+    });
+
     it("reports a parent that names no element", () => {
         const references = resolveElementReferences([group("a")]);
 
@@ -399,4 +420,70 @@ describe("resolveElementReferences connection ends (ADR DOC-2)", () => {
             }),
         ).toEqual([]);
     });
+});
+
+// Walking the enclosing groups anew for every element took about 23 s on an
+// untrusted story document whose groups nest 20,000 deep.
+describe("resolveElementReferences resolves a deep nesting in linear time", () => {
+    const depth = 20000;
+    const chain = Array.from({ length: depth }, (_, level) =>
+        level === 0 ? group("g0") : group(`g${level}`, `g${level - 1}`),
+    );
+
+    it.each([
+        { order: "outermost first", records: chain },
+        { order: "innermost first", records: [...chain].reverse() },
+    ])(
+        "nests a chain of 20,000 groups listed $order",
+        ({ records }) => {
+            const references = resolveElementReferences(records);
+
+            const groups = chain.map(({ id }) => references.groupOf(id));
+            expect(groups.slice(0, 3)).toEqual([undefined, "g0", "g1"]);
+            expect(groups[depth - 1]).toBe("g19998");
+            expect(groups.filter((id) => id === undefined)).toHaveLength(1);
+            expect(
+                chain.flatMap((record) =>
+                    references.unresolvedReferencesOf(record),
+                ),
+            ).toEqual([]);
+        },
+        1000,
+    );
+
+    it("puts every group of a cycle of 20,000 groups at the root", () => {
+        const cycle = Array.from({ length: depth }, (_, level) =>
+            group(`g${level}`, `g${(level + 1) % depth}`),
+        );
+        const references = resolveElementReferences(cycle);
+
+        expect(
+            cycle.filter(({ id }) => references.groupOf(id) !== undefined),
+        ).toEqual([]);
+        const unresolved = cycle.flatMap((record) =>
+            references.unresolvedReferencesOf(record),
+        );
+        expect(unresolved).toHaveLength(depth);
+        expect(unresolved[0]).toEqual({ field: "parent", referencedId: "g1" });
+        expect(unresolved[depth - 1]).toEqual({
+            field: "parent",
+            referencedId: "g0",
+        });
+    }, 1000);
+
+    it("checks 20,000 records that are not in the story document against a chain of 20,000 groups", () => {
+        const references = resolveElementReferences(chain);
+        const outside = Array.from({ length: depth }, (_, index) =>
+            group(`m${index}`, "g19999"),
+        );
+
+        expect(
+            outside.flatMap((record) =>
+                references.unresolvedReferencesOf(record),
+            ),
+        ).toEqual([]);
+        expect(
+            references.unresolvedReferencesOf(group("g0", "g19999")),
+        ).toEqual([{ field: "parent", referencedId: "g19999" }]);
+    }, 1000);
 });

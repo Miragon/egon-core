@@ -39,8 +39,6 @@ export function nestInGroups(
 
     // Ends, because the group an element lies in is always one of these
     // groups, and no group lies in itself, however far out.
-    // `groupOf` walks the groups out to the root, so each group asks once
-    // rather than once per round, or a deep nesting would take cubic time.
     let waiting = elements
         .filter((element) => isGroup(element))
         .map((group) => ({ group, groupId: references.groupOf(group.id) }));
