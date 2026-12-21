@@ -94,6 +94,55 @@ describe("label editing of an element type with a suffix", () => {
         expect(plain.height).not.toBe(30);
     });
 
+    it("gives an annotation with a suffix the edit box of an annotation", () => {
+        modeler = createTestModeler();
+        const plain = addShape(
+            modeler,
+            PLAIN_ANNOTATION,
+            { width: 100, height: 30 },
+            { x: 200, y: 300 },
+        );
+        const suffixed = addShape(
+            modeler,
+            SUFFIXED_ANNOTATION,
+            { width: 100, height: 30 },
+            { x: 500, y: 300 },
+        );
+
+        const plainBox = provider().getEditingBBox(plain);
+        const suffixedBox = provider().getEditingBBox(suffixed);
+
+        expect(plainBox.bounds).toHaveProperty("minHeight");
+        expect(suffixedBox.bounds).toEqual({
+            ...plainBox.bounds,
+            x: suffixedBox.bounds.x,
+            y: suffixedBox.bounds.y,
+        });
+        expect(suffixedBox.style).toEqual(plainBox.style);
+    });
+
+    it("sizes an annotation with a suffix to the edit box its text is committed from", () => {
+        modeler = createTestModeler();
+        const annotation = addShape(
+            modeler,
+            SUFFIXED_ANNOTATION,
+            { width: 100, height: 30 },
+            { x: 300, y: 300 },
+        );
+        const box = modeler.canvas.getAbsoluteBBox(annotation);
+
+        provider().update(annotation, "short", "", {
+            ...box,
+            width: box.width * 2.5,
+            height: box.height * 4,
+        });
+
+        expect({ width: annotation.width, height: annotation.height }).toEqual({
+            width: 250,
+            height: 120,
+        });
+    });
+
     it("gives a group with a suffix the edit box of a group", () => {
         modeler = createTestModeler();
         const group = addShape(
