@@ -744,7 +744,7 @@ export class DomainStoryRenderer extends BaseRenderer {
                 align: align,
                 padding: padding ? padding : 0,
                 style: {
-                    fill: "#000000",
+                    fill: DEFAULT_COLOR,
                 },
             },
             element["type"],
