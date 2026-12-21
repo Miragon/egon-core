@@ -1,8 +1,7 @@
 import type { ElementRecord, LiveElementRecord } from "./elementRecord";
 import {
-    isActivity,
     isAnnotation,
-    isAnnotationLink,
+    isConnectionElement,
     isGroup,
 } from "./elementPredicates";
 import { copyWaypointRecord } from "./unknownFields";
@@ -33,7 +32,7 @@ export interface DrawnConnection {
 export type DrawnElement = DrawnPlacedElement | DrawnConnection;
 
 function isDrawnConnection(drawn: DrawnElement): drawn is DrawnConnection {
-    return isActivity(drawn) || isAnnotationLink(drawn);
+    return isConnectionElement(drawn);
 }
 
 /**

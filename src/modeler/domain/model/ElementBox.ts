@@ -1,7 +1,4 @@
-import {
-    isActivity,
-    isAnnotationLink,
-} from "../../../story/domain/elementPredicates";
+import { isConnectionElement } from "../../../story/domain/elementPredicates";
 import {
     isListedElement,
     type CanvasItemSnapshot,
@@ -24,10 +21,9 @@ interface Point {
 export function elementBox(
     element: CanvasItemSnapshot,
 ): ContentBoundsData | undefined {
-    const box =
-        isActivity(element) || isAnnotationLink(element)
-            ? boxAroundPoints(element.waypoints)
-            : element.box;
+    const box = isConnectionElement(element)
+        ? boxAroundPoints(element.waypoints)
+        : element.box;
     return box !== undefined && isMeasurable(box)
         ? fourFieldsOf(box)
         : undefined;
