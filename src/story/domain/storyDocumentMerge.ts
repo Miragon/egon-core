@@ -321,18 +321,16 @@ function checkReferences(
         context.conflictingRecords.map(({ id }) => id),
     );
     const merged = resolveElementReferences(elements);
-    const documents = [sides.base, sides.external, sides.draft].map(
-        (document) => ({
-            document,
-            references: resolveElementReferences(elementsOf(document)),
-        }),
-    );
+    const onSides = [sides.base, sides.external, sides.draft]
+        .map(elementsOf)
+        .map((records) => ({
+            byId: indexById(records),
+            references: resolveElementReferences(records),
+        }));
     for (const element of [...elements, ...context.conflictingRecords]) {
         const unresolved = unresolvedIds(merged, element);
-        const changes = documents
-            .filter(({ document }) =>
-                sameJsonValue(elementOf(document, element.id), element),
-            )
+        const changes = onSides
+            .filter(({ byId }) => sameJsonValue(byId.get(element.id), element))
             .map(({ references }) => {
                 const ownUnresolved = unresolvedIds(references, element);
                 return [...unresolved, ...ownUnresolved].filter(
