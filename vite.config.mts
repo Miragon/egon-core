@@ -13,6 +13,9 @@ const reactColorfulCompat = fileURLToPath(
     ),
 );
 
+const SOURCE_ROOT = fileURLToPath(new URL("./src", import.meta.url));
+const DIST_ROOT = fileURLToPath(new URL("./dist", import.meta.url));
+
 /** Specs of the `domain` project, which the `unit` project leaves out. */
 const DOMAIN_SPECS = [
     "src/**/domain/**/__tests__/**/*.spec.ts",
@@ -36,11 +39,23 @@ export default defineConfig({
     plugins: [
         tsconfigPaths(),
         dts({
-            entryRoot: "src",
-            outDirs: ["dist"],
+            entryRoot: SOURCE_ROOT,
+            outDirs: [DIST_ROOT],
             include: ["src"],
             tsconfigPath: "./tsconfig.lib.json",
             copyDtsFiles: true,
+            // Imported on first use, so Vitest and Stryker, which load this
+            // config but never emit declarations, do not load the helper.
+            beforeWriteFile: async (filePath, content) => {
+                const { withExplicitExtensions } =
+                    await import("./scripts/declarationSpecifiers.mjs");
+                return {
+                    content: withExplicitExtensions(filePath, content, {
+                        outDir: DIST_ROOT,
+                        sourceRoot: SOURCE_ROOT,
+                    }),
+                };
+            },
         }),
     ],
     css: {
