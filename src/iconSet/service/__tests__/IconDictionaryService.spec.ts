@@ -4,7 +4,10 @@ import {
     IconDictionaryService,
 } from "../IconDictionaryService";
 import { Dictionary } from "../../../story/domain/dictionary";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import {
+    ElementTypes,
+    type ElementTypeWithIcon,
+} from "../../../story/domain/elementTypes";
 import { IconStyleSheetPort } from "../../domain/ports/IconStyleSheetPort";
 import { IconSetImportExportService } from "../IconSetImportExportService";
 import type { IconSet } from "../../../story/domain/iconSet";
@@ -42,6 +45,15 @@ function iconSet(
         actors: Dictionary.fromRecord(actors),
         workObjects: Dictionary.fromRecord(workObjects),
     };
+}
+
+function selectedDictionary(
+    service: IconDictionaryService,
+    elementType: ElementTypeWithIcon,
+): Dictionary<string> {
+    return elementType === ElementTypes.ACTOR
+        ? service.getActorsDictionary()
+        : service.getWorkObjectsDictionary();
 }
 
 describe("IconDictionaryService CSS class generation", () => {
@@ -261,7 +273,7 @@ describe("IconDictionaryService CSS class generation", () => {
         it.each([
             ["actor", ElementTypes.ACTOR],
             ["work object", ElementTypes.WORKOBJECT],
-        ])(
+        ] as const)(
             "refreshes the %s pool and selection through add, replace, remove, and re-add",
             (_category, type) => {
                 const service = new IconDictionaryService(
@@ -292,9 +304,9 @@ describe("IconDictionaryService CSS class generation", () => {
                 expect(service.getIconSource("Changing")).toBe(
                     "<svg><rect/></svg>",
                 );
-                expect(service.getIconsAssignedAs(type).has("Changing")).toBe(
-                    false,
-                );
+                expect(
+                    service.iconOffers(type).map((offer) => offer.iconName),
+                ).not.toContain("Changing");
 
                 service.upsertIconForType(
                     type,
@@ -308,7 +320,7 @@ describe("IconDictionaryService CSS class generation", () => {
                 expect(service.getFullDictionary().get("Changing")).toBe(
                     "<svg><polygon/></svg>",
                 );
-                expect(service.getIconsAssignedAs(type).get("Changing")).toBe(
+                expect(selectedDictionary(service, type).get("Changing")).toBe(
                     "<svg><polygon/></svg>",
                 );
                 expect(
@@ -518,6 +530,48 @@ describe("IconDictionaryService CSS class generation", () => {
         });
     });
 
+    describe("icon offers", () => {
+        it("offers the icons of the icon set per element type in their order", () => {
+            const service = new IconDictionaryService(
+                new RecordingStyleSheetPort(),
+                passThroughIconSanitizer,
+            );
+            service.updateIconRegistries(
+                iconSet(
+                    { Person: "<svg/>", System: "<svg/>" },
+                    { Document: "<svg/>", Person: "<svg/>" },
+                ),
+            );
+
+            expect(service.iconOffers(ElementTypes.ACTOR)).toEqual([
+                { iconName: "Person", type: "domainStory:actorPerson" },
+                { iconName: "System", type: "domainStory:actorSystem" },
+            ]);
+            expect(service.iconOffers(ElementTypes.WORKOBJECT)).toEqual([
+                {
+                    iconName: "Document",
+                    type: "domainStory:workObjectDocument",
+                },
+                { iconName: "Person", type: "domainStory:workObjectPerson" },
+            ]);
+
+            service.setIconOrder("actor", ["System", "Person"]);
+            service.setIconOrder("workObject", ["Person", "Document"]);
+
+            expect(service.iconOffers(ElementTypes.ACTOR)).toEqual([
+                { iconName: "System", type: "domainStory:actorSystem" },
+                { iconName: "Person", type: "domainStory:actorPerson" },
+            ]);
+            expect(service.iconOffers(ElementTypes.WORKOBJECT)).toEqual([
+                { iconName: "Person", type: "domainStory:workObjectPerson" },
+                {
+                    iconName: "Document",
+                    type: "domainStory:workObjectDocument",
+                },
+            ]);
+        });
+    });
+
     describe("type validation", () => {
         it("throws before mutating dictionaries on unsupported unregister", () => {
             const service = new IconDictionaryService(
@@ -544,17 +598,6 @@ describe("IconDictionaryService CSS class generation", () => {
             expect(service.getWorkObjectsDictionary().toRecord()).toEqual(
                 workObjectsBefore,
             );
-        });
-
-        it("keeps unsupported read-only lookup behavior", () => {
-            const service = new IconDictionaryService(
-                new RecordingStyleSheetPort(),
-                passThroughIconSanitizer,
-            );
-
-            expect(
-                service.getIconsAssignedAs(ElementTypes.ACTIVITY).toRecord(),
-            ).toEqual({});
         });
     });
 });

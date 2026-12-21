@@ -631,13 +631,10 @@ const ANY_IN_DOMAIN_RATCHET: FrozenSites = {};
 
 const HAND_BUILT_ELEMENT_TYPE_RATCHET: FrozenSites = {
     "src/iconSet/service/IconSetImportExportService.ts": 2,
-    "src/modeler/infrastructure/context-pad/DomainStoryContextPadProvider.ts": 3,
     "src/modeler/infrastructure/labeling/DomainStoryLabelEditingPreview.ts": 3,
     "src/modeler/infrastructure/labeling/DomainStoryLabelEditingProvider.ts": 4,
     "src/modeler/infrastructure/labeling/handler/DomainStoryUpdateLabelHandler.ts": 1,
-    "src/modeler/infrastructure/palette/DomainStoryPalette.ts": 2,
     "src/modeler/infrastructure/renderer/DomainStoryRenderer.ts": 3,
-    "src/modeler/infrastructure/replace/DomainStoryReplaceOption.ts": 2,
 };
 
 /** Empty: every lookup is gone, and a new one fails as an unlisted file. */

@@ -20,7 +20,10 @@ import { DomainStoryElementFactory } from "../element-factory/DomainStoryElement
 import { DomainStoryModeling } from "../modeling/DomainStoryModeling";
 import { DomainStoryReplaceMenuProvider } from "../replace/DomainStoryReplaceMenuProvider";
 import { IconDictionaryService } from "../../../iconSet/service";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import {
+    ElementTypes,
+    type ElementTypeWithIcon,
+} from "../../../story/domain/elementTypes";
 import {
     isActivity,
     isActor,
@@ -336,43 +339,33 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
     }
 
     private addWorkObjects(): Map<string, ContextPadEntry> {
-        const workObjects = this.iconDictionaryService.getIconsAssignedAs(
+        return this.appendOffers(
             ElementTypes.WORKOBJECT,
+            "append.workObject",
+            "workObjects",
         );
-        const entries: Map<string, ContextPadEntry> = new Map();
-        workObjects.keysArray().forEach((workObjectType) => {
-            const name = workObjectType;
-            const icon =
-                this.iconDictionaryService.getCSSClassOfIcon(workObjectType);
-            entries.set(
-                "append.workObject" + name,
-                this.appendAction(
-                    `${ElementTypes.WORKOBJECT}${workObjectType}`,
-                    icon,
-                    name,
-                    "workObjects",
-                ),
-            );
-        });
-        return entries;
     }
 
     private addActors(): Map<string, ContextPadEntry> {
-        const actors = this.iconDictionaryService.getIconsAssignedAs(
-            ElementTypes.ACTOR,
-        );
+        return this.appendOffers(ElementTypes.ACTOR, "append.actor", "actors");
+    }
+
+    private appendOffers(
+        elementType: ElementTypeWithIcon,
+        keyPrefix: string,
+        group: string,
+    ): Map<string, ContextPadEntry> {
         const entries: Map<string, ContextPadEntry> = new Map();
-        actors.keysArray().forEach((actorType) => {
-            const name = actorType;
-            const icon =
-                this.iconDictionaryService.getCSSClassOfIcon(actorType);
+        this.iconDictionaryService.iconOffers(elementType).forEach((offer) => {
             entries.set(
-                "append.actor" + name,
+                keyPrefix + offer.iconName,
                 this.appendAction(
-                    `${ElementTypes.ACTOR}${actorType}`,
-                    icon,
-                    name,
-                    "actors",
+                    offer.type,
+                    this.iconDictionaryService.getCSSClassOfIcon(
+                        offer.iconName,
+                    ),
+                    offer.iconName,
+                    group,
                 ),
             );
         });
@@ -397,21 +390,11 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
     private appendAction(
         type: string,
         className: string,
-        title: any,
+        title: string,
         group: string,
-        options?: any,
     ): ContextPadTarget<any> {
-        if (typeof title !== "string") {
-            options = title;
-            title = this.translate("{type}", {
-                type: type.replace(/^domainStory:/, ""),
-            });
-        }
-
         const appendStart = (event: any, element: any) => {
-            const shape = this.elementFactory.createShape(
-                assign({ type: type }, options),
-            );
+            const shape = this.elementFactory.createShape({ type: type });
             const context = {
                 elements: [shape],
                 hints: {},

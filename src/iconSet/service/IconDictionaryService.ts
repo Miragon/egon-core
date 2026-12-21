@@ -1,6 +1,10 @@
 import { Dictionary } from "../../story/domain/dictionary";
 import { IconSet } from "../../story/domain/iconSet";
-import { ElementTypes } from "../../story/domain/elementTypes";
+import {
+    ElementTypes,
+    type ElementTypeWithIcon,
+} from "../../story/domain/elementTypes";
+import { iconOffers, type IconOffer } from "../../story/domain/iconOffers";
 import { sanitizeForCss } from "../../shared/domain/sanitizer";
 import { IconStyleSheetPort } from "../domain/ports/IconStyleSheetPort";
 import { IconSanitizerPort } from "../domain/ports/IconSanitizerPort";
@@ -150,13 +154,15 @@ export class IconDictionaryService {
         return this.catalog.toDictionary();
     }
 
-    getIconsAssignedAs(type: ElementTypes): Dictionary<string> {
-        if (type === ElementTypes.ACTOR) {
-            return this.selectedActorsDictionary;
-        } else if (type === ElementTypes.WORKOBJECT) {
-            return this.selectedWorkObjectsDictionary;
-        }
-        return new Dictionary<string>();
+    /** The icons the selected icon set offers for the element type, in its order. */
+    iconOffers(elementType: ElementTypeWithIcon): IconOffer[] {
+        return iconOffers(
+            {
+                actors: this.selectedActorsDictionary,
+                workObjects: this.selectedWorkObjectsDictionary,
+            },
+            elementType,
+        );
     }
 
     getCSSClassOfIcon(name: string): string {

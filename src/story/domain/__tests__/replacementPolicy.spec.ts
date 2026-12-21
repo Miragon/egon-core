@@ -1,63 +1,81 @@
 import { describe, expect, it } from "vitest";
 
-import { ElementTypes } from "../elementTypes";
 import {
     fieldsAChangeOfTypeKeeps,
-    isReplacementEligible,
+    replacementOffers,
 } from "../replacementPolicy";
 
-describe("isReplacementEligible", () => {
-    it.each([
-        [ElementTypes.ACTOR, "Person"],
-        [ElementTypes.WORKOBJECT, "Document"],
-    ] as const)("excludes the exact current %s type", (family, iconName) => {
-        expect(
-            isReplacementEligible(`${family}${iconName}`, family, iconName),
-        ).toBe(false);
-    });
+const PERSON = { iconName: "Person", type: "domainStory:actorPerson" };
+const SALES_PERSON = {
+    iconName: "SalesPerson",
+    type: "domainStory:actorSalesPerson",
+};
+const SYSTEM = { iconName: "System", type: "domainStory:actorSystem" };
+const DOCUMENT = {
+    iconName: "Document",
+    type: "domainStory:workObjectDocument",
+};
+const EMAIL = { iconName: "Email", type: "domainStory:workObjectEmail" };
 
-    it("keeps overlapping icon names eligible", () => {
+describe("replacementOffers", () => {
+    it("leaves out only the actor's own type and keeps the order", () => {
         expect(
-            isReplacementEligible(
-                ElementTypes.ACTOR + "SalesPerson",
-                ElementTypes.ACTOR,
-                "Person",
+            replacementOffers(
+                [PERSON, SYSTEM, SALES_PERSON],
+                "domainStory:actorSystem",
             ),
-        ).toBe(true);
+        ).toEqual([PERSON, SALES_PERSON]);
     });
 
-    it("preserves case sensitivity", () => {
+    it("leaves out only the work object's own type and keeps the order", () => {
         expect(
-            isReplacementEligible(
-                ElementTypes.ACTOR + "person",
-                ElementTypes.ACTOR,
-                "Person",
+            replacementOffers(
+                [DOCUMENT, EMAIL],
+                "domainStory:workObjectDocument",
             ),
-        ).toBe(true);
+        ).toEqual([EMAIL]);
     });
 
-    it("does not collide across actor and work-object prefixes", () => {
+    it("keeps an icon whose name overlaps the element's own", () => {
         expect(
-            isReplacementEligible(
-                ElementTypes.WORKOBJECT + "Person",
-                ElementTypes.ACTOR,
-                "Person",
+            replacementOffers(
+                [PERSON, SALES_PERSON, SYSTEM],
+                "domainStory:actorSalesPerson",
             ),
-        ).toBe(true);
+        ).toEqual([PERSON, SYSTEM]);
+        expect(
+            replacementOffers(
+                [PERSON, SALES_PERSON, SYSTEM],
+                "domainStory:actorPerson",
+            ),
+        ).toEqual([SALES_PERSON, SYSTEM]);
     });
 
-    it.each([undefined, ElementTypes.ACTOR + "Customer"])(
-        "keeps candidates for an unregistered or missing current type",
+    it("keeps an actor icon of the name a work object carries", () => {
+        expect(
+            replacementOffers([PERSON, SYSTEM], "domainStory:workObjectPerson"),
+        ).toEqual([PERSON, SYSTEM]);
+    });
+
+    it("compares the type case-sensitively", () => {
+        expect(
+            replacementOffers([PERSON, SYSTEM], "domainStory:actorperson"),
+        ).toEqual([PERSON, SYSTEM]);
+    });
+
+    it.each([undefined, "domainStory:actorCustomer"])(
+        "keeps every offer for an element of a type not offered (%s)",
         (currentType) => {
-            expect(
-                isReplacementEligible(
-                    currentType,
-                    ElementTypes.ACTOR,
-                    "Person",
-                ),
-            ).toBe(true);
+            expect(replacementOffers([PERSON, SYSTEM], currentType)).toEqual([
+                PERSON,
+                SYSTEM,
+            ]);
         },
     );
+
+    it("offers nothing when nothing is offered", () => {
+        expect(replacementOffers([], "domainStory:actorPerson")).toEqual([]);
+    });
 });
 
 describe("fieldsAChangeOfTypeKeeps", () => {
