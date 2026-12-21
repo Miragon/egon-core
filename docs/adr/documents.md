@@ -159,7 +159,7 @@ A written file follows these element-level rules:
   waiting after its last round to the root, so such a group lost its
   membership on the next save, while an actor in the same group kept it. One
   domain module, `story/domain/elementReferences.ts`, now states when a
-  reference resolves, and group nesting asks it; a group whose `parent` does
+  `parent` resolves, and group nesting asks it; a group whose `parent` does
   not resolve is drawn among the groups at the root in document order,
   instead of after them
 - Enforced by: rule S in `src/architecture.spec.ts` (only

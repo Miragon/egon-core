@@ -123,6 +123,26 @@ describe("nestInGroups draw order", () => {
     });
 });
 
+describe("nestInGroups on a deep nesting", () => {
+    // An imported file is untrusted: a deep chain of groups listed innermost
+    // first must not hold up the import for minutes.
+    it("nests a chain of 1000 groups listed innermost first", () => {
+        const depth = 1000;
+        const chain = Array.from({ length: depth }, (_, level) =>
+            level === 0
+                ? group("g0")
+                : group(`g${level}`, { parent: `g${level - 1}` }),
+        );
+
+        const nested = nestInGroups([...chain].reverse());
+
+        const order = drawOrder(nested);
+        expect(order).toHaveLength(depth);
+        expect(order.slice(0, 3)).toEqual(["g0", "g1 in g0", "g2 in g1"]);
+        expect(order[depth - 1]).toBe("g999 in g998");
+    });
+});
+
 describe("nestInGroups invalid group membership", () => {
     it("draws a group whose parent is missing at the root, among the groups at the root in document order", () => {
         const nested = nestInGroups([
