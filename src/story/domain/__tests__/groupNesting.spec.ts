@@ -124,13 +124,13 @@ describe("nestInGroups draw order", () => {
 });
 
 describe("nestInGroups invalid group membership", () => {
-    it("draws a group whose parent is missing at the root, after the groups that resolve", () => {
+    it("draws a group whose parent is missing at the root, among the groups at the root in document order", () => {
         const nested = nestInGroups([
             group("orphan", { parent: "ghost" }),
             group("office"),
         ]);
 
-        expect(drawOrder(nested)).toEqual(["office", "orphan"]);
+        expect(drawOrder(nested)).toEqual(["orphan", "office"]);
         expect(recordOf(nested, "orphan")).not.toHaveProperty("parent");
     });
 
@@ -166,18 +166,44 @@ describe("nestInGroups invalid group membership", () => {
         expect(recordOf(nested, "self")).not.toHaveProperty("parent");
     });
 
-    // Characterization: a group lying in a cycle could be nested in the
-    // cycle's group once that falls back to the root, but import draws it at
-    // the root too.
-    it("draws a group that lies in a group of a cycle at the root as well", () => {
+    it("nests a group that lies in a group of a cycle in that group", () => {
         const nested = nestInGroups([
             group("a", { parent: "b" }),
             group("b", { parent: "a" }),
             group("c", { parent: "a" }),
         ]);
 
-        expect(drawOrder(nested)).toEqual(["a", "b", "c"]);
-        expect(recordOf(nested, "c")).not.toHaveProperty("parent");
+        expect(drawOrder(nested)).toEqual(["a", "b", "c in a"]);
+        expect(recordOf(nested, "c")["parent"]).toBe("a");
+    });
+
+    it("keeps a group in a group whose own parent names a missing element", () => {
+        const nested = nestInGroups([
+            group("shape_head", { parent: "shape_deleted" }),
+            group("shape_acct", { parent: "shape_head" }),
+            actor("shape_clerk", { parent: "shape_head" }),
+        ]);
+
+        expect(drawOrder(nested)).toEqual([
+            "shape_head",
+            "shape_acct in shape_head",
+            "shape_clerk in shape_head",
+        ]);
+        expect(recordOf(nested, "shape_head")).not.toHaveProperty("parent");
+        expect(recordOf(nested, "shape_acct")["parent"]).toBe("shape_head");
+        expect(recordOf(nested, "shape_clerk")["parent"]).toBe("shape_head");
+    });
+
+    it("keeps a group in a group whose parent is no group", () => {
+        const nested = nestInGroups([
+            group("g1", { parent: "bob" }),
+            group("g2", { parent: "g1" }),
+            actor("bob"),
+        ]);
+
+        expect(drawOrder(nested)).toEqual(["g1", "g2 in g1", "bob"]);
+        expect(recordOf(nested, "g1")).not.toHaveProperty("parent");
+        expect(recordOf(nested, "g2")["parent"]).toBe("g1");
     });
 
     it("nests a member in a group that fell back to the root", () => {

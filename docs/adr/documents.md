@@ -152,13 +152,24 @@ A written file follows these element-level rules:
   is drawn, and the import service only draws its result, because the order
   had been the order of statements in a service and the text merge and a
   test double restated it; the parser lives in `story/domain` too
-  ([DOC-1](#doc-1))
+  ([DOC-1](#doc-1)); 2026-12-21 a `parent` that "forms a cycle" means that
+  the element itself lies on the cycle, so a group that lies in a group on a
+  cycle, or in a group whose own `parent` does not resolve, stays a member,
+  as egon.io's own import keeps it. Group nesting had sent every group still
+  waiting after its last round to the root, so such a group lost its
+  membership on the next save, while an actor in the same group kept it. One
+  domain module, `story/domain/elementReferences.ts`, now states when a
+  reference resolves, and group nesting asks it; a group whose `parent` does
+  not resolve is drawn among the groups at the root in document order,
+  instead of after them
 - Enforced by: rule S in `src/architecture.spec.ts` (only
   `storyDocumentPreparation.ts` imports `egnParser`, `importRepair` and
   `groupNesting`), `storyDocumentPreparation.spec.ts`,
-  `importRepair.spec.ts`, `groupNesting.spec.ts` and `egnParser.spec.ts`
-  (domain), `DomainStoryImportService.browser.spec.ts`,
-  `ImportAcceptance.browser.spec.ts`
+  `importRepair.spec.ts`, `elementReferences.spec.ts`,
+  `groupNesting.spec.ts` and `egnParser.spec.ts` (domain),
+  `DomainStoryImportService.browser.spec.ts`,
+  `ImportAcceptance.browser.spec.ts`,
+  `RenderFreeRoundTrip.browser.spec.ts`
 
 **Context.** Imported files are untrusted and sometimes damaged. Activity
 edges can point at missing elements, which would hand diagram-js connections
@@ -208,7 +219,11 @@ save.
       unless the file also has a `height`, and drop that `number`
     - restore group membership from `parent`, adding a group before its
       members; a `parent` that is missing, is not a group, or forms a cycle
-      puts the element at the root and drops the stale id
+      puts the element at the root and drops the stale id. A `parent` forms
+      a cycle when the element itself lies on it: a member of a group on a
+      cycle, or of a group whose own `parent` does not resolve, stays a
+      member, and an empty `parent` is the root. `resolveElementReferences`
+      in `story/domain/elementReferences.ts` states these rules once
     - strip `$type`, `$descriptor`, `di` and `children`
     - read a `null` title or description as an empty one, a `null` scope as
       no scope, and a `null` scope value as no value
