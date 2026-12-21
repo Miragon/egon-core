@@ -6,6 +6,7 @@ import type { Injector } from "didi";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
+import type Clipboard from "diagram-js/lib/features/clipboard/Clipboard";
 import type Modeling from "diagram-js/lib/features/modeling/Modeling";
 import type Selection from "diagram-js/lib/features/selection/Selection";
 import type {
@@ -13,6 +14,7 @@ import type {
     Shape,
 } from "diagram-js/lib/model/Types";
 
+import { primaryModifier } from "../../../../__tests__/helpers/pointer";
 import { createCollaborativeModeler } from "../createCollaborativeModeler";
 import buyingACinemaTicket from "./fixtures/buying-a-cinema-ticket.egn?raw";
 import filingAnInvoice from "./fixtures/filing-an-invoice.egn?raw";
@@ -94,6 +96,17 @@ function select(client: Mounted, id: string): void {
     session.get<Selection>("selection").select(element as CanvasElement);
 }
 
+/** Copies the element with the key a user presses on the focused canvas. */
+function copyOnTheCanvas(client: Mounted, id: string): void {
+    select(client, id);
+    const svg = canvasElement(client);
+    svg.focus();
+    press(svg, { key: "c", code: "KeyC", ...primaryModifier() });
+    expect(liveSession(client).get<Clipboard>("clipboard").isEmpty()).toBe(
+        false,
+    );
+}
+
 function countContentChanges(client: Mounted): { count: number } {
     const counter = { count: 0 };
     client.modeler.onContentChanged(() => {
@@ -158,6 +171,41 @@ describe("the canvas of a collaborative client across an import", () => {
 
         expect(elementIds(client)).not.toContain("shape_3002");
         expect(elementIds(client)).toContain("shape_3001");
+    });
+
+    it("shows only the imported story after the user copied an element", async () => {
+        const client = mountClient();
+        await client.modeler.importText(filingAnInvoice);
+        copyOnTheCanvas(client, "shape_3001");
+
+        await client.modeler.importText(buyingACinemaTicket);
+
+        expect(elementIds(client)).toEqual([
+            "connection_2001",
+            "connection_2002",
+            "connection_2003",
+            "shape_1001",
+            "shape_1002",
+            "shape_1003",
+            "shape_1004",
+            "shape_1005",
+        ]);
+    });
+
+    it("shows the story once when the user copied an element and the same story is imported again", async () => {
+        const client = mountClient();
+        await client.modeler.importText(filingAnInvoice);
+        copyOnTheCanvas(client, "shape_3001");
+
+        await expect(
+            client.modeler.importText(filingAnInvoice),
+        ).resolves.toEqual({ warnings: [] });
+
+        expect(elementIds(client)).toEqual([
+            "connection_4001",
+            "shape_3001",
+            "shape_3002",
+        ]);
     });
 
     it.each([

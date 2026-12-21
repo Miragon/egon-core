@@ -290,7 +290,7 @@ describe("an editor session cleared for the next story document (browser)", () =
     });
 
     describe("clipboard", () => {
-        it("holds nothing copied from the previous story", () => {
+        it("holds nothing copied from the previous story, and the canvas only the next story", () => {
             const booted = boot();
             draw(
                 booted,
@@ -310,6 +310,14 @@ describe("an editor session cleared for the next story document (browser)", () =
             );
 
             expect(booted.get<Clipboard>("clipboard").isEmpty()).toBe(true);
+            expect(
+                booted.elementRegistry
+                    .getAll()
+                    .filter(
+                        (element) => element !== booted.canvas.getRootElement(),
+                    )
+                    .map(({ id }) => id),
+            ).toEqual(["other"]);
         });
     });
 });
