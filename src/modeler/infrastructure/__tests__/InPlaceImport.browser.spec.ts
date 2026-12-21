@@ -865,7 +865,7 @@ describe("an import applied in place", () => {
             expect(canvasElement(diagram)).toBe(svg);
         });
 
-        it("rejects when the module stops the clear after the canvas emptied, because a later module's reset was skipped", async () => {
+        it("rejects when the module stops the clear only after the canvas emptied, because a later module's reset may have been skipped", async () => {
             const stopper = clearStopper(1);
             const diagram = await mount({}, [stopper.module]);
             diagram.client.import(story("before"));
