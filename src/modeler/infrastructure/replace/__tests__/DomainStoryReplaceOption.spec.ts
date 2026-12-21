@@ -107,13 +107,13 @@ describe("DomainStoryReplaceOption", () => {
             ]);
         });
 
-        it("uses the replace-with-workobject- prefix and composes target.type", () => {
+        it("uses the replace-with-workObject- prefix and composes target.type", () => {
             const [document] = option.workObjectReplaceOptions(
                 ElementTypes.WORKOBJECT + "Task",
             );
 
             expect(document.actionName).toBe(
-                "replace-with-workobject-document",
+                "replace-with-workObject-document",
             );
             expect(document.className).toBe("icon-domain-story-document");
             expect(document.target["type"]).toBe(

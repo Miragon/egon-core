@@ -580,14 +580,14 @@ describe("untrusted import validation", () => {
                 corrupt: (document) =>
                     (document.domainStory.businessObjects[0].type =
                         "bpmn:Task"),
-                error: `${ALICE}.type: unsupported element family "bpmn:Task"`,
+                error: `${ALICE}.type: unsupported element type "bpmn:Task"`,
             },
             {
                 field: "an unknown element type",
                 corrupt: (document) =>
                     (document.domainStory.businessObjects[0].type =
                         "domainStory:surprise"),
-                error: `${ALICE}.type: unsupported element family "domainStory:surprise"`,
+                error: `${ALICE}.type: unsupported element type "domainStory:surprise"`,
             },
             {
                 field: "a label",

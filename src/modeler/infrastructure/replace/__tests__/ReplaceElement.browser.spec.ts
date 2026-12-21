@@ -82,7 +82,7 @@ describe("replace element (browser)", () => {
 
             popupMenu().open(workObject, "ds-replace", { x: 0, y: 0 });
             expect(renderedEntryIds()).toEqual([
-                "replace-with-workobject-folder",
+                "replace-with-workObject-folder",
             ]);
         });
 
@@ -209,7 +209,7 @@ describe("replace element (browser)", () => {
             });
             const activity = connect(modeler, actor, workObject)!;
 
-            triggerReplaceEntry(workObject, "replace-with-workobject-folder");
+            triggerReplaceEntry(workObject, "replace-with-workObject-folder");
 
             const replaced = onlyElementOfType(
                 `${ElementTypes.WORKOBJECT}${TEST_ICON_NAMES.folder}`,

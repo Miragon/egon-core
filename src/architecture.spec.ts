@@ -524,23 +524,53 @@ function anyTypeSites(source: string): number {
     return sites;
 }
 
+/** Rule O. The file that declares the enum of element types. */
+const ELEMENT_TYPE_ENUM_FILE = "src/story/domain/elementTypes.ts";
+
+function declaredEnumName(source: string): string {
+    const name = /export enum (\w+)/.exec(source)?.[1];
+    if (name === undefined) {
+        throw new Error("the source declares no exported enum");
+    }
+    return name;
+}
+
+/**
+ * Rule O. Read from its declaring file rather than written into the
+ * patterns, so renaming the enum cannot silently disarm them.
+ */
+const ELEMENT_TYPE_ENUM = declaredEnumName(readSource(ELEMENT_TYPE_ENUM_FILE));
+
 /**
  * Rule O. Raw scans of the forms in which element types are built and taken
  * apart by hand, so an alias slips past. A template that starts with the
  * element type composes one; a regular expression that names the prefix or
  * a `:`-led element type takes one apart; a call of `is()` that is not a
- * method or its declaration compares a whole type.
+ * method or its declaration compares a whole type. The words after `:` are
+ * the prefixes of the file format, not the enum's member names.
  */
-const HAND_BUILT_ELEMENT_TYPE_PATTERNS: readonly RegExp[] = [
-    /`\$\{\s*(?:ElementTypes\.\w+|elementType)\s*\}/g,
-    /`domainStory:[^`]*\$\{/g,
-    /ElementTypes\.\w+\s*\+(?![+=])|(?<!\+)\+\s*ElementTypes\.\w+/g,
-    /["']domainStory:[^"'\n]*["']\s*\+(?![+=])/g,
-    /\.(?:startsWith|endsWith|replace|replaceAll|split|indexOf|lastIndexOf|includes|match|matchAll|search)\(\s*(?:ElementTypes\.\w+|\/[^/\n]*?(?:domainStory:|:(?:activity|connection|actor|workObject|group|textAnnotation)\b)|["'`]domainStory:)/g,
-    /\/[^/\n]*?(?:domainStory:|:(?:activity|connection|actor|workObject|group|textAnnotation)\b)[^/\n]*\/[a-z]*\s*\.\s*(?:test|exec)\(/g,
-    /(?:ElementTypes\.\w+|["'`]domainStory:[^"'`\n]*["'`])\.length\b/g,
-    /(?<![\w$.])(?<!function\s+)is\(/g,
-];
+function handBuiltElementTypePatterns(enumName: string): readonly RegExp[] {
+    const member = `${enumName}\\.\\w+`;
+    return [
+        new RegExp(`\`\\$\\{\\s*(?:${member}|elementType)\\s*\\}`, "g"),
+        /`domainStory:[^`]*\$\{/g,
+        new RegExp(`${member}\\s*\\+(?![+=])|(?<!\\+)\\+\\s*${member}`, "g"),
+        /["']domainStory:[^"'\n]*["']\s*\+(?![+=])/g,
+        new RegExp(
+            `\\.(?:startsWith|endsWith|replace|replaceAll|split|indexOf|lastIndexOf|includes|match|matchAll|search)\\(\\s*(?:${member}|\\/[^/\\n]*?(?:domainStory:|:(?:activity|connection|actor|workObject|group|textAnnotation)\\b)|["'\`]domainStory:)`,
+            "g",
+        ),
+        /\/[^/\n]*?(?:domainStory:|:(?:activity|connection|actor|workObject|group|textAnnotation)\b)[^/\n]*\/[a-z]*\s*\.\s*(?:test|exec)\(/g,
+        new RegExp(
+            `(?:${member}|["'\`]domainStory:[^"'\`\\n]*["'\`])\\.length\\b`,
+            "g",
+        ),
+        /(?<![\w$.])(?<!function\s+)is\(/g,
+    ];
+}
+
+const HAND_BUILT_ELEMENT_TYPE_PATTERNS =
+    handBuiltElementTypePatterns(ELEMENT_TYPE_ENUM);
 
 function handBuiltElementTypeSites(source: string): number {
     return HAND_BUILT_ELEMENT_TYPE_PATTERNS.reduce(
@@ -833,6 +863,57 @@ function parentFieldSites(source: string): string[] {
     };
     visit(sourceFile);
     return sites;
+}
+
+/**
+ * Rule AA. Spellings a rename retired, each with the name that replaced it.
+ * The list only grows, and only by a spelling that a rename has removed from
+ * the scanned files: an avoided word the code still uses waits for the
+ * refactor that renames it (ADR FND-4).
+ */
+const RETIRED_NAMES: readonly { pattern: RegExp; instead: string }[] = [
+    { pattern: /\bElementTypes\b/, instead: "ElementType" },
+    { pattern: /WORKOBJECT/, instead: "WORK_OBJECT" },
+    { pattern: /[Ww]orkobject/, instead: "workObject or 'work object'" },
+    { pattern: /TEXTANNOTATION/, instead: "ANNOTATION" },
+    { pattern: /TextAnnotation/, instead: "Annotation" },
+    { pattern: /(?<!domainStory:)\btextAnnotation/, instead: "annotation" },
+    { pattern: /\btextannotation\b/, instead: "annotation" },
+    { pattern: /dstElementType/, instead: "elementType" },
+    {
+        pattern: /unsupported element family/,
+        instead: "'unsupported element type'",
+    },
+];
+
+/**
+ * Rule AA. Every text file a contributor or a host reads for the code's
+ * names. The ADRs are left out because their history quotes the old names,
+ * and story document fixtures because the file format keeps its type
+ * strings for good (ADR DOC-1).
+ */
+function listRetiredNameScanFiles(): string[] {
+    return [
+        "README.md",
+        "docs/Client.md",
+        ...listFilesUnder(
+            ["src", "demo", "scripts"],
+            /\.(?:tsx?|mts|mjs|js|css|scss|html|md|snap)$/,
+        ).filter(
+            (file) =>
+                file !== "src/architecture.spec.ts" &&
+                !file.split("/").includes("fixtures"),
+        ),
+    ];
+}
+
+function retiredNameSites(source: string): string[] {
+    return source.split("\n").flatMap((line, index) =>
+        RETIRED_NAMES.flatMap(({ pattern, instead }) => {
+            const found = pattern.exec(line);
+            return found ? [`${index + 1}: ${found[0]} → ${instead}`] : [];
+        }),
+    );
 }
 
 describe("architecture", () => {
@@ -1513,32 +1594,32 @@ describe("architecture", () => {
     // type, so it can never test an actor or a work object.
     describe("no element type composed or parsed by hand outside story/domain", () => {
         it.each([
-            "`${ElementTypes.ACTOR}${actorType}`",
+            "`${ElementType.ACTOR}${actorType}`",
             "`${elementType}${name}`",
-            "ElementTypes.WORKOBJECT + iconName",
-            "iconName + ElementTypes.ACTOR",
+            "ElementType.WORK_OBJECT + iconName",
+            "iconName + ElementType.ACTOR",
             '"domainStory:" + iconName',
             "`domainStory:${iconName}`",
             'type.replace(/^domainStory:/, "")',
-            'actor.replace(ElementTypes.ACTOR, "")',
-            "type.startsWith(ElementTypes.WORKOBJECT)",
+            'actor.replace(ElementType.ACTOR, "")',
+            "type.startsWith(ElementType.WORK_OBJECT)",
             'type.startsWith("domainStory:textAnnotation")',
-            "type.split(ElementTypes.ACTOR)",
-            "type.slice(ElementTypes.ACTOR.length)",
+            "type.split(ElementType.ACTOR)",
+            "type.slice(ElementType.ACTOR.length)",
             'type.slice("domainStory:actor".length)',
             "/:activity$/.test(type)",
             "/:actor/.test(element.type)",
             "/^domainStory:group/.exec(type)",
             "type.match(/^domainStory:workObject/)",
             "type.search(/:textAnnotation/)",
-            "is(element, ElementTypes.ACTIVITY)",
-            "!is(event.element, ElementTypes.GROUP)",
+            "is(element, ElementType.ACTIVITY)",
+            "!is(event.element, ElementType.GROUP)",
         ])("rejects %j", (code) => {
             expect(handBuiltElementTypeSites(code)).toBeGreaterThan(0);
         });
 
         it.each([
-            "type === ElementTypes.ACTOR",
+            "type === ElementType.ACTOR",
             "iconNameOf(element.type)",
             "isActor(element)",
             "this.is(element)",
@@ -1551,16 +1632,32 @@ describe("architecture", () => {
             "label.match(/\\s+/g)",
             "/:\\d+$/.test(position)",
             "/actor/.test(description)",
-            "ElementTypes.ACTOR",
+            "ElementType.ACTOR",
             "count + 1",
         ])("allows %j", (code) => {
             expect(handBuiltElementTypeSites(code)).toBe(0);
         });
 
+        it("derives its patterns from the enum name its declaring file states", () => {
+            expect(ELEMENT_TYPE_ENUM).toBe("ElementType");
+            expect(
+                handBuiltElementTypeSites("`${ElementType.ACTOR}${iconName}`"),
+            ).toBeGreaterThan(0);
+        });
+
+        it("reads the name of the exported enum", () => {
+            expect(
+                declaredEnumName(
+                    'const a = 1;\nexport enum Fruit {\n    APPLE = "apple",\n}',
+                ),
+            ).toBe("Fruit");
+            expect(() => declaredEnumName("enum Fruit {}")).toThrow();
+        });
+
         it("counts every site in a file", () => {
             expect(
                 handBuiltElementTypeSites(
-                    "is(a, ElementTypes.GROUP);\nis(b, ElementTypes.ACTIVITY);",
+                    "is(a, ElementType.GROUP);\nis(b, ElementType.ACTIVITY);",
                 ),
             ).toBe(2);
         });
@@ -2204,6 +2301,73 @@ describe("architecture", () => {
                 "src/story/domain/importRepair.ts",
                 "src/story/domain/storyDocumentMerge.ts",
             ]);
+        });
+    });
+
+    // ─── AA. Retired names stay retired (ADR FND-4) ─────────────────────────
+    // Review alone let a renamed spelling come back through copied code. Once
+    // a rename retires a spelling, the scan holds it out of the code, the
+    // specs, the demo, the scripts and the host documentation.
+    describe("retired names stay retired", () => {
+        // Assembled, so a codemod that rewrites the retired name everywhere
+        // cannot turn this canary into the name that replaced it.
+        const retiredEnumMember = "Element" + "Types.ACTOR";
+
+        it.each([
+            retiredEnumMember,
+            "const WORKOBJECT_TYPE = type;",
+            '"replace-with-workobject-folder"',
+            "this.addTextAnnotation()",
+            "unsupported element family",
+        ])("rejects %j", (code) => {
+            expect(retiredNameSites(code)).not.toEqual([]);
+        });
+
+        it.each([
+            '"domainStory:textAnnotation"',
+            '"domainStory:workObject"',
+            "ElementType.WORK_OBJECT",
+            '"append.text-annotation"',
+            '"bpmn-icon-text-annotation"',
+            "workObject",
+        ])("allows %j", (code) => {
+            expect(retiredNameSites(code)).toEqual([]);
+        });
+
+        it("names the line, the spelling and its replacement", () => {
+            expect(
+                retiredNameSites("const a = 1;\nshape.dstElementType = a;"),
+            ).toEqual(["2: dstElementType → elementType"]);
+        });
+
+        it("scans the specs, the demo, the scripts and the host documentation, not the fixtures", () => {
+            const files = listRetiredNameScanFiles();
+
+            expect(files).toEqual(
+                expect.arrayContaining([
+                    "README.md",
+                    "docs/Client.md",
+                    "src/story/domain/__tests__/egnParser.spec.ts",
+                    "demo/main.ts",
+                    "scripts/mutation-gate.mjs",
+                ]),
+            );
+            expect(
+                files.filter((file) => file.includes("/fixtures/")),
+            ).toEqual([]);
+            expect(files).not.toContain("src/architecture.spec.ts");
+        });
+
+        it("no scanned file uses a retired name", () => {
+            const offenders = listRetiredNameScanFiles().flatMap((file) =>
+                retiredNameSites(readSource(file)).map(
+                    (site) => `${file}:${site}`,
+                ),
+            );
+            expect(
+                offenders,
+                `use the name that replaced the retired one (ADR FND-4)`,
+            ).toEqual([]);
         });
     });
 });

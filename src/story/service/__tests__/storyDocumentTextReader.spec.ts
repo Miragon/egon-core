@@ -99,7 +99,7 @@ describe("reading a story document text for a merge", () => {
         [
             "an element of an unknown type",
             withElements([{ ...clerk, type: "bpmn:Task" }]),
-            'unsupported element family "bpmn:Task"',
+            'unsupported element type "bpmn:Task"',
         ],
         [
             "an invalid scope",

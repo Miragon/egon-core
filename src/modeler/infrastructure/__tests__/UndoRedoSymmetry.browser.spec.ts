@@ -266,7 +266,7 @@ describe("undo and redo replay a user action on the exported story", () => {
             {
                 what: "a work object with an incoming and an outgoing activity",
                 id: "invoice",
-                entryId: "replace-with-workobject-folder",
+                entryId: "replace-with-workObject-folder",
             },
         ])("of $what", async ({ id, entryId }) => {
             await showBillingStory();
@@ -326,7 +326,7 @@ describe("undo and redo replay a user action on the exported story", () => {
             {
                 what: "a change of type of the work object it starts at",
                 userAction: () =>
-                    changeType("invoice", "replace-with-workobject-folder"),
+                    changeType("invoice", "replace-with-workObject-folder"),
             },
             {
                 what: "a change of its direction, which numbers it",
