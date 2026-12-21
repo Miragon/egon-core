@@ -9,24 +9,32 @@ import { PaletteEntry } from "diagram-js/lib/features/palette/PaletteProvider";
 
 import { DomainStoryPaletteProvider } from "../DomainStoryPalette";
 import { IconDictionaryService } from "../../../../iconSet/service";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { Dictionary } from "../../../../story/domain/dictionary";
+import { passThroughIconSanitizer } from "../../../../__tests__/helpers/passThroughIconSanitizer";
 
 /** Unit tier: all collaborators come through the constructor, so mocks suffice. */
 
-/** The icon-set shape the provider consumes: a name list per element type. */
+/** A real icon service whose icon set holds the given names per category. */
 function iconDictionaryService(iconsByType: {
     actors: string[];
     workObjects: string[];
 }): IconDictionaryService {
-    return {
-        getIconsAssignedAs: (type: ElementTypes) => ({
-            keysArray: () =>
-                type === ElementTypes.ACTOR
-                    ? iconsByType.actors
-                    : iconsByType.workObjects,
-        }),
-        getCSSClassOfIcon: (name: string) => `icon-${name}`,
-    } as unknown as IconDictionaryService;
+    const service = new IconDictionaryService(
+        { addIconStyle() {}, clearIconStyles() {} },
+        passThroughIconSanitizer,
+    );
+    service.updateIconRegistries({
+        name: "icons",
+        actors: dictionaryOf(iconsByType.actors),
+        workObjects: dictionaryOf(iconsByType.workObjects),
+    });
+    return service;
+}
+
+function dictionaryOf(names: string[]): Dictionary<string> {
+    const dictionary = new Dictionary<string>();
+    names.forEach((name) => dictionary.set(name, `<svg id="${name}"/>`));
+    return dictionary;
 }
 
 function setup(

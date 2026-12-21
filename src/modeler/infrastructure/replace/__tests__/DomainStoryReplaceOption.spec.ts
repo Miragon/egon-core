@@ -3,16 +3,23 @@ import { DomainStoryReplaceOption } from "../DomainStoryReplaceOption";
 import { ElementTypes } from "../../../../story/domain/elementTypes";
 import { Dictionary } from "../../../../story/domain/dictionary";
 import { IconDictionaryService } from "../../../../iconSet/service";
+import { passThroughIconSanitizer } from "../../../../__tests__/helpers/passThroughIconSanitizer";
 
-/** Stub icon service backed by a real Dictionary seeded with the given names. */
+/** A real icon service whose icon set offers the given names in both categories. */
 function iconServiceWith(names: string[]): IconDictionaryService {
     const dictionary = new Dictionary<string>();
     names.forEach((name) => dictionary.set(name, `<svg id="${name}"/>`));
 
-    return {
-        getIconsAssignedAs: () => dictionary,
-        getCSSClassOfIcon: (name: string) => `icon-domain-story-${name}`,
-    } as unknown as IconDictionaryService;
+    const service = new IconDictionaryService(
+        { addIconStyle() {}, clearIconStyles() {} },
+        passThroughIconSanitizer,
+    );
+    service.updateIconRegistries({
+        name: "icons",
+        actors: dictionary,
+        workObjects: dictionary,
+    });
+    return service;
 }
 
 describe("DomainStoryReplaceOption", () => {
@@ -41,7 +48,7 @@ describe("DomainStoryReplaceOption", () => {
             );
 
             expect(person.actionName).toBe("replace-with-actor-person");
-            expect(person.className).toBe("icon-domain-story-Person");
+            expect(person.className).toBe("icon-domain-story-person");
             expect(person.target["type"]).toBe(ElementTypes.ACTOR + "Person");
         });
 
@@ -108,7 +115,7 @@ describe("DomainStoryReplaceOption", () => {
             expect(document.actionName).toBe(
                 "replace-with-workobject-document",
             );
-            expect(document.className).toBe("icon-domain-story-Document");
+            expect(document.className).toBe("icon-domain-story-document");
             expect(document.target["type"]).toBe(
                 ElementTypes.WORKOBJECT + "Document",
             );
