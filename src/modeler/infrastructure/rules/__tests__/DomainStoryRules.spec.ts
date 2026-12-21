@@ -2,17 +2,17 @@ import { beforeEach, describe, expect, it } from "vitest";
 import EventBus from "diagram-js/lib/core/EventBus";
 
 import { DomainStoryRules } from "../DomainStoryRules";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 
 /**
  * Unit tier with a real EventBus, no diagram: firing
  * `commandStack.<action>.canExecute` with `{ context }` returns the rule's verdict.
  */
 
-const ACTOR = { type: ElementTypes.ACTOR, id: "actor-1" };
-const SECOND_ACTOR = { type: ElementTypes.ACTOR + "Person", id: "actor-2" };
-const WORK_OBJECT = { type: ElementTypes.WORKOBJECT, id: "wo-1" };
-const ANNOTATION = { type: ElementTypes.TEXTANNOTATION, id: "anno-1" };
+const ACTOR = { type: ElementType.ACTOR, id: "actor-1" };
+const SECOND_ACTOR = { type: ElementType.ACTOR + "Person", id: "actor-2" };
+const WORK_OBJECT = { type: ElementType.WORK_OBJECT, id: "wo-1" };
+const ANNOTATION = { type: ElementType.ANNOTATION, id: "anno-1" };
 const BACKGROUND = { id: "__implicitroot", type: undefined };
 const PASTED_WAYPOINTS = [
     { x: 0, y: 0 },
@@ -26,8 +26,8 @@ function group(bounds: {
     height: number;
 }) {
     return {
-        type: ElementTypes.GROUP,
-        businessObject: { type: ElementTypes.GROUP },
+        type: ElementType.GROUP,
+        businessObject: { type: ElementType.GROUP },
         ...bounds,
     };
 }
@@ -52,7 +52,7 @@ describe("DomainStoryRules", () => {
                     source: ACTOR,
                     target: WORK_OBJECT,
                 }),
-            ).toEqual({ type: ElementTypes.ACTIVITY });
+            ).toEqual({ type: ElementType.ACTIVITY });
         });
 
         it("types a connection onto an annotation as an annotation connection", () => {
@@ -61,7 +61,7 @@ describe("DomainStoryRules", () => {
                     source: ACTOR,
                     target: ANNOTATION,
                 }),
-            ).toEqual({ type: ElementTypes.CONNECTION });
+            ).toEqual({ type: ElementType.ANNOTATION_LINK });
         });
 
         it("denies a connection between two actors", () => {
@@ -98,8 +98,8 @@ describe("DomainStoryRules", () => {
         it("denies resizing a non-group and leaves newBounds untouched", () => {
             const context = {
                 shape: {
-                    type: ElementTypes.WORKOBJECT,
-                    businessObject: { type: ElementTypes.WORKOBJECT },
+                    type: ElementType.WORK_OBJECT,
+                    businessObject: { type: ElementType.WORK_OBJECT },
                     x: 0,
                     y: 0,
                     width: 50,
@@ -151,7 +151,9 @@ describe("DomainStoryRules", () => {
         it("denies a connection element with no source/target", () => {
             expect(
                 fireRule("elements.create", {
-                    elements: [{ type: ElementTypes.CONNECTION, id: "conn-1" }],
+                    elements: [
+                        { type: ElementType.ANNOTATION_LINK, id: "conn-1" },
+                    ],
                     target: BACKGROUND,
                 }),
             ).toBe(false);
@@ -162,7 +164,7 @@ describe("DomainStoryRules", () => {
                 fireRule("elements.create", {
                     elements: [
                         {
-                            type: ElementTypes.ACTIVITY,
+                            type: ElementType.ACTIVITY,
                             id: "activity-1",
                             source: ACTOR,
                             target: SECOND_ACTOR,
@@ -179,7 +181,7 @@ describe("DomainStoryRules", () => {
                 fireRule("elements.create", {
                     elements: [
                         {
-                            type: ElementTypes.CONNECTION,
+                            type: ElementType.ANNOTATION_LINK,
                             id: "link-1",
                             source: ANNOTATION,
                             target: ACTOR,
@@ -222,7 +224,7 @@ describe("DomainStoryRules", () => {
         it("denies an annotation connection that does not land on an annotation", () => {
             expect(
                 fireRule("connection.reconnect", {
-                    connection: { type: ElementTypes.CONNECTION },
+                    connection: { type: ElementType.ANNOTATION_LINK },
                     source: ACTOR,
                     target: WORK_OBJECT,
                 }),
@@ -232,7 +234,7 @@ describe("DomainStoryRules", () => {
         it("denies an activity reconnect onto an annotation", () => {
             expect(
                 fireRule("connection.reconnect", {
-                    connection: { type: ElementTypes.ACTIVITY },
+                    connection: { type: ElementType.ACTIVITY },
                     source: ACTOR,
                     target: ANNOTATION,
                 }),
@@ -242,7 +244,7 @@ describe("DomainStoryRules", () => {
         it("denies the swapped orientation BendpointMove retries", () => {
             expect(
                 fireRule("connection.reconnect", {
-                    connection: { type: ElementTypes.ACTIVITY },
+                    connection: { type: ElementType.ACTIVITY },
                     source: ANNOTATION,
                     target: ACTOR,
                 }),
@@ -252,7 +254,10 @@ describe("DomainStoryRules", () => {
         it("denies reconnecting an annotation connection out of an annotation", () => {
             expect(
                 fireRule("connection.reconnect", {
-                    connection: { type: ElementTypes.CONNECTION, id: "c-1" },
+                    connection: {
+                        type: ElementType.ANNOTATION_LINK,
+                        id: "c-1",
+                    },
                     source: ANNOTATION,
                     target: WORK_OBJECT,
                 }),
@@ -262,11 +267,11 @@ describe("DomainStoryRules", () => {
         it("re-evaluates an allowed reconnect through canConnect", () => {
             expect(
                 fireRule("connection.reconnect", {
-                    connection: { type: ElementTypes.ACTIVITY },
+                    connection: { type: ElementType.ACTIVITY },
                     source: ACTOR,
                     target: WORK_OBJECT,
                 }),
-            ).toEqual({ type: ElementTypes.ACTIVITY });
+            ).toEqual({ type: ElementType.ACTIVITY });
         });
     });
 
@@ -274,9 +279,9 @@ describe("DomainStoryRules", () => {
         it("echoes the connection type", () => {
             expect(
                 fireRule("connection.updateWaypoints", {
-                    connection: { type: ElementTypes.ACTIVITY },
+                    connection: { type: ElementType.ACTIVITY },
                 }),
-            ).toEqual({ type: ElementTypes.ACTIVITY });
+            ).toEqual({ type: ElementType.ACTIVITY });
         });
     });
 

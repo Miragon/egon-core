@@ -4,7 +4,7 @@ import type {
 } from "../../story/domain/elementRecord";
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
 import { WRITTEN_EGN_VERSION } from "../../story/domain/storyDocument";
-import { ElementTypes } from "../../story/domain/elementTypes";
+import { ElementType } from "../../story/domain/elementTypes";
 import type { Scope } from "../../story/domain/scope";
 
 /**
@@ -120,7 +120,7 @@ export class StoryBuilder {
     actor(id: string, options: IconElementOptions = {}): this {
         return this.addIconElement(
             id,
-            ElementTypes.ACTOR + (options.icon ?? DEFAULT_ACTOR_ICON),
+            ElementType.ACTOR + (options.icon ?? DEFAULT_ACTOR_ICON),
             options,
         );
     }
@@ -128,7 +128,7 @@ export class StoryBuilder {
     workObject(id: string, options: IconElementOptions = {}): this {
         return this.addIconElement(
             id,
-            ElementTypes.WORKOBJECT +
+            ElementType.WORK_OBJECT +
                 (options.icon ?? DEFAULT_WORK_OBJECT_ICON),
             options,
         );
@@ -142,7 +142,7 @@ export class StoryBuilder {
         this.activityCount++;
         this.records.push({
             id: options.id ?? `activity_${this.activityCount}`,
-            type: ElementTypes.ACTIVITY,
+            type: ElementType.ACTIVITY,
             name: options.label ?? "",
             source: sourceId,
             target: targetId,
@@ -171,7 +171,7 @@ export class StoryBuilder {
         });
         this.records.push({
             id,
-            type: ElementTypes.GROUP,
+            type: ElementType.GROUP,
             name: options.label ?? "",
             ...bounds,
             ...(options.color !== undefined
@@ -184,7 +184,7 @@ export class StoryBuilder {
     annotation(id: string, options: AnnotationOptions = {}): this {
         this.records.push({
             id,
-            type: ElementTypes.TEXTANNOTATION,
+            type: ElementType.ANNOTATION,
             name: "",
             text: options.text ?? "",
             ...(options.at ?? this.nextSlot()),
@@ -195,7 +195,7 @@ export class StoryBuilder {
             this.annotationLinkCount++;
             this.records.push({
                 id: `annotation_link_${this.annotationLinkCount}`,
-                type: ElementTypes.CONNECTION,
+                type: ElementType.ANNOTATION_LINK,
                 name: "",
                 source: options.annotates,
                 target: id,

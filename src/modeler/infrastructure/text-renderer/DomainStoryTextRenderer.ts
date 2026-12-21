@@ -9,7 +9,6 @@ import {
 
 const DEFAULT_FONT_SIZE = 12;
 const LINE_HEIGHT_RATIO = 1.2;
-const MIN_TEXT_ANNOTATION_HEIGHT = 30;
 
 export class DomainStoryTextRenderer {
     static $inject: string[] = ["config.textRenderer"];
@@ -70,25 +69,6 @@ export class DomainStoryTextRenderer {
             y: Math.round(bounds.y),
             width: Math.ceil(layoutDimensions.width),
             height: Math.ceil(layoutDimensions.height),
-        };
-    }
-
-    getTextAnnotationBounds(bounds: Rect, text: string): Rect {
-        const layoutDimensions = this.textUtil.getDimensions(text, {
-            box: bounds,
-            style: this.config.defaultStyle,
-            align: "center-top",
-            padding: 5,
-        });
-
-        return {
-            x: bounds.x,
-            y: bounds.y,
-            width: bounds.width,
-            height: Math.max(
-                MIN_TEXT_ANNOTATION_HEIGHT,
-                Math.round(layoutDimensions.height),
-            ),
         };
     }
 

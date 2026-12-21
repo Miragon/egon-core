@@ -10,7 +10,7 @@ import type { DomainStoryElementFactory } from "../../infrastructure/element-fac
 import type { DomainStoryModeling } from "../../infrastructure/modeling/DomainStoryModeling";
 import type { IconDictionaryService } from "../../../iconSet/service";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MISSING_IMAGE = "missing.png";
@@ -35,7 +35,7 @@ function createIconShape(
     const factory =
         diagram.services.get<DomainStoryElementFactory>("elementFactory");
     const prefix =
-        category === "actor" ? ElementTypes.ACTOR : ElementTypes.WORKOBJECT;
+        category === "actor" ? ElementType.ACTOR : ElementType.WORK_OBJECT;
     const shape = factory.create("shape", { type: prefix + icon });
     if (color !== undefined) {
         shape.businessObject.pickedColor = color;
@@ -132,7 +132,7 @@ function storyWithIcons(
             businessObjects: [
                 {
                     id: "shape_actor",
-                    type: ElementTypes.ACTOR + "UnsafeActor",
+                    type: ElementType.ACTOR + "UnsafeActor",
                     name: "actor",
                     x: 100,
                     y: 100,
@@ -141,7 +141,7 @@ function storyWithIcons(
                 },
                 {
                     id: "shape_object",
-                    type: ElementTypes.WORKOBJECT + "UnsafeObject",
+                    type: ElementType.WORK_OBJECT + "UnsafeObject",
                     name: "object",
                     x: 300,
                     y: 100,

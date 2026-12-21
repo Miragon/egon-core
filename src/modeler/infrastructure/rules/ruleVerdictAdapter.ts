@@ -1,9 +1,9 @@
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import { RuleVerdict } from "../../../story/domain/ruleVerdict";
 
 /** The four values diagram-js' `Rules.allowed` distinguishes. */
 export type DiagramJsRuleResult =
-    boolean | { type: ElementTypes } | null | undefined;
+    boolean | { type: ElementType } | null | undefined;
 
 /**
  * The only translation to diagram-js' wire value (ADR ARC-3). No `default` arm on

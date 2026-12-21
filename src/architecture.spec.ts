@@ -2352,9 +2352,9 @@ describe("architecture", () => {
                     "scripts/mutation-gate.mjs",
                 ]),
             );
-            expect(
-                files.filter((file) => file.includes("/fixtures/")),
-            ).toEqual([]);
+            expect(files.filter((file) => file.includes("/fixtures/"))).toEqual(
+                [],
+            );
             expect(files).not.toContain("src/architecture.spec.ts");
         });
 

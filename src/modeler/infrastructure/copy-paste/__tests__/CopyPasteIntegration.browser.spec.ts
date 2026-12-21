@@ -14,7 +14,7 @@ import {
     addWorkObject,
     connect,
 } from "../../../../__tests__/helpers/storyBuilder";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 
 /**
  * Copy-paste through a real interaction: the drag a user runs, from the
@@ -97,7 +97,7 @@ describe("copy-paste integration (browser)", () => {
 
         copyAndPaste(modeler, [actor], { x: 450, y: 150 });
 
-        const actors = elementsOfType(modeler, ElementTypes.ACTOR);
+        const actors = elementsOfType(modeler, ElementType.ACTOR);
         expect(actors).toHaveLength(2);
         const pasted = actors.find((element) => element.id !== actor.id);
         expect(pasted).toBeDefined();
@@ -119,10 +119,9 @@ describe("copy-paste integration (browser)", () => {
 
         copyAndPaste(modeler, [annotation], { x: 500, y: 150 });
 
-        const pasted = elementsOfType(
-            modeler,
-            ElementTypes.TEXTANNOTATION,
-        ).find((element) => element.id !== annotation.id);
+        const pasted = elementsOfType(modeler, ElementType.ANNOTATION).find(
+            (element) => element.id !== annotation.id,
+        );
         expect(pasted.businessObject.text).toBe("a note");
         expect(pasted.height).toBe(80);
         expect("number" in pasted.businessObject).toBe(false);
@@ -146,10 +145,9 @@ describe("copy-paste integration (browser)", () => {
 
         copyAndPaste(modeler, [annotation], { x: 500, y: 150 });
 
-        const pasted = elementsOfType(
-            modeler,
-            ElementTypes.TEXTANNOTATION,
-        ).find((element) => element.id !== annotation.id);
+        const pasted = elementsOfType(modeler, ElementType.ANNOTATION).find(
+            (element) => element.id !== annotation.id,
+        );
         expect(pasted.height).toBe(140);
     });
 
@@ -174,14 +172,14 @@ describe("copy-paste integration (browser)", () => {
 
         const pastedAnnotation = elementsOfType(
             modeler,
-            ElementTypes.TEXTANNOTATION,
+            ElementType.ANNOTATION,
         ).find((element) => element.id !== annotation.id);
-        const pastedActor = elementsOfType(modeler, ElementTypes.ACTOR).find(
+        const pastedActor = elementsOfType(modeler, ElementType.ACTOR).find(
             (element) => element.id !== plainActor.id,
         );
         const pastedWorkObject = elementsOfType(
             modeler,
-            ElementTypes.WORKOBJECT,
+            ElementType.WORK_OBJECT,
         ).find((element) => element.id !== colouredWorkObject.id);
 
         expect(pastedAnnotation.businessObject.text).toBe("note");
@@ -203,13 +201,13 @@ describe("copy-paste integration (browser)", () => {
             y: 450,
         });
 
-        const activities = elementsOfType(modeler, ElementTypes.ACTIVITY);
+        const activities = elementsOfType(modeler, ElementType.ACTIVITY);
         expect(activities).toHaveLength(2);
         const pasted = activities.find(
             (element) => element.id !== activity.id,
         )!;
-        expect(pasted.type).toBe(ElementTypes.ACTIVITY);
-        expect(pasted.businessObject.type).toBe(ElementTypes.ACTIVITY);
+        expect(pasted.type).toBe(ElementType.ACTIVITY);
+        expect(pasted.businessObject.type).toBe(ElementType.ACTIVITY);
         // Fresh endpoints: the copy must not reference the originals.
         expect(pasted.source.id).not.toBe(actor.id);
         expect(pasted.target.id).not.toBe(workObject.id);
@@ -230,8 +228,8 @@ describe("copy-paste integration (browser)", () => {
             y: 450,
         });
 
-        expect(elementsOfType(modeler, ElementTypes.ACTOR)).toHaveLength(4);
-        expect(elementsOfType(modeler, ElementTypes.ACTIVITY)).toHaveLength(2);
+        expect(elementsOfType(modeler, ElementType.ACTOR)).toHaveLength(4);
+        expect(elementsOfType(modeler, ElementType.ACTIVITY)).toHaveLength(2);
     });
 
     it("undo of a paste removes exactly the pasted elements", () => {
@@ -243,7 +241,7 @@ describe("copy-paste integration (browser)", () => {
             .sort();
 
         copyAndPaste(modeler, [actor], { x: 450, y: 150 });
-        expect(elementsOfType(modeler, ElementTypes.ACTOR)).toHaveLength(2);
+        expect(elementsOfType(modeler, ElementType.ACTOR)).toHaveLength(2);
 
         modeler.commandStack.undo();
 
@@ -269,7 +267,7 @@ describe("copy-paste integration (browser)", () => {
         copyPaste.paste();
         (dragging.cancel as () => void)();
 
-        expect(elementsOfType(modeler, ElementTypes.ACTOR)).toHaveLength(1);
+        expect(elementsOfType(modeler, ElementType.ACTOR)).toHaveLength(1);
 
         // A plain palette-style create afterwards must stay uncoloured.
         const plain = addWorkObject(modeler, { point: { x: 450, y: 150 } });

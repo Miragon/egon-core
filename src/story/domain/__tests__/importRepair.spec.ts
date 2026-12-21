@@ -9,11 +9,11 @@ import {
     stripBpmnProperties,
     useLegacyAnnotationNumberAsHeight,
 } from "../importRepair";
-import { ElementTypes } from "../elementTypes";
+import { ElementType } from "../elementTypes";
 import type { AnnotationRecord, ElementRecord } from "../elementRecord";
 import { aStory } from "../../../__tests__/builders/aStory";
 
-const shape = (id: string, type = ElementTypes.ACTOR + "Person") =>
+const shape = (id: string, type = ElementType.ACTOR + "Person") =>
     ({ id, type }) as unknown as ElementRecord;
 
 /**
@@ -170,37 +170,37 @@ describe("pruneUnreferencedConnections", () => {
 describe("renameLegacyWorkObjectTypes", () => {
     it.each([
         {
-            from: ElementTypes.WORKOBJECT,
-            to: `${ElementTypes.WORKOBJECT}Document`,
+            from: ElementType.WORK_OBJECT,
+            to: `${ElementType.WORK_OBJECT}Document`,
             why: "the unnamed default meant Document",
         },
         {
-            from: `${ElementTypes.WORKOBJECT}Bubble`,
-            to: `${ElementTypes.WORKOBJECT}Conversation`,
+            from: `${ElementType.WORK_OBJECT}Bubble`,
+            to: `${ElementType.WORK_OBJECT}Conversation`,
             why: "Bubble was renamed to Conversation",
         },
         {
-            from: `${ElementTypes.WORKOBJECT}Document`,
-            to: `${ElementTypes.WORKOBJECT}Document`,
+            from: `${ElementType.WORK_OBJECT}Document`,
+            to: `${ElementType.WORK_OBJECT}Document`,
             why: "already-current types must not be renamed twice",
         },
         {
-            from: `${ElementTypes.ACTOR}Person`,
-            to: `${ElementTypes.ACTOR}Person`,
+            from: `${ElementType.ACTOR}Person`,
+            to: `${ElementType.ACTOR}Person`,
             why: "actors are unaffected",
         },
         {
-            from: ElementTypes.ACTIVITY,
-            to: ElementTypes.ACTIVITY,
+            from: ElementType.ACTIVITY,
+            to: ElementType.ACTIVITY,
             why: "activities are unaffected",
         },
         {
-            from: ElementTypes.GROUP,
-            to: ElementTypes.GROUP,
+            from: ElementType.GROUP,
+            to: ElementType.GROUP,
             why: "groups are unaffected",
         },
     ])("maps $from to $to ($why)", ({ from, to }) => {
-        const element = shape("a", from as ElementTypes);
+        const element = shape("a", from as ElementType);
 
         renameLegacyWorkObjectTypes([element]);
 
@@ -218,66 +218,66 @@ describe("normalizeIconNameWhitespace", () => {
     it.each([
         {
             label: "an exact spaced actor name",
-            from: `${ElementTypes.ACTOR}My Icon`,
+            from: `${ElementType.ACTOR}My Icon`,
             available: ["My Icon"],
-            to: `${ElementTypes.ACTOR}My Icon`,
+            to: `${ElementType.ACTOR}My Icon`,
         },
         {
             label: "the exact name when its hyphenated competitor also exists",
-            from: `${ElementTypes.ACTOR}My Icon`,
+            from: `${ElementType.ACTOR}My Icon`,
             available: ["My Icon", "My-Icon"],
-            to: `${ElementTypes.ACTOR}My Icon`,
+            to: `${ElementType.ACTOR}My Icon`,
         },
         {
             label: "a legacy actor reference with a matching fallback",
-            from: `${ElementTypes.ACTOR}My Icon`,
+            from: `${ElementType.ACTOR}My Icon`,
             available: ["My-Icon"],
-            to: `${ElementTypes.ACTOR}My-Icon`,
+            to: `${ElementType.ACTOR}My-Icon`,
         },
         {
             label: "a legacy work-object reference with a matching fallback",
-            from: `${ElementTypes.WORKOBJECT}My Icon`,
+            from: `${ElementType.WORK_OBJECT}My Icon`,
             available: ["My-Icon"],
-            to: `${ElementTypes.WORKOBJECT}My-Icon`,
+            to: `${ElementType.WORK_OBJECT}My-Icon`,
         },
         {
             label: "an unresolved spaced name",
-            from: `${ElementTypes.ACTOR}Missing Icon`,
+            from: `${ElementType.ACTOR}Missing Icon`,
             available: [],
-            to: `${ElementTypes.ACTOR}Missing Icon`,
+            to: `${ElementType.ACTOR}Missing Icon`,
         },
         {
             label: "leading spaces when the literal replacement exists",
-            from: `${ElementTypes.ACTOR} Leading Icon`,
+            from: `${ElementType.ACTOR} Leading Icon`,
             available: ["-Leading-Icon"],
-            to: `${ElementTypes.ACTOR}-Leading-Icon`,
+            to: `${ElementType.ACTOR}-Leading-Icon`,
         },
         {
             label: "repeated spaces when the literal replacement exists",
-            from: `${ElementTypes.ACTOR}A  B`,
+            from: `${ElementType.ACTOR}A  B`,
             available: ["A--B"],
-            to: `${ElementTypes.ACTOR}A--B`,
+            to: `${ElementType.ACTOR}A--B`,
         },
         {
             label: "dots in a successfully repaired name",
-            from: `${ElementTypes.WORKOBJECT}Case File.v2`,
+            from: `${ElementType.WORK_OBJECT}Case File.v2`,
             available: ["Case-File.v2"],
-            to: `${ElementTypes.WORKOBJECT}Case-File.v2`,
+            to: `${ElementType.WORK_OBJECT}Case-File.v2`,
         },
         {
             label: "non-space whitespace",
-            from: `${ElementTypes.ACTOR}A\tB`,
+            from: `${ElementType.ACTOR}A\tB`,
             available: ["A-B"],
-            to: `${ElementTypes.ACTOR}A\tB`,
+            to: `${ElementType.ACTOR}A\tB`,
         },
         {
             label: "an already-current name",
-            from: `${ElementTypes.ACTOR}Person`,
+            from: `${ElementType.ACTOR}Person`,
             available: ["Person"],
-            to: `${ElementTypes.ACTOR}Person`,
+            to: `${ElementType.ACTOR}Person`,
         },
     ])("preserves or repairs $label", ({ from, available, to }) => {
-        const element = shape("a", from as ElementTypes);
+        const element = shape("a", from as ElementType);
 
         normalizeIconNameWhitespace([element], new Set(available));
 
@@ -285,11 +285,11 @@ describe("normalizeIconNameWhitespace", () => {
     });
 
     it.each([
-        `${ElementTypes.ACTIVITY} with spaces`,
-        `${ElementTypes.GROUP} with spaces`,
-        `${ElementTypes.TEXTANNOTATION} with spaces`,
+        `${ElementType.ACTIVITY} with spaces`,
+        `${ElementType.GROUP} with spaces`,
+        `${ElementType.ANNOTATION} with spaces`,
     ])("does not rewrite a non-icon element type %s", (type) => {
-        const element = shape("a", type as ElementTypes);
+        const element = shape("a", type as ElementType);
 
         normalizeIconNameWhitespace([element], new Set(["with-spaces"]));
 
@@ -307,7 +307,7 @@ describe("normalizeIconNameWhitespace", () => {
     it("returns the same array and preserves element identity", () => {
         const element = shape(
             "a",
-            `${ElementTypes.ACTOR}My Icon` as ElementTypes,
+            `${ElementType.ACTOR}My Icon` as ElementType,
         );
         const elements = [element];
 
@@ -334,7 +334,7 @@ describe("stripBpmnProperties", () => {
 
         expect(JSON.parse(JSON.stringify(element))).toEqual({
             id: "a",
-            type: `${ElementTypes.ACTOR}Person`,
+            type: `${ElementType.ACTOR}Person`,
         });
         // The key must be gone, or the spread into diagram-js attrs shadows
         // with `undefined`.
@@ -348,7 +348,7 @@ describe("stripBpmnProperties", () => {
 
         expect(element).toEqual({
             id: "a",
-            type: `${ElementTypes.ACTOR}Person`,
+            type: `${ElementType.ACTOR}Person`,
         });
     });
 });
@@ -387,7 +387,7 @@ describe("needsPreV050Repair", () => {
 const annotation = (id: string, extra: Record<string, unknown> = {}) =>
     ({
         id,
-        type: ElementTypes.TEXTANNOTATION,
+        type: ElementType.ANNOTATION,
         ...extra,
     }) as unknown as AnnotationRecord;
 
@@ -399,7 +399,7 @@ describe("useLegacyAnnotationNumberAsHeight", () => {
 
         expect(element).toEqual({
             id: "t1",
-            type: ElementTypes.TEXTANNOTATION,
+            type: ElementType.ANNOTATION,
             height: 80,
         });
     });
@@ -532,7 +532,7 @@ describe("repairSequenceNumbers", () => {
             .activity("alice", "invoice")
             .build();
         const annotationLink = elements.find(
-            (element) => element.type === ElementTypes.CONNECTION,
+            (element) => element.type === ElementType.ANNOTATION_LINK,
         )!;
         Object.assign(annotationLink, { number: 1 });
 

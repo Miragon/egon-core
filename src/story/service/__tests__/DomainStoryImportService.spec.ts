@@ -6,7 +6,7 @@ import type { DomainStoryImportService } from "../DomainStoryImportService";
 import type { IconSetImportExportService } from "../../../iconSet/service";
 import type { DomainStoryPropertiesService } from "../../../modeler/service/DomainStoryPropertiesService";
 import type { DomainStoryDocument } from "../../domain/DomainStoryDocument";
-import { ElementTypes } from "../../domain/elementTypes";
+import { ElementType } from "../../domain/elementTypes";
 import type {
     StoryDrawing,
     StoryDrawingPort,
@@ -38,21 +38,21 @@ const storyDocument = {
         businessObjects: [
             {
                 id: "actor_1",
-                type: `${ElementTypes.ACTOR}Person`,
+                type: `${ElementType.ACTOR}Person`,
                 name: "Guest",
                 x: 100,
                 y: 100,
             },
             {
                 id: "actor_2",
-                type: `${ElementTypes.ACTOR}Person`,
+                type: `${ElementType.ACTOR}Person`,
                 name: "Waiter",
                 x: 400,
                 y: 100,
             },
             {
                 id: "activity_1",
-                type: ElementTypes.ACTIVITY,
+                type: ElementType.ACTIVITY,
                 name: "orders from",
                 source: "actor_1",
                 target: "actor_2",

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { ElementTypes } from "../elementTypes";
+import { ElementType } from "../elementTypes";
 import { createReplayStory } from "../replay";
 import type { StoryGraph, StoryGraphElement } from "../storyGraph";
 
 const BACKGROUND = "__implicitroot_1";
-const ACTOR = `${ElementTypes.ACTOR}Person`;
-const WORK_OBJECT = `${ElementTypes.WORKOBJECT}Document`;
+const ACTOR = `${ElementType.ACTOR}Person`;
+const WORK_OBJECT = `${ElementType.WORK_OBJECT}Document`;
 
 /** The elements in the order given; containers and outlines play no part. */
 function story(...elements: StoryGraphElement[]): StoryGraph {
@@ -33,11 +33,11 @@ function workObject(id: string): StoryGraphElement {
 }
 
 function annotation(id: string): StoryGraphElement {
-    return shape(id, ElementTypes.TEXTANNOTATION);
+    return shape(id, ElementType.ANNOTATION);
 }
 
 function group(id: string): StoryGraphElement {
-    return shape(id, ElementTypes.GROUP);
+    return shape(id, ElementType.GROUP);
 }
 
 function connection(
@@ -68,7 +68,7 @@ function activity(
 ): StoryGraphElement {
     return connection(
         id,
-        ElementTypes.ACTIVITY,
+        ElementType.ACTIVITY,
         sourceId,
         targetId,
         sequenceNumber,
@@ -80,7 +80,7 @@ function annotationLink(
     sourceId: string,
     targetId: string,
 ): StoryGraphElement {
-    return connection(id, ElementTypes.CONNECTION, sourceId, targetId);
+    return connection(id, ElementType.ANNOTATION_LINK, sourceId, targetId);
 }
 
 describe("createReplayStory", () => {
@@ -302,7 +302,7 @@ describe("createReplayStory", () => {
             actor("actor"),
             connection(
                 "note-link",
-                ElementTypes.CONNECTION,
+                ElementType.ANNOTATION_LINK,
                 "actor",
                 "note",
                 1,

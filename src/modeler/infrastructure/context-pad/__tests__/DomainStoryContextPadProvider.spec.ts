@@ -6,7 +6,7 @@ import {
     computeReplaceMenuPosition,
     DomainStoryContextPadProvider,
 } from "../DomainStoryContextPadProvider";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 import { Dictionary } from "../../../../story/domain/dictionary";
 import { IconDictionaryService } from "../../../../iconSet/service";
 import { passThroughIconSanitizer } from "../../../../__tests__/helpers/passThroughIconSanitizer";
@@ -104,7 +104,7 @@ describe("computeColorPickerAnchor", () => {
 
 /** The provider only hands the pad target to the coordinator (ADR EDT-2). */
 
-function element(id: string, type: ElementTypes, pickedColor?: string): any {
+function element(id: string, type: ElementType, pickedColor?: string): any {
     return { id, type, businessObject: { pickedColor } };
 }
 
@@ -190,7 +190,7 @@ function primaryModifierDrop(shape: any) {
 describe("DomainStoryContextPadProvider color change", () => {
     it("opens a client-scoped request only when the color entry is clicked", () => {
         const { instance, colorPickerCoordinator } = provider();
-        const el = element("Actor_1", ElementTypes.ACTOR);
+        const el = element("Actor_1", ElementType.ACTOR);
 
         const entries = instance.getContextPadEntries(el);
         expect(colorPickerCoordinator.request).not.toHaveBeenCalled();
@@ -205,8 +205,8 @@ describe("DomainStoryContextPadProvider color change", () => {
 
     it("passes the complete multi-selection to the coordinator", () => {
         const { instance, colorPickerCoordinator } = provider();
-        const el1 = element("Annotation_1", ElementTypes.TEXTANNOTATION);
-        const el2 = element("Actor_1", ElementTypes.ACTOR);
+        const el1 = element("Annotation_1", ElementType.ANNOTATION);
+        const el2 = element("Actor_1", ElementType.ACTOR);
         const elements = [el1, el2];
 
         const entries = instance.getMultiElementContextPadEntries(elements);
@@ -222,8 +222,8 @@ describe("DomainStoryContextPadProvider color change", () => {
         const { instance } = provider();
 
         const entries = instance.getMultiElementContextPadEntries([
-            element("Annotation_1", ElementTypes.TEXTANNOTATION),
-            element("Actor_1", ElementTypes.ACTOR),
+            element("Annotation_1", ElementType.ANNOTATION),
+            element("Actor_1", ElementType.ACTOR),
         ]);
 
         expect(entries).toHaveProperty("colorChange");
@@ -234,13 +234,13 @@ describe("DomainStoryContextPadProvider color change", () => {
 
         expect(
             instance.getContextPadEntries(
-                element("Actor_1", ElementTypes.ACTOR),
+                element("Actor_1", ElementType.ACTOR),
             ),
         ).not.toHaveProperty("colorChange");
         expect(
             instance.getMultiElementContextPadEntries([
-                element("Actor_1", ElementTypes.ACTOR),
-                element("Annotation_1", ElementTypes.TEXTANNOTATION),
+                element("Actor_1", ElementType.ACTOR),
+                element("Annotation_1", ElementType.ANNOTATION),
             ]),
         ).not.toHaveProperty("colorChange");
     });
@@ -252,7 +252,7 @@ describe("DomainStoryContextPadProvider delete entry", () => {
         const { instance } = provider({ allowed: () => false });
 
         const entries = instance.getContextPadEntries(
-            element("Actor_1", ElementTypes.ACTOR),
+            element("Actor_1", ElementType.ACTOR),
         );
 
         expect(entries).not.toHaveProperty("delete");
@@ -264,8 +264,8 @@ describe("DomainStoryContextPadProvider delete entry", () => {
         const { instance } = provider({ allowed: () => false });
 
         const entries = instance.getMultiElementContextPadEntries([
-            element("Actor_1", ElementTypes.ACTOR),
-            element("Annotation_1", ElementTypes.TEXTANNOTATION),
+            element("Actor_1", ElementType.ACTOR),
+            element("Annotation_1", ElementType.ANNOTATION),
         ]);
 
         expect(entries).not.toHaveProperty("delete");
@@ -274,7 +274,7 @@ describe("DomainStoryContextPadProvider delete entry", () => {
 
     it("queries the rule with the canonical flat elements context", () => {
         const { instance, rules } = provider();
-        const el = element("Actor_1", ElementTypes.ACTOR);
+        const el = element("Actor_1", ElementType.ACTOR);
 
         instance.getContextPadEntries(el);
 
@@ -285,8 +285,8 @@ describe("DomainStoryContextPadProvider delete entry", () => {
 
     it("passes the whole selection for a multi-select", () => {
         const { instance, rules } = provider();
-        const el1 = element("Actor_1", ElementTypes.ACTOR);
-        const el2 = element("Annotation_1", ElementTypes.TEXTANNOTATION);
+        const el1 = element("Actor_1", ElementType.ACTOR);
+        const el2 = element("Annotation_1", ElementType.ANNOTATION);
 
         instance.getMultiElementContextPadEntries([el1, el2]);
 
@@ -296,7 +296,7 @@ describe("DomainStoryContextPadProvider delete entry", () => {
     });
 
     it("reads an array verdict as the deletable subset", () => {
-        const el = element("Actor_1", ElementTypes.ACTOR);
+        const el = element("Actor_1", ElementType.ACTOR);
 
         expect(
             provider({ allowed: () => [el] }).instance.getContextPadEntries(el),
@@ -307,8 +307,8 @@ describe("DomainStoryContextPadProvider delete entry", () => {
     });
 
     it("requires every multi-selected element in an array verdict", () => {
-        const el1 = element("Actor_1", ElementTypes.ACTOR);
-        const el2 = element("Annotation_1", ElementTypes.TEXTANNOTATION);
+        const el1 = element("Actor_1", ElementType.ACTOR);
+        const el2 = element("Annotation_1", ElementType.ANNOTATION);
 
         expect(
             provider({
@@ -326,7 +326,7 @@ describe("DomainStoryContextPadProvider delete entry", () => {
         const { instance } = provider({ allowed: () => false });
 
         const entries = instance.getContextPadEntries(
-            element("Group_1", ElementTypes.GROUP),
+            element("Group_1", ElementType.GROUP),
         );
 
         expect(entries).not.toHaveProperty("deleteGroup");
@@ -338,7 +338,7 @@ describe("DomainStoryContextPadProvider delete entry", () => {
         const { instance } = provider();
 
         const entries = instance.getContextPadEntries(
-            element("Actor_1", ElementTypes.ACTOR),
+            element("Actor_1", ElementType.ACTOR),
         );
 
         expect(entries["append.text-annotation"]).toMatchObject({
@@ -349,7 +349,7 @@ describe("DomainStoryContextPadProvider delete entry", () => {
 
     it("asks the rule about a group's removal like any other", () => {
         const { instance, rules } = provider();
-        const group = element("Group_1", ElementTypes.GROUP);
+        const group = element("Group_1", ElementType.GROUP);
 
         const entries = instance.getContextPadEntries(group);
 
@@ -364,7 +364,7 @@ describe("DomainStoryContextPadProvider delete entry", () => {
 describe("DomainStoryContextPadProvider legacy picker events", () => {
     it("ignores pickedColor, openColorPicker, and defaultColor events", () => {
         const { instance, commandStack, colorPickerCoordinator } = provider();
-        instance.getContextPadEntries(element("Actor_1", ElementTypes.ACTOR));
+        instance.getContextPadEntries(element("Actor_1", ElementType.ACTOR));
         document.dispatchEvent(
             new CustomEvent("pickedColor", { detail: { color: "#ff0000" } }),
         );
@@ -386,14 +386,14 @@ describe("DomainStoryContextPadProvider change direction", () => {
     it.each([
         {
             what: "a work-object-sourced activity",
-            source: ElementTypes.WORKOBJECT + "Document",
-            target: ElementTypes.ACTOR + "Person",
+            source: ElementType.WORK_OBJECT + "Document",
+            target: ElementType.ACTOR + "Person",
             number: null,
         },
         {
             what: "an actor-sourced activity",
-            source: ElementTypes.ACTOR + "Person",
-            target: ElementTypes.WORKOBJECT + "Document",
+            source: ElementType.ACTOR + "Person",
+            target: ElementType.WORK_OBJECT + "Document",
             number: 7,
         },
     ])(
@@ -402,7 +402,7 @@ describe("DomainStoryContextPadProvider change direction", () => {
             const { instance, commandStack } = provider();
             const activity = {
                 id: "Activity_1",
-                type: ElementTypes.ACTIVITY,
+                type: ElementType.ACTIVITY,
                 businessObject: { id: "Activity_1", number },
                 source: { type: source },
                 target: { type: target },
@@ -428,7 +428,7 @@ describe("DomainStoryContextPadProvider change direction", () => {
 describe("DomainStoryContextPadProvider connect entry", () => {
     it("hands autoActivate to Connect in the slot it actually reads", () => {
         const { instance, connect } = provider();
-        const el = element("Actor_1", ElementTypes.ACTOR);
+        const el = element("Actor_1", ElementType.ACTOR);
 
         const entries = instance.getContextPadEntries(el);
         (entries["connect"].action as any).click({}, el, true);
@@ -442,7 +442,7 @@ describe("DomainStoryContextPadProvider connect entry", () => {
 describe("DomainStoryContextPadProvider ctrl-drop replace menu", () => {
     it("opens the replace menu after selection has opened the pad", () => {
         const { eventBus, replaceEntryClick, openPadOnSelection } = provider();
-        const shape = element("Actor_1", ElementTypes.ACTOR);
+        const shape = element("Actor_1", ElementType.ACTOR);
         // Stand-in for SelectionBehavior: selects, and thereby opens the pad.
         eventBus.on("create.end", 500, openPadOnSelection);
 
@@ -453,7 +453,7 @@ describe("DomainStoryContextPadProvider ctrl-drop replace menu", () => {
 
     it("stays out of the way of a plain drop", () => {
         const { eventBus, replaceEntryClick, openPadOnSelection } = provider();
-        const shape = element("Actor_1", ElementTypes.ACTOR);
+        const shape = element("Actor_1", ElementType.ACTOR);
         eventBus.on("create.end", 500, openPadOnSelection);
 
         eventBus.fire("create.end", {

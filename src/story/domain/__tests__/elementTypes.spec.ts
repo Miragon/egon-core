@@ -2,50 +2,50 @@ import { describe, expect, it } from "vitest";
 import {
     composeType,
     elementTypeOf,
-    ElementTypes,
+    ElementType,
     iconNameOf,
     refersToIcon,
 } from "../elementTypes";
 
 describe("composeType", () => {
     it("puts the icon name after the actor prefix", () => {
-        expect(composeType(ElementTypes.ACTOR, "Person")).toBe(
+        expect(composeType(ElementType.ACTOR, "Person")).toBe(
             "domainStory:actorPerson",
         );
     });
 
     it("answers the bare work object prefix for an empty icon name", () => {
-        expect(composeType(ElementTypes.WORKOBJECT, "")).toBe(
+        expect(composeType(ElementType.WORK_OBJECT, "")).toBe(
             "domainStory:workObject",
         );
     });
 
     it("keeps an icon name that contains a prefix text verbatim", () => {
         expect(
-            composeType(ElementTypes.WORKOBJECT, "domainStory:actorPerson"),
+            composeType(ElementType.WORK_OBJECT, "domainStory:actorPerson"),
         ).toBe("domainStory:workObjectdomainStory:actorPerson");
     });
 });
 
 describe("elementTypeOf", () => {
     it.each([
-        ["domainStory:actor", ElementTypes.ACTOR],
-        ["domainStory:workObject", ElementTypes.WORKOBJECT],
-        ["domainStory:activity", ElementTypes.ACTIVITY],
-        ["domainStory:connection", ElementTypes.CONNECTION],
-        ["domainStory:group", ElementTypes.GROUP],
-        ["domainStory:textAnnotation", ElementTypes.TEXTANNOTATION],
+        ["domainStory:actor", ElementType.ACTOR],
+        ["domainStory:workObject", ElementType.WORK_OBJECT],
+        ["domainStory:activity", ElementType.ACTIVITY],
+        ["domainStory:connection", ElementType.ANNOTATION_LINK],
+        ["domainStory:group", ElementType.GROUP],
+        ["domainStory:textAnnotation", ElementType.ANNOTATION],
     ])("names the element type of the bare prefix %j", (type, expected) => {
         expect(elementTypeOf(type)).toBe(expected);
     });
 
     it.each([
-        ["domainStory:actorPerson", ElementTypes.ACTOR],
-        ["domainStory:workObjectDocument", ElementTypes.WORKOBJECT],
-        ["domainStory:activityLegacy", ElementTypes.ACTIVITY],
-        ["domainStory:connectionLegacy", ElementTypes.CONNECTION],
-        ["domainStory:groupLegacy", ElementTypes.GROUP],
-        ["domainStory:textAnnotationLegacy", ElementTypes.TEXTANNOTATION],
+        ["domainStory:actorPerson", ElementType.ACTOR],
+        ["domainStory:workObjectDocument", ElementType.WORK_OBJECT],
+        ["domainStory:activityLegacy", ElementType.ACTIVITY],
+        ["domainStory:connectionLegacy", ElementType.ANNOTATION_LINK],
+        ["domainStory:groupLegacy", ElementType.GROUP],
+        ["domainStory:textAnnotationLegacy", ElementType.ANNOTATION],
     ])("names the element type of %j by its prefix", (type, expected) => {
         expect(elementTypeOf(type)).toBe(expected);
     });
@@ -65,34 +65,34 @@ describe("elementTypeOf", () => {
  */
 describe("iconNameOf", () => {
     it("strips the actor prefix", () => {
-        expect(iconNameOf(ElementTypes.ACTOR + "Person")).toBe("Person");
+        expect(iconNameOf(ElementType.ACTOR + "Person")).toBe("Person");
     });
 
     it("strips the work object prefix", () => {
-        expect(iconNameOf(ElementTypes.WORKOBJECT + "Document")).toBe(
+        expect(iconNameOf(ElementType.WORK_OBJECT + "Document")).toBe(
             "Document",
         );
     });
 
     it("answers empty for a type that carries no icon", () => {
         for (const type of [
-            ElementTypes.ACTIVITY,
-            ElementTypes.CONNECTION,
-            ElementTypes.GROUP,
-            ElementTypes.TEXTANNOTATION,
+            ElementType.ACTIVITY,
+            ElementType.ANNOTATION_LINK,
+            ElementType.GROUP,
+            ElementType.ANNOTATION,
         ]) {
             expect(iconNameOf(type)).toBe("");
         }
     });
 
     it("answers empty for a bare prefix and for an unrelated string", () => {
-        expect(iconNameOf(ElementTypes.ACTOR)).toBe("");
+        expect(iconNameOf(ElementType.ACTOR)).toBe("");
         expect(iconNameOf("something:else")).toBe("");
     });
 
     it("keeps an icon name that itself contains the prefix text", () => {
         // Only the leading prefix is stripped.
-        expect(iconNameOf(ElementTypes.ACTOR + "actorLike")).toBe("actorLike");
+        expect(iconNameOf(ElementType.ACTOR + "actorLike")).toBe("actorLike");
     });
 });
 

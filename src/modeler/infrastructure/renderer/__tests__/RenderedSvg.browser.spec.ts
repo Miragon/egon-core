@@ -20,7 +20,7 @@ import {
     connect,
 } from "../../../../__tests__/helpers/storyBuilder";
 import { TEST_ICON_NAMES } from "../../../../__tests__/helpers/testIconSet";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 
 const SNAPSHOT_ATTRIBUTES = [
     "class",
@@ -173,7 +173,7 @@ describe("rendered domain-story SVG", () => {
             modeler,
             order,
             annotation,
-            ElementTypes.CONNECTION,
+            ElementType.ANNOTATION_LINK,
         )!;
 
         const renderedElements = [

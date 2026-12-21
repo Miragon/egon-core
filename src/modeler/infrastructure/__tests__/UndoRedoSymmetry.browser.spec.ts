@@ -22,7 +22,7 @@ import {
 } from "../../../__tests__/helpers/testIconSet";
 import { expectUndoRedoSymmetry } from "../../../__tests__/helpers/undoRedoSymmetry";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import type { ColorPickerProvider } from "../../service/ColorPickerProvider";
 import type { DomainStoryModeling } from "../modeling/DomainStoryModeling";
 
@@ -47,7 +47,7 @@ import type { DomainStoryModeling } from "../modeling/DomainStoryModeling";
  */
 
 const PICKED = "#8844cc";
-const ACTIVITY: string = ElementTypes.ACTIVITY;
+const ACTIVITY: string = ElementType.ACTIVITY;
 
 function records(
     document: DomainStoryDocument,

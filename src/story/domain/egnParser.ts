@@ -343,16 +343,16 @@ function validateElements(elements: readonly unknown[]): ElementRecord[] {
                 `${elementPath}.id: reserved element id ${JSON.stringify(id)}, a name every JavaScript object already has`,
             );
         }
-        const edge = isConnectionElement({ type });
+        const connection = isConnectionElement({ type });
         if (elementTypeOf(type) === undefined) {
             throw new Error(
-                `${elementPath}.type: unsupported element family ${JSON.stringify(type)}`,
+                `${elementPath}.type: unsupported element type ${JSON.stringify(type)}`,
             );
         }
 
         ids.add(id);
         validateOptionalRenderingFields(record, elementPath);
-        if (edge) {
+        if (connection) {
             requiredString(record, "source", `${elementPath}.source`);
             requiredString(record, "target", `${elementPath}.target`);
         } else {

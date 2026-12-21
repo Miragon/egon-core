@@ -10,7 +10,7 @@ import SpaceTool from "diagram-js/lib/features/space-tool/SpaceTool";
 import LassoTool from "diagram-js/lib/features/lasso-tool/LassoTool";
 import Palette from "diagram-js/lib/features/palette/Palette";
 import { IconDictionaryService } from "../../../iconSet/service";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import type { IconOffer } from "../../../story/domain/iconOffers";
 import EventBus from "diagram-js/lib/core/EventBus";
 import { onEditorEvent } from "../events/editorEvents";
@@ -55,7 +55,7 @@ export class DomainStoryPaletteProvider implements PaletteProvider {
         // The key names the group as well: one icon may be offered for actors
         // and for work objects.
         this.iconDictionaryService
-            .iconOffers(ElementTypes.ACTOR)
+            .iconOffers(ElementType.ACTOR)
             .forEach((offer) => {
                 actions[`domainStory-actor${offer.iconName}`] =
                     this.offerAction(offer, "actor");
@@ -68,7 +68,7 @@ export class DomainStoryPaletteProvider implements PaletteProvider {
         };
 
         this.iconDictionaryService
-            .iconOffers(ElementTypes.WORKOBJECT)
+            .iconOffers(ElementType.WORK_OBJECT)
             .forEach((offer) => {
                 actions[`domainStory-workObject${offer.iconName}`] =
                     this.offerAction(offer, "workObject");
@@ -80,7 +80,7 @@ export class DomainStoryPaletteProvider implements PaletteProvider {
             action: () => {},
         };
         actions["domainStory-group"] = this.createAction(
-            ElementTypes.GROUP,
+            ElementType.GROUP,
             "group",
             "icon-domain-story-tool-group",
             "group",

@@ -14,7 +14,7 @@ import {
     TEST_ICON_SET,
 } from "../../../__tests__/helpers/testIconSet";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import { prepareStoryDocument } from "../../../story/domain/storyDocumentPreparation";
 import type { DomainStoryImportService } from "../../../story/service";
 import type {
@@ -122,7 +122,7 @@ describe("an editor session cleared for the next story document (browser)", () =
     function createActor(booted: TestModeler): Shape {
         return booted.modeling.createShape(
             booted.elementFactory.createShape({
-                type: `${ElementTypes.ACTOR}${TEST_ICON_NAMES.person}`,
+                type: `${ElementType.ACTOR}${TEST_ICON_NAMES.person}`,
             } as Partial<Shape>),
             { x: 600, y: 400 },
             // A cleared canvas makes a new root; the harness keeps the first.

@@ -1,6 +1,7 @@
 import { IconDictionaryService } from "../../../iconSet/service";
+import type { IconCategory } from "../../../iconSet/domain/IconTypes";
 import {
-    ElementTypes,
+    ElementType,
     type ElementTypeWithIcon,
 } from "../../../story/domain/elementTypes";
 import { Shape } from "diagram-js/lib/model/Types";
@@ -21,16 +22,16 @@ export class DomainStoryReplaceOption {
     ) {}
 
     actorReplaceOptions(name: string): ReplaceOption[] {
-        return this.replaceOptions(ElementTypes.ACTOR, "actor", name);
+        return this.replaceOptions(ElementType.ACTOR, "actor", name);
     }
 
     workObjectReplaceOptions(name: string): ReplaceOption[] {
-        return this.replaceOptions(ElementTypes.WORKOBJECT, "workobject", name);
+        return this.replaceOptions(ElementType.WORK_OBJECT, "workObject", name);
     }
 
     private replaceOptions(
         elementType: ElementTypeWithIcon,
-        actionCategory: string,
+        iconCategory: IconCategory,
         currentType: string,
     ): ReplaceOption[] {
         return replacementOffers(
@@ -38,7 +39,7 @@ export class DomainStoryReplaceOption {
             currentType,
         ).map((offer) => ({
             label: "Change to " + offer.iconName,
-            actionName: `replace-with-${actionCategory}-${offer.iconName.toLowerCase()}`,
+            actionName: `replace-with-${iconCategory}-${offer.iconName.toLowerCase()}`,
             className: this.iconDictionaryService.getCSSClassOfIcon(
                 offer.iconName,
             ),

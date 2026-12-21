@@ -8,7 +8,7 @@ import type { Shape } from "diagram-js/lib/model/Types";
 import { createTestDiagram, type TestDiagram } from "../createTestDiagram";
 import { TEST_ICON_SET } from "../testIconSet";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 
 /**
  * The harness every public-API browser spec relies on to reach services and
@@ -25,7 +25,7 @@ function storyWithGroup(id: string, x = -400): DomainStoryDocument {
             businessObjects: [
                 {
                     id,
-                    type: ElementTypes.GROUP,
+                    type: ElementType.GROUP,
                     name: "Scope",
                     x,
                     y: -300,

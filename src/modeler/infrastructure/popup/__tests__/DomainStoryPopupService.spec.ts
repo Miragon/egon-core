@@ -5,7 +5,7 @@ import type EventBus from "diagram-js/lib/core/EventBus";
 import type { Connection } from "diagram-js/lib/model/Types";
 
 import { DomainStoryPopupService } from "../DomainStoryPopupService";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 
 /**
  * The popup's contract: translate the form into exactly one `activity.changed`
@@ -22,11 +22,11 @@ describe("DomainStoryPopupService", () => {
      */
     function makeActivity(
         businessObject: Record<string, unknown>,
-        sourceType: string = ElementTypes.ACTOR + "Person",
+        sourceType: string = ElementType.ACTOR + "Person",
     ): Connection {
         return {
             id: businessObject["id"],
-            type: ElementTypes.ACTIVITY,
+            type: ElementType.ACTIVITY,
             source: { id: "source", type: sourceType },
             waypoints: [
                 { x: 0, y: 0 },
@@ -443,7 +443,7 @@ describe("DomainStoryPopupService", () => {
                     number: null,
                     multipleNumberAllowed: false,
                 },
-                ElementTypes.WORKOBJECT + "Document",
+                ElementType.WORK_OBJECT + "Document",
             );
             const popup = await openPopup(service, container, element);
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import EventBus from "diagram-js/lib/core/EventBus";
 
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 import { ColorPickerCoordinator } from "../ColorPickerCoordinator";
 import { ColorPickerPreviewState } from "../ColorPickerPreviewState";
 
@@ -64,7 +64,7 @@ function open(subject: ReturnType<typeof setup>, target: any | any[]): string {
 
 describe("ColorPickerCoordinator", () => {
     it("captures an immutable target snapshot and initial color on click", () => {
-        const actor = element("Actor_1", ElementTypes.ACTOR, "#12345680");
+        const actor = element("Actor_1", ElementType.ACTOR, "#12345680");
         const subject = setup([actor]);
 
         expect(subject.coordinator.request(actor, { x: 120, y: 80 })).toBe(
@@ -79,7 +79,7 @@ describe("ColorPickerCoordinator", () => {
     });
 
     it("accepts repeated previews without writing the model or command stack", () => {
-        const actor = element("Actor_1", ElementTypes.ACTOR);
+        const actor = element("Actor_1", ElementType.ACTOR);
         const subject = setup([actor]);
         const requestId = open(subject, actor);
 
@@ -93,8 +93,8 @@ describe("ColorPickerCoordinator", () => {
     });
 
     it("previews and clears an annotation and its incoming connector together", () => {
-        const annotation = element("Annotation_1", ElementTypes.TEXTANNOTATION);
-        const connector = element("Connection_1", ElementTypes.CONNECTION);
+        const annotation = element("Annotation_1", ElementType.ANNOTATION);
+        const connector = element("Connection_1", ElementType.ANNOTATION_LINK);
         annotation.incoming = [connector];
         const subject = setup([annotation]);
         const requestId = open(subject, annotation);
@@ -115,8 +115,8 @@ describe("ColorPickerCoordinator", () => {
     });
 
     it("confirms through one parent color command for all targets and then closes", () => {
-        const alpha = element("Actor_1", ElementTypes.ACTOR, "#1234");
-        const named = element("Actor_2", ElementTypes.ACTOR, "black");
+        const alpha = element("Actor_1", ElementType.ACTOR, "#1234");
+        const named = element("Actor_2", ElementType.ACTOR, "black");
         const subject = setup([alpha, named]);
         const requestId = open(subject, [alpha, named]);
 
@@ -140,7 +140,7 @@ describe("ColorPickerCoordinator", () => {
     });
 
     it("confirms a color every target already shows without a command, and still closes", () => {
-        const actor = element("Actor_1", ElementTypes.ACTOR, "#8844cc");
+        const actor = element("Actor_1", ElementType.ACTOR, "#8844cc");
         const subject = setup([actor]);
         const requestId = open(subject, actor);
 
@@ -151,7 +151,7 @@ describe("ColorPickerCoordinator", () => {
     });
 
     it("replaces one active request without letting stale cancellation affect its successor", () => {
-        const actor = element("Actor_1", ElementTypes.ACTOR);
+        const actor = element("Actor_1", ElementType.ACTOR);
         const subject = setup([actor]);
         const first = open(subject, actor);
         const second = open(subject, actor);
@@ -165,7 +165,7 @@ describe("ColorPickerCoordinator", () => {
     });
 
     it("rejects foreign ids without changing the active request", () => {
-        const actor = element("Actor_1", ElementTypes.ACTOR);
+        const actor = element("Actor_1", ElementType.ACTOR);
         const subject = setup([actor]);
         const requestId = open(subject, actor);
 
@@ -176,7 +176,7 @@ describe("ColorPickerCoordinator", () => {
     });
 
     it("invalidates permanently on selection change, command, pad close, or identity replacement", () => {
-        const actor = element("Actor_1", ElementTypes.ACTOR);
+        const actor = element("Actor_1", ElementType.ACTOR);
         const subject = setup([actor]);
 
         const selectionRequest = open(subject, actor);
@@ -199,7 +199,7 @@ describe("ColorPickerCoordinator", () => {
         const identityRequest = open(subject, actor);
         subject.replaceRegistered(
             actor.id,
-            element(actor.id, ElementTypes.ACTOR),
+            element(actor.id, ElementType.ACTOR),
         );
         expect(subject.coordinator.preview(identityRequest, "#ff0000")).toBe(
             false,
@@ -208,7 +208,7 @@ describe("ColorPickerCoordinator", () => {
     });
 
     it("returns false and emits no close callback after destruction", () => {
-        const actor = element("Actor_1", ElementTypes.ACTOR);
+        const actor = element("Actor_1", ElementType.ACTOR);
         const subject = setup([actor]);
         const requestId = open(subject, actor);
         subject.coordinator.preview(requestId, "#ff0000");

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { nestInGroups, type PreparedElement } from "../groupNesting";
 import type { ElementRecord } from "../elementRecord";
-import { ElementTypes } from "../elementTypes";
+import { ElementType } from "../elementTypes";
 
 function element(
     id: string,
@@ -20,11 +20,11 @@ function element(
 }
 
 const group = (id: string, fields: Record<string, unknown> = {}) =>
-    element(id, ElementTypes.GROUP, fields);
+    element(id, ElementType.GROUP, fields);
 const actor = (id: string, fields: Record<string, unknown> = {}) =>
-    element(id, ElementTypes.ACTOR + "Person", fields);
+    element(id, ElementType.ACTOR + "Person", fields);
 const workObject = (id: string, fields: Record<string, unknown> = {}) =>
-    element(id, ElementTypes.WORKOBJECT + "Document", fields);
+    element(id, ElementType.WORK_OBJECT + "Document", fields);
 
 /** Draw order, each element written as `id` or `id in groupId`. */
 function drawOrder(elements: readonly PreparedElement[]): string[] {
@@ -268,7 +268,7 @@ describe("nestInGroups records", () => {
         expect(nested.map((prepared) => fieldsOf(prepared.record))).toEqual([
             {
                 id: "office",
-                type: ElementTypes.GROUP,
+                type: ElementType.GROUP,
                 name: "",
                 x: 10,
                 y: 20,
@@ -276,7 +276,7 @@ describe("nestInGroups records", () => {
             },
             {
                 id: "alice",
-                type: ElementTypes.ACTOR + "Person",
+                type: ElementType.ACTOR + "Person",
                 name: "",
                 x: 10,
                 y: 20,
@@ -305,7 +305,7 @@ describe("nestInGroups records", () => {
         ).toEqual([
             {
                 id: "office",
-                type: ElementTypes.GROUP,
+                type: ElementType.GROUP,
                 x: 1,
                 y: 2,
                 width: 300,
@@ -314,7 +314,7 @@ describe("nestInGroups records", () => {
             },
             {
                 id: "alice",
-                type: ElementTypes.ACTOR + "Person",
+                type: ElementType.ACTOR + "Person",
                 x: 10,
                 y: 20,
                 width: 40,

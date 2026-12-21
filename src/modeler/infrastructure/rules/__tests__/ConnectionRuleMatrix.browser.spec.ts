@@ -24,7 +24,7 @@ import {
     TEST_ICON_SET,
 } from "../../../../__tests__/helpers/testIconSet";
 import type { DomainStoryDocument } from "../../../../story/domain/DomainStoryDocument";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 
 /**
  * The notation's connection grammar, observed where the user meets it: a
@@ -44,8 +44,8 @@ import { ElementTypes } from "../../../../story/domain/elementTypes";
  * on a real canvas, and a drop runs `canvas.addConnection`.
  */
 
-const ACTIVITY = ElementTypes.ACTIVITY;
-const ANNOTATION_LINK = ElementTypes.CONNECTION;
+const ACTIVITY = ElementType.ACTIVITY;
+const ANNOTATION_LINK = ElementType.ANNOTATION_LINK;
 
 /**
  * alice → invoice is a numbered activity, invoice → carol an unnumbered one,

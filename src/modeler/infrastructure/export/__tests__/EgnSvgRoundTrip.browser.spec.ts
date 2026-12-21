@@ -10,7 +10,7 @@ import {
 } from "../../../../__tests__/helpers/testIconSet";
 import { decodeStoryLikeWps } from "../../../../__tests__/helpers/wpsSvgDecoder";
 import type { DomainStoryDocument } from "../../../../story/domain/DomainStoryDocument";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 
 /**
  * Labels that the `.egn.svg` export used to corrupt: `$` sequences that a
@@ -58,7 +58,7 @@ function storyLabelled(label: string): DomainStoryDocument {
             businessObjects: [
                 {
                     id: "group",
-                    type: ElementTypes.GROUP,
+                    type: ElementType.GROUP,
                     name: label,
                     x: -40,
                     y: -40,
@@ -67,7 +67,7 @@ function storyLabelled(label: string): DomainStoryDocument {
                 },
                 {
                     id: "actor",
-                    type: ElementTypes.ACTOR + TEST_ICON_NAMES.person,
+                    type: ElementType.ACTOR + TEST_ICON_NAMES.person,
                     name: label,
                     x: 0,
                     y: 0,
@@ -77,7 +77,7 @@ function storyLabelled(label: string): DomainStoryDocument {
                 },
                 {
                     id: "work_object",
-                    type: ElementTypes.WORKOBJECT + TEST_ICON_NAMES.document,
+                    type: ElementType.WORK_OBJECT + TEST_ICON_NAMES.document,
                     name: label,
                     x: 250,
                     y: 0,
@@ -87,7 +87,7 @@ function storyLabelled(label: string): DomainStoryDocument {
                 },
                 {
                     id: "activity",
-                    type: ElementTypes.ACTIVITY,
+                    type: ElementType.ACTIVITY,
                     name: label,
                     source: "actor",
                     target: "work_object",

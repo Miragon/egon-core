@@ -10,19 +10,19 @@ import {
     type TestModeler,
 } from "../../../../__tests__/helpers/createTestModeler";
 import { TEST_ICON_NAMES } from "../../../../__tests__/helpers/testIconSet";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 
 const CASES = [
     {
         role: "actor",
         action: "domainStory-actorPerson",
-        type: `${ElementTypes.ACTOR}${TEST_ICON_NAMES.person}`,
+        type: `${ElementType.ACTOR}${TEST_ICON_NAMES.person}`,
         iconTag: "circle",
     },
     {
         role: "work object",
         action: "domainStory-workObjectDocument",
-        type: `${ElementTypes.WORKOBJECT}${TEST_ICON_NAMES.document}`,
+        type: `${ElementType.WORK_OBJECT}${TEST_ICON_NAMES.document}`,
         iconTag: "rect",
     },
 ] as const;

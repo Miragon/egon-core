@@ -14,7 +14,7 @@ import {
     connect,
 } from "../../../../__tests__/helpers/storyBuilder";
 import { TEST_ICON_NAMES } from "../../../../__tests__/helpers/testIconSet";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 
 /**
  * "Change type" end to end: popup menu, `DomainStoryReplace` and `shape.replace`
@@ -31,8 +31,8 @@ describe("replace element (browser)", () => {
         modeler = undefined;
     });
 
-    const ACTOR_GROUP = `${ElementTypes.ACTOR}${TEST_ICON_NAMES.group}`;
-    const ACTOR_PERSON = `${ElementTypes.ACTOR}${TEST_ICON_NAMES.person}`;
+    const ACTOR_GROUP = `${ElementType.ACTOR}${TEST_ICON_NAMES.group}`;
+    const ACTOR_PERSON = `${ElementType.ACTOR}${TEST_ICON_NAMES.person}`;
 
     function popupMenu(): PopupMenu {
         return modeler!.get<PopupMenu>("popupMenu");
@@ -212,7 +212,7 @@ describe("replace element (browser)", () => {
             triggerReplaceEntry(workObject, "replace-with-workObject-folder");
 
             const replaced = onlyElementOfType(
-                `${ElementTypes.WORKOBJECT}${TEST_ICON_NAMES.folder}`,
+                `${ElementType.WORK_OBJECT}${TEST_ICON_NAMES.folder}`,
             );
             expect(replaced.businessObject.name).toBe("Invoice");
             expect({ x: replaced.x, y: replaced.y }).toEqual({

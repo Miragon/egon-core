@@ -20,7 +20,7 @@ import {
 } from "../../../__tests__/fixtures/unicodeIcons";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import { aStory } from "../../../__tests__/builders/aStory";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import type { DomainStoryElementFactory } from "../../infrastructure/element-factory/DomainStoryElementFactory";
 import type { DomainStoryModeling } from "../../infrastructure/modeling/DomainStoryModeling";
 
@@ -63,8 +63,8 @@ function canvasAccess(diagram: TestDiagram): CanvasAccess {
         create(category, name, color) {
             const prefix =
                 category === "actor"
-                    ? ElementTypes.ACTOR
-                    : ElementTypes.WORKOBJECT;
+                    ? ElementType.ACTOR
+                    : ElementType.WORK_OBJECT;
             const shape = get<DomainStoryElementFactory>(
                 "elementFactory",
             ).create("shape", {

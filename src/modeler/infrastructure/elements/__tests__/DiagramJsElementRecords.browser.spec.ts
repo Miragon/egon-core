@@ -14,7 +14,7 @@ import {
     connect,
 } from "../../../../__tests__/helpers/storyBuilder";
 import { TEST_ICON_NAMES } from "../../../../__tests__/helpers/testIconSet";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 import type {
     ConnectionRecord,
     ElementRecord,
@@ -66,7 +66,7 @@ describe("element records (browser)", () => {
             modeler,
             annotation,
             workObject,
-            ElementTypes.CONNECTION,
+            ElementType.ANNOTATION_LINK,
         ) as Connection;
 
         const records = elementRecordsOf(modeler);
@@ -83,12 +83,12 @@ describe("element records (browser)", () => {
         );
         expect(records.map(({ type }) => type).sort()).toEqual(
             [
-                ElementTypes.GROUP,
-                ElementTypes.ACTOR + TEST_ICON_NAMES.person,
-                ElementTypes.WORKOBJECT + TEST_ICON_NAMES.document,
-                ElementTypes.ACTIVITY,
-                ElementTypes.TEXTANNOTATION,
-                ElementTypes.CONNECTION,
+                ElementType.GROUP,
+                ElementType.ACTOR + TEST_ICON_NAMES.person,
+                ElementType.WORK_OBJECT + TEST_ICON_NAMES.document,
+                ElementType.ACTIVITY,
+                ElementType.ANNOTATION,
+                ElementType.ANNOTATION_LINK,
             ].sort(),
         );
         expect(records.map(({ id }) => id)).not.toContain(modeler.root.id);
@@ -107,7 +107,7 @@ describe("element records (browser)", () => {
         expect(record).not.toBe(actor.businessObject);
         expect(record).toMatchObject({
             id: actor.id,
-            type: ElementTypes.ACTOR + TEST_ICON_NAMES.person,
+            type: ElementType.ACTOR + TEST_ICON_NAMES.person,
             name: "Alice",
             "x-vendor-element": "kept",
         });

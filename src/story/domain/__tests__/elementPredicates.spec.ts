@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ElementTypes } from "../elementTypes";
+import { ElementType } from "../elementTypes";
 import {
     isActivity,
     isActor,
@@ -12,17 +12,17 @@ import {
     isWorkObject,
 } from "../elementPredicates";
 
-const SUFFIXED_ACTOR = ElementTypes.ACTOR + "Person";
-const SUFFIXED_WORKOBJECT = ElementTypes.WORKOBJECT + "Document";
+const SUFFIXED_ACTOR = ElementType.ACTOR + "Person";
+const SUFFIXED_WORK_OBJECT = ElementType.WORK_OBJECT + "Document";
 /**
  * The import accepts these types with a suffix and the renderer draws them by
  * their prefix, so every predicate matches by prefix, not only for actors and
  * work objects.
  */
-const SUFFIXED_ACTIVITY = ElementTypes.ACTIVITY + "X";
-const SUFFIXED_CONNECTION = ElementTypes.CONNECTION + "X";
-const SUFFIXED_ANNOTATION = ElementTypes.TEXTANNOTATION + "X";
-const SUFFIXED_GROUP = ElementTypes.GROUP + "X";
+const SUFFIXED_ACTIVITY = ElementType.ACTIVITY + "X";
+const SUFFIXED_CONNECTION = ElementType.ANNOTATION_LINK + "X";
+const SUFFIXED_ANNOTATION = ElementType.ANNOTATION + "X";
+const SUFFIXED_GROUP = ElementType.GROUP + "X";
 
 type TypePredicate = (element: { type?: string } | null | undefined) => boolean;
 
@@ -35,75 +35,75 @@ const TYPE_PREDICATES: ReadonlyArray<{
     {
         name: "isActor",
         predicate: isActor,
-        matches: [ElementTypes.ACTOR, SUFFIXED_ACTOR],
+        matches: [ElementType.ACTOR, SUFFIXED_ACTOR],
     },
     {
         name: "isWorkObject",
         predicate: isWorkObject,
-        matches: [ElementTypes.WORKOBJECT, SUFFIXED_WORKOBJECT],
+        matches: [ElementType.WORK_OBJECT, SUFFIXED_WORK_OBJECT],
     },
     {
         name: "isActivity",
         predicate: isActivity,
-        matches: [ElementTypes.ACTIVITY, SUFFIXED_ACTIVITY],
+        matches: [ElementType.ACTIVITY, SUFFIXED_ACTIVITY],
     },
     {
         name: "isAnnotationLink",
         predicate: isAnnotationLink,
-        matches: [ElementTypes.CONNECTION, SUFFIXED_CONNECTION],
+        matches: [ElementType.ANNOTATION_LINK, SUFFIXED_CONNECTION],
     },
     {
         name: "isConnectionElement",
         predicate: isConnectionElement,
         matches: [
-            ElementTypes.ACTIVITY,
+            ElementType.ACTIVITY,
             SUFFIXED_ACTIVITY,
-            ElementTypes.CONNECTION,
+            ElementType.ANNOTATION_LINK,
             SUFFIXED_CONNECTION,
         ],
     },
     {
         name: "isAnnotation",
         predicate: isAnnotation,
-        matches: [ElementTypes.TEXTANNOTATION, SUFFIXED_ANNOTATION],
+        matches: [ElementType.ANNOTATION, SUFFIXED_ANNOTATION],
     },
     {
         name: "isGroup",
         predicate: isGroup,
-        matches: [ElementTypes.GROUP, SUFFIXED_GROUP],
+        matches: [ElementType.GROUP, SUFFIXED_GROUP],
     },
     {
         name: "isDomainStoryElement",
         predicate: isDomainStoryElement,
         matches: [
-            ElementTypes.ACTOR,
+            ElementType.ACTOR,
             SUFFIXED_ACTOR,
-            ElementTypes.WORKOBJECT,
-            SUFFIXED_WORKOBJECT,
-            ElementTypes.ACTIVITY,
+            ElementType.WORK_OBJECT,
+            SUFFIXED_WORK_OBJECT,
+            ElementType.ACTIVITY,
             SUFFIXED_ACTIVITY,
-            ElementTypes.CONNECTION,
+            ElementType.ANNOTATION_LINK,
             SUFFIXED_CONNECTION,
-            ElementTypes.TEXTANNOTATION,
+            ElementType.ANNOTATION,
             SUFFIXED_ANNOTATION,
-            ElementTypes.GROUP,
+            ElementType.GROUP,
             SUFFIXED_GROUP,
         ],
     },
 ];
 
 const ALL_TYPES = [
-    ElementTypes.ACTOR,
+    ElementType.ACTOR,
     SUFFIXED_ACTOR,
-    ElementTypes.WORKOBJECT,
-    SUFFIXED_WORKOBJECT,
-    ElementTypes.ACTIVITY,
+    ElementType.WORK_OBJECT,
+    SUFFIXED_WORK_OBJECT,
+    ElementType.ACTIVITY,
     SUFFIXED_ACTIVITY,
-    ElementTypes.CONNECTION,
+    ElementType.ANNOTATION_LINK,
     SUFFIXED_CONNECTION,
-    ElementTypes.TEXTANNOTATION,
+    ElementType.ANNOTATION,
     SUFFIXED_ANNOTATION,
-    ElementTypes.GROUP,
+    ElementType.GROUP,
     SUFFIXED_GROUP,
     "bpmn:task",
 ];

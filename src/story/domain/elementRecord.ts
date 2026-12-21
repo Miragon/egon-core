@@ -1,4 +1,5 @@
 import { isConnectionElement } from "./elementPredicates";
+import type { ElementType } from "./elementTypes";
 import type { LiveWaypoint } from "./waypoint";
 
 /**
@@ -85,16 +86,16 @@ interface EndFields {
 }
 
 export interface ActorRecord extends RecordFields, MemberFields, BoundsFields {
-    type: `domainStory:actor${string}`;
+    type: `${ElementType.ACTOR}${string}`;
 }
 
 export interface WorkObjectRecord
     extends RecordFields, MemberFields, BoundsFields {
-    type: `domainStory:workObject${string}`;
+    type: `${ElementType.WORK_OBJECT}${string}`;
 }
 
 export interface ActivityRecord extends RecordFields, EndFields {
-    type: `domainStory:activity${string}`;
+    type: `${ElementType.ACTIVITY}${string}`;
     /**
      * A story document may leave the field out, record null for no sequence
      * number, or record a number (ADR DOC-1).
@@ -105,14 +106,14 @@ export interface ActivityRecord extends RecordFields, EndFields {
 
 export interface AnnotationRecord
     extends RecordFields, MemberFields, BoundsFields {
-    type: `domainStory:textAnnotation${string}`;
+    type: `${ElementType.ANNOTATION}${string}`;
 }
 
 export interface AnnotationLinkRecord extends RecordFields, EndFields {
-    type: `domainStory:connection${string}`;
+    type: `${ElementType.ANNOTATION_LINK}${string}`;
 }
 
 /** Its members name it in `parent`; it lists none itself (ADR DOC-1). */
 export interface GroupRecord extends RecordFields, MemberFields, BoundsFields {
-    type: `domainStory:group${string}`;
+    type: `${ElementType.GROUP}${string}`;
 }

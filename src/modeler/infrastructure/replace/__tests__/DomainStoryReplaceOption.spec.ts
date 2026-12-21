@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DomainStoryReplaceOption } from "../DomainStoryReplaceOption";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 import { Dictionary } from "../../../../story/domain/dictionary";
 import { IconDictionaryService } from "../../../../iconSet/service";
 import { passThroughIconSanitizer } from "../../../../__tests__/helpers/passThroughIconSanitizer";
@@ -30,7 +30,7 @@ describe("DomainStoryReplaceOption", () => {
 
         it("returns a dense array with the current type filtered out", () => {
             const result = option.actorReplaceOptions(
-                ElementTypes.ACTOR + "System",
+                ElementType.ACTOR + "System",
             );
 
             // "System" is the middle key: index assignment leaves a hole at [1].
@@ -44,12 +44,12 @@ describe("DomainStoryReplaceOption", () => {
 
         it("uses the replace-with-actor- prefix and composes target.type", () => {
             const [person] = option.actorReplaceOptions(
-                ElementTypes.ACTOR + "System",
+                ElementType.ACTOR + "System",
             );
 
             expect(person.actionName).toBe("replace-with-actor-person");
             expect(person.className).toBe("icon-domain-story-person");
-            expect(person.target["type"]).toBe(ElementTypes.ACTOR + "Person");
+            expect(person.target["type"]).toBe(ElementType.ACTOR + "Person");
         });
 
         it("filters only an exact actor type when names overlap", () => {
@@ -59,7 +59,7 @@ describe("DomainStoryReplaceOption", () => {
 
             expect(
                 overlappingOption
-                    .actorReplaceOptions(ElementTypes.ACTOR + "SalesPerson")
+                    .actorReplaceOptions(ElementType.ACTOR + "SalesPerson")
                     .map((entry) => entry.label),
             ).toEqual(["Change to Person", "Change to System"]);
         });
@@ -67,7 +67,7 @@ describe("DomainStoryReplaceOption", () => {
         it("does not filter a category-prefix collision", () => {
             expect(
                 option
-                    .actorReplaceOptions(ElementTypes.WORKOBJECT + "Person")
+                    .actorReplaceOptions(ElementType.WORK_OBJECT + "Person")
                     .map((entry) => entry.label),
             ).toEqual([
                 "Change to Person",
@@ -79,7 +79,7 @@ describe("DomainStoryReplaceOption", () => {
         it("keeps every option for an unregistered current type", () => {
             expect(
                 option
-                    .actorReplaceOptions(ElementTypes.ACTOR + "Customer")
+                    .actorReplaceOptions(ElementType.ACTOR + "Customer")
                     .map((entry) => entry.label),
             ).toEqual([
                 "Change to Person",
@@ -96,7 +96,7 @@ describe("DomainStoryReplaceOption", () => {
 
         it("returns a dense array with the current type filtered out", () => {
             const result = option.workObjectReplaceOptions(
-                ElementTypes.WORKOBJECT + "Task",
+                ElementType.WORK_OBJECT + "Task",
             );
 
             expect(result).toHaveLength(2);
@@ -109,7 +109,7 @@ describe("DomainStoryReplaceOption", () => {
 
         it("uses the replace-with-workObject- prefix and composes target.type", () => {
             const [document] = option.workObjectReplaceOptions(
-                ElementTypes.WORKOBJECT + "Task",
+                ElementType.WORK_OBJECT + "Task",
             );
 
             expect(document.actionName).toBe(
@@ -117,7 +117,7 @@ describe("DomainStoryReplaceOption", () => {
             );
             expect(document.className).toBe("icon-domain-story-document");
             expect(document.target["type"]).toBe(
-                ElementTypes.WORKOBJECT + "Document",
+                ElementType.WORK_OBJECT + "Document",
             );
         });
 
@@ -129,7 +129,7 @@ describe("DomainStoryReplaceOption", () => {
             expect(
                 overlappingOption
                     .workObjectReplaceOptions(
-                        ElementTypes.WORKOBJECT + "SignedDocument",
+                        ElementType.WORK_OBJECT + "SignedDocument",
                     )
                     .map((entry) => entry.label),
             ).toEqual(["Change to Document", "Change to Folder"]);
@@ -138,7 +138,7 @@ describe("DomainStoryReplaceOption", () => {
         it("does not filter a category-prefix collision", () => {
             expect(
                 option
-                    .workObjectReplaceOptions(ElementTypes.ACTOR + "Document")
+                    .workObjectReplaceOptions(ElementType.ACTOR + "Document")
                     .map((entry) => entry.label),
             ).toEqual([
                 "Change to Document",
@@ -151,7 +151,7 @@ describe("DomainStoryReplaceOption", () => {
             expect(
                 option
                     .workObjectReplaceOptions(
-                        ElementTypes.WORKOBJECT + "Message",
+                        ElementType.WORK_OBJECT + "Message",
                     )
                     .map((entry) => entry.label),
             ).toEqual([

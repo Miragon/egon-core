@@ -14,7 +14,7 @@ import {
     IconSetData,
 } from "../../../iconSet/domain/IconTypes";
 import type Diagram from "diagram-js";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import { createRecordingEventBus } from "./helpers/createRecordingEventBus";
 
 function createMockDiagramServices() {
@@ -22,7 +22,7 @@ function createMockDiagramServices() {
 
     const mockIconDictionaryService = {
         upsertIconForType: vi.fn(
-            (_type: ElementTypes, _name: string, svg: string) => svg,
+            (_type: ElementType, _name: string, svg: string) => svg,
         ),
         unregisterIconForType: vi.fn(),
         addIconsToCss: vi.fn(),
@@ -178,7 +178,7 @@ describe("DiagramJsIconAdapter", () => {
 
             expect(
                 mocks.mockIconDictionaryService.upsertIconForType,
-            ).toHaveBeenCalledWith(ElementTypes.ACTOR, name, svg);
+            ).toHaveBeenCalledWith(ElementType.ACTOR, name, svg);
         });
 
         it("should add workObject icon to dictionary service", () => {
@@ -190,7 +190,7 @@ describe("DiagramJsIconAdapter", () => {
 
             expect(
                 mocks.mockIconDictionaryService.upsertIconForType,
-            ).toHaveBeenCalledWith(ElementTypes.WORKOBJECT, name, svg);
+            ).toHaveBeenCalledWith(ElementType.WORK_OBJECT, name, svg);
         });
 
         it("should add icon to CSS", () => {
@@ -217,12 +217,12 @@ describe("DiagramJsIconAdapter", () => {
             );
             const actor = {
                 id: "actor",
-                type: ElementTypes.ACTOR + "Shared",
+                type: ElementType.ACTOR + "Shared",
                 businessObject: {},
             };
             const nestedObject = {
                 id: "nested-object",
-                type: ElementTypes.WORKOBJECT + "Shared",
+                type: ElementType.WORK_OBJECT + "Shared",
                 parent: { id: "group" },
                 businessObject: {},
             };
@@ -231,17 +231,17 @@ describe("DiagramJsIconAdapter", () => {
                 nestedObject,
                 {
                     id: "other-name",
-                    type: ElementTypes.ACTOR + "SharedExtra",
+                    type: ElementType.ACTOR + "SharedExtra",
                     businessObject: {},
                 },
                 {
                     id: "activity",
-                    type: ElementTypes.ACTIVITY,
+                    type: ElementType.ACTIVITY,
                     businessObject: {},
                 },
                 {
                     id: "actor-label",
-                    type: ElementTypes.ACTOR + "Shared",
+                    type: ElementType.ACTOR + "Shared",
                     labelTarget: actor,
                     businessObject: {},
                 },
@@ -279,7 +279,7 @@ describe("DiagramJsIconAdapter", () => {
             mocks.mockElementRegistry.getAll.mockReturnValue([
                 {
                     id: "unrelated",
-                    type: ElementTypes.ACTOR + "Other",
+                    type: ElementType.ACTOR + "Other",
                     businessObject: {},
                 },
             ]);
@@ -309,7 +309,7 @@ describe("DiagramJsIconAdapter", () => {
             ).not.toHaveBeenCalled();
             expect(
                 promoted.mockIconDictionaryService.upsertIconForType,
-            ).toHaveBeenCalledWith(ElementTypes.ACTOR, "Current", "<svg/>");
+            ).toHaveBeenCalledWith(ElementType.ACTOR, "Current", "<svg/>");
             expect(promoted.mockElementRegistry.getAll).toHaveBeenCalledTimes(
                 1,
             );
@@ -322,7 +322,7 @@ describe("DiagramJsIconAdapter", () => {
 
             expect(
                 mocks.mockIconDictionaryService.unregisterIconForType,
-            ).toHaveBeenCalledWith(ElementTypes.ACTOR, "Robot");
+            ).toHaveBeenCalledWith(ElementType.ACTOR, "Robot");
         });
 
         it("should remove workObject icon from dictionary service", () => {
@@ -330,7 +330,7 @@ describe("DiagramJsIconAdapter", () => {
 
             expect(
                 mocks.mockIconDictionaryService.unregisterIconForType,
-            ).toHaveBeenCalledWith(ElementTypes.WORKOBJECT, "Document");
+            ).toHaveBeenCalledWith(ElementType.WORK_OBJECT, "Document");
         });
 
         it("should fire dst.config.changed event after removing icon", () => {

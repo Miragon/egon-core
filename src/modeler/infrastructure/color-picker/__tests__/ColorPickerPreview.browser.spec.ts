@@ -15,7 +15,7 @@ import {
     addWorkObject,
     connect,
 } from "../../../../__tests__/helpers/storyBuilder";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 import type { ColorPickerCoordinator } from "../ColorPickerCoordinator";
 
 function visual(modeler: TestModeler, element: DiagramElement): SVGElement {
@@ -52,7 +52,7 @@ describe("color preview rendering", () => {
             modeler,
             workObject,
             annotation,
-            ElementTypes.CONNECTION,
+            ElementType.ANNOTATION_LINK,
         )!;
         const targets = [actor, workObject, group, activity, annotation];
         modeler.commandStack.clear();

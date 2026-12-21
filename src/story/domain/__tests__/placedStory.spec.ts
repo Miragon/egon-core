@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { ElementTypes } from "../elementTypes";
+import { ElementType } from "../elementTypes";
 import { placedStoryOf } from "../placedStory";
 import type { StoryGraph, StoryGraphElement } from "../storyGraph";
 
 const BACKGROUND = "__implicitroot_1";
-const ACTOR = `${ElementTypes.ACTOR}Person`;
-const WORK_OBJECT = `${ElementTypes.WORKOBJECT}Document`;
-const GROUP: string = ElementTypes.GROUP;
+const ACTOR = `${ElementType.ACTOR}Person`;
+const WORK_OBJECT = `${ElementType.WORK_OBJECT}Document`;
+const GROUP: string = ElementType.GROUP;
 
 function graphOf(...elements: StoryGraphElement[]): StoryGraph {
     return { backgroundId: BACKGROUND, elements };
@@ -40,7 +40,7 @@ function activity(
 ): StoryGraphElement {
     return {
         id,
-        type: ElementTypes.ACTIVITY,
+        type: ElementType.ACTIVITY,
         label: "writes",
         containerId,
         stackIndex,
@@ -192,7 +192,7 @@ describe("placedStoryOf", () => {
                 bounds: { x: 450, y: 150, width: 75, height: 75 },
                 contents: [],
             },
-            { id: "writes", type: ElementTypes.ACTIVITY, contents: [] },
+            { id: "writes", type: ElementType.ACTIVITY, contents: [] },
         ]);
     });
 });

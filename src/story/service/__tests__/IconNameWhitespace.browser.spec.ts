@@ -5,7 +5,7 @@ import {
     type TestDiagram,
 } from "../../../__tests__/helpers/createTestDiagram";
 import type { DomainStoryDocument } from "../../domain/DomainStoryDocument";
-import { ElementTypes } from "../../domain/elementTypes";
+import { ElementType } from "../../domain/elementTypes";
 
 const actorSvg =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-artwork="spaced-actor"><circle cx="12" cy="12" r="10"/></svg>';
@@ -29,14 +29,14 @@ function iconStory(
             businessObjects: [
                 {
                     id: "shape_actor",
-                    type: `${ElementTypes.ACTOR}Customer Support`,
+                    type: `${ElementType.ACTOR}Customer Support`,
                     name: "Support",
                     x: 100,
                     y: 100,
                 },
                 {
                     id: "shape_work_object",
-                    type: `${ElementTypes.WORKOBJECT}Case File.v2`,
+                    type: `${ElementType.WORK_OBJECT}Case File.v2`,
                     name: "Case",
                     x: 350,
                     y: 100,
@@ -56,14 +56,14 @@ function legacyIconStory(): DomainStoryDocument {
         dst: [
             {
                 id: "shape_actor",
-                type: `${ElementTypes.ACTOR}Customer Support`,
+                type: `${ElementType.ACTOR}Customer Support`,
                 name: "Support",
                 x: 100,
                 y: 100,
             },
             {
                 id: "shape_work_object",
-                type: `${ElementTypes.WORKOBJECT}Case File.v2`,
+                type: `${ElementType.WORK_OBJECT}Case File.v2`,
                 name: "Case",
                 x: 350,
                 y: 100,
@@ -117,10 +117,10 @@ describe("icon-name whitespace compatibility (browser)", () => {
             "Case File.v2",
         ]);
         expect(elementType(firstExport, "shape_actor")).toBe(
-            `${ElementTypes.ACTOR}Customer Support`,
+            `${ElementType.ACTOR}Customer Support`,
         );
         expect(elementType(firstExport, "shape_work_object")).toBe(
-            `${ElementTypes.WORKOBJECT}Case File.v2`,
+            `${ElementType.WORK_OBJECT}Case File.v2`,
         );
         expect(renderedArtwork(first, "shape_actor")).toBe("spaced-actor");
         expect(renderedArtwork(first, "shape_work_object")).toBe(
@@ -149,10 +149,10 @@ describe("icon-name whitespace compatibility (browser)", () => {
         const repaired = first.client.export();
 
         expect(elementType(repaired, "shape_actor")).toBe(
-            `${ElementTypes.ACTOR}Customer-Support`,
+            `${ElementType.ACTOR}Customer-Support`,
         );
         expect(elementType(repaired, "shape_work_object")).toBe(
-            `${ElementTypes.WORKOBJECT}Case-File.v2`,
+            `${ElementType.WORK_OBJECT}Case-File.v2`,
         );
         expect(renderedArtwork(first, "shape_actor")).toBe("spaced-actor");
         expect(renderedArtwork(first, "shape_work_object")).toBe(

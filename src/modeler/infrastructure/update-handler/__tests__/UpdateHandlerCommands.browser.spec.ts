@@ -12,7 +12,7 @@ import {
     addWorkObject,
     connect,
 } from "../../../../__tests__/helpers/storyBuilder";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 
 /**
  * The `DomainStoryUpdateHandler` handlers through the real commandStack: their
@@ -108,7 +108,7 @@ describe("update-handler commands (browser)", () => {
                     modeler,
                     workObject,
                     annotation,
-                    ElementTypes.CONNECTION,
+                    ElementType.ANNOTATION_LINK,
                 )!;
                 connection.businessObject.pickedColor = connectionColor;
                 expect(annotation.incoming[0]).toBe(connection);

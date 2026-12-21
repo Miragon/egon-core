@@ -15,7 +15,7 @@ import {
     encodeUtf8Base64,
 } from "../../../__tests__/fixtures/unicodeIcons";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 
 const XLINK_NS = "http://www.w3.org/1999/xlink";
 
@@ -36,7 +36,7 @@ function storyWithEditorIcons(
             businessObjects: [
                 {
                     id: "shape_actor",
-                    type: ElementTypes.ACTOR + "Person",
+                    type: ElementType.ACTOR + "Person",
                     name: "person",
                     x: 100,
                     y: 100,
@@ -45,7 +45,7 @@ function storyWithEditorIcons(
                 },
                 {
                     id: "shape_object",
-                    type: ElementTypes.WORKOBJECT + "Letter",
+                    type: ElementType.WORK_OBJECT + "Letter",
                     name: "letter",
                     x: 300,
                     y: 100,

@@ -12,7 +12,7 @@ import {
     addWorkObject,
     connect,
 } from "../../../../__tests__/helpers/storyBuilder";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 import type { ColorPickerCoordinator } from "../ColorPickerCoordinator";
 
 /**
@@ -45,7 +45,7 @@ describe("recoloring an annotation with several annotation links", () => {
             point: { x: 250, y: 300 },
         });
         const links = [actor, workObject].map((source) =>
-            connect(current, source, annotation, ElementTypes.CONNECTION)!,
+            connect(current, source, annotation, ElementType.ANNOTATION_LINK)!,
         );
         current.commandStack.clear();
         return { annotation, links };

@@ -7,7 +7,7 @@ import {
 } from "../../../__tests__/helpers/createTestDiagram";
 import { importFixture } from "../../../__tests__/helpers/importFixture";
 import type { DomainStoryDocument } from "../../domain/DomainStoryDocument";
-import { ElementTypes } from "../../domain/elementTypes";
+import { ElementType } from "../../domain/elementTypes";
 
 /**
  * What survives a save/open round trip (ADR DOC-1), given that drawing writes
@@ -58,7 +58,7 @@ function storyWithGroupMembership(): DomainStoryDocument {
             businessObjects: [
                 {
                     id: "shape_inner_group",
-                    type: ElementTypes.GROUP,
+                    type: ElementType.GROUP,
                     name: "inner",
                     x: 100,
                     y: 100,
@@ -68,7 +68,7 @@ function storyWithGroupMembership(): DomainStoryDocument {
                 },
                 {
                     id: "shape_actor",
-                    type: `${ElementTypes.ACTOR}Person`,
+                    type: `${ElementType.ACTOR}Person`,
                     name: "Alice",
                     x: 150,
                     y: 150,
@@ -76,7 +76,7 @@ function storyWithGroupMembership(): DomainStoryDocument {
                 },
                 {
                     id: "shape_outer_group",
-                    type: ElementTypes.GROUP,
+                    type: ElementType.GROUP,
                     name: "outer",
                     x: 50,
                     y: 50,
@@ -85,7 +85,7 @@ function storyWithGroupMembership(): DomainStoryDocument {
                 },
                 {
                     id: "shape_document",
-                    type: `${ElementTypes.WORKOBJECT}Document`,
+                    type: `${ElementType.WORK_OBJECT}Document`,
                     name: "Report",
                     x: 400,
                     y: 300,
@@ -93,7 +93,7 @@ function storyWithGroupMembership(): DomainStoryDocument {
                 },
                 {
                     id: "shape_note",
-                    type: ElementTypes.TEXTANNOTATION,
+                    type: ElementType.ANNOTATION,
                     name: "",
                     text: "note",
                     x: 180,
@@ -104,7 +104,7 @@ function storyWithGroupMembership(): DomainStoryDocument {
                 },
                 {
                     id: "shape_ungrouped",
-                    type: `${ElementTypes.ACTOR}Group`,
+                    type: `${ElementType.ACTOR}Group`,
                     name: "Outside",
                     x: 650,
                     y: 100,
@@ -133,7 +133,7 @@ describe("render-free round trip (browser)", () => {
                     businessObjects: [
                         {
                             id: "shape_note",
-                            type: ElementTypes.TEXTANNOTATION,
+                            type: ElementType.ANNOTATION,
                             text: "a note",
                             name: "",
                             x: 100,
@@ -210,7 +210,7 @@ describe("render-free round trip (browser)", () => {
                     .getAll()
                     .filter((element) =>
                         (element["type"] ?? "").startsWith(
-                            ElementTypes.ACTIVITY,
+                            ElementType.ACTIVITY,
                         ),
                     )
                     .map((element) => [
@@ -244,21 +244,21 @@ describe("render-free round trip (browser)", () => {
                     businessObjects: [
                         {
                             id: "shape_actor",
-                            type: `${ElementTypes.ACTOR}Person`,
+                            type: `${ElementType.ACTOR}Person`,
                             name: "Anna",
                             x: 100,
                             y: 100,
                         },
                         {
                             id: "shape_doc",
-                            type: `${ElementTypes.WORKOBJECT}Document`,
+                            type: `${ElementType.WORK_OBJECT}Document`,
                             name: "form",
                             x: 400,
                             y: 100,
                         },
                         {
                             id: "connection_numbered",
-                            type: ElementTypes.ACTIVITY,
+                            type: ElementType.ACTIVITY,
                             name: "",
                             number: 2,
                             source: "shape_actor",
@@ -270,7 +270,7 @@ describe("render-free round trip (browser)", () => {
                         },
                         {
                             id: "connection_bare",
-                            type: ElementTypes.ACTIVITY,
+                            type: ElementType.ACTIVITY,
                             name: "",
                             source: "shape_actor",
                             target: "shape_doc",
@@ -307,7 +307,7 @@ describe("render-free round trip (browser)", () => {
                 y: number,
             ) => ({
                 id,
-                type: ElementTypes.ACTIVITY,
+                type: ElementType.ACTIVITY,
                 name: "",
                 number: 1,
                 source,
@@ -325,21 +325,21 @@ describe("render-free round trip (browser)", () => {
                     businessObjects: [
                         {
                             id: "shape_actor",
-                            type: `${ElementTypes.ACTOR}Person`,
+                            type: `${ElementType.ACTOR}Person`,
                             name: "Anna",
                             x: 100,
                             y: 100,
                         },
                         {
                             id: "shape_form",
-                            type: `${ElementTypes.WORKOBJECT}Document`,
+                            type: `${ElementType.WORK_OBJECT}Document`,
                             name: "form",
                             x: 400,
                             y: 100,
                         },
                         {
                             id: "shape_copy",
-                            type: `${ElementTypes.WORKOBJECT}Document`,
+                            type: `${ElementType.WORK_OBJECT}Document`,
                             name: "copy",
                             x: 400,
                             y: 300,
@@ -441,7 +441,7 @@ describe("render-free round trip (browser)", () => {
             const businessObjects = [
                 {
                     id: "shape_head",
-                    type: ElementTypes.GROUP,
+                    type: ElementType.GROUP,
                     name: "head office",
                     x: 50,
                     y: 50,
@@ -451,7 +451,7 @@ describe("render-free round trip (browser)", () => {
                 },
                 {
                     id: "shape_acct",
-                    type: ElementTypes.GROUP,
+                    type: ElementType.GROUP,
                     name: "accounting",
                     x: 100,
                     y: 100,
@@ -461,7 +461,7 @@ describe("render-free round trip (browser)", () => {
                 },
                 {
                     id: "shape_clerk",
-                    type: `${ElementTypes.ACTOR}Person`,
+                    type: `${ElementType.ACTOR}Person`,
                     name: "Clerk",
                     x: 400,
                     y: 350,
@@ -517,7 +517,7 @@ describe("render-free round trip (browser)", () => {
 
             const note = modeling.createShape(
                 elementFactory.create("shape", {
-                    type: ElementTypes.TEXTANNOTATION,
+                    type: ElementType.ANNOTATION,
                     width: 100,
                     height: 40,
                 }),
@@ -526,7 +526,7 @@ describe("render-free round trip (browser)", () => {
             );
             const inner = modeling.createShape(
                 elementFactory.create("shape", {
-                    type: ElementTypes.GROUP,
+                    type: ElementType.GROUP,
                     width: 180,
                     height: 140,
                 }),
@@ -535,7 +535,7 @@ describe("render-free round trip (browser)", () => {
             );
             const outer = modeling.createShape(
                 elementFactory.create("shape", {
-                    type: ElementTypes.GROUP,
+                    type: ElementType.GROUP,
                     width: 300,
                     height: 250,
                 }),
@@ -600,7 +600,7 @@ describe("render-free round trip (browser)", () => {
 
             // 1. A new story step off an actor is numbered by the command.
             const activity = modeling.connect(actor, workObject, {
-                type: ElementTypes.ACTIVITY,
+                type: ElementType.ACTIVITY,
             });
             expect(activity.businessObject.number).toBe(4);
 
@@ -618,7 +618,7 @@ describe("render-free round trip (browser)", () => {
             // 4. An annotation, resized the way the label handler resizes one.
             const annotation = modeling.createShape(
                 elementFactory.create("shape", {
-                    type: ElementTypes.TEXTANNOTATION,
+                    type: ElementType.ANNOTATION,
                     width: 100,
                     height: 30,
                 }),

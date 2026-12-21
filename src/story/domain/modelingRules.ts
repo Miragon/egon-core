@@ -1,4 +1,4 @@
-import { ElementTypes } from "./elementTypes";
+import { ElementType } from "./elementTypes";
 import {
     isActivity,
     isActor,
@@ -83,10 +83,10 @@ export function judgeConnection(
     }
 
     if (isAnnotation(target)) {
-        return allowedAs(ElementTypes.CONNECTION);
+        return allowedAs(ElementType.ANNOTATION_LINK);
     }
 
-    return allowedAs(ElementTypes.ACTIVITY);
+    return allowedAs(ElementType.ACTIVITY);
 }
 
 /**

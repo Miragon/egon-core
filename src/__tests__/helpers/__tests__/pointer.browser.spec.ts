@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Shape } from "diagram-js/lib/model/Types";
 import type { Point } from "diagram-js/lib/util/Types";
 
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import { createTestModeler, type TestModeler } from "../createTestModeler";
 import {
     centreOf,
@@ -52,7 +52,7 @@ function actorCentres(): Point[] {
     return modeler.elementRegistry
         .filter((element) => {
             const { type } = element as { type?: string };
-            return type?.startsWith(ElementTypes.ACTOR) ?? false;
+            return type?.startsWith(ElementType.ACTOR) ?? false;
         })
         .map((actor) => {
             const shape = actor as Shape;

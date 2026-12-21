@@ -5,7 +5,7 @@ import ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import { Connection, Shape } from "diagram-js/lib/model/Types";
 
 import { DomainStoryContextPad } from "../DomainStoryContextPad";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 
 /**
  * Activities are connections: skipping them would leave the reduce at its
@@ -26,7 +26,7 @@ const CONNECTION_GFX_RECT = {
 
 function makeShape(x: number, y: number): Shape {
     return {
-        type: ElementTypes.WORKOBJECT + "Document",
+        type: ElementType.WORK_OBJECT + "Document",
         x,
         y,
         width: 50,
@@ -37,7 +37,7 @@ function makeShape(x: number, y: number): Shape {
 /** `isConnection` recognises anything carrying `waypoints`. */
 function makeActivity(): Connection {
     return {
-        type: ElementTypes.ACTIVITY,
+        type: ElementType.ACTIVITY,
         waypoints: [
             { x: 20, y: 40 },
             { x: 220, y: 60 },

@@ -14,7 +14,7 @@ import {
     addWorkObject,
     connect,
 } from "../../../../__tests__/helpers/storyBuilder";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 import { TEST_ICON_NAMES } from "../../../../__tests__/helpers/testIconSet";
 
 const OPEN_PAD_TIMEOUT_MS = 10_000;
@@ -103,13 +103,13 @@ describe("context-pad DOM interactions", () => {
                 () =>
                     elementsOfType<Shape>(
                         modeler!,
-                        `${ElementTypes.WORKOBJECT}${TEST_ICON_NAMES.folder}`,
+                        `${ElementType.WORK_OBJECT}${TEST_ICON_NAMES.folder}`,
                     ).length,
             )
             .toBe(1);
         const appended = elementsOfType<Shape>(
             modeler,
-            `${ElementTypes.WORKOBJECT}${TEST_ICON_NAMES.folder}`,
+            `${ElementType.WORK_OBJECT}${TEST_ICON_NAMES.folder}`,
         )[0];
         expect(Number.isFinite(appended.x)).toBe(true);
         expect(Number.isFinite(appended.y)).toBe(true);
@@ -117,7 +117,7 @@ describe("context-pad DOM interactions", () => {
         expect(appended.y + appended.height / 2).toBeCloseTo(300, -1);
         const appendedActivity = elementsOfType<Connection>(
             modeler,
-            ElementTypes.ACTIVITY,
+            ElementType.ACTIVITY,
         )[0];
         expect(appendedActivity.source).toBe(actor);
         expect(appendedActivity.target).toBe(appended);
@@ -134,13 +134,13 @@ describe("context-pad DOM interactions", () => {
         await expect
             .poll(
                 () =>
-                    elementsOfType<Connection>(modeler!, ElementTypes.ACTIVITY)
+                    elementsOfType<Connection>(modeler!, ElementType.ACTIVITY)
                         .length,
             )
             .toBe(2);
         const activity = elementsOfType<Connection>(
             modeler,
-            ElementTypes.ACTIVITY,
+            ElementType.ACTIVITY,
         ).find((candidate) => candidate.target === target)!;
         expect(activity.source).toBe(actor);
         expect(activity.target).toBe(target);
@@ -193,7 +193,7 @@ describe("context-pad DOM interactions", () => {
         );
         const replacement = elementsOfType<Shape>(
             modeler,
-            `${ElementTypes.WORKOBJECT}${TEST_ICON_NAMES.folder}`,
+            `${ElementType.WORK_OBJECT}${TEST_ICON_NAMES.folder}`,
         )[0];
         expect(replacement).toBeDefined();
         modeler.commandStack.undo();
