@@ -1007,6 +1007,41 @@ describe("prepareStoryDocument elements and connections", () => {
         );
     });
 
+    it("keeps the members of a group whose own parent names a missing element", () => {
+        const prepared = prepare(
+            storyDocument([
+                group("shape_head", { parent: "shape_deleted" }),
+                group("shape_acct", { parent: "shape_head" }),
+                actor("shape_clerk", { parent: "shape_head" }),
+            ]),
+        );
+
+        expect(
+            prepared.elements.map(({ id, groupId, record }) => ({
+                id,
+                groupId,
+                record,
+            })),
+        ).toEqual([
+            {
+                id: "shape_head",
+                groupId: undefined,
+                record: group("shape_head"),
+            },
+            {
+                id: "shape_acct",
+                groupId: "shape_head",
+                record: group("shape_acct", { parent: "shape_head" }),
+            },
+            {
+                id: "shape_clerk",
+                groupId: "shape_head",
+                record: actor("shape_clerk", { parent: "shape_head" }),
+            },
+        ]);
+        expect(prepared.removedConnections).toEqual([]);
+    });
+
     it("nests a member listed before its group and strips children", () => {
         const prepared = prepare(
             storyDocument([

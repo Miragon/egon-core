@@ -1,5 +1,6 @@
 import type { ElementRecord } from "./elementRecord";
 import { isGroup } from "./elementPredicates";
+import { resolveElementReferences } from "./elementReferences";
 
 /** An element that is not a connection, ready to draw. */
 export interface PreparedElement {
@@ -16,16 +17,12 @@ export interface PreparedElement {
 }
 
 /**
- * Puts the elements in draw order and nests each in the group its `parent`
- * names. The groups come first, each after the group it lies in, so a nested
- * group keeps its membership even when the story document lists it first.
- * The other elements follow in document order.
- *
- * A group goes out once it has no `parent`, an empty one counting as none,
- * or once the group its `parent` names has gone out. When a round lets none
- * go out, every remaining group goes to the root: its `parent` names no
- * element, names one that is no group, or the groups lie in each other. An element that is no group lies in its
- * `parent` only when that names a group, one at the root included.
+ * Puts the elements in draw order and nests each in the group it lies in, as
+ * `resolveElementReferences` decides it (ADR DOC-2). The groups come first,
+ * round by round, each round in document order: the groups at the root, then
+ * the groups that lie in one of those, and so on. So a nested group comes
+ * after its group even when the story document lists it first. The other
+ * elements follow in document order.
  *
  * Every returned record is a copy without `children` (ADR DOC-2), and keeps
  * `parent` only where it nests the element; the given elements stay as they
@@ -34,47 +31,41 @@ export interface PreparedElement {
 export function nestInGroups(
     elements: readonly PreparedElement[],
 ): PreparedElement[] {
-    const groups = elements.filter((element) => isGroup(element));
-    const groupIds = new Set(groups.map((group) => group.id));
+    const references = resolveElementReferences(
+        elements.map((element) => element.record),
+    );
     const drawnGroupIds = new Set<string>();
     const drawn: PreparedElement[] = [];
 
-    // Ends at the latest when a round lets no group go out, which an empty
-    // round is too.
-    let waiting = groups;
-    for (;;) {
-        const stillWaiting: PreparedElement[] = [];
-        for (const group of waiting) {
-            const parent = parentOf(group);
-            if (!parent || drawnGroupIds.has(parent)) {
-                drawn.push(nestedIn(group, parent));
+    // Ends, because the group an element lies in is always one of these
+    // groups, and no group lies in itself, however far out.
+    // `groupOf` walks the groups out to the root, so each group asks once
+    // rather than once per round, or a deep nesting would take cubic time.
+    let waiting = elements
+        .filter((element) => isGroup(element))
+        .map((group) => ({ group, groupId: references.groupOf(group.id) }));
+    while (waiting.length > 0) {
+        const stillWaiting: typeof waiting = [];
+        for (const entry of waiting) {
+            const { group, groupId } = entry;
+            if (groupId === undefined || drawnGroupIds.has(groupId)) {
+                drawn.push(nestedIn(group, groupId));
                 drawnGroupIds.add(group.id);
             } else {
-                stillWaiting.push(group);
+                stillWaiting.push(entry);
             }
-        }
-        if (stillWaiting.length === waiting.length) {
-            drawn.push(...stillWaiting.map((group) => nestedIn(group)));
-            break;
         }
         waiting = stillWaiting;
     }
 
     for (const element of elements) {
-        if (groupIds.has(element.id)) continue;
-        const parent = parentOf(element);
-        drawn.push(
-            nestedIn(element, parent && groupIds.has(parent) ? parent : ""),
-        );
+        if (isGroup(element)) continue;
+        drawn.push(nestedIn(element, references.groupOf(element.id)));
     }
     return drawn;
 }
 
-function parentOf(element: PreparedElement): string | undefined {
-    return element.record.parent;
-}
-
-/** `groupId` empty or left out: the element lies at the root. */
+/** `groupId` left out: the element lies at the root. */
 function nestedIn(element: PreparedElement, groupId?: string): PreparedElement {
     const { id, type, x, y, width, height } = element;
     const record = {

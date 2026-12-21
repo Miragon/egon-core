@@ -435,6 +435,51 @@ describe("render-free round trip (browser)", () => {
             ).toBe("shape_inner_group");
         });
 
+        it("keeps the members of a group whose own parent names a missing element across open → save", async () => {
+            diagram = await createTestDiagram();
+            const { iconSet, domainStory } = storyWithGroupMembership();
+            const businessObjects = [
+                {
+                    id: "shape_head",
+                    type: ElementTypes.GROUP,
+                    name: "head office",
+                    x: 50,
+                    y: 50,
+                    width: 500,
+                    height: 400,
+                    parent: "shape_deleted",
+                },
+                {
+                    id: "shape_acct",
+                    type: ElementTypes.GROUP,
+                    name: "accounting",
+                    x: 100,
+                    y: 100,
+                    width: 300,
+                    height: 200,
+                    parent: "shape_head",
+                },
+                {
+                    id: "shape_clerk",
+                    type: `${ElementTypes.ACTOR}Person`,
+                    name: "Clerk",
+                    x: 400,
+                    y: 350,
+                    parent: "shape_head",
+                },
+            ];
+
+            diagram.client.import({
+                iconSet,
+                domainStory: { ...domainStory, businessObjects },
+            } as DomainStoryDocument);
+            const saved = diagram.client.export();
+
+            expect(exported(saved, "shape_head")).not.toHaveProperty("parent");
+            expect(exported(saved, "shape_acct").parent).toBe("shape_head");
+            expect(exported(saved, "shape_clerk").parent).toBe("shape_head");
+        });
+
         it("clears an imported child's exported parent when moved to the root and restores it on undo", async () => {
             diagram = await createTestDiagram();
             const services = servicesOf(diagram);
