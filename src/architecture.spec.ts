@@ -662,7 +662,7 @@ const LONG_FILE_RATCHET: FrozenSites = {
     "src/modeler/infrastructure/renderer/DomainStoryRenderer.ts": 789,
     "src/modeler/service/EgonClient.ts": 469,
     "src/story/domain/egnParser.ts": 546,
-    "src/story/domain/storyDocumentMerge.ts": 522,
+    "src/story/domain/storyDocumentMerge.ts": 519,
 };
 
 /**

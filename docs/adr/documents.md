@@ -18,10 +18,15 @@ including visual exports.
   it missing ([DOC-2](#doc-2)); 2026-12-11 the parser moved into the domain
   as `egnParser`, named after the format as the glossary names it, because
   it imports only domain files and the per-file mutation gate then holds it
-  ([TST-4](testing.md#tst-4))
+  ([TST-4](testing.md#tst-4)); 2026-12-21 a connection is never a member,
+  and a `parent` its record was read with is written back as it stands,
+  because the export already kept it, egon.io reads and writes it the same
+  way, and the text merge had read it as a reference that the import never
+  resolves ([DOC-7](#doc-7))
 - Enforced by: `FormatCompatibilityMatrix.browser.spec.ts`,
-  `egnParser.spec.ts` (domain), `RenderFreeRoundTrip.browser.spec.ts`,
-  `DomainStoryExportService.spec.ts`
+  `egnParser.spec.ts` and `elementReferences.spec.ts` (domain),
+  `RenderFreeRoundTrip.browser.spec.ts`,
+  `DomainStoryExportService.spec.ts`, `TextMerge.browser.spec.ts`
 
 **Context.** Upstream Egon.io changed its export format several times:
 
@@ -60,6 +65,10 @@ A written file follows these element-level rules:
 - **Group membership is `parent`.** A member carries the id of its group in
   `parent`. An element at the root has no `parent`. `children` is never
   written, because diagram-js owns that inverse collection.
+- **A connection is never a member.** A `parent` its record was read with is
+  written back as it stands, like an unknown field ([DOC-4](#doc-4)), and
+  names nothing the core resolves, so it may name a group that is gone. It
+  keeps the canonical position of a known field ([DOC-5](#doc-5)).
 - **"No number" is `null`.** The editor writes `"number": null` for an
   activity that does not start at an actor. It never writes `0`. A record
   read without a `number` field keeps it missing ([DOC-2](#doc-2)).
@@ -723,8 +732,18 @@ new id must not start with an existing short id.
   the domain module that prepares a story document for the import, instead
   of restating part of its order: it had skipped the repairs before the
   geometry check, so it accepted an annotation whose legacy height the
-  import rejects
-- Enforced by: `storyDocumentMerge.spec.ts` (domain),
+  import rejects; 2026-12-21 a reference of a merged element must resolve
+  as on a side that holds the element as merged, instead of every
+  `source`, `target` and `parent` having to name a present element, and a
+  connection's `parent` is no reference ([DOC-1](#doc-1)): the merge had
+  conflicted on a text the client's own export wrote, whose activity names
+  a missing group in `parent`, against M1, and on a reference every side
+  left unresolved, and it had accepted an end that only the merge
+  resolved, whose connection the import then kept and rejected for its
+  geometry. The merge asks `story/domain/elementReferences.ts`, as the
+  import does ([DOC-2](#doc-2)), instead of restating its rules
+- Enforced by: `storyDocumentMerge.spec.ts` and
+  `elementReferences.spec.ts` (domain),
   `storyDocumentPreparation.spec.ts` (domain),
   `storyDocumentTextReader.spec.ts`, `mergeDomainStoryText.spec.ts` with the
   contract's merge cases (M1–M5) over the reviewed texts in
@@ -739,14 +758,19 @@ changes to different elements are all kept in a text the modeler imports
 throw a `MergeConflictError` (M3), a text that does not parse throws one too
 (M4), and the result is deterministic (M5). Which conflicts are specific to
 a notation the contract leaves to it. A story document references elements
-by id from other elements (`source`, `target`, `parent`), and an import
-repairs a reference that leads nowhere by dropping the connection or moving
-the member to the background ([DOC-2](#doc-2)).
+by id from other elements: a connection by its `source` and `target`, every
+other element by its `parent`. A connection's `parent` is no reference
+([DOC-1](#doc-1)). An import repairs a reference that does not resolve by
+dropping the connection or moving the member to the background
+([DOC-2](#doc-2)).
 
 **Decision.**
 
 - **Every merged story document imports in a fresh client without an import
-  repair that loses data.** A rule that would produce one is a conflict.
+  repair that loses data, other than one a side's own text already needs
+  for an element that side holds as merged.** A rule that would produce
+  another is a conflict. A text a client exports needs no such repair, so
+  a merge of such texts needs none at all.
 - **Elements by id, each element as one value.** Two different changes to
   one element, in any fields, are a conflict, for example a move on one side
   and a new label on the other; so is a change on one side against its
@@ -756,15 +780,27 @@ the member to the background ([DOC-2](#doc-2)).
 - **A connection whose end the other side removed is a conflict.** An
   activity or annotation link that one side adds or changes while the other
   side removes its source or target names the connection and the removed
-  element. The same holds for every reference: a member that one side adds
-  to, or keeps in, a group that the other side removed names the member and
-  the group.
+  element. The same holds for every reference: each reference of a merged
+  element resolves in the merged document as on a side that holds that
+  element exactly as merged, or the merge names the element and the id it
+  references. So a member that one side adds to, or changes in, a group
+  that the other side removed names the member and the group, while a
+  member that the removing side's own text still places in the removed
+  group keeps that side's place (M1), as egon.io writes it. An end that
+  only the merge resolves conflicts too, because the import would keep a
+  connection neither side's import kept. A reference to an element that
+  conflicts itself is named by that element. Whether a reference resolves
+  is asked of `resolveElementReferences` in
+  `story/domain/elementReferences.ts`, which states the import's rules
+  ([DOC-2](#doc-2)).
 - **Group membership is a field of the member**, so the rule for elements
   applies. Removing a group moves its members ([EDT-6](editor-features.md#edt-6)),
   so a removal of a group conflicts with every change the other side made
   to one of its members, and a member that side left alone keeps the
   removing side's place. Two groups that each side put into the other form
-  a cycle the import would break; the merge names both.
+  a cycle the import would break; the merge names both. A cycle that the
+  two sides close through a group neither changed names that group too, so
+  there an element neither side changed conflicts.
 - **Sequence numbers are never renumbered.** When both sides add numbered
   activities that end up with the same sequence number, the merge keeps both
   exactly as each side wrote them. Sequence numbers the editor changed on
@@ -842,6 +878,13 @@ the member to the background ([DOC-2](#doc-2)).
   places new icons as the helper does, but compares only the order of the
   icons a side shares with the base.
 - **Put new icons last:** this ignores where the side placed them.
+- **Let a reference stay unresolved only where a side holding the element
+  already left it so:** this misses an end that only the merge resolves.
+  The import then keeps that connection and checks the geometry its side
+  never drew, so it can reject the merged text.
+- **Import the merged text and conflict when that throws:** a parse error
+  names no element, and a conflict without ids means a text that does not
+  parse (M4).
 - **Merge legacy-shaped texts by converting them first:** a merge would then
   rewrite a text that neither side changed in that way, and the contract
   passes only the client's own export.
@@ -851,9 +894,11 @@ the member to the background ([DOC-2](#doc-2)).
 - A host gets a merged text whenever the two sides touched different
   elements, metadata values or icons, and a `MergeConflictError` naming what
   to resolve otherwise.
-- A merged text never makes the import report a dropped connection, so the
-  import that follows a merge returns no warning, and its export returns the
-  merged bytes.
+- A merged text never makes the import drop a connection that the import
+  of a side holding it as merged kept, or keep one it dropped. Every text a
+  client exports resolves each of its references, so the import that
+  follows a merge of such texts returns no warning, and its export returns
+  the merged bytes.
 - Geometry is not reconciled: a connection one side added to an element the
   other side moved keeps the docking points its side drew, as an import
   keeps the geometry a file states ([DOC-2](#doc-2)).

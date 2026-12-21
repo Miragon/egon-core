@@ -83,6 +83,32 @@ describe("a merged story document text in the collaborative client", () => {
         ).toEqual({ name: "", actors: {}, workObjects: {} });
     });
 
+    it("M1: keeps the client's own text whose activity names a missing group in parent", async () => {
+        const exportedWithTitle = async (title: string): Promise<string> => {
+            const story = JSON.parse(MERGE_BASE) as {
+                domainStory: {
+                    title: string;
+                    businessObjects: Record<string, unknown>[];
+                };
+            };
+            story.domainStory.title = title;
+            story.domainStory.businessObjects.find(
+                (record) => record["id"] === "connection_buys",
+            )!["parent"] = "shape_gone";
+            const modeler = mountClient();
+            const { warnings } = await modeler.importText(
+                JSON.stringify(story),
+            );
+            expect(warnings).toEqual([]);
+            return modeler.exportText();
+        };
+        const base = await exportedWithTitle("Before");
+        const draft = await exportedWithTitle("After");
+        expect(base).toContain('"parent": "shape_gone"');
+
+        expect(mergeDomainStoryText(base, base, draft)).toBe(draft);
+    });
+
     it.each(EVERY_FIXTURE_TEXT)(
         "holds %s as a canonical text: it imports without a warning and exports to the same bytes",
         async (_name, text) => {

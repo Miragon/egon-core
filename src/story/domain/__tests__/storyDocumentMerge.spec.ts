@@ -250,6 +250,67 @@ describe("merging story documents (ADR DOC-7)", () => {
         });
     });
 
+    describe("M1 on a reference a side's own text leaves unresolved, as the import reads it", () => {
+        /** The base and a draft that only retitled it, merged as M1 asks. */
+        function expectM1(base: DomainStoryDocument): void {
+            const draft = edited(base, retitle("After"));
+            expect(mergedOf(base, base, draft)).toEqual(inIdOrder(draft));
+            expect(mergedOf(draft, draft, draft)).toEqual(inIdOrder(draft));
+            expect(mergedOf(base, draft, base)).toEqual(inIdOrder(draft));
+        }
+
+        it.each([
+            { what: "a missing element", parent: "shape_gone" },
+            { what: "an empty id", parent: "" },
+            { what: "its own id", parent: "buys" },
+            { what: "a group", parent: "box_office" },
+        ])(
+            "reads the parent of an activity that names $what as no reference",
+            ({ parent }) => {
+                expectM1(
+                    edited(BASE, (story) => {
+                        elementOf(story, "buys").parent = parent;
+                    }),
+                );
+            },
+        );
+
+        it("reads an empty parent of an element that is no connection as the root", () => {
+            expectM1(
+                edited(BASE, (story) => {
+                    elementOf(story, "customer").parent = "";
+                }),
+            );
+        });
+
+        it("keeps an element whose parent every side leaves naming a missing element", () => {
+            expectM1(
+                edited(BASE, (story) => {
+                    elementOf(story, "cashier").parent = "shape_gone";
+                }),
+            );
+        });
+
+        it("keeps a connection whose end every side leaves naming a missing element", () => {
+            expectM1(
+                edited(
+                    BASE,
+                    addElement(activity("pays", "customer", "gone", 3)),
+                ),
+            );
+        });
+
+        it("takes an outside text that removed a group but left its member in it", () => {
+            const removedGroupOnly = edited(BASE, removeElements("box_office"));
+            expect(mergedOf(BASE, removedGroupOnly, BASE)).toEqual(
+                inIdOrder(removedGroupOnly),
+            );
+            expect(mergedOf(BASE, BASE, removedGroupOnly)).toEqual(
+                inIdOrder(removedGroupOnly),
+            );
+        });
+    });
+
     describe("elements: rule 1, one element is merged as a whole", () => {
         it("keeps changes to different elements from both sides", () => {
             expectMerged(
@@ -465,6 +526,57 @@ describe("merging story documents (ADR DOC-7)", () => {
                 ),
             ).toEqual(["box_office", "lobby"]);
         });
+
+        it("conflicts on a group cycle the two sides close through a group neither changed, naming every group on it", () => {
+            const group = (id: string, parent?: string): ElementRecord => ({
+                id,
+                type: "domainStory:group",
+                name: id,
+                x: 0,
+                y: 400,
+                width: 300,
+                height: 200,
+                ...(parent === undefined ? {} : { parent }),
+            });
+            const withFoyer = edited(
+                BASE,
+                addElement(group("lobby")),
+                addElement(group("foyer", "lobby")),
+            );
+            expect(
+                conflictsOf(
+                    withFoyer,
+                    edited(withFoyer, (story) => {
+                        elementOf(story, "lobby").parent = "box_office";
+                    }),
+                    edited(withFoyer, (story) => {
+                        elementOf(story, "box_office").parent = "foyer";
+                    }),
+                ),
+            ).toEqual(["box_office", "foyer", "lobby"]);
+        });
+
+        it("conflicts on a member changed on one side whose group the other side removed without moving it, naming the member and the group", () => {
+            expectConflict(
+                edited(BASE, removeElements("box_office")),
+                edited(BASE, relabelCashier),
+                ["box_office", "cashier"],
+            );
+        });
+
+        it("keeps a member added to a group that conflicts, naming only the group", () => {
+            expectConflict(
+                edited(BASE, removeBoxOffice),
+                edited(
+                    BASE,
+                    (story) => {
+                        elementOf(story, "box_office").name = "Foyer";
+                    },
+                    addElement({ ...popcorn, parent: "box_office" }),
+                ),
+                ["box_office"],
+            );
+        });
     });
 
     describe("connections: rule 2, an end the other side removed", () => {
@@ -514,6 +626,35 @@ describe("merging story documents (ADR DOC-7)", () => {
                     removeElements("note", "annotation_link_1"),
                 ),
             );
+        });
+    });
+
+    describe("connections: rule 2, an end the merge resolves", () => {
+        it("conflicts on a connection whose missing end the other side adds, naming both", () => {
+            const pays = {
+                ...activity("pays", "customer", "popcorn", 3),
+                waypoints: [],
+            };
+            expectConflict(
+                edited(BASE, addElement(popcorn)),
+                edited(BASE, addElement(pays)),
+                ["pays", "popcorn"],
+            );
+        });
+
+        it("conflicts on a connection relabeled on one side whose missing end the other side adds, naming both", () => {
+            const withPays = edited(
+                BASE,
+                addElement(activity("pays", "customer", "popcorn", 3)),
+            );
+            const merge = mergeStoryDocuments(
+                withPays,
+                edited(withPays, addElement(popcorn)),
+                edited(withPays, (story) => {
+                    elementOf(story, "pays").name = "orders";
+                }),
+            );
+            expect(merge.conflictingIds).toEqual(["pays", "popcorn"]);
         });
     });
 

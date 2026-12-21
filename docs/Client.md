@@ -876,8 +876,9 @@ mergeDomainStoryText(lastSyncedText, externalText, draftText): string
 A host whose shared text changes under the user's unsaved edits passes the
 text both sides started from, the outside text and the client's
 `exportText()`, and imports the merged text it gets back
-([ADR DOC-7](adr/documents.md#doc-7)). The merged text is canonical, so its
-import resolves without warnings and the export returns it byte for byte.
+([ADR DOC-7](adr/documents.md#doc-7)). The merged text is canonical. When
+the texts are ones a client exported, its import resolves without warnings
+and the export returns it byte for byte.
 An unchanged side keeps the other side's text byte for byte, and the same
 three texts always give the same result.
 
@@ -887,10 +888,16 @@ code-point order:
 
 - two different changes to one element, in any fields, or a change on one
   side against its removal on the other: the element id;
-- a connection that one side adds or changes while the other removes its
-  source or target, and a member that one side adds to or keeps in a group
-  the other removed: both ids; two groups that each side put into the other:
-  both ids;
+- a reference that resolves in the merged text otherwise than on a side
+  that holds the element as merged: the element and the id it references.
+  This is a connection that one side adds or changes while the other
+  removes its source or target, a member that one side adds to or changes
+  in a group the other removed, and a connection whose missing end the
+  other side adds. A member that the removing side's own text still places
+  in the removed group keeps that place. Two groups that each side put
+  into the other name both ids, and a cycle closed through a group neither
+  side changed names that group too. A connection's `parent` is no
+  reference;
 - two different values of `title`, `description`, `version` or a scope
   value: its path, such as `domainStory.title` or
   `domainStory.scope.granularity`;
