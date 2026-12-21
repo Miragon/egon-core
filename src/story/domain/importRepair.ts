@@ -5,13 +5,8 @@ import {
     type ConnectionRecord,
     type ElementRecord,
 } from "./elementRecord";
-import { ElementTypes } from "./elementTypes";
-import {
-    isActivity,
-    isActor,
-    isAnnotation,
-    isWorkObject,
-} from "./elementPredicates";
+import { composeType, ElementTypes, iconNameOf } from "./elementTypes";
+import { isActivity, isActor, isAnnotation } from "./elementPredicates";
 import { resolveElementReferences } from "./elementReferences";
 import { ActivitySequence, type SequencedActivity } from "./activitySequence";
 import { BPMN_PROPERTIES } from "./unknownFields";
@@ -81,9 +76,11 @@ export function renameLegacyWorkObjectTypes(
 ): ElementRecord[] {
     for (const element of elements) {
         if (element.type === ElementTypes.WORKOBJECT) {
-            element.type = `${ElementTypes.WORKOBJECT}Document`;
-        } else if (element.type === ElementTypes.WORKOBJECT + "Bubble") {
-            element.type = `${ElementTypes.WORKOBJECT}Conversation`;
+            element.type = composeType(ElementTypes.WORKOBJECT, "Document");
+        } else if (
+            element.type === composeType(ElementTypes.WORKOBJECT, "Bubble")
+        ) {
+            element.type = composeType(ElementTypes.WORKOBJECT, "Conversation");
         }
     }
     return elements;
@@ -100,14 +97,7 @@ export function normalizeIconNameWhitespace(
     availableIconNames: ReadonlySet<string>,
 ): ElementRecord[] {
     for (const element of elements) {
-        if (!isActor(element) && !isWorkObject(element)) {
-            continue;
-        }
-
-        const typePrefix = isActor(element)
-            ? ElementTypes.ACTOR
-            : ElementTypes.WORKOBJECT;
-        const iconName = element.type.slice(typePrefix.length);
+        const iconName = iconNameOf(element.type);
 
         if (availableIconNames.has(iconName)) {
             continue;
@@ -115,7 +105,12 @@ export function normalizeIconNameWhitespace(
 
         const legacyName = iconName.replace(/ /g, "-");
         if (availableIconNames.has(legacyName)) {
-            element.type = `${typePrefix}${legacyName}`;
+            // Only an actor or a work object gets here: any other type has the
+            // icon name "", which the hyphenation leaves as it is.
+            const typePrefix = isActor(element)
+                ? ElementTypes.ACTOR
+                : ElementTypes.WORKOBJECT;
+            element.type = composeType(typePrefix, legacyName);
         }
     }
     return elements;

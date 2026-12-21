@@ -7,7 +7,7 @@ import {
     type ElementReferences,
     type ReferencingRecord,
 } from "./elementReferences";
-import { getIconId } from "./elementTypes";
+import { iconNameOf } from "./elementTypes";
 
 /**
  * The three-way merge of story documents: either the merged document, or
@@ -378,7 +378,7 @@ function checkUsedIcons(
         const palette = mergedIconSet[category];
         // A palette that could not be merged is named under its own path.
         if (palette === undefined) continue;
-        const iconName = getIconId(element.type);
+        const iconName = iconNameOf(element.type);
         if (hasOwnField(asFieldRecord(palette), iconName)) continue;
         const documentsWithoutIcon = documents.filter(
             (document) => !offersIcon(document, category, iconName),

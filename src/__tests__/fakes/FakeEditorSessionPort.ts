@@ -25,7 +25,7 @@ import {
 import { reopenInput } from "../../modeler/domain/model/InteractionInput";
 import { Dictionary } from "../../story/domain/dictionary";
 import { compareElementIds } from "../../story/domain/elementId";
-import { ElementTypes, getIconId } from "../../story/domain/elementTypes";
+import { ElementTypes, iconNameOf } from "../../story/domain/elementTypes";
 import type {
     IconSet,
     IconSetExportConfiguration,
@@ -574,7 +574,7 @@ function usedIconsOf(records: readonly StoryRecord[]): UsedIconList {
         records
             .map(({ type }) => String(type))
             .filter((type) => type.startsWith(elementType))
-            .map(getIconId);
+            .map(iconNameOf);
     return {
         actors: iconNamesOf(ElementTypes.ACTOR),
         workObjects: iconNamesOf(ElementTypes.WORKOBJECT),

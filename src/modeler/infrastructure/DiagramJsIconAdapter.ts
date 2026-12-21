@@ -6,7 +6,7 @@ import {
     IconDictionaryService,
     IconSetImportExportService,
 } from "../../iconSet/service";
-import { ElementTypes, getIconId } from "../../story/domain/elementTypes";
+import { ElementTypes, refersToIcon } from "../../story/domain/elementTypes";
 import { Dictionary, hasRecordEntry } from "../../story/domain/dictionary";
 import { hostEventDebounceMs } from "../../shared/infrastructure/debounce";
 import type { EditorSessionOwner } from "./EditorSessionOwner";
@@ -222,9 +222,7 @@ export class DiagramJsIconAdapter implements IconPort {
                 return (
                     !element["labelTarget"] &&
                     typeof type === "string" &&
-                    (type.startsWith(ElementTypes.ACTOR) ||
-                        type.startsWith(ElementTypes.WORKOBJECT)) &&
-                    getIconId(type) === name
+                    refersToIcon(type, name)
                 );
             });
 
