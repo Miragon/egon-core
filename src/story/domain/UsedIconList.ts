@@ -1,5 +1,5 @@
 import { isActor, isWorkObject } from "./elementPredicates";
-import { getIconId } from "./elementTypes";
+import { iconNameOf } from "./elementTypes";
 import type { StoryGraph } from "./storyGraph";
 
 export interface UsedIconList {
@@ -16,9 +16,9 @@ export function usedIconsOf(graph: StoryGraph): UsedIconList {
     return {
         actors: graph.elements
             .filter(isActor)
-            .map((element) => getIconId(element.type)),
+            .map((element) => iconNameOf(element.type)),
         workObjects: graph.elements
             .filter(isWorkObject)
-            .map((element) => getIconId(element.type)),
+            .map((element) => iconNameOf(element.type)),
     };
 }

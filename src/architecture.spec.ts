@@ -631,7 +631,6 @@ const ANY_IN_DOMAIN_RATCHET: FrozenSites = {};
 
 const HAND_BUILT_ELEMENT_TYPE_RATCHET: FrozenSites = {
     "src/iconSet/service/IconSetImportExportService.ts": 2,
-    "src/modeler/infrastructure/DiagramJsIconAdapter.ts": 2,
     "src/modeler/infrastructure/context-pad/DomainStoryContextPadProvider.ts": 3,
     "src/modeler/infrastructure/labeling/DomainStoryLabelEditingPreview.ts": 3,
     "src/modeler/infrastructure/labeling/DomainStoryLabelEditingProvider.ts": 4,
@@ -1545,7 +1544,7 @@ describe("architecture", () => {
 
         it.each([
             "type === ElementTypes.ACTOR",
-            "getIconId(element.type)",
+            "iconNameOf(element.type)",
             "isActor(element)",
             "this.is(element)",
             "export function is(element: Element, type: string)",

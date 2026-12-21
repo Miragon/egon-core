@@ -2,6 +2,7 @@ import { DomainStory, ImportedScope, UNKNOWN_EGN_VERSION } from "./domainStory";
 import { ElementRecord } from "./elementRecord";
 import { IconSetExportConfiguration } from "./iconSet";
 import { isConnectionElement } from "./elementPredicates";
+import { elementTypeOf } from "./elementTypes";
 import {
     copyImportedElementRecord,
     copyWaypointRecord,
@@ -343,7 +344,7 @@ function validateElements(elements: readonly unknown[]): ElementRecord[] {
             );
         }
         const edge = isConnectionElement({ type });
-        if (!edge && !isSupportedShapeType(type)) {
+        if (elementTypeOf(type) === undefined) {
             throw new Error(
                 `${elementPath}.type: unsupported element family ${JSON.stringify(type)}`,
             );
@@ -406,15 +407,6 @@ export function validateRetainedGeometry(
             positiveOptionalNumber(record, "height", path);
         }
     }
-}
-
-function isSupportedShapeType(type: string): boolean {
-    return [
-        "domainStory:actor",
-        "domainStory:workObject",
-        "domainStory:group",
-        "domainStory:textAnnotation",
-    ].some((prefix) => type.startsWith(prefix));
 }
 
 function validateOptionalRenderingFields(

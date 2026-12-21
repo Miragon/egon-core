@@ -17,7 +17,7 @@ import {
     Box,
     numberBoxDefinitions,
 } from "../../../shared/infrastructure/numbering";
-import { getIconId } from "../../../story/domain/elementTypes";
+import { iconNameOf } from "../../../story/domain/elementTypes";
 import { shownSequenceNumber } from "../../../story/domain/activitySequence";
 import {
     isActivity,
@@ -340,7 +340,7 @@ export class DomainStoryRenderer extends BaseRenderer {
         dimensions: Record<string, number>,
     ): SVGElement {
         const icon = this.iconDictionaryService.getIconSource(
-            getIconId(element["type"]),
+            iconNameOf(element["type"]),
         );
         const pickedColor = this.colorOf(element);
         const safeMarkup = this.iconSanitizer.prepareForRendering(
