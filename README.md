@@ -170,8 +170,9 @@ repository, installs only the archive plus pinned Vite/TypeScript tooling,
 type-checks that consumer under Bundler and NodeNext resolution, builds it,
 validates packaged CSS asset references, and serves the production build for
 Playwright. GitHub's **Release archive** workflow performs the same check
-against a selected commit's downloaded source archive. Published releases upload only after validation; manual runs validate
-by default and can recover an upload for an existing matching version release.
+against a selected commit's downloaded source archive. Published releases
+upload only after validation; manual runs validate by default and can recover
+an upload for an existing matching version release.
 
 ## Architecture
 

@@ -26,8 +26,8 @@ import * as Icons from "egon-core/icons";
 // cannot resolve turns every export behind it into TypeScript's error type,
 // silently when the host skips library checks. That type passes the usual
 // `0 extends 1 & T` any-test, but like any it is assignable to `symbol`,
-// which no egon-core export is, so the check below names each degraded
-// export in a TS2344 error.
+// which no egon-core export is, so the check below fails with TS2344 when
+// any export of an entry degrades.
 type Degraded<M> = {
     [K in keyof M]: [M[K]] extends [symbol] ? K : never;
 }[keyof M];
