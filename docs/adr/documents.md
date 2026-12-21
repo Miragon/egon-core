@@ -173,7 +173,11 @@ A written file follows these element-level rules:
   instead of after them; 2026-12-21 the prune of connections asks
   `elementReferences.ts` too, with the same result, so that the module is
   the one statement of when an end resolves, and architecture rule Y keeps
-  it that way
+  it that way; 2026-12-21 `elementReferences.ts` resolves the references of
+  a story document in time linear in the number of its elements, because it
+  had walked the groups around an element anew for every question, and a
+  file whose groups nest 20,000 deep then blocked the import for 23 s and
+  the text merge for 86 s
 - Enforced by: rule S in `src/architecture.spec.ts` (only
   `storyDocumentPreparation.ts` imports `egnParser`, `importRepair` and
   `groupNesting`), rule Y (in `story/domain`, only `elementReferences.ts`
@@ -237,7 +241,9 @@ save.
       a cycle when the element itself lies on it: a member of a group on a
       cycle, or of a group whose own `parent` does not resolve, stays a
       member, and an empty `parent` is the root. `resolveElementReferences`
-      in `story/domain/elementReferences.ts` states these rules once
+      in `story/domain/elementReferences.ts` states these rules once and
+      resolves a story document in time linear in the number of its
+      elements, however deep its groups nest
     - strip `$type`, `$descriptor`, `di` and `children`
     - read a `null` title or description as an empty one, a `null` scope as
       no scope, and a `null` scope value as no value
