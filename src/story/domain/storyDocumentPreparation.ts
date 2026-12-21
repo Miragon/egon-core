@@ -5,7 +5,7 @@ import {
 } from "./elementRecord";
 import type { StoryMetadata } from "./domainStory";
 import { parseEgn, validateRetainedGeometry } from "./egnParser";
-import { isAnnotation, isGroup } from "./elementPredicates";
+import { defaultSizeOf } from "./elementSize";
 import { nestInGroups, type PreparedElement } from "./groupNesting";
 import type { IconSetExportConfiguration } from "./iconSet";
 import {
@@ -154,11 +154,7 @@ export function assertImportable(documentAsRead: unknown): void {
 function preparedElement(
     record: Exclude<ElementRecord, ConnectionRecord>,
 ): PreparedElement {
-    const defaultSize = isGroup(record)
-        ? { width: 300, height: 200 }
-        : isAnnotation(record)
-          ? { width: 100, height: 30 }
-          : { width: 75, height: 75 };
+    const defaultSize = defaultSizeOf(record.type);
     return {
         record,
         id: record.id,

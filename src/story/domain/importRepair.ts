@@ -5,7 +5,12 @@ import {
     type ConnectionRecord,
     type ElementRecord,
 } from "./elementRecord";
-import { composeType, ElementType, iconNameOf } from "./elementTypes";
+import {
+    composeType,
+    elementTypeOf,
+    ElementType,
+    iconNameOf,
+} from "./elementTypes";
 import { isActivity, isActor, isAnnotation } from "./elementPredicates";
 import { resolveElementReferences } from "./elementReferences";
 import { ActivitySequence, type SequencedActivity } from "./activitySequence";
@@ -75,11 +80,13 @@ export function renameLegacyWorkObjectTypes(
     elements: ElementRecord[],
 ): ElementRecord[] {
     for (const element of elements) {
-        if (element.type === ElementType.WORK_OBJECT) {
+        if (elementTypeOf(element.type) !== ElementType.WORK_OBJECT) {
+            continue;
+        }
+        const iconName = iconNameOf(element.type);
+        if (iconName === "") {
             element.type = composeType(ElementType.WORK_OBJECT, "Document");
-        } else if (
-            element.type === composeType(ElementType.WORK_OBJECT, "Bubble")
-        ) {
+        } else if (iconName === "Bubble") {
             element.type = composeType(ElementType.WORK_OBJECT, "Conversation");
         }
     }

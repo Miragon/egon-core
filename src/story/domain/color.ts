@@ -8,7 +8,7 @@ import {
     rgbaToHex,
     toRgbaHex,
 } from "../../shared/domain/colorConverter";
-import { ElementType } from "./elementTypes";
+import { elementTypeOf, ElementType } from "./elementTypes";
 
 export const DEFAULT_COLOR = "#000000";
 
@@ -32,7 +32,7 @@ export function isDefaultColor(color?: string | null): boolean {
 
 /** Annotation recoloring includes every annotation link that reaches it. */
 export function colorIncludesIncomingConnection(type: string): boolean {
-    return type === ElementType.ANNOTATION;
+    return elementTypeOf(type) === ElementType.ANNOTATION;
 }
 
 /** One element a recolor reaches, with the colors it shows now. */

@@ -1,7 +1,7 @@
 import ElementFactory from "diagram-js/lib/core/ElementFactory";
 import { DomainStoryIdFactory } from "../id-factory/DomainStoryIdFactory";
 import { Connection, Label, Root, Shape } from "diagram-js/lib/model/Types";
-import { ElementType } from "../../../story/domain/elementTypes";
+import { defaultSizeOf } from "../../../story/domain/elementSize";
 import { assign } from "min-dash";
 
 type ElementFactoryType = "shape" | "label" | "connection" | "root";
@@ -74,30 +74,11 @@ export class DomainStoryElementFactory extends ElementFactory<
             const alreadyHasSize = attrs.height || attrs.width;
 
             if (!alreadyHasSize) {
-                assign(attrs, this.getShapeSize(attrs["type"]));
+                assign(attrs, defaultSizeOf(attrs["type"]));
             }
-        }
-
-        if (!("$instanceOf" in attrs.businessObject)) {
-            // For ModelUtil#is type checks.
-            Object.defineProperty(attrs.businessObject, "$instanceOf", {
-                value: function (type: string) {
-                    return this.type === type;
-                },
-            });
         }
 
         // @ts-expect-error TypeScript does not understand that all four types are possible
         return super.create(type, attrs);
-    }
-
-    private getShapeSize(elementType: string) {
-        const shapes: { [index: string]: { width: number; height: number } } = {
-            __default: { width: 75, height: 75 },
-            [ElementType.ANNOTATION]: { width: 100, height: 30 },
-            [ElementType.GROUP]: { width: 300, height: 200 },
-        };
-
-        return shapes[elementType] || shapes["__default"];
     }
 }

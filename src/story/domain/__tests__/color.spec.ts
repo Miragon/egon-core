@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
     DEFAULT_COLOR,
+    colorIncludesIncomingConnection,
     colorToStore,
     decideRecoloring,
     isDefaultColor,
@@ -103,6 +104,31 @@ describe("colorToStore", () => {
         expect(colorToStore("#12345680", "rgba(1, 2, 3, .5)")).toBe(
             "#01020380",
         );
+    });
+});
+
+describe("colorIncludesIncomingConnection", () => {
+    it("recolors an annotation with its annotation links", () => {
+        expect(colorIncludesIncomingConnection(ElementType.ANNOTATION)).toBe(
+            true,
+        );
+    });
+
+    it("an annotation whose element type carries a suffix is recolored with its annotation links", () => {
+        expect(
+            colorIncludesIncomingConnection("domainStory:textAnnotationNote"),
+        ).toBe(true);
+    });
+
+    it.each([
+        "domainStory:actorPerson",
+        "domainStory:workObjectDocument",
+        "domainStory:group",
+        "domainStory:activity",
+        "domainStory:connection",
+        "textAnnotation",
+    ])("recolors %s without the connections that reach it", (type) => {
+        expect(colorIncludesIncomingConnection(type)).toBe(false);
     });
 });
 
