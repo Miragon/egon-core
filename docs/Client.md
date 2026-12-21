@@ -222,6 +222,12 @@ its focus and its keys stay:
   `diagram.destroy`, so per-document state it resets on `diagram.destroy` must
   also be reset on `diagram.clear`. The module is still constructed for each
   rehearsal and [visual export](#static-image-export), and destroyed with it.
+- A `diagram.clear` listener of an extension module returns nothing and does
+  not call `stopPropagation()`. Either stops the clear, so the previous story
+  would stay under the imported one: the import throws instead, with an error
+  that says an extension module stopped `diagram.clear`. The previous story
+  stays shown, as after a drawing that fails in the shown canvas (below): in
+  a new canvas when the module stops the clear of the redraw too.
 
 In these rare cases the canvas element is still replaced and the extension
 modules of the shown story see `diagram.destroy`. A host's reference to the
