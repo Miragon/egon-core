@@ -2,7 +2,7 @@ import { every, reduce } from "min-dash";
 import { Connection, Element, Shape } from "diagram-js/lib/model/Types";
 import EventBus from "diagram-js/lib/core/EventBus";
 import RuleProvider from "diagram-js/lib/features/rules/RuleProvider";
-import { isConnection } from "../../../story/domain/elementPredicates";
+import { isAnnotationLink } from "../../../story/domain/elementPredicates";
 import {
     clampGroupBounds,
     judgeConnection,
@@ -22,9 +22,14 @@ import { getBusinessObject } from "../../../shared/infrastructure/util";
 
 const HIGH_PRIORITY = 1500;
 
-/** The domain `isConnection` returns a boolean; this adds the type guard. */
-function isConnectionShape(element: Element): element is Connection {
-    return isConnection(element);
+/**
+ * Under `elements.create`, which only a paste reaches with connections, an
+ * annotation link is judged by its ends and an activity by where it lands, as
+ * a shape is (ADR ARC-3): judging an activity whose ends the grammar denies by
+ * them would silently refuse the whole paste.
+ */
+function judgedByItsEnds(element: Element): element is Connection {
+    return isAnnotationLink(element);
 }
 
 /**
@@ -47,7 +52,7 @@ export class DomainStoryRules extends RuleProvider {
             // A deferral counts as denied here but stays a deferral in
             // `elements.move`; that long-standing asymmetry is kept on purpose.
             const everyElementAllowed = every(elements, (element: Element) => {
-                if (isConnectionShape(element)) {
+                if (judgedByItsEnds(element)) {
                     if (!element.source || !element.target) {
                         return false;
                     }

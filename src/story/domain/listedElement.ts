@@ -2,7 +2,7 @@ import {
     isActivity,
     isActor,
     isAnnotation,
-    isConnection,
+    isAnnotationLink,
     isGroup,
     isWorkObject,
 } from "./elementPredicates";
@@ -59,7 +59,7 @@ export function isListedElement(snapshot: CanvasItemSnapshot): boolean {
         isWorkObject(snapshot) ||
         isActivity(snapshot) ||
         isAnnotation(snapshot) ||
-        isConnection(snapshot) ||
+        isAnnotationLink(snapshot) ||
         isGroup(snapshot)
     );
 }

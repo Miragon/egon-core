@@ -14,6 +14,10 @@ const SECOND_ACTOR = { type: ElementTypes.ACTOR + "Person", id: "actor-2" };
 const WORK_OBJECT = { type: ElementTypes.WORKOBJECT, id: "wo-1" };
 const ANNOTATION = { type: ElementTypes.TEXTANNOTATION, id: "anno-1" };
 const BACKGROUND = { id: "__implicitroot", type: undefined };
+const PASTED_WAYPOINTS = [
+    { x: 0, y: 0 },
+    { x: 100, y: 0 },
+];
 
 function group(bounds: {
     x: number;
@@ -148,6 +152,40 @@ describe("DomainStoryRules", () => {
             expect(
                 fireRule("elements.create", {
                     elements: [{ type: ElementTypes.CONNECTION, id: "conn-1" }],
+                    target: BACKGROUND,
+                }),
+            ).toBe(false);
+        });
+
+        it("judges a pasted activity by where it lands, not by its ends", () => {
+            expect(
+                fireRule("elements.create", {
+                    elements: [
+                        {
+                            type: ElementTypes.ACTIVITY,
+                            id: "activity-1",
+                            source: ACTOR,
+                            target: SECOND_ACTOR,
+                            waypoints: PASTED_WAYPOINTS,
+                        },
+                    ],
+                    target: BACKGROUND,
+                }),
+            ).toBe(true);
+        });
+
+        it("judges a pasted annotation link by its ends", () => {
+            expect(
+                fireRule("elements.create", {
+                    elements: [
+                        {
+                            type: ElementTypes.CONNECTION,
+                            id: "link-1",
+                            source: ANNOTATION,
+                            target: ACTOR,
+                            waypoints: PASTED_WAYPOINTS,
+                        },
+                    ],
                     target: BACKGROUND,
                 }),
             ).toBe(false);

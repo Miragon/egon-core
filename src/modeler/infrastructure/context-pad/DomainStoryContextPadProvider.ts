@@ -25,7 +25,7 @@ import {
     isActivity,
     isActor,
     isAnnotation,
-    isConnection,
+    isAnnotationLink,
     isGroup,
     isWorkObject,
 } from "../../../story/domain/elementPredicates";
@@ -175,7 +175,7 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
         } else if (isAnnotation(element)) {
             this.addDelete(entries, [element]);
             this.addColorChange(entries);
-        } else if (isConnection(element)) {
+        } else if (isAnnotationLink(element)) {
             this.addDelete(entries, [element]);
         }
 

@@ -4,8 +4,9 @@ import {
     isActivity,
     isActor,
     isAnnotation,
+    isAnnotationLink,
     isBackground,
-    isConnection,
+    isConnectionElement,
     isDomainStoryElement,
     isGroup,
     isWorkObject,
@@ -47,9 +48,19 @@ const TYPE_PREDICATES: ReadonlyArray<{
         matches: [ElementTypes.ACTIVITY, SUFFIXED_ACTIVITY],
     },
     {
-        name: "isConnection",
-        predicate: isConnection,
+        name: "isAnnotationLink",
+        predicate: isAnnotationLink,
         matches: [ElementTypes.CONNECTION, SUFFIXED_CONNECTION],
+    },
+    {
+        name: "isConnectionElement",
+        predicate: isConnectionElement,
+        matches: [
+            ElementTypes.ACTIVITY,
+            SUFFIXED_ACTIVITY,
+            ElementTypes.CONNECTION,
+            SUFFIXED_CONNECTION,
+        ],
     },
     {
         name: "isAnnotation",

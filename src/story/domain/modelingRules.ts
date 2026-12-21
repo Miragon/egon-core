@@ -4,7 +4,7 @@ import {
     isActor,
     isAnnotation,
     isBackground,
-    isConnection,
+    isAnnotationLink,
     isGroup,
 } from "./elementPredicates";
 import {
@@ -69,7 +69,7 @@ export function judgeConnection(
     if (isActivity(source) || isActivity(target)) {
         return DENIED;
     }
-    if (isConnection(source) || isConnection(target)) {
+    if (isAnnotationLink(source) || isAnnotationLink(target)) {
         return DENIED;
     }
 
@@ -105,7 +105,7 @@ export function isForbiddenAnnotationEdge(
     }
 
     return (
-        isConnection(connection) &&
+        isAnnotationLink(connection) &&
         (isAnnotation(source) || !isAnnotation(target))
     );
 }

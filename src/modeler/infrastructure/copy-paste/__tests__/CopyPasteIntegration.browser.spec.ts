@@ -219,6 +219,21 @@ describe("copy-paste integration (browser)", () => {
         });
     });
 
+    it("pastes an activity whose ends the grammar denies, as an imported story can hold", () => {
+        modeler = bootWithManualDragging();
+        const actor = addActor(modeler, { point: { x: 150, y: 150 } });
+        const secondActor = addActor(modeler, { point: { x: 400, y: 150 } });
+        const activity = connect(modeler, actor, secondActor)!;
+
+        copyAndPaste(modeler, [actor, secondActor, activity], {
+            x: 300,
+            y: 450,
+        });
+
+        expect(elementsOfType(modeler, ElementTypes.ACTOR)).toHaveLength(4);
+        expect(elementsOfType(modeler, ElementTypes.ACTIVITY)).toHaveLength(2);
+    });
+
     it("undo of a paste removes exactly the pasted elements", () => {
         modeler = bootWithManualDragging();
         const actor = addActor(modeler, { point: { x: 150, y: 150 } });

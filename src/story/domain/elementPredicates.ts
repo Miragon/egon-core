@@ -39,8 +39,13 @@ export function isActivity(element: TypedElement): boolean {
     return element?.type?.startsWith(ElementTypes.ACTIVITY) ?? false;
 }
 
-export function isConnection(element: TypedElement): boolean {
+export function isAnnotationLink(element: TypedElement): boolean {
     return element?.type?.startsWith(ElementTypes.CONNECTION) ?? false;
+}
+
+/** The glossary's connection: an activity or an annotation link. */
+export function isConnectionElement(element: TypedElement): boolean {
+    return isActivity(element) || isAnnotationLink(element);
 }
 
 export function isAnnotation(element: TypedElement): boolean {

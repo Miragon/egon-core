@@ -23,7 +23,7 @@ import {
     isActivity,
     isActor,
     isAnnotation,
-    isConnection,
+    isAnnotationLink,
     isDomainStoryElement,
     isGroup,
     isWorkObject,
@@ -135,8 +135,8 @@ export class DomainStoryRenderer extends BaseRenderer {
     ): SVGElement {
         if (isActivity(connection)) {
             return this.drawActivity(visuals, connection);
-        } else if (isConnection(connection)) {
-            return this.drawDSConnection(visuals, connection);
+        } else if (isAnnotationLink(connection)) {
+            return this.drawAnnotationLink(visuals, connection);
         } else {
             return super.drawConnection(visuals, connection);
         }
@@ -210,7 +210,7 @@ export class DomainStoryRenderer extends BaseRenderer {
         return x;
     }
 
-    drawDSConnection(visuals: SVGElement, element: Connection): SVGElement {
+    drawAnnotationLink(visuals: SVGElement, element: Connection): SVGElement {
         let attrs = "";
         attrs = this.styles.computeStyle(attrs, {
             stroke: this.colorOf(element),
@@ -744,7 +744,7 @@ export class DomainStoryRenderer extends BaseRenderer {
                 align: align,
                 padding: padding ? padding : 0,
                 style: {
-                    fill: "#000000",
+                    fill: DEFAULT_COLOR,
                 },
             },
             element["type"],
