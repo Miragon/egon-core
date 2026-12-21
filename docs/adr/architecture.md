@@ -884,7 +884,10 @@ functions to objects that protect an invariant.
   swap; 2026-12-21 an extension module's `diagram.clear` listener must
   return nothing, because a value skipped `Canvas._clear` after the user
   copied an element and the import drew the next story on top of the
-  previous one ([ARC-10](#arc-10))
+  previous one ([ARC-10](#arc-10)); 2026-12-21 a clear that an extension
+  module stops throws, so the import rejects through the fallbacks instead
+  of drawing the next story on top of the previous one, because the
+  core's own rule against such a listener reaches no host code
 - Enforced by: `InPlaceImport.browser.spec.ts` (through `EgonClient`),
   `CollaborativeKeys.browser.spec.ts`,
   `DiagramJsCollaborativeEngine.browser.spec.ts` and the conformance kit's
@@ -971,6 +974,20 @@ listener with the elements it started on.
   and promoted as [ARC-6](#arc-6) describes. The import is
   still rejected with the failure of applying, the failure of the redraw is
   reported, and session-scoped work is invalidated.
+- A clear that an extension module stops throws. The core's own listeners
+  cannot stop it ([ARC-10](#arc-10)), but one of an extension module that
+  returns a value or calls `stopPropagation()` skips every listener after
+  it: `Canvas._clear`, which leaves the previous story under the imported
+  one, or the per-document reset of another module. Each clear therefore
+  registers one more listener, last and at the lowest priority, and throws
+  an error that names the extension module as the cause when that listener
+  did not run. Applying in place then fails, and the fallbacks above take
+  over: the redraw clears again, and a module that stops that clear too
+  sends the import to the last fallback, whose new session needs no clear.
+  The import rejects either way, and so does every later import while the
+  module stops each clear, the first import into a new client included.
+  Unlike the failures that send an import to the swap below, the host
+  causes this one and can avoid it.
 - An import requested while a diagram-js command is running is not applied
   in place. The rest of the command would go on against the imported
   document, act on elements the clear removed, and leave its step on the
@@ -1033,6 +1050,14 @@ listener with the elements it started on.
   counter on them misses a listener of a command's own start event and
   stays up for good after a listener that returns a value, which the core
   rules out only for its own listeners ([ARC-10](#arc-10)).
+- **Check that the canvas is empty after the clear:** a stop after
+  `Canvas._clear` empties the canvas but skips the reset of every module
+  after the one that stopped, and a stop on a canvas that shows only its
+  root leaves nothing to find.
+- **Take the swap when the clear is stopped:** the import would succeed,
+  but every import would replace the canvas element and disconnect a
+  `@miragon/modeler-shell` host, and the module that stops the clear would
+  show only as a reported error.
 - **Reject or defer an import requested inside a running command:**
   `EgonClient.import` is synchronous and has never failed for that reason
   ([DOC-2](documents.md#doc-2)), so a rejection would break hosts and a
@@ -1045,10 +1070,13 @@ listener with the elements it started on.
   fallback.
 - An extension module that resets per-document state on `diagram.destroy`
   must also reset it on `diagram.clear`. Its `diagram.clear` listener must
-  return nothing: a value stops the event, so every later listener is
-  skipped, `Canvas._clear` included, and the import draws the next story
-  on top of the previous one or fails on an element id that already exists
-  ([ARC-10](#arc-10)).
+  return nothing and must not stop the event ([ARC-10](#arc-10)): a stopped
+  clear makes every import applied in place reject, and the previous story
+  stays.
+- The check of the clear relies on diagram-js running a listener of the
+  lowest priority that registered last after every other one, and on a
+  stop skipping it. An update of diagram-js that changes either fails
+  `InPlaceImport.browser.spec.ts`.
 - Every import applied in place draws the story twice, in the rehearsal and
   in place, so it costs about twice the drawing work of the swap, and the
   peak memory of two sessions from [ARC-6](#arc-6) stays. The redraw
@@ -1164,7 +1192,9 @@ any rule kept by discipline.
 - History: 2026-12-21 decided, because a listener that forwarded a call
   returned the value of that call: after the user copied an element, the
   clipboard's `diagram.clear` listener returned what was copied, and the
-  import drew the next story on top of the previous one
+  import drew the next story on top of the previous one; 2026-12-21 a
+  host's listener that stops `diagram.clear` is detected, and the import
+  rejects ([ARC-8](#arc-8))
 - Enforced by: architecture rule X ([ARC-2](#arc-2)),
   `eventBusListeners.spec.ts`
 
@@ -1246,4 +1276,5 @@ unwrap, that)`. An update of diagram-js that changes this fails
   `RuleProvider` subclass registers, as [ARC-2](#arc-2) accepts for its
   other scans. A rule provider registers through `addRule` alone.
 - A host's listener that returns a value still skips every listener after
-  it. The core does not detect it.
+  it. The core detects it only on `diagram.clear`, whose stop makes the
+  import reject ([ARC-8](#arc-8)).

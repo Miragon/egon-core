@@ -134,10 +134,38 @@ export class EditorSessionOwner {
         });
     }
 
-    /** Empties a session in place: its canvas, injector and view stay. */
+    /**
+     * Empties a session in place: its canvas, injector and view stay. Throws
+     * when an extension module stopped the clear, so that the import does
+     * not draw the next story on top of the previous one (ADR ARC-8).
+     */
     clear(session: EditorSession): void {
         this.requireUndisposed(session);
-        session.diagram.clear();
+        let reachedTheLastListener = false;
+        // Registered last at the lowest priority, so it runs only when no
+        // listener stopped the event: a stop skips `Canvas._clear` or the
+        // per-document reset of a module after it, and neither can be
+        // read from the session afterwards.
+        const stopWatching = listen(
+            session.eventBus,
+            "diagram.clear",
+            () => {
+                reachedTheLastListener = true;
+            },
+            Number.NEGATIVE_INFINITY,
+        );
+        try {
+            session.diagram.clear();
+        } finally {
+            stopWatching();
+        }
+        if (!reachedTheLastListener) {
+            throw new Error(
+                "An extension module stopped diagram.clear: one of its listeners returned a value or called stopPropagation(), " +
+                    "which skips every listener after it, such as the one that clears the canvas. " +
+                    "A diagram.clear listener must return nothing (ADR ARC-8).",
+            );
+        }
     }
 
     /**

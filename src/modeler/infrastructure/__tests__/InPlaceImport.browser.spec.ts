@@ -196,6 +196,27 @@ function sessionProbe(): {
     };
 }
 
+/**
+ * An extension module whose `diagram.clear` listener returns a value for as
+ * many clears as `stops.remaining` says, as an arrow that forwards a call
+ * does. It registers at `priority` on the raw bus, out of the core's reach.
+ */
+function clearStopper(priority = 1000): {
+    module: ModuleDeclaration;
+    stops: { remaining: number };
+} {
+    const stops = { remaining: 0 };
+    function stopClear(eventBus: EventBus): void {
+        eventBus.on("diagram.clear", priority, () => {
+            if (stops.remaining === 0) return undefined;
+            stops.remaining -= 1;
+            return {};
+        });
+    }
+    stopClear.$inject = ["eventBus"];
+    return { module: { __init__: [stopClear] }, stops };
+}
+
 interface PendingPicker {
     readonly request: ColorPickerRequest;
     readonly dispose: () => void;
@@ -795,6 +816,80 @@ describe("an import applied in place", () => {
             const changed = diagram.events.next("story.changed");
             moveBy(diagram, "first_actor", 20);
             await changed;
+        });
+    });
+
+    describe("whose clear an extension module stops", () => {
+        const STOPPED_CLEAR = "An extension module stopped diagram.clear";
+
+        it("rejects and shows the previous story in a session built from it, when the module stops every clear", async () => {
+            const stopper = clearStopper();
+            const reported = vi.fn();
+            vi.stubGlobal("reportError", reported);
+            const diagram = await mount({}, [stopper.module]);
+            diagram.client.import(story("before"));
+            moveBy(diagram, "first_actor", 20);
+            await diagram.events.flush();
+            const before = JSON.stringify(diagram.client.export());
+            const svg = canvasElement(diagram);
+            stopper.stops.remaining = Infinity;
+
+            expect(() =>
+                diagram.client.import(story("after", "second")),
+            ).toThrow(STOPPED_CLEAR);
+            await diagram.events.flush();
+
+            expect(JSON.stringify(diagram.client.export())).toBe(before);
+            expect(canvasElement(diagram)).not.toBe(svg);
+            expect(reported).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    message: expect.stringContaining(STOPPED_CLEAR),
+                }),
+            );
+        });
+
+        it("rejects and draws the previous story again in the same canvas, when the module stops only the first clear", async () => {
+            const stopper = clearStopper();
+            const diagram = await mount({}, [stopper.module]);
+            diagram.client.import(story("before"));
+            const before = JSON.stringify(diagram.client.export());
+            const svg = canvasElement(diagram);
+            stopper.stops.remaining = 1;
+
+            expect(() =>
+                diagram.client.import(story("after", "second")),
+            ).toThrow(STOPPED_CLEAR);
+            await diagram.events.flush();
+
+            expect(JSON.stringify(diagram.client.export())).toBe(before);
+            expect(canvasElement(diagram)).toBe(svg);
+        });
+
+        it("rejects when the module stops the clear only after the canvas emptied, because a later module's reset may have been skipped", async () => {
+            const stopper = clearStopper(1);
+            const diagram = await mount({}, [stopper.module]);
+            diagram.client.import(story("before"));
+            const before = JSON.stringify(diagram.client.export());
+            stopper.stops.remaining = 1;
+
+            expect(() =>
+                diagram.client.import(story("after", "second")),
+            ).toThrow(STOPPED_CLEAR);
+
+            expect(JSON.stringify(diagram.client.export())).toBe(before);
+        });
+
+        it("rejects the first import into a new client too, which then shows no story", async () => {
+            const stopper = clearStopper();
+            vi.stubGlobal("reportError", vi.fn());
+            const diagram = await mount({}, [stopper.module]);
+            stopper.stops.remaining = Infinity;
+
+            expect(() => diagram.client.import(story("before"))).toThrow(
+                STOPPED_CLEAR,
+            );
+
+            expect(elementIds(diagram)).toEqual([]);
         });
     });
 

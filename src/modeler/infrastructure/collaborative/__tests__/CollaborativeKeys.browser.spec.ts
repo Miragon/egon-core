@@ -1,8 +1,8 @@
 import type { CollaborativeModeler } from "@miragon/modeler-api";
 import { attachedHost } from "@miragon/modeler-api/conformance";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Injector } from "didi";
+import type { Injector, ModuleDeclaration } from "didi";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
@@ -36,7 +36,7 @@ interface Mounted {
 
 const mounted: Mounted[] = [];
 
-function mountClient(): Mounted {
+function mountClient(extensionModules: ModuleDeclaration[] = []): Mounted {
     const sessions: Injector[] = [];
     function recordSession(injector: Injector, eventBus: EventBus): void {
         sessions.push(injector);
@@ -46,7 +46,7 @@ function mountClient(): Mounted {
     }
     recordSession.$inject = ["injector", "eventBus"];
     const modeler = createCollaborativeModeler({
-        additionalModules: [{ __init__: [recordSession] }],
+        additionalModules: [{ __init__: [recordSession] }, ...extensionModules],
     });
     const host = attachedHost(800, 600);
     modeler.attachTo(host);
@@ -56,6 +56,7 @@ function mountClient(): Mounted {
 }
 
 afterEach(() => {
+    vi.unstubAllGlobals();
     mounted.splice(0).forEach(({ modeler, host }) => {
         modeler.destroy();
         host.parentElement?.remove();
@@ -113,6 +114,22 @@ function countContentChanges(client: Mounted): { count: number } {
         counter.count += 1;
     });
     return counter;
+}
+
+/**
+ * An extension module whose `diagram.clear` listener returns a value once
+ * `stops.always` is set, as an arrow that forwards a call does.
+ */
+function clearStopper(): {
+    module: ModuleDeclaration;
+    stops: { always: boolean };
+} {
+    const stops = { always: false };
+    function stopClear(eventBus: EventBus): void {
+        eventBus.on("diagram.clear", () => (stops.always ? {} : undefined));
+    }
+    stopClear.$inject = ["eventBus"];
+    return { module: { __init__: [stopClear] }, stops };
 }
 
 const KEYS_ON_A_HOST_CONTROL: readonly KeyboardEventInit[] = [
@@ -201,6 +218,26 @@ describe("the canvas of a collaborative client across an import", () => {
             client.modeler.importText(filingAnInvoice),
         ).resolves.toEqual({ warnings: [] });
 
+        expect(elementIds(client)).toEqual([
+            "connection_4001",
+            "shape_3001",
+            "shape_3002",
+        ]);
+    });
+
+    it("rejects an import whose clear an extension module stops, and keeps showing the previous story", async () => {
+        vi.stubGlobal("reportError", vi.fn());
+        const stopper = clearStopper();
+        const client = mountClient([stopper.module]);
+        await client.modeler.importText(filingAnInvoice);
+        const before = client.modeler.exportText();
+        stopper.stops.always = true;
+
+        await expect(
+            client.modeler.importText(buyingACinemaTicket),
+        ).rejects.toThrow("An extension module stopped diagram.clear");
+
+        expect(client.modeler.exportText()).toBe(before);
         expect(elementIds(client)).toEqual([
             "connection_4001",
             "shape_3001",
