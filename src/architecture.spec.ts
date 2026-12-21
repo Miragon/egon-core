@@ -888,9 +888,10 @@ const RETIRED_NAMES: readonly { pattern: RegExp; instead: string }[] = [
 
 /**
  * Rule AA. Every text file a contributor or a host reads for the code's
- * names. The ADRs are left out because their history quotes the old names,
- * and story document fixtures because the file format keeps its type
- * strings for good (ADR DOC-1).
+ * names, the code beside the fixtures included. The ADRs are left out
+ * because their history quotes the old names, and story documents (`.egn`,
+ * `.json`) because the file format keeps its type strings for good
+ * (ADR DOC-1).
  */
 function listRetiredNameScanFiles(): string[] {
     return [
@@ -899,11 +900,7 @@ function listRetiredNameScanFiles(): string[] {
         ...listFilesUnder(
             ["src", "demo", "scripts"],
             /\.(?:tsx?|mts|mjs|js|css|scss|html|md|snap)$/,
-        ).filter(
-            (file) =>
-                file !== "src/architecture.spec.ts" &&
-                !file.split("/").includes("fixtures"),
-        ),
+        ).filter((file) => file !== "src/architecture.spec.ts"),
     ];
 }
 
@@ -2340,7 +2337,7 @@ describe("architecture", () => {
             ).toEqual(["2: dstElementType → elementType"]);
         });
 
-        it("scans the specs, the demo, the scripts and the host documentation, not the fixtures", () => {
+        it("scans the specs, the demo, the scripts, the code beside the fixtures and the host documentation, never a story document", () => {
             const files = listRetiredNameScanFiles();
 
             expect(files).toEqual(
@@ -2350,11 +2347,12 @@ describe("architecture", () => {
                     "src/story/domain/__tests__/egnParser.spec.ts",
                     "demo/main.ts",
                     "scripts/mutation-gate.mjs",
+                    "src/modeler/infrastructure/collaborative/__tests__/fixtures/mergeFixtures.ts",
                 ]),
             );
-            expect(files.filter((file) => file.includes("/fixtures/"))).toEqual(
-                [],
-            );
+            expect(
+                files.filter((file) => /\.(?:egn|json)$/.test(file)),
+            ).toEqual([]);
             expect(files).not.toContain("src/architecture.spec.ts");
         });
 

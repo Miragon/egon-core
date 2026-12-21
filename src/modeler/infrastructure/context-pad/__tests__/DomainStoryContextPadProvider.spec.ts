@@ -334,19 +334,6 @@ describe("DomainStoryContextPadProvider delete entry", () => {
         expect(entries).toHaveProperty("colorChange");
     });
 
-    it("offers to append an annotation under the glossary's name", () => {
-        const { instance } = provider();
-
-        const entries = instance.getContextPadEntries(
-            element("Actor_1", ElementType.ACTOR),
-        );
-
-        expect(entries["append.text-annotation"]).toMatchObject({
-            title: "Append annotation",
-            className: "bpmn-icon-text-annotation",
-        });
-    });
-
     it("asks the rule about a group's removal like any other", () => {
         const { instance, rules } = provider();
         const group = element("Group_1", ElementType.GROUP);
@@ -358,6 +345,21 @@ describe("DomainStoryContextPadProvider delete entry", () => {
         });
         expect(entries).toHaveProperty("deleteGroup");
         expect(entries).not.toHaveProperty("delete");
+    });
+});
+
+describe("DomainStoryContextPadProvider annotation entry", () => {
+    it("offers to append an annotation under the glossary's name", () => {
+        const { instance } = provider();
+
+        const entries = instance.getContextPadEntries(
+            element("Actor_1", ElementType.ACTOR),
+        );
+
+        expect(entries["append.text-annotation"]).toMatchObject({
+            title: "Append annotation",
+            className: "bpmn-icon-text-annotation",
+        });
     });
 });
 
