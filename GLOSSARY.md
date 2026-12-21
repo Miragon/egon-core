@@ -77,7 +77,7 @@ A labeled outline that clusters **elements** that belong together.
 _Avoid_: parent
 
 **Member**:
-An **element** that lies inside a **group**.
+An **element** that lies inside a **group**. A **connection** is never a member.
 _Avoid_: child
 
 ### Telling the story

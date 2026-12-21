@@ -22,6 +22,10 @@ shared harness and the code it exercises (ADR ARC-2).
   rule H).
 - Type nothing as `any`: use a domain type, or `unknown` with a narrowing
   guard (ADR ARC-9, rule N).
+- In `story/domain`, ask `resolveElementReferences` from
+  `elementReferences.ts` whether an element record's `parent`, `source` or
+  `target` resolves; never decide it from the fields yourself
+  (ADR DOC-2, DOC-7, rule Y).
 - Start every behaviour change with a failing spec, and a bug fix with its
   regression test (ADR TST-5).
 - Specs are unit tier and use no test doubles. Expected values come from a

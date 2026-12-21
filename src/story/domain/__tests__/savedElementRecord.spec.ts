@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { ConnectionRecord, LiveElementRecord } from "../elementRecord";
+import type {
+    ConnectionRecord,
+    GroupRecord,
+    LiveElementRecord,
+} from "../elementRecord";
 import {
     savedElementRecord,
     type DrawnConnection,
@@ -225,7 +229,7 @@ describe("savedElementRecord", () => {
                 "height",
                 "parent",
             ]);
-            expect(saved.parent).toBe("shape_group");
+            expect((saved as GroupRecord).parent).toBe("shape_group");
         });
 
         it.each([

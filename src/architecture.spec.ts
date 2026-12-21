@@ -781,6 +781,66 @@ function directBusRegistrations(source: string): string[] {
     return sites;
 }
 
+/** Rule Y. The module that resolves the references of an element record. */
+const ELEMENT_REFERENCES = "src/story/domain/elementReferences";
+
+/**
+ * Rule Y. The story/domain files that name `parent` without deciding
+ * whether it resolves. Allowlists only shrink (ADR ARC-2).
+ */
+const PARENT_FIELD_ALLOWLIST: readonly string[] = [
+    `${ELEMENT_REFERENCES}.ts`, // resolves it
+    "src/story/domain/egnParser.ts", // validates it as a string
+    "src/story/domain/groupNesting.ts", // writes the resolved group onto copies
+    "src/story/domain/savedElementRecord.ts", // writes the group from the canvas
+    "src/story/domain/unknownFields.ts", // keeps its place in canonical order
+];
+
+/**
+ * Rule Y. Parsed, so a comment, a longer name or a template that only
+ * contains the word never counts. A field a type declares and a field an
+ * object literal writes do not count either: neither decides what the
+ * field names. The quoted name counts wherever it stands, because a list of
+ * reference fields read through `record[field]` is the shape a second set
+ * of rules took.
+ */
+function parentFieldSites(source: string): string[] {
+    const sourceFile = ts.createSourceFile(
+        "scanned.ts",
+        source,
+        ts.ScriptTarget.Latest,
+        true,
+    );
+    const sites: string[] = [];
+    const record = (node: ts.Node, what: string): void => {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(
+            node.getStart(),
+        );
+        sites.push(`${line + 1} → ${what}`);
+    };
+    const visit = (node: ts.Node): void => {
+        if (ts.isStringLiteralLike(node) && node.text === "parent") {
+            record(node, "the quoted name");
+        }
+        if (
+            ts.isPropertyAccessExpression(node) &&
+            node.name.text === "parent"
+        ) {
+            record(node.name, "a read of .parent");
+        }
+        if (
+            ts.isBindingElement(node) &&
+            ts.isObjectBindingPattern(node.parent) &&
+            (node.propertyName ?? node.name).getText() === "parent"
+        ) {
+            record(node, "a destructured parent");
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+    return sites;
+}
+
 describe("architecture", () => {
     let edges: Edge[] = [];
 
@@ -2044,6 +2104,112 @@ describe("architecture", () => {
             expect(
                 directBusRegistrations(readSource(EVENT_BUS_LISTENERS)),
             ).not.toEqual([]);
+        });
+    });
+
+    // ─── Y. An element record's references are resolved in one module ───────
+    // (ADR DOC-2, DOC-7). The import's group nesting, its prune and the
+    // text merge had each decided on their own which fields name another
+    // element, what they must name and when they do not resolve; when two
+    // disagreed, the import dropped a membership it had to keep, or the
+    // merge conflicted on a text the import accepts unchanged. Every
+    // reference decision in story/domain now asks elementReferences.ts.
+    // `source` and `target` are not scanned: after the prune every end
+    // resolves, so the readers after it (the sequence-number repair in
+    // importRepair.ts, the drawing) decide nothing, and a scan by file could
+    // not tell the prune from them. A list of reference fields names
+    // `parent`, and the import check below holds the prune.
+    describe("an element record's references are resolved in one module", () => {
+        it.each([
+            ["if (isGroup(element.parent)) {}", "a read of .parent"],
+            ["const groupId = record?.parent;", "a read of .parent"],
+            ['const groupId = record["parent"];', "the quoted name"],
+            ["const groupId = record[`parent`];", "the quoted name"],
+            [
+                'const REFERENCE_FIELDS = ["source", "target", "parent"];',
+                "the quoted name",
+            ],
+            ['if ("parent" in record) {}', "the quoted name"],
+            ['type Field = "source" | "parent";', "the quoted name"],
+            ["const { parent } = record;", "a destructured parent"],
+            [
+                "const { id, parent: groupId } = record;",
+                "a destructured parent",
+            ],
+        ])("rejects %j", (code, what) => {
+            expect(parentFieldSites(code)).toEqual([`1 → ${what}`]);
+        });
+
+        it.each([
+            "const groupId = references.groupOf(record.id);",
+            "parentOf(record)",
+            "const parentIndex = 0;",
+            "const groupId = record.parentId;",
+            'const word = "parents";',
+            "// a member names its group in parent",
+            "/** The `parent` it names. */",
+            "const path = `${elementPath}.parent`;",
+            "interface Member { readonly parent?: string }",
+            "const copy = { ...record, parent: groupId };",
+        ])("allows %j", (code) => {
+            expect(parentFieldSites(code)).toEqual([]);
+        });
+
+        it("names the line of each site", () => {
+            expect(
+                parentFieldSites(
+                    'const a = 1;\nconst b = a.parent;\ndelete c["parent"];',
+                ),
+            ).toEqual(["2 → a read of .parent", "3 → the quoted name"]);
+        });
+
+        it("no other story/domain file names an element record's parent", () => {
+            const offenders = listSourceFiles()
+                .filter((file) => file.startsWith("src/story/domain/"))
+                .filter((file) => !PARENT_FIELD_ALLOWLIST.includes(file))
+                .flatMap((file) =>
+                    parentFieldSites(readSource(file)).map(
+                        (site) => `${file}:${site}`,
+                    ),
+                );
+            expect(
+                offenders,
+                `ask resolveElementReferences from ` +
+                    `story/domain/elementReferences instead: groupOf for the ` +
+                    `group an element lies in, unresolvedReferencesOf for ` +
+                    `the references that do not resolve (ADR DOC-2, DOC-7)`,
+            ).toEqual([]);
+        });
+
+        it.each(PARENT_FIELD_ALLOWLIST)(
+            "still finds the parent field in the allowlisted %s",
+            (file) => {
+                expect(
+                    parentFieldSites(readSource(file)),
+                    `${file} no longer names parent; remove it from the ` +
+                        `allowlist (ADR ARC-2)`,
+                ).not.toEqual([]);
+            },
+        );
+
+        // Expecting exactly these importers also proves the scan resolves.
+        it("the nesting, the prune and the merge import elementReferences", () => {
+            const importers = listSourceFiles().filter((file) =>
+                importedModules(readSource(file)).some(
+                    (specifier) =>
+                        resolveSpecifier(file, specifier) ===
+                        ELEMENT_REFERENCES,
+                ),
+            );
+            expect(
+                importers.sort(),
+                `resolve the references of element records through ` +
+                    `resolveElementReferences (ADR DOC-2, DOC-7)`,
+            ).toEqual([
+                "src/story/domain/groupNesting.ts",
+                "src/story/domain/importRepair.ts",
+                "src/story/domain/storyDocumentMerge.ts",
+            ]);
         });
     });
 });

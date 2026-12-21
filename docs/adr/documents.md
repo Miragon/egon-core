@@ -170,10 +170,15 @@ A written file follows these element-level rules:
   domain module, `story/domain/elementReferences.ts`, now states when a
   `parent` resolves, and group nesting asks it; a group whose `parent` does
   not resolve is drawn among the groups at the root in document order,
-  instead of after them
+  instead of after them; 2026-12-21 the prune of connections asks
+  `elementReferences.ts` too, with the same result, so that the module is
+  the one statement of when an end resolves, and architecture rule Y keeps
+  it that way
 - Enforced by: rule S in `src/architecture.spec.ts` (only
   `storyDocumentPreparation.ts` imports `egnParser`, `importRepair` and
-  `groupNesting`), `storyDocumentPreparation.spec.ts`,
+  `groupNesting`), rule Y (in `story/domain`, only `elementReferences.ts`
+  decides whether a `parent` resolves, and the nesting, the prune and the
+  text merge import it), `storyDocumentPreparation.spec.ts`,
   `importRepair.spec.ts`, `elementReferences.spec.ts`,
   `groupNesting.spec.ts` and `egnParser.spec.ts` (domain),
   `DomainStoryImportService.browser.spec.ts`,
@@ -741,8 +746,10 @@ new id must not start with an existing short id.
   left unresolved, and it had accepted an end that only the merge
   resolved, whose connection the import then kept and rejected for its
   geometry. The merge asks `story/domain/elementReferences.ts`, as the
-  import does ([DOC-2](#doc-2)), instead of restating its rules
-- Enforced by: `storyDocumentMerge.spec.ts` and
+  import does ([DOC-2](#doc-2)), instead of restating its rules;
+  2026-12-21 architecture rule Y keeps it asking that module
+- Enforced by: rule Y in `src/architecture.spec.ts`
+  ([ARC-2](architecture.md#arc-2)), `storyDocumentMerge.spec.ts` and
   `elementReferences.spec.ts` (domain),
   `storyDocumentPreparation.spec.ts` (domain),
   `storyDocumentTextReader.spec.ts`, `mergeDomainStoryText.spec.ts` with the
