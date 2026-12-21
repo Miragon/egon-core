@@ -12,6 +12,7 @@ import {
     isAnnotation,
     isWorkObject,
 } from "./elementPredicates";
+import { resolveElementReferences } from "./elementReferences";
 import { ActivitySequence, type SequencedActivity } from "./activitySequence";
 import { BPMN_PROPERTIES } from "./unknownFields";
 import type {
@@ -41,31 +42,27 @@ export interface PrunedStory {
 }
 
 /**
- * Drops every edge whose `source` or `target` is not a shape in the same story;
- * an edge pointing at another edge dangles too. Builds a new array instead of
- * splicing in place, so no dangling edge can be skipped mid-iteration.
+ * Drops every connection with an end that does not resolve, as
+ * `resolveElementReferences` decides it (ADR DOC-2): an end must name an
+ * element of the same story that is no connection. Builds a new array
+ * instead of splicing in place, so no dangling connection can be skipped
+ * mid-iteration.
  */
 export function pruneUnreferencedConnections(
     elements: readonly ElementRecord[],
 ): PrunedStory {
-    const shapeIds = new Set(
-        elements
-            .filter((element) => !isConnectionRecord(element))
-            .map((element) => element.id),
-    );
-
+    const references = resolveElementReferences(elements);
     const keptElements: ElementRecord[] = [];
     const removedConnections: ConnectionRecord[] = [];
 
     for (const element of elements) {
-        if (!isConnectionRecord(element)) {
-            keptElements.push(element);
-            continue;
-        }
-        if (shapeIds.has(element.source) && shapeIds.has(element.target)) {
-            keptElements.push(element);
-        } else {
+        if (
+            isConnectionRecord(element) &&
+            references.unresolvedReferencesOf(element).length > 0
+        ) {
             removedConnections.push(element);
+        } else {
+            keptElements.push(element);
         }
     }
 

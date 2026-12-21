@@ -22,7 +22,8 @@ export type ElementRecord =
  * export takes them from the canvas (ADR DOC-3), so the type of the live
  * element record leaves them out.
  */
-type CanvasHeldField = keyof BoundsFields | keyof EndFields | "parent";
+type CanvasHeldField =
+    keyof BoundsFields | keyof EndFields | keyof MemberFields;
 
 /** Omits per element type, so the result still narrows by `type`. */
 type WithoutCanvasHeldFields<R> = R extends unknown
@@ -55,11 +56,15 @@ interface RecordFields {
     id: string;
     /** The label; empty when the element has none. */
     name: string;
-    /**
-     * The id of the group the element lies in; absent at the root. A
-     * connection is no member: its `parent` is kept as it was read and
-     * names nothing (ADR DOC-1).
-     */
+}
+
+/**
+ * Only an element that is no connection is a member. A connection keeps a
+ * `parent` it was read with as a field the core neither reads nor writes
+ * (ADR DOC-1).
+ */
+interface MemberFields {
+    /** The id of the group the element lies in; absent at the root. */
     parent?: string;
 }
 
@@ -79,11 +84,12 @@ interface EndFields {
     waypoints: LiveWaypoint[];
 }
 
-export interface ActorRecord extends RecordFields, BoundsFields {
+export interface ActorRecord extends RecordFields, MemberFields, BoundsFields {
     type: `domainStory:actor${string}`;
 }
 
-export interface WorkObjectRecord extends RecordFields, BoundsFields {
+export interface WorkObjectRecord
+    extends RecordFields, MemberFields, BoundsFields {
     type: `domainStory:workObject${string}`;
 }
 
@@ -97,7 +103,8 @@ export interface ActivityRecord extends RecordFields, EndFields {
     multipleNumberAllowed: boolean;
 }
 
-export interface AnnotationRecord extends RecordFields, BoundsFields {
+export interface AnnotationRecord
+    extends RecordFields, MemberFields, BoundsFields {
     type: `domainStory:textAnnotation${string}`;
 }
 
@@ -106,6 +113,6 @@ export interface AnnotationLinkRecord extends RecordFields, EndFields {
 }
 
 /** Its members name it in `parent`; it lists none itself (ADR DOC-1). */
-export interface GroupRecord extends RecordFields, BoundsFields {
+export interface GroupRecord extends RecordFields, MemberFields, BoundsFields {
     type: `domainStory:group${string}`;
 }

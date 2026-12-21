@@ -106,7 +106,11 @@ Dependency rules:
   domain types ([ARC-7](#arc-7)); 2026-12-12 rule W keeps every file outside
   the domain from writing a field the canvas holds into the live element
   record ([ARC-4](#arc-4)); 2026-12-21 rule X keeps every registration on
-  the diagram-js event bus in the listener module ([ARC-10](#arc-10))
+  the diagram-js event bus in the listener module ([ARC-10](#arc-10));
+  2026-12-21 rule Y keeps the resolving of an element record's references
+  in `story/domain/elementReferences.ts`, because the import and the text
+  merge had each restated its rules and disagreed
+  ([DOC-2](documents.md#doc-2), [DOC-7](documents.md#doc-7))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -149,6 +153,7 @@ decision that owns it.
 | V    | no domain type declares `attachers`, `host`, `incoming`, `outgoing` or `labelTarget`, the fields of diagram-js's element graph                                                                                                                 | [ARC-7](#arc-7)                                            |
 | W    | no file outside the domain writes position, size, group, ends or waypoints into the live element record                                                                                                                                        | [ARC-4](#arc-4)                                            |
 | X    | no `eventBus.on` or `eventBus.once`, and no `CommandInterceptor` import or subclass, outside `shared/infrastructure/eventBusListeners.ts`                                                                                                      | [ARC-10](#arc-10)                                          |
+| Y    | in `story/domain`, only `elementReferences.ts` decides whether an element record's `parent` resolves; four allowlisted files name it without deciding, and the import's nesting and prune and the text merge import it                         | [DOC-2](documents.md#doc-2), [DOC-7](documents.md#doc-7)   |
 
 **Rejected alternatives.**
 
