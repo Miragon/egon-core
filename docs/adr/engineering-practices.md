@@ -7,7 +7,10 @@ The toolchain, code formatting, local runtime, how work is delivered to
 
 - Status: accepted
 - History: 2026-07-20 decided (ADR 0004); 2026-09-14 TypeScript 7 for
-  typechecking with a TypeScript 6 API alias (ADR 0035)
+  typechecking with a TypeScript 6 API alias (ADR 0035); 2026-12-21 the
+  declaration emit gives relative specifiers explicit `.js` paths, and
+  Bundler resolution is scoped to the repository's own configs, because
+  hosts type-check the published declarations with their own settings
 
 **Context.** The extracted code used to build inside the egon.io Angular
 workspace. As a library, it must build, test, and verify itself with no host
@@ -17,7 +20,10 @@ application present, and its output must work with any bundler.
 
 - **Build:** Vite in library mode produces ESM, `.d.ts` files through
   `vite-plugin-dts`, and a compiled `style.css`. There is no CJS build
-  ([REL-1](release-and-distribution.md#rel-1)).
+  ([REL-1](release-and-distribution.md#rel-1)). The declaration emit
+  rewrites each relative specifier to an explicit `.js` path
+  (`scripts/declarationSpecifiers.mjs`), so Node16 and NodeNext hosts
+  resolve the declarations too.
 - **Test:** Vitest ([TST-1](testing.md#tst-1)).
 - **Static checks:** ESLint (flat config with typescript-eslint), and
   `yarn typecheck` across the library, spec, and demo tsconfigs.
@@ -29,8 +35,9 @@ application present, and its output must work with any bundler.
   `npm:typescript@7.x` and provides `tsc`. `typescript` is an alias for
   `npm:@typescript/typescript6@6.x`, which provides the JavaScript compiler
   API that typescript-eslint, vite-plugin-dts, and the source-analysis tests
-  import. All configs use ESNext modules and Bundler resolution, with no
-  `baseUrl`.
+  import. All repository configs use ESNext modules and Bundler resolution,
+  with no `baseUrl`. This governs how the sources are written, not how hosts
+  type-check the package ([REL-1](release-and-distribution.md#rel-1)).
 
 **Rejected alternatives.**
 
@@ -44,7 +51,8 @@ application present, and its output must work with any bundler.
 - `yarn build`, `yarn test`, `yarn lint`, and `yarn typecheck` together are
   the full local verification. CI needs nothing from egon.io.
 - Two compiler implementations are installed. Every upgrade must check both
-  the CLI path and the API path.
+  the CLI path and the API path. An upgrade of vite-plugin-dts must keep its
+  `beforeWriteFile` hook, which the specifier rewrite runs in.
 
 ## <a id="eng-2"></a>ENG-2 — Format with Prettier, configured to the existing style
 

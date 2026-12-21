@@ -34,7 +34,8 @@ installable after its **Release archive** workflow validates and attaches the
 The package ships as ESM. `diagram-js`, Preact, and the companion packages
 (`diagram-js-direct-editing`, `didi`, `ids`, `min-dash`, `min-dom`, `tiny-svg`)
 are regular dependencies today; a consuming app should have a bundler that can
-resolve ESM.
+resolve ESM. The type declarations resolve under `moduleResolution` `Bundler`,
+`Node16` and `NodeNext`, and need TypeScript 5.0 or newer with the `DOM` lib.
 
 ## Usage
 
@@ -166,10 +167,10 @@ yarn test:package --archive /path/to/egon-core.tgz
 Without `--archive`, the runner calls `yarn pack` (and therefore the package's
 `prepack` build). It stages the demo in a temporary project outside this
 repository, installs only the archive plus pinned Vite/TypeScript tooling,
-type-checks and builds that consumer, validates packaged CSS asset references,
-and serves the production build for Playwright. GitHub's **Release archive**
-workflow performs the same check against a selected commit's downloaded source
-archive. Published releases upload only after validation; manual runs validate
+type-checks that consumer under Bundler and NodeNext resolution, builds it,
+validates packaged CSS asset references, and serves the production build for
+Playwright. GitHub's **Release archive** workflow performs the same check
+against a selected commit's downloaded source archive. Published releases upload only after validation; manual runs validate
 by default and can recover an upload for an existing matching version release.
 
 ## Architecture
