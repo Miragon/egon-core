@@ -714,8 +714,23 @@ function canvasHeldWrites(source: string): string[] {
 /** Rule X. The one module that registers on the event bus (ADR ARC-10). */
 const EVENT_BUS_LISTENERS = "src/shared/infrastructure/eventBusListeners.ts";
 const COMMAND_INTERCEPTOR = "diagram-js/lib/command/CommandInterceptor";
-/** `eventBus`, `this.eventBus`, `session.eventBus`, `injector.get("eventBus")`. */
-const EVENT_BUS_RECEIVER = /(?:eventBus|\.get\(\s*["'`]eventBus["'`]\s*\))$/i;
+/**
+ * `eventBus`, `this.eventBus`, `session.eventBus`, and the bus fetched from
+ * an injector, `get("eventBus")` or `get<EventBus>("eventBus")`.
+ */
+function isEventBusReceiver(receiver: ts.Expression): boolean {
+    if (ts.isCallExpression(receiver)) {
+        const [first] = receiver.arguments;
+        return (
+            ts.isPropertyAccessExpression(receiver.expression) &&
+            receiver.expression.name.text === "get" &&
+            first !== undefined &&
+            ts.isStringLiteralLike(first) &&
+            first.text === "eventBus"
+        );
+    }
+    return /eventBus$/i.test(receiver.getText());
+}
 
 /**
  * Rule X. Parsed, so a comment, a string or another emitter's `on` never
@@ -740,7 +755,7 @@ function directBusRegistrations(source: string): string[] {
             ts.isCallExpression(node) &&
             ts.isPropertyAccessExpression(node.expression) &&
             ["on", "once"].includes(node.expression.name.text) &&
-            EVENT_BUS_RECEIVER.test(node.expression.expression.getText())
+            isEventBusReceiver(node.expression.expression)
         ) {
             record(node, `eventBus.${node.expression.name.text}`);
         }
@@ -1966,6 +1981,10 @@ describe("architecture", () => {
             ['session.eventBus.on("diagram.destroy", destroy);', "eventBus.on"],
             ['injector.get("eventBus").on("error", handle);', "eventBus.on"],
             [
+                'diagram.get<EventBus>("eventBus").once("diagram.clear", reset);',
+                "eventBus.once",
+            ],
+            [
                 "class Numbering extends CommandInterceptor {}",
                 "extends CommandInterceptor",
             ],
@@ -1987,6 +2006,7 @@ describe("architecture", () => {
             'element.addEventListener("input", onInput);',
             'eventBus.fire("dst.config.changed", {});',
             'eventBus.off("selection.changed", notify);',
+            'diagram.get<Canvas>("canvas").on("x");',
             "// eventBus.on(",
             'const name = "eventBus.on(";',
         ])("allows %j", (code) => {

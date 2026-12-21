@@ -1242,6 +1242,8 @@ because a value can stop the generic end event.
 unwrap, that)`. An update of diagram-js that changes this fails
   `eventBusListeners.spec.ts`, which runs against the real class.
 - Rule X is syntactic: a bus held under another name than `eventBus`
-  slips past, as [ARC-2](#arc-2) accepts for its other scans.
+  slips past, and so does a hook other than `canExecute` that a
+  `RuleProvider` subclass registers, as [ARC-2](#arc-2) accepts for its
+  other scans. A rule provider registers through `addRule` alone.
 - A host's listener that returns a value still skips every listener after
   it. The core does not detect it.
