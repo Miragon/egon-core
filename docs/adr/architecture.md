@@ -1434,8 +1434,9 @@ Chromium inside its nested delete.
   near-linear yet is listed as pending in its growth spec and skipped until
   the change that fixes it.
 - Rule Z finds recursion with the TypeScript checker: an edge runs from a
-  function to each function a call in it resolves to, and to each function
-  or inline callback it hands to a synchronous array method. A strongly
+  function to each function a call in it resolves to, directly or through
+  that function's `call` or `apply`, and to each function or inline
+  callback it hands to a synchronous array method. A strongly
   connected component with two functions or more, or one that calls itself,
   is recursive. A function handed anywhere else, such as to `setTimeout`,
   is no edge. The recursion found on the day the rule landed is frozen per

@@ -958,6 +958,12 @@ const SYNCHRONOUS_ARRAY_METHODS: ReadonlySet<string> = new Set([
     "toSorted",
 ]);
 
+/**
+ * Rule Z. The methods of a function that call it before they return; `bind`
+ * only makes a new function, which runs later if at all.
+ */
+const FORWARDING_CALLS: ReadonlySet<string> = new Set(["call", "apply"]);
+
 /** A function, method, constructor, arrow function or function expression with a body. */
 type FunctionNode =
     | ts.FunctionDeclaration
@@ -1046,7 +1052,8 @@ function functionName(node: FunctionNode): string {
 /**
  * Rule Z. The call graph of the scanned files: an edge runs from the
  * innermost function around a call to the function the checker resolves its
- * callee to, and from the function around a synchronous array method's call
+ * callee to, or whose `call` or `apply` the callee is, and from the function
+ * around a synchronous array method's call
  * to the function or inline callback handed to it. Tarjan's algorithm finds
  * the strongly connected components; one with two functions or more, or
  * with a function that calls itself, is recursive.
@@ -1071,9 +1078,19 @@ function recursiveComponents(
     const visit = (node: ts.Node): void => {
         if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
             const caller = enclosingFunction(node);
-            resolvedFunctions(checker, node.expression).forEach((callee) =>
-                addCall(caller, callee),
-            );
+            const callees = resolvedFunctions(checker, node.expression);
+            // `visit.call(…)` and `visit.apply(…)` call `visit` at once;
+            // a method of that name with a body of its own resolves above.
+            if (
+                callees.length === 0 &&
+                ts.isPropertyAccessExpression(node.expression) &&
+                FORWARDING_CALLS.has(node.expression.name.text)
+            ) {
+                callees.push(
+                    ...resolvedFunctions(checker, node.expression.expression),
+                );
+            }
+            callees.forEach((callee) => addCall(caller, callee));
             if (
                 ts.isCallExpression(node) &&
                 ts.isPropertyAccessExpression(node.expression) &&
@@ -2666,6 +2683,20 @@ describe("architecture", () => {
                     "a.ts": "class Chain { next?: Chain; constructor(length: number) { if (length > 0) this.next = new Chain(length - 1); } }",
                 },
                 ["Chain.constructor"],
+            ],
+            [
+                "recursion through this.visit.call()",
+                {
+                    "a.ts": "interface Node { children: Node[] }\nclass Tree { visit(node: Node): void { for (const child of node.children) this.visit.call(this, child); } }",
+                },
+                ["Tree.visit"],
+            ],
+            [
+                "recursion through visit.apply()",
+                {
+                    "a.ts": "interface Node { children: Node[] }\nfunction visit(node: Node): void { for (const child of node.children) visit.apply(undefined, [child]); }",
+                },
+                ["visit"],
             ],
         ])("rejects %s", (_, files, components) => {
             expect(recursionIn(files)).toEqual(components);
