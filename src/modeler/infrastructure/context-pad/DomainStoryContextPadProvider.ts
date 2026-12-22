@@ -34,6 +34,7 @@ import {
 } from "../../../story/domain/elementPredicates";
 import { ColorPickerCoordinator } from "../color-picker/ColorPickerCoordinator";
 import { listen } from "../../../shared/infrastructure/eventBusListeners";
+import { iconCssClass } from "../../../iconSet/domain/iconCssClass";
 
 /**
  * Positions the replace menu below the open context pad. Queries the DOM because
@@ -361,9 +362,7 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
                 keyPrefix + offer.iconName,
                 this.appendAction(
                     offer.type,
-                    this.iconDictionaryService.getCSSClassOfIcon(
-                        offer.iconName,
-                    ),
+                    iconCssClass(offer.iconName),
                     offer.iconName,
                     group,
                 ),

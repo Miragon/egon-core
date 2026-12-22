@@ -45,6 +45,7 @@ export interface ActivityOptions {
     /** Omitted: the activity carries no sequence number at all. */
     readonly number?: number | null;
     readonly multipleNumberAllowed?: boolean;
+    readonly color?: string;
 }
 
 export interface GroupOptions {
@@ -149,6 +150,9 @@ export class StoryBuilder {
             ...(options.number !== undefined ? { number: options.number } : {}),
             ...(options.multipleNumberAllowed !== undefined
                 ? { multipleNumberAllowed: options.multipleNumberAllowed }
+                : {}),
+            ...(options.color !== undefined
+                ? { pickedColor: options.color }
                 : {}),
             waypoints: this.waypointsBetween(sourceId, targetId),
         } as unknown as BuiltRecord);

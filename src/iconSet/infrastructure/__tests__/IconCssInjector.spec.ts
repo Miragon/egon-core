@@ -4,6 +4,7 @@ import {
     UNICODE_ICON_SVG,
 } from "../../../__tests__/fixtures/unicodeIcons";
 import { IconCssInjector } from "../IconCssInjector";
+import { iconCssClass } from "../../domain/iconCssClass";
 
 const SCOPE_ID = "scope-a";
 
@@ -57,13 +58,11 @@ describe("IconCssInjector", () => {
         const styleElement = createStyleElement();
 
         injectorFor(styleElement).addIconStyles([
-            { cssClassName: "icon-domain-story-my_icon_v2", artwork: "<svg/>" },
+            { cssClassName: iconCssClass("myIconV2"), artwork: "<svg/>" },
         ]);
 
         const rule = rulesOf(styleElement)[0]!;
-        expect(rule.selectorText).toBe(
-            scopedSelector("icon-domain-story-my_icon_v2"),
-        );
+        expect(rule.selectorText).toBe(scopedSelector("egon-icon-myIconV2"));
         expect(rule.cssText).toContain("mask-image");
     });
 
@@ -72,7 +71,7 @@ describe("IconCssInjector", () => {
 
         injectorFor(styleElement).addIconStyles([
             {
-                cssClassName: "icon-domain-story-sized",
+                cssClassName: iconCssClass("sized"),
                 artwork: '<svg width="24" height="24"><path/></svg>',
             },
         ]);
@@ -87,7 +86,7 @@ describe("IconCssInjector", () => {
 
         injectorFor(styleElement).addIconStyles([
             {
-                cssClassName: "icon-domain-story-text",
+                cssClassName: iconCssClass("text"),
                 artwork: UNICODE_ICON_SVG,
             },
         ]);
@@ -121,19 +120,19 @@ describe("IconCssInjector", () => {
         // `config.domainStoryIconStyleSheet` at all.
         expect(() =>
             new IconCssInjector().addIconStyles([
-                { cssClassName: "icon-domain-story-x", artwork: "<svg/>" },
+                { cssClassName: iconCssClass("x"), artwork: "<svg/>" },
             ]),
         ).not.toThrow();
         expect(() =>
             new IconCssInjector({}).addIconStyles([
-                { cssClassName: "icon-domain-story-x", artwork: "<svg/>" },
+                { cssClassName: iconCssClass("x"), artwork: "<svg/>" },
             ]),
         ).not.toThrow();
 
         const styleElement = createStyleElement();
         expect(() =>
             new IconCssInjector({ styleElement }).addIconStyles([
-                { cssClassName: "icon-domain-story-x", artwork: "<svg/>" },
+                { cssClassName: iconCssClass("x"), artwork: "<svg/>" },
             ]),
         ).not.toThrow();
         expect(styleElement.textContent).toBe("");
@@ -147,14 +146,14 @@ describe("IconCssInjector", () => {
 
         injector.addIconStyles([
             {
-                cssClassName: "icon-domain-story-late",
+                cssClassName: iconCssClass("late"),
                 artwork: "<svg>late</svg>",
             },
         ]);
 
         expect(styleElement.sheet).toBeNull();
         expect(styleElement.textContent).toContain(
-            scopedSelector("icon-domain-story-late"),
+            scopedSelector("egon-icon-late"),
         );
 
         container.appendChild(styleElement);
@@ -171,10 +170,10 @@ describe("IconCssInjector", () => {
         const injector = injectorFor(styleElement);
 
         injector.addIconStyles([
-            { cssClassName: "icon-domain-story-late", artwork: "<svg>A</svg>" },
+            { cssClassName: iconCssClass("late"), artwork: "<svg>A</svg>" },
         ]);
         injector.addIconStyles([
-            { cssClassName: "icon-domain-story-late", artwork: "<svg>B</svg>" },
+            { cssClassName: iconCssClass("late"), artwork: "<svg>B</svg>" },
         ]);
         container.appendChild(styleElement);
         document.body.appendChild(container);
@@ -188,12 +187,12 @@ describe("IconCssInjector", () => {
         const container = styleElement.parentElement!;
         const injector = injectorFor(styleElement);
         injector.addIconStyles([
-            { cssClassName: "icon-domain-story-kept", artwork: "<svg>A</svg>" },
+            { cssClassName: iconCssClass("kept"), artwork: "<svg>A</svg>" },
         ]);
         styleElement.remove();
 
         injector.addIconStyles([
-            { cssClassName: "icon-domain-story-kept", artwork: "<svg>B</svg>" },
+            { cssClassName: iconCssClass("kept"), artwork: "<svg>B</svg>" },
         ]);
         expect(styleElement.sheet).toBeNull();
 
@@ -208,10 +207,10 @@ describe("IconCssInjector", () => {
         const injector = injectorFor(styleElement);
 
         injector.addIconStyles([
-            { cssClassName: "icon-domain-story-same", artwork: "<svg>A</svg>" },
+            { cssClassName: iconCssClass("same"), artwork: "<svg>A</svg>" },
         ]);
         injector.addIconStyles([
-            { cssClassName: "icon-domain-story-same", artwork: "<svg>B</svg>" },
+            { cssClassName: iconCssClass("same"), artwork: "<svg>B</svg>" },
         ]);
 
         // Reread `.sheet`: replacing style text may replace the CSSStyleSheet
@@ -224,12 +223,12 @@ describe("IconCssInjector", () => {
         const styleElement = createStyleElement();
         const injector = injectorFor(styleElement);
         injector.addIconStyles([
-            { cssClassName: "icon-domain-story-same", artwork: "<svg>A</svg>" },
+            { cssClassName: iconCssClass("same"), artwork: "<svg>A</svg>" },
         ]);
         const sheetAfterFirstWrite = styleElement.sheet;
 
         injector.addIconStyles([
-            { cssClassName: "icon-domain-story-same", artwork: "<svg>A</svg>" },
+            { cssClassName: iconCssClass("same"), artwork: "<svg>A</svg>" },
         ]);
 
         expect(styleElement.sheet).toBe(sheetAfterFirstWrite);
@@ -261,15 +260,15 @@ describe("IconCssInjector", () => {
             const writes = writesDuring(styleElement, () =>
                 injector.addIconStyles([
                     {
-                        cssClassName: "icon-domain-story-a",
+                        cssClassName: iconCssClass("a"),
                         artwork: "<svg>A</svg>",
                     },
                     {
-                        cssClassName: "icon-domain-story-b",
+                        cssClassName: iconCssClass("b"),
                         artwork: "<svg>B</svg>",
                     },
                     {
-                        cssClassName: "icon-domain-story-c",
+                        cssClassName: iconCssClass("c"),
                         artwork: "<svg>C</svg>",
                     },
                 ]),
@@ -282,9 +281,9 @@ describe("IconCssInjector", () => {
                     encodedSvg(rule),
                 ]),
             ).toEqual([
-                [scopedSelector("icon-domain-story-a"), "<svg>A</svg>"],
-                [scopedSelector("icon-domain-story-b"), "<svg>B</svg>"],
-                [scopedSelector("icon-domain-story-c"), "<svg>C</svg>"],
+                [scopedSelector("egon-icon-a"), "<svg>A</svg>"],
+                [scopedSelector("egon-icon-b"), "<svg>B</svg>"],
+                [scopedSelector("egon-icon-c"), "<svg>C</svg>"],
             ]);
         });
 
@@ -293,11 +292,11 @@ describe("IconCssInjector", () => {
             const injector = injectorFor(styleElement);
             const styles = [
                 {
-                    cssClassName: "icon-domain-story-a",
+                    cssClassName: iconCssClass("a"),
                     artwork: "<svg>A</svg>",
                 },
                 {
-                    cssClassName: "icon-domain-story-b",
+                    cssClassName: iconCssClass("b"),
                     artwork: "<svg>B</svg>",
                 },
             ];
@@ -316,11 +315,11 @@ describe("IconCssInjector", () => {
             const injector = injectorFor(styleElement);
             injector.addIconStyles([
                 {
-                    cssClassName: "icon-domain-story-a",
+                    cssClassName: iconCssClass("a"),
                     artwork: "<svg>A1</svg>",
                 },
                 {
-                    cssClassName: "icon-domain-story-b",
+                    cssClassName: iconCssClass("b"),
                     artwork: "<svg>B</svg>",
                 },
             ]);
@@ -328,11 +327,11 @@ describe("IconCssInjector", () => {
             const writes = writesDuring(styleElement, () =>
                 injector.addIconStyles([
                     {
-                        cssClassName: "icon-domain-story-b",
+                        cssClassName: iconCssClass("b"),
                         artwork: "<svg>B</svg>",
                     },
                     {
-                        cssClassName: "icon-domain-story-a",
+                        cssClassName: iconCssClass("a"),
                         artwork: "<svg>A2</svg>",
                     },
                 ]),
@@ -352,13 +351,13 @@ describe("IconCssInjector", () => {
             const injector = injectorFor(styleElement);
             injector.addIconStyles([
                 {
-                    cssClassName: "icon-domain-story-a",
+                    cssClassName: iconCssClass("a"),
                     artwork: "<svg>A</svg>",
                 },
             ]);
             injector.addIconStyles([
                 {
-                    cssClassName: "icon-domain-story-b",
+                    cssClassName: iconCssClass("b"),
                     artwork: "<svg>B</svg>",
                 },
             ]);
@@ -374,13 +373,13 @@ describe("IconCssInjector", () => {
             const injector = injectorFor(styleElement);
             injector.addIconStyles([
                 {
-                    cssClassName: "icon-domain-story-a",
+                    cssClassName: iconCssClass("a"),
                     artwork: "<svg>A</svg>",
                 },
             ]);
             injector.addIconStyles([
                 {
-                    cssClassName: "icon-domain-story-b",
+                    cssClassName: iconCssClass("b"),
                     artwork: "<svg>B</svg>",
                 },
             ]);
@@ -388,7 +387,7 @@ describe("IconCssInjector", () => {
             injector.clearIconStyles();
             injector.addIconStyles([
                 {
-                    cssClassName: "icon-domain-story-a",
+                    cssClassName: iconCssClass("a"),
                     artwork: "<svg>A</svg>",
                 },
             ]);
@@ -398,9 +397,7 @@ describe("IconCssInjector", () => {
                     rule.selectorText,
                     encodedSvg(rule),
                 ]),
-            ).toEqual([
-                [scopedSelector("icon-domain-story-a"), "<svg>A</svg>"],
-            ]);
+            ).toEqual([[scopedSelector("egon-icon-a"), "<svg>A</svg>"]]);
         });
 
         it("does nothing without a stylesheet", () => {
@@ -413,13 +410,13 @@ describe("IconCssInjector", () => {
         const injector = injectorFor(styleElement);
 
         injector.addIconStyles([
-            { cssClassName: "icon-domain-story-a", artwork: "<svg>A1</svg>" },
+            { cssClassName: iconCssClass("a"), artwork: "<svg>A1</svg>" },
         ]);
         injector.addIconStyles([
-            { cssClassName: "icon-domain-story-b", artwork: "<svg>B</svg>" },
+            { cssClassName: iconCssClass("b"), artwork: "<svg>B</svg>" },
         ]);
         injector.addIconStyles([
-            { cssClassName: "icon-domain-story-a", artwork: "<svg>A2</svg>" },
+            { cssClassName: iconCssClass("a"), artwork: "<svg>A2</svg>" },
         ]);
 
         expect(
@@ -428,32 +425,9 @@ describe("IconCssInjector", () => {
                 encodedSvg(rule),
             ]),
         ).toEqual([
-            [scopedSelector("icon-domain-story-a"), "<svg>A2</svg>"],
-            [scopedSelector("icon-domain-story-b"), "<svg>B</svg>"],
+            [scopedSelector("egon-icon-a"), "<svg>A2</svg>"],
+            [scopedSelector("egon-icon-b"), "<svg>B</svg>"],
         ]);
-    });
-
-    it("uses last-publication precedence for sanitized-name collisions", () => {
-        const styleElement = createStyleElement();
-        const injector = injectorFor(styleElement);
-
-        // The service sanitizes both source names to this same class before
-        // reaching the port; the port therefore replaces by class identity.
-        injector.addIconStyles([
-            {
-                cssClassName: "icon-domain-story-a_b",
-                artwork: "<svg>dot</svg>",
-            },
-        ]);
-        injector.addIconStyles([
-            {
-                cssClassName: "icon-domain-story-a_b",
-                artwork: "<svg>space</svg>",
-            },
-        ]);
-
-        expect(rulesOf(styleElement)).toHaveLength(1);
-        expect(encodedSvg(rulesOf(styleElement)[0]!)).toBe("<svg>space</svg>");
     });
 
     it("writes only into its own sheet when two injectors coexist", () => {
@@ -463,17 +437,17 @@ describe("IconCssInjector", () => {
         const styleB = createStyleElement();
 
         injectorFor(styleA, "scope-a").addIconStyles([
-            { cssClassName: "icon-domain-story-a", artwork: "<svg/>" },
+            { cssClassName: iconCssClass("a"), artwork: "<svg/>" },
         ]);
         injectorFor(styleB, "scope-b").addIconStyles([
-            { cssClassName: "icon-domain-story-b", artwork: "<svg/>" },
+            { cssClassName: iconCssClass("b"), artwork: "<svg/>" },
         ]);
 
         expect(rulesOf(styleA).map((rule) => rule.selectorText)).toEqual([
-            scopedSelector("icon-domain-story-a", "scope-a"),
+            scopedSelector("egon-icon-a", "scope-a"),
         ]);
         expect(rulesOf(styleB).map((rule) => rule.selectorText)).toEqual([
-            scopedSelector("icon-domain-story-b", "scope-b"),
+            scopedSelector("egon-icon-b", "scope-b"),
         ]);
     });
 
@@ -485,19 +459,19 @@ describe("IconCssInjector", () => {
 
         injectorA.addIconStyles([
             {
-                cssClassName: "icon-domain-story-shared",
+                cssClassName: iconCssClass("shared"),
                 artwork: "<svg>A1</svg>",
             },
         ]);
         injectorB.addIconStyles([
             {
-                cssClassName: "icon-domain-story-shared",
+                cssClassName: iconCssClass("shared"),
                 artwork: "<svg>B</svg>",
             },
         ]);
         injectorA.addIconStyles([
             {
-                cssClassName: "icon-domain-story-shared",
+                cssClassName: iconCssClass("shared"),
                 artwork: "<svg>A2</svg>",
             },
         ]);

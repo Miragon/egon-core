@@ -225,7 +225,7 @@ describe("new element ids (browser)", () => {
         popupMenu.open(actor, "ds-replace", { x: 0, y: 0 });
         modeler.container
             .querySelector<HTMLElement>(
-                '.djs-popup .entry[data-id="replace-with-actor-group"]',
+                '.djs-popup .entry[data-id="replace-with-actor-Group"]',
             )!
             .click();
 

@@ -28,6 +28,9 @@ shared harness and the code it exercises (ADR ARC-2).
   element of any element type may (ADR ARC-9, rule O).
 - A pass over a story document is at most O(n log n) and never recursive;
   give it a growth case (ADR ARC-11, rule Z).
+- A new kind of identifier derived from text gets one function that calls
+  `derivedIdentifier` with a prefix of its own and returns its branded type;
+  only `derivedIdentifier.ts` asserts that type (ADR ARC-12, rule AD).
 - In `story/domain`, ask `resolveElementReferences` from
   `elementReferences.ts` whether an element record's `parent`, `source` or
   `target` resolves; never decide it from the fields yourself

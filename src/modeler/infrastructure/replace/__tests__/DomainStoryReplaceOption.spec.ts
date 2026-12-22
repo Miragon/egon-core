@@ -47,8 +47,8 @@ describe("DomainStoryReplaceOption", () => {
                 ElementType.ACTOR + "System",
             );
 
-            expect(person.actionName).toBe("replace-with-actor-person");
-            expect(person.className).toBe("icon-domain-story-person");
+            expect(person.actionName).toBe("replace-with-actor-Person");
+            expect(person.className).toBe("egon-icon-Person");
             expect(person.target["type"]).toBe(ElementType.ACTOR + "Person");
         });
 
@@ -113,9 +113,9 @@ describe("DomainStoryReplaceOption", () => {
             );
 
             expect(document.actionName).toBe(
-                "replace-with-workObject-document",
+                "replace-with-workObject-Document",
             );
-            expect(document.className).toBe("icon-domain-story-document");
+            expect(document.className).toBe("egon-icon-Document");
             expect(document.target["type"]).toBe(
                 ElementType.WORK_OBJECT + "Document",
             );

@@ -3,13 +3,19 @@
 How icon names, icon content, the selected icon set, and icon artwork are
 handled.
 
-## <a id="ico-1"></a>ICO-1 — Icon names are verbatim data; sanitize only for CSS
+## <a id="ico-1"></a>ICO-1 — Icon names are verbatim data; what is derived from one keeps it apart
 
 - Status: accepted
 - History: 2026-07-22 decided (ADR 0008); 2026-12-21 icon names that
   contain an element type are accepted, because `addIcon` and `removeIcon`
   rejected a name such as `domainStory:actorBoss`, although the core reads
-  an icon name only after the element type's prefix
+  an icon name only after the element type's prefix; 2026-12-22 the CSS
+  class and the replace entry id keep the icon name's case and characters,
+  spelled by `derivedIdentifier` ([ARC-12](architecture.md#arc-12)),
+  because `sanitizeForCss` and the replace entry id lowercased the name, so
+  `Folder` and `folder` showed one artwork in the palette and the context
+  pad and kept only one entry in the replace menu, and an icon named
+  `tool-group` replaced the group tool's glyph
 
 **Context.** Custom icon names containing `.` or other CSS-special characters
 broke, here and upstream. `sanitizeIconName` treated everything
@@ -17,36 +23,50 @@ after the last dot as a file extension, so the stored name changed. Exports
 then lost the original name, and re-imported stories no longer matched their
 canvas business objects. The leftover dot also produced invalid CSS selectors.
 Sanitization was spread over three layers, and each one changed the name in a
-different way.
+different way. Later, the one sanitizer left at the CSS boundary folded case
+and every special character to `_`, so two icons could share one class.
 
 **Decision.** Icon names stay verbatim wherever they are stored or exchanged:
 dictionary keys, export files, and the `addIcon` API. A name may hold any
-text, an element type such as `domainStory:actor` included.
+text, an element type such as `domainStory:actor` included, and two names
+that differ in case are two icons.
 
-- Names are sanitized exactly once, at the CSS boundary, by `sanitizeForCss`
-  (ported from upstream). It replaces every character outside
-  `[a-zA-Z0-9_-]` with `_`, prefixes a leading digit with `_`, and lowercases
-  the result.
+- What the editor derives from an icon name keeps two names apart
+  ([ARC-12](architecture.md#arc-12)). The icon's CSS class is
+  `iconCssClass(name)` in `iconSet/domain/iconCssClass.ts`: the prefix
+  `egon-icon-` and the name, whose letters and digits stand for themselves
+  and every other character for its code point, so `My.Icon` becomes
+  `egon-icon-My_2e_Icon`. The replace entry of an icon is
+  `replaceEntryId(category, name)`, for example
+  `replace-with-workObject-Folder`.
+- No built-in glyph's class begins with the icon prefix, so no icon name
+  reaches the class of the group tool or the color picker.
 - Rule generation and class lookup call the same function on the same key, so
   they always agree.
 - Filename handling (upstream's `sanitizeIconName`) is a host concern and is
   not part of the core.
 - The fork's `mask-image` icon CSS is kept in preference to upstream's
-  `content: url(...)`. Only the class naming changed.
+  `content: url(...)`.
 
 **Rejected alternatives.**
 
 - **Strip dots everywhere:** this still loses information. Sanitizing storage
   keys is the root cause, not the fix.
-- **Escape selectors with `CSS.escape`:** the classes are valid but
-  unreadable.
+- **Escape selectors with `CSS.escape`:** the classes would be valid but
+  unreadable, and they would still need a prefix of their own. The spelling
+  keeps letters and digits readable.
+- **Fold to a readable class and accept collisions:** two icons then show
+  one artwork, the last one registered.
 
 **Consequences.**
 
 - Export and re-import preserve names exactly, and icons with dots in their
   names render.
-- Distinct names can map to the same class (`My.Icon` and `my_icon`), in which
-  case the last inserted rule wins. This matches upstream and is accepted.
+- Every icon shows its own artwork in the palette and the context pad, and
+  has its own replace entry, whatever its name holds.
+- A class or replace entry id is longer when the name holds characters
+  other than letters and digits. Neither is part of the file format or of
+  the host contract.
 - Import repair rewrites legacy names only in one case: it maps a historical
   space-separated reference to its hyphenated form when the exact name does
   not exist and the hyphenated icon does.

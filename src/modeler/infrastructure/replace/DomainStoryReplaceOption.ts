@@ -6,11 +6,19 @@ import {
 } from "../../../story/domain/elementTypes";
 import { Shape } from "diagram-js/lib/model/Types";
 import { replacementOffers } from "../../../story/domain/replacementPolicy";
+import {
+    iconCssClass,
+    type IconCssClass,
+} from "../../../iconSet/domain/iconCssClass";
+import {
+    replaceEntryId,
+    type ReplaceEntryId,
+} from "../../domain/identifiers/replaceEntryId";
 
 export type ReplaceOption = {
     label: string;
-    actionName: string;
-    className: string;
+    actionName: ReplaceEntryId;
+    className: IconCssClass;
     target: Partial<Shape>;
 };
 
@@ -39,10 +47,8 @@ export class DomainStoryReplaceOption {
             currentType,
         ).map((offer) => ({
             label: "Change to " + offer.iconName,
-            actionName: `replace-with-${iconCategory}-${offer.iconName.toLowerCase()}`,
-            className: this.iconDictionaryService.getCSSClassOfIcon(
-                offer.iconName,
-            ),
+            actionName: replaceEntryId(iconCategory, offer.iconName),
+            className: iconCssClass(offer.iconName),
             target: { type: offer.type },
         }));
     }

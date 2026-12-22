@@ -182,13 +182,13 @@ describe("context-pad DOM interactions", () => {
         await expect
             .poll(() =>
                 modeler!.container.querySelector<HTMLElement>(
-                    '[data-id="replace-with-workObject-folder"]',
+                    '[data-id="replace-with-workObject-Folder"]',
                 ),
             )
             .not.toBeNull();
         await userEvent.click(
             modeler.container.querySelector<HTMLElement>(
-                '[data-id="replace-with-workObject-folder"]',
+                '[data-id="replace-with-workObject-Folder"]',
             )!,
         );
         const replacement = elementsOfType<Shape>(

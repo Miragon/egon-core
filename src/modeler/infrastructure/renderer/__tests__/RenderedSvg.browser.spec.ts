@@ -58,7 +58,7 @@ function normalizeSvgNode(node: globalThis.Element): NormalizedSvgNode {
         let value = node.getAttribute(name);
         if (!value) continue;
         value = value
-            .replace(/url\(#activity-[^)]+\)/g, "url(#activity-marker)")
+            .replace(/url\(#marker-activity-[^)]+\)/g, "url(#activity-marker)")
             .replace(/\s+/g, " ")
             .trim();
         attributes[name] = value;
@@ -74,7 +74,7 @@ function normalizeSvgNode(node: globalThis.Element): NormalizedSvgNode {
         if (value && !attributes[name]) {
             attributes[name] = value
                 .replace(
-                    /url\(["']?#activity-[^)"']+["']?\)/g,
+                    /url\(["']?#marker-activity-[^)"']+["']?\)/g,
                     "url(#activity-marker)",
                 )
                 .trim();
@@ -215,7 +215,7 @@ describe("rendered domain-story SVG", () => {
             modeler.container.querySelector(
                 '[data-action="domainStory-actorPerson"]',
             ),
-        ).toHaveClass("icon-domain-story-person");
+        ).toHaveClass("egon-icon-Person");
         await userEvent.click(
             modeler.container.querySelector(
                 `[data-element-id="${actor.id}"] .djs-hit`,
@@ -225,7 +225,7 @@ describe("rendered domain-story SVG", () => {
             modeler.container.querySelector(
                 '.djs-context-pad.open [data-action="append.workObjectDocument"]',
             ),
-        ).toHaveClass("icon-domain-story-document");
+        ).toHaveClass("egon-icon-Document");
     });
 
     it("keeps real badge geometry around horizontal, vertical, diagonal and bent activities", () => {

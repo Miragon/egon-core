@@ -78,11 +78,11 @@ describe("replace element (browser)", () => {
             });
 
             popupMenu().open(actor, "ds-replace", { x: 0, y: 0 });
-            expect(renderedEntryIds()).toEqual(["replace-with-actor-group"]);
+            expect(renderedEntryIds()).toEqual(["replace-with-actor-Group"]);
 
             popupMenu().open(workObject, "ds-replace", { x: 0, y: 0 });
             expect(renderedEntryIds()).toEqual([
-                "replace-with-workObject-folder",
+                "replace-with-workObject-Folder",
             ]);
         });
 
@@ -111,7 +111,7 @@ describe("replace element (browser)", () => {
             const oldId = actor.id;
             const { x, y } = actor;
 
-            triggerReplaceEntry(actor, "replace-with-actor-group");
+            triggerReplaceEntry(actor, "replace-with-actor-Group");
 
             const replaced = onlyElementOfType(ACTOR_GROUP);
             expect(replaced.businessObject.name).toBe("Alice");
@@ -135,7 +135,7 @@ describe("replace element (browser)", () => {
             const outgoing = connect(modeler, actor, workObject)!;
             const incoming = connect(modeler, workObject, actor)!;
 
-            triggerReplaceEntry(actor, "replace-with-actor-group");
+            triggerReplaceEntry(actor, "replace-with-actor-Group");
 
             const replaced = onlyElementOfType(ACTOR_GROUP);
             expect(outgoing.source).toBe(replaced);
@@ -161,7 +161,7 @@ describe("replace element (browser)", () => {
             const incoming = connect(modeler, workObject, actor)!;
             const oldId = actor.id;
 
-            triggerReplaceEntry(actor, "replace-with-actor-group");
+            triggerReplaceEntry(actor, "replace-with-actor-Group");
             const replacedId = onlyElementOfType(ACTOR_GROUP).id;
             expect(replacedId).not.toBe(oldId);
 
@@ -186,7 +186,7 @@ describe("replace element (browser)", () => {
                 pickedColor: "#ff0000",
             });
 
-            triggerReplaceEntry(actor, "replace-with-actor-group");
+            triggerReplaceEntry(actor, "replace-with-actor-Group");
 
             expect(
                 onlyElementOfType(ACTOR_GROUP).businessObject.pickedColor,
@@ -209,7 +209,7 @@ describe("replace element (browser)", () => {
             });
             const activity = connect(modeler, actor, workObject)!;
 
-            triggerReplaceEntry(workObject, "replace-with-workObject-folder");
+            triggerReplaceEntry(workObject, "replace-with-workObject-Folder");
 
             const replaced = onlyElementOfType(
                 `${ElementType.WORK_OBJECT}${TEST_ICON_NAMES.folder}`,

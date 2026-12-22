@@ -122,7 +122,11 @@ Dependency rules:
   type with a string ([ARC-9](#arc-9)); 2026-12-21 rule Z is no ratchet any
   more, because no production file recurses outside its stated bound
   ([ARC-11](#arc-11)); 2026-12-22 rule AC keeps the copies a
-  conflicted merge leaves out of the repository, because one was committed
+  conflicted merge leaves out of the repository, because one was committed;
+  2026-12-22 rule AD keeps an identifier derived from text to
+  `derivedIdentifier` and every other fold of text to a listed reason,
+  because folded icon names and colors shared one identifier
+  ([ARC-12](#arc-12))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -170,6 +174,7 @@ decision that owns it.
 | AA   | retired names stay retired: no spelling that a rename retired in `src`, `demo`, `scripts`, `README.md` or `docs/Client.md`, a list that only grows                                                                                             | [FND-4](foundations.md#fnd-4)                              |
 | AB   | no raw `.fire(` or `.createEvent(` on an event bus outside `eventBusListeners.ts` and `completingEvents.ts`, and no `new Diagram(` or `clear()`/`destroy()` on a diagram outside `EditorSessionOwner.ts`                                       | [ARC-10](#arc-10), [ARC-6](#arc-6)                         |
 | AC   | no file a conflicted merge or a rejected patch leaves (`*.orig`, `*.rej`) is tracked                                                                                                                                                           | ARC-2                                                      |
+| AD   | no fold of text (case, or a pattern replaced by a fixed string) outside a listed file with its reason, no assertion to a `DerivedIdentifier` type outside `derivedIdentifier.ts`, the icon class prefix only in `iconCssClass.ts`              | [ARC-12](#arc-12)                                          |
 
 **Rejected alternatives.**
 
@@ -1566,3 +1571,79 @@ Chromium inside its nested delete.
   function that calls a callback it was handed, and is handed itself,
   slips past, as [ARC-2](#arc-2) accepts for its other scans. The growth
   specs and the depth specs of each pass catch what it misses.
+
+## <a id="arc-12"></a>ARC-12 — An identifier derived from text keeps two texts apart
+
+- Status: accepted
+- History: 2026-12-22 decided, because the icon class and the replace entry
+  id lowercased the icon name and the activity marker id folded a color's
+  punctuation, so the icons `Folder` and `folder` showed one artwork and
+  kept one replace entry, an icon named `tool-group` took the group tool's
+  glyph, and the colors `rgb(10.5,2,3)` and `rgb(10,5.2,3)` shared one
+  arrowhead
+- Enforced by: architecture rule AD ([ARC-2](#arc-2)); the brand of
+  `DerivedIdentifier`
+
+**Context.** The editor derives identifiers from text a host or a story
+document chooses: the CSS class of an icon from its icon name, the replace
+entry id from the icon category and the icon name, the id of an activity's
+arrowhead marker from its color. diagram-js keys menu entries and finds
+markers by these identifiers, and the icon stylesheet keeps one rule per
+class. Each derivation folded the text to make it fit where it goes:
+lowercase, every special character to `_`. A fold makes different texts
+meet, and where two meet, one element or entry shows the other's artwork or
+color, or disappears. Icon names are case-sensitive data
+([ICO-1](icons.md#ico-1)), and both icon names and colors come from story
+documents.
+
+**Decision.**
+
+- An identifier derived from text is spelled by `derivedIdentifier(prefix,
+parts)` in `shared/domain/derivedIdentifier.ts`. In each part a letter or
+  digit stands for itself and every other character for `_`, its code point
+  in hexadecimal and `_`; `-` joins the prefix and the parts. `_` begins
+  every escape and nothing else, and no spelled part holds `-`, so for a
+  fixed prefix and number of parts two different texts never give one
+  identifier, and the result holds only characters a CSS class, an HTML or
+  SVG id and a `marker#<id>` selector accept.
+- Each kind of identifier has one domain function that names its prefix and
+  its parts, and a type branded with its kind: `iconCssClass` gives an
+  `IconCssClass`, `replaceEntryId` a `ReplaceEntryId`, `markerId` a
+  `MarkerId`. The places that take one, such as `IconStyle.cssClassName` and
+  `ReplaceOption.actionName`, take its type, so a plain string does not fit.
+- Each kind has a prefix of its own where identifiers share a namespace. Only
+  icon classes begin with `egon-icon-`; the built-in glyphs keep
+  `icon-domain-story-`.
+- A key that only ever sits in an attribute value and already holds the text
+  verbatim behind a fixed prefix, such as the palette's
+  `domainStory-actor<name>` and the context pad's `append.actor<name>`, is
+  injective as it is and stays so.
+- A fold of text, a change of case or a replacement of what a pattern
+  matches with a fixed string, derives no identifier. Where production code
+  folds text, it compares or cleans text whose case or characters do not
+  matter there, and rule AD lists each such file with its reason.
+
+**Rejected alternatives.**
+
+- **A readable fold, with collisions accepted:** the collisions are the
+  defect; a crafted icon set or story document can choose them.
+- **A hash of the text:** injective only with high probability, and it
+  makes a class or an id unreadable in the DOM.
+- **`CSS.escape`:** it keeps case and characters, but it is a DOM API the
+  domain cannot call, and its output is a selector fragment, not a class
+  or an id: `CSS.escape("2fa")` is `\32 fa`.
+
+**Consequences.**
+
+- Two icons whose names differ only in case or in a special character keep
+  their own artwork and replace entries, and every color gets its own
+  arrowhead.
+- An icon name with characters other than letters and digits gives a longer
+  class, such as `egon-icon-My_2e_Icon`. The classes and ids are not part of
+  the file format ([DOC-1](documents.md#doc-1)) or of the host contract, but
+  an icon's class changed from `icon-domain-story-<lowercased name>` to
+  `egon-icon-<name>`, and a replace entry id keeps the icon name's case.
+- The fold scan is syntactic, as [ARC-2](#arc-2) accepts: a fold through a
+  helper that takes the method by name slips past it. The brand catches the
+  derivations that reach a typed place, and the browser spec of icon names
+  that derive alike catches the rest for icons.

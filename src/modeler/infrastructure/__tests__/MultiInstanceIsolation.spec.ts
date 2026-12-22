@@ -132,14 +132,14 @@ describe("multi-instance isolation", () => {
         const a = makeInjector(styleA, "scope-a");
         const b = makeInjector(styleB, "scope-b");
 
-        addIcon(a, "only-in-a");
-        addIcon(b, "only-in-b");
+        addIcon(a, "onlyInA");
+        addIcon(b, "onlyInB");
 
         expect(selectorsOf(styleA)).toEqual([
-            '[data-egon-icon-scope="scope-a"] .icon-domain-story-only-in-a::before',
+            '[data-egon-icon-scope="scope-a"] .egon-icon-onlyInA::before',
         ]);
         expect(selectorsOf(styleB)).toEqual([
-            '[data-egon-icon-scope="scope-b"] .icon-domain-story-only-in-b::before',
+            '[data-egon-icon-scope="scope-b"] .egon-icon-onlyInB::before',
         ]);
     });
 

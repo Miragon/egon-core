@@ -3,15 +3,19 @@
 @import "diagram-js-minimap/assets/diagram-js-minimap.css";
 
 /*
- * Generic styling for all custom domain story icons.
+ * Generic styling for the built-in glyphs and every icon's glyph.
  * This ensures our icons behave like font-icons, which is what
- * diagram-js's layout engine expects.
+ * diagram-js's layout engine expects. Icon classes have a prefix of their
+ * own, which no built-in glyph uses, so no icon name reaches a built-in's
+ * class (ADR ARC-12).
  */
-[class*="icon-domain-story-"] {
+[class*="icon-domain-story-"],
+[class*="egon-icon-"] {
     font-size: 22px;
 }
 
-[class*="icon-domain-story-"]::before {
+[class*="icon-domain-story-"]::before,
+[class*="egon-icon-"]::before {
     /* This pseudo-element will become the icon */
     content: "";
     display: inline-block;
