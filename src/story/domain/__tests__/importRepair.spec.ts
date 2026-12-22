@@ -207,6 +207,44 @@ describe("renameLegacyWorkObjectTypes", () => {
         expect(element.type).toBe(to);
     });
 
+    it("a work object of the bare prefix becomes Document", () => {
+        const element = shape("a", ElementType.WORK_OBJECT);
+
+        renameLegacyWorkObjectTypes([element]);
+
+        expect(element.type).toBe("domainStory:workObjectDocument");
+    });
+
+    it("Bubble becomes Conversation", () => {
+        const element = shape(
+            "a",
+            "domainStory:workObjectBubble" as ElementType,
+        );
+
+        renameLegacyWorkObjectTypes([element]);
+
+        expect(element.type).toBe("domainStory:workObjectConversation");
+    });
+
+    it("an actor with the icon Bubble keeps its element type", () => {
+        const element = shape("a", "domainStory:actorBubble" as ElementType);
+
+        renameLegacyWorkObjectTypes([element]);
+
+        expect(element.type).toBe("domainStory:actorBubble");
+    });
+
+    it("a work object with the icon BubbleTea keeps its element type", () => {
+        const element = shape(
+            "a",
+            "domainStory:workObjectBubbleTea" as ElementType,
+        );
+
+        renameLegacyWorkObjectTypes([element]);
+
+        expect(element.type).toBe("domainStory:workObjectBubbleTea");
+    });
+
     it("returns the same array so call sites can pipeline", () => {
         const elements = [shape("a")];
 

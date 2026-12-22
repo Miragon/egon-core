@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type Selection from "diagram-js/lib/features/selection/Selection";
 import type { Connection, Shape } from "diagram-js/lib/model/Types";
+import type { Point } from "diagram-js/lib/util/Types";
 
 import {
     createTestModeler,
@@ -36,14 +37,30 @@ describe("recoloring an annotation with several annotation links", () => {
         readonly links: readonly Connection[];
     }
 
-    function annotationLinkedTwice(current: TestModeler): AnnotatedStory {
+    /** The import accepts a suffix on an annotation's element type (ADR DOC-1). */
+    function suffixedAnnotation(current: TestModeler, point: Point): Shape {
+        const shape = current.elementFactory.create("shape", {
+            type: `${ElementType.ANNOTATION}Note`,
+        } as Partial<Shape>);
+        return current.modeling.createShape(
+            shape,
+            point,
+            current.root as unknown as Shape,
+        );
+    }
+
+    function annotationLinkedTwice(
+        current: TestModeler,
+        createAnnotation: (current: TestModeler, point: Point) => Shape = (
+            modeler,
+            point,
+        ) => addAnnotation(modeler, { point }),
+    ): AnnotatedStory {
         const actor = addActor(current, { point: { x: 100, y: 100 } });
         const workObject = addWorkObject(current, {
             point: { x: 400, y: 100 },
         });
-        const annotation = addAnnotation(current, {
-            point: { x: 250, y: 300 },
-        });
+        const annotation = createAnnotation(current, { x: 250, y: 300 });
         const links = [actor, workObject].map((source) =>
             connect(current, source, annotation, ElementType.ANNOTATION_LINK)!,
         );
@@ -102,6 +119,23 @@ describe("recoloring an annotation with several annotation links", () => {
             undefined,
             undefined,
             undefined,
+        ]);
+    });
+
+    it("recoloring an annotation whose element type carries a suffix recolors its annotation links", () => {
+        modeler = createTestModeler();
+        const { annotation, links } = annotationLinkedTwice(
+            modeler,
+            suffixedAnnotation,
+        );
+        const picker = coordinator(modeler);
+
+        picker.instance.confirm(picker.open(annotation), "#8844cc");
+
+        expect([annotation, ...links].map(colorOf)).toEqual([
+            "#8844cc",
+            "#8844cc",
+            "#8844cc",
         ]);
     });
 
