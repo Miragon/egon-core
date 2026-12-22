@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -3470,6 +3471,40 @@ describe("architecture", () => {
                 `use the name that replaced the retired one (ADR FND-4)`,
             ).toEqual([]);
         });
+    });
+});
+
+/**
+ * Rule AC. A conflicted merge or a rejected patch leaves a copy of the file
+ * next to it, and `git add -A` commits that copy unless something stops it.
+ */
+const MERGE_LEFTOVER = /\.(orig|rej)$/;
+
+function trackedFiles(): string[] {
+    return execFileSync("git", ["ls-files", "-z"], { cwd: REPO_ROOT })
+        .toString("utf8")
+        .split("\0")
+        .filter((file) => file !== "");
+}
+
+describe("rule AC: no file a conflicted merge leaves behind is tracked", () => {
+    it.each([
+        ["src/architecture.spec.ts.orig", true],
+        ["docs/adr/architecture.md.rej", true],
+        ["src/origin.ts", false],
+        ["src/rejectedImports.ts", false],
+        ["docs/orig.md", false],
+    ])("treats %s as a merge leftover: %s", (file, leftover) => {
+        expect(MERGE_LEFTOVER.test(file)).toBe(leftover);
+    });
+
+    it("tracks no merge leftover", () => {
+        const files = trackedFiles();
+        expect(files).toContain("src/architecture.spec.ts");
+        expect(
+            files.filter((file) => MERGE_LEFTOVER.test(file)),
+            "delete the copy a conflicted merge left (ADR ARC-2)",
+        ).toEqual([]);
     });
 });
 
