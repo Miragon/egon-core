@@ -913,7 +913,20 @@ three texts always give the same result.
 
 The merge works on elements by id, each element as one value. It throws a
 `MergeConflictError` whose `conflictingIds` name every conflict once, in
-code-point order:
+code-point order. Two different conflicts never share a name:
+
+- an element is named by its id. An id that is empty or begins with `/` or
+  `~` gets a `~` before it, so `~/a` names the element `/a`, and `~~b` the
+  element `~b`;
+- any other value is named by the JSON Pointer
+  ([RFC 6901](https://www.rfc-editor.org/rfc/rfc6901)) to its field in the
+  story document: `/` before each key, and in a key `~` written as `~0` and
+  `/` as `~1`. A key or an icon name keeps its dots and every other
+  character, so the unknown envelope field `domainStory.title` is
+  `/domainStory.title`, apart from the title `/domainStory/title`.
+
+A name that begins with `/` is a field, every other one an element. The
+merge names:
 
 - two different changes to one element, in any fields, or a change on one
   side against its removal on the other: the element id;
@@ -927,12 +940,12 @@ code-point order:
   into the other name both ids, and a cycle closed through a group neither
   side changed names that group too. A connection's `parent` is no
   reference;
-- two different values of `title`, `description`, `version` or a scope
-  value: its path, such as `domainStory.title` or
-  `domainStory.scope.granularity`;
+- two different values of `title`, `description`, `version`, a scope value
+  or an unknown field: its field, such as `/domainStory/title`,
+  `/domainStory/scope/granularity` or `/origin`;
 - two different artworks of one icon, two different icon-set names or two
-  different reorderings of a palette: `iconSet.actors.Person`,
-  `iconSet.name` or `iconSet.actors`; an icon that one side removed while
+  different reorderings of a palette: `/iconSet/actors/Person`,
+  `/iconSet/name` or `/iconSet/actors`; an icon that one side removed while
   the other draws a merged element with it: the icon and those elements;
 - groups that the two sides together nest more than 1,000 deep, which the
   import refuses: every group past that depth, also one neither side

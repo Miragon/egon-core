@@ -816,11 +816,17 @@ new id must not start with an existing short id.
   per level; 2026-12-21 a merged group that lies more than 1,000 deep is a
   conflict ([EDT-9](editor-features.md#edt-9)), because the import rejects
   such a text, and two sides that each nest within the limit can together
-  pass it
+  pass it; 2026-12-22 a field is named by its JSON Pointer and an element
+  id that begins with `/` or `~` behind a `~`
+  ([ARC-12](architecture.md#arc-12)), because the merge joined keys with
+  `.`, so an unknown field whose key holds a dot, or an element id spelled
+  like a path, shared one name with another conflict and the host got one
+  entry for two conflicts or put a conflict on the wrong field
 - Enforced by: rule Y in `src/architecture.spec.ts`
   ([ARC-2](architecture.md#arc-2)), `storyDocumentMerge.spec.ts` and
   `elementReferences.spec.ts` (domain),
-  `storyDocumentPreparation.spec.ts` (domain),
+  `storyDocumentPreparation.spec.ts`, `mergeConflictName.spec.ts`,
+  `derivedIdentifier.spec.ts` (domain), rule AD,
   `storyDocumentTextReader.spec.ts`, `mergeDomainStoryText.spec.ts` with the
   contract's merge cases (M1–M5) over the reviewed texts in
   `collaborative/__tests__/fixtures/merge/`, and `TextMerge.browser.spec.ts`
@@ -894,7 +900,7 @@ dropping the connection or moving the member to the background
   `domainPurity`). Whether the scope is there, stated as `null` or absent
   is one value of its own, so a `null` scope stays `null`. A scope that one
   side removed or set to `null` and the other gave a new value conflicts
-  under `domainStory.scope`, and so does a scope that one side removed and
+  under `/domainStory/scope`, and so does a scope that one side removed and
   the other set to `null`.
 - **The icon set:** its `name` as one value; icons by icon name, each
   artwork one value, per icon category, so an icon offered for actors and
@@ -908,7 +914,7 @@ dropping the connection or moving the member to the background
   element whose icon no side's icon set held is left as it is.
 - **An icon set without icons has no name:** the export writes none
   ([ICO-6](icons.md#ico-6)), so a merged icon set whose palettes are both
-  empty but whose `name` is not empty conflicts under `iconSet.name`, for
+  empty but whose `name` is not empty conflicts under `/iconSet/name`, for
   example a new name on one side against the removal of every icon on the
   other.
 - **The palette order** ([ICO-3](icons.md#ico-3)) of each dictionary is the
@@ -917,14 +923,23 @@ dropping the connection or moving the member to the background
   after the icon that precedes them on that side, or first. An icon appended
   outside therefore goes after the icon it followed there, not to the end of
   the draft's new order. Two different reorderings conflict under the
-  dictionary's path, for example `iconSet.actors`.
+  dictionary's path, for example `/iconSet/actors`.
 - **Unknown fields on every level** (envelope, `domainStory`, `scope`,
   `iconSet`) merge by key, each as one value.
-- **What a conflict names:** element ids, and field paths for the other
-  values (`domainStory.title`, `domainStory.scope.granularity`, `iconSet.name`,
-  `iconSet.actors.Person`, an unknown envelope field by its key), each once,
-  in code-point order. The merge reports every conflict it finds, not only
-  the first.
+- **What a conflict names:** an element by its id, every other value by the
+  JSON Pointer to its field (`/domainStory/title`,
+  `/domainStory/scope/granularity`, `/iconSet/name`,
+  `/iconSet/actors/Person`, `/origin` for an unknown envelope field), each
+  once, in code-point order. A key and an icon name may hold any
+  character, so the pointer writes `~` as `~0` and `/` as `~1` and keeps
+  dots: the unknown envelope field `domainStory.title` is
+  `/domainStory.title`, apart from the title. An element id that is empty
+  or begins with `/` or `~` gets a `~` before it, so no element is named
+  like a field. Two different conflicts never share a name
+  ([ARC-12](architecture.md#arc-12)). The domain names a conflict through
+  `story/domain/mergeConflictName.ts`, whose `MergeConflictName` only the
+  spellings in `shared/domain/derivedIdentifier.ts` make. The merge
+  reports every conflict it finds, not only the first.
 - **Reading.** The merge reads each text as the collaborative client's import
   accepts it, connections the import drops apart, and only in the EGN 4.0.0
   shape its export writes. A text that is not JSON, that the import rejects,
@@ -944,6 +959,9 @@ dropping the connection or moving the member to the background
 
 **Rejected alternatives.**
 
+- **Field paths with keys joined by `.`:** readable, but a key may hold a
+  dot, so an unknown field and a nested field, or an element id and a
+  field, shared one name.
 - **Merge an element field by field:** a move and a new label would both be
   kept, but a field of one element often depends on another (a move rewrites
   the waypoints of its activities), and the contract's laws name the element

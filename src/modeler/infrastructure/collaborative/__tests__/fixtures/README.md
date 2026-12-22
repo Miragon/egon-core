@@ -46,12 +46,13 @@ work-object icon `Document`.
 | `removed-and-edited-annotation.*`              | the annotation and its link removed       | the annotation's text changed                 | conflict: the annotation              |
 | `removed-work-object-and-new-activity-to-it.*` | the ticket and its connections removed    | a new activity to the ticket                  | conflict: the activity and the ticket |
 | `removed-group-and-new-member.*`               | the box office removed, the cashier moved | a new member of the box office                | conflict: the member and the group    |
-| `two-titles.*`                                 | a new title                               | another new title                             | conflict: `domainStory.title`         |
+| `two-titles.*`                                 | a new title                               | another new title                             | conflict: `/domainStory/title`        |
+| `two-titles-and-a-key-that-spells-the-title.*` | a new title and a `domainStory.title` key | another title and another value of that key   | conflict: the title and the field     |
 | `removed-icon-and-new-actor-with-it.*`         | the `System` icon removed                 | an actor drawn with `System`                  | conflict: the icon and the actor      |
-| `new-artwork-and-removed-icon.*`               | new artwork for the `System` icon         | the `System` icon removed                     | conflict: `iconSet.actors.System`     |
-| `removed-scope-and-new-domain-purity.*`        | the scope removed                         | the domain purity set to digitalized          | conflict: `domainStory.scope`         |
-| `two-origins.*`                                | the unknown envelope field `origin`       | another value of `origin`                     | conflict: `origin`                    |
-| `two-palette-orders.*`                         | the actor icons System, Person, Usher     | the actor icons Person, Usher, System         | conflict: `iconSet.actors`            |
+| `new-artwork-and-removed-icon.*`               | new artwork for the `System` icon         | the `System` icon removed                     | conflict: `/iconSet/actors/System`    |
+| `removed-scope-and-new-domain-purity.*`        | the scope removed                         | the domain purity set to digitalized          | conflict: `/domainStory/scope`        |
+| `two-origins.*`                                | the unknown envelope field `origin`       | another value of `origin`                     | conflict: `/origin`                   |
+| `two-palette-orders.*`                         | the actor icons System, Person, Usher     | the actor icons Person, Usher, System         | conflict: `/iconSet/actors`           |
 | `groups-in-each-other.*`                       | the box office put into the cafe          | the cafe put into the box office              | conflict: both groups                 |
 
 Two different reorderings need three icons that both sides share with the

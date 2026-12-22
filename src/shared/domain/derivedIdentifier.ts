@@ -37,3 +37,40 @@ function spelled(part: string): string {
     }
     return spelling;
 }
+
+/**
+ * A JSON Pointer (RFC 6901) to the field the segments lead to: "/" before
+ * each segment, and in a segment "~" as "~0" and "/" as "~1". "~" begins
+ * every escape, so two different lists of segments never give one pointer,
+ * and every pointer but the one to the whole document begins with "/".
+ */
+export function jsonPointer<Kind extends string>(
+    segments: readonly string[],
+): DerivedIdentifier<Kind> {
+    let pointer = "";
+    for (const segment of segments) {
+        pointer += "/";
+        for (const character of segment) {
+            pointer += escapedInPointer(character);
+        }
+    }
+    return pointer as DerivedIdentifier<Kind>;
+}
+
+function escapedInPointer(character: string): string {
+    if (character === "~") return "~0";
+    return character === "/" ? "~1" : character;
+}
+
+/**
+ * A name, such as an element id, as an identifier of the kind of
+ * {@link jsonPointer}'s that no pointer spells: as itself, unless it is empty
+ * or begins with "/" or "~", which only a pointer or such a name may; then
+ * behind a "~". Two different names never give one identifier.
+ */
+export function nameBesideJsonPointers<Kind extends string>(
+    name: string,
+): DerivedIdentifier<Kind> {
+    const spelledLikePointer = name === "" || /^[/~]/.test(name);
+    return (spelledLikePointer ? `~${name}` : name) as DerivedIdentifier<Kind>;
+}

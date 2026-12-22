@@ -138,7 +138,10 @@ Dependency rules:
   2026-12-22 rule AI keeps the preparing of artwork to be drawn inline to
   the files that give each drawing its own ids, because drawn artwork
   referred to the definitions of another icon, element or client
-  ([ARC-12](#arc-12))
+  ([ARC-12](#arc-12));
+  2026-12-22 rule AD counts texts joined by a separator, in a template or
+  with `+`, `concat` or `join`, as a fold, because the text merge joined
+  keys with `.` and named two conflicts alike ([ARC-12](#arc-12))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -155,42 +158,42 @@ When a rule fails, fix the code, never the rule. Allowlists only shrink.
 Widening a frozen list is a deliberate change to both the list and the
 decision that owns it.
 
-| Rule | Locks                                                                                                                                                                                                                                          | Decision                                                   |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| A    | the import graph is not empty (sanity check)                                                                                                                                                                                                   | ARC-2                                                      |
-| B    | no import cycles                                                                                                                                                                                                                               | [ARC-1](#arc-1)                                            |
-| C    | domain purity                                                                                                                                                                                                                                  | [ARC-1](#arc-1)                                            |
-| D    | the modeler service is framework-free                                                                                                                                                                                                          | [ARC-1](#arc-1)                                            |
-| E    | service → infrastructure only in composition roots                                                                                                                                                                                             | [ARC-1](#arc-1)                                            |
-| F    | sibling isolation                                                                                                                                                                                                                              | [ARC-1](#arc-1)                                            |
-| G    | frozen public surface: each of the three entries' specifiers and runtime values, the main and collaborative entries' type names, no star re-exports, the contract package reached only from the collaborative entry, package `exports`/`files` | [API-1](public-api.md#api-1), [API-4](public-api.md#api-4) |
-| H    | no module-level mutable state                                                                                                                                                                                                                  | [ARC-5](#arc-5)                                            |
-| I    | renderers do not write to the model                                                                                                                                                                                                            | [ARC-4](#arc-4)                                            |
-| J    | infrastructure imports of element predicates only shrink                                                                                                                                                                                       | [ARC-3](#arc-3)                                            |
-| K    | comments carry no issue or PR references                                                                                                                                                                                                       | [ENG-5](engineering-practices.md#eng-5)                    |
-| L    | domain code disables a Stryker mutant only per line, with its mutators and a reason                                                                                                                                                            | [TST-4](testing.md#tst-4)                                  |
-| M    | the rule that an activity is numbered when it starts at an actor is written once                                                                                                                                                               | [ARC-7](#arc-7)                                            |
-| N    | no `any` in domain code, a ratchet                                                                                                                                                                                                             | [ARC-9](#arc-9)                                            |
-| O    | no element type composed or parsed by hand outside `story/domain`, and no call of `is()`, a ratchet; no element type compared whole with a string outside `elementTypes.ts` and `elementPredicates.ts`                                         | [ARC-9](#arc-9)                                            |
-| P    | no lookup on the global document in production code, a ratchet                                                                                                                                                                                 | [ARC-9](#arc-9)                                            |
-| Q    | no package import in any feature's service layer, a ratchet                                                                                                                                                                                    | [ARC-1](#arc-1), [ARC-9](#arc-9)                           |
-| R    | a file over 450 lines may not grow, and no other file exceeds 450, a ratchet                                                                                                                                                                   | [ARC-9](#arc-9)                                            |
-| S    | only `prepareStoryDocument` runs the steps of preparing a story document                                                                                                                                                                       | [DOC-2](documents.md#doc-2)                                |
-| T    | only the import holds a session still, draws into it in place, promotes it or announces it                                                                                                                                                     | [ARC-6](#arc-6)                                            |
-| U    | only `DomainStoryUpdater` moves an element between containers in infrastructure                                                                                                                                                                | [ARC-7](#arc-7)                                            |
-| V    | no domain type declares `attachers`, `host`, `incoming`, `outgoing` or `labelTarget`, the fields of diagram-js's element graph                                                                                                                 | [ARC-7](#arc-7)                                            |
-| W    | no file outside the domain writes position, size, group, ends or waypoints into the live element record                                                                                                                                        | [ARC-4](#arc-4)                                            |
-| X    | no `eventBus.on` or `eventBus.once`, and no `CommandInterceptor` import or subclass, outside `shared/infrastructure/eventBusListeners.ts`                                                                                                      | [ARC-10](#arc-10)                                          |
-| Y    | in `story/domain`, only `elementReferences.ts` decides whether an element record's `parent` resolves; four allowlisted files name it without deciding, and the import's nesting and prune and the text merge import it                         | [DOC-2](documents.md#doc-2), [DOC-7](documents.md#doc-7)   |
-| Z    | no recursive call cycle in production code; recursion outside the domain only with a bound listed in `BOUNDED_RECURSION`                                                                                                                       | [ARC-11](#arc-11)                                          |
-| AA   | retired names stay retired: no spelling that a rename retired in `src`, `demo`, `scripts`, `README.md` or `docs/Client.md`, a list that only grows                                                                                             | [FND-4](foundations.md#fnd-4)                              |
-| AB   | no raw `.fire(` or `.createEvent(` on an event bus outside `eventBusListeners.ts` and `completingEvents.ts`, and no `new Diagram(` or `clear()`/`destroy()` on a diagram outside `EditorSessionOwner.ts`                                       | [ARC-10](#arc-10), [ARC-6](#arc-6)                         |
-| AC   | no file a conflicted merge or a rejected patch leaves (`*.orig`, `*.rej`) is tracked                                                                                                                                                           | ARC-2                                                      |
-| AD   | no fold of text (case, a replace by a fixed string, a split joined again) unless listed with its reason, no assertion to a `DerivedIdentifier` type outside `derivedIdentifier.ts`, the icon class prefix only in `iconCssClass.ts`            | [ARC-12](#arc-12)                                          |
-| AE   | no `addEventListener` on the document, the window, their body or root element, or an `ownerDocument` or `defaultView` without a `signal` in its options literal, and no min-dom `event.bind` or `on…` handler there                            | [ARC-6](#arc-6)                                            |
-| AF   | no spec outside `src/__tests__/growth/` reads a clock (`Date.now`, `performance.now`, `process` timers, `new Date()`) or sets a test, suite or hook timeout at or below the runner's default of 5,000 ms, literal, `const` or `vi.setConfig`   | [TST-6](testing.md#tst-6)                                  |
-| AG   | no `addMarker`, `removeMarker` or `toggleMarker` on a canvas outside the files in `ONE_ELEMENT_MARKERS`, each of which marks one element per user action                                                                                       | [ARC-11](#arc-11)                                          |
-| AI   | no `prepareForRendering`, which prepares artwork to be drawn inline, called or taken from a sanitizer outside the files in `INLINE_ARTWORK`, and each of them makes an `ArtworkIdScope` and applies it for every preparation                   | [ARC-12](#arc-12)                                          |
+| Rule | Locks                                                                                                                                                                                                                                                            | Decision                                                   |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| A    | the import graph is not empty (sanity check)                                                                                                                                                                                                                     | ARC-2                                                      |
+| B    | no import cycles                                                                                                                                                                                                                                                 | [ARC-1](#arc-1)                                            |
+| C    | domain purity                                                                                                                                                                                                                                                    | [ARC-1](#arc-1)                                            |
+| D    | the modeler service is framework-free                                                                                                                                                                                                                            | [ARC-1](#arc-1)                                            |
+| E    | service → infrastructure only in composition roots                                                                                                                                                                                                               | [ARC-1](#arc-1)                                            |
+| F    | sibling isolation                                                                                                                                                                                                                                                | [ARC-1](#arc-1)                                            |
+| G    | frozen public surface: each of the three entries' specifiers and runtime values, the main and collaborative entries' type names, no star re-exports, the contract package reached only from the collaborative entry, package `exports`/`files`                   | [API-1](public-api.md#api-1), [API-4](public-api.md#api-4) |
+| H    | no module-level mutable state                                                                                                                                                                                                                                    | [ARC-5](#arc-5)                                            |
+| I    | renderers do not write to the model                                                                                                                                                                                                                              | [ARC-4](#arc-4)                                            |
+| J    | infrastructure imports of element predicates only shrink                                                                                                                                                                                                         | [ARC-3](#arc-3)                                            |
+| K    | comments carry no issue or PR references                                                                                                                                                                                                                         | [ENG-5](engineering-practices.md#eng-5)                    |
+| L    | domain code disables a Stryker mutant only per line, with its mutators and a reason                                                                                                                                                                              | [TST-4](testing.md#tst-4)                                  |
+| M    | the rule that an activity is numbered when it starts at an actor is written once                                                                                                                                                                                 | [ARC-7](#arc-7)                                            |
+| N    | no `any` in domain code, a ratchet                                                                                                                                                                                                                               | [ARC-9](#arc-9)                                            |
+| O    | no element type composed or parsed by hand outside `story/domain`, and no call of `is()`, a ratchet; no element type compared whole with a string outside `elementTypes.ts` and `elementPredicates.ts`                                                           | [ARC-9](#arc-9)                                            |
+| P    | no lookup on the global document in production code, a ratchet                                                                                                                                                                                                   | [ARC-9](#arc-9)                                            |
+| Q    | no package import in any feature's service layer, a ratchet                                                                                                                                                                                                      | [ARC-1](#arc-1), [ARC-9](#arc-9)                           |
+| R    | a file over 450 lines may not grow, and no other file exceeds 450, a ratchet                                                                                                                                                                                     | [ARC-9](#arc-9)                                            |
+| S    | only `prepareStoryDocument` runs the steps of preparing a story document                                                                                                                                                                                         | [DOC-2](documents.md#doc-2)                                |
+| T    | only the import holds a session still, draws into it in place, promotes it or announces it                                                                                                                                                                       | [ARC-6](#arc-6)                                            |
+| U    | only `DomainStoryUpdater` moves an element between containers in infrastructure                                                                                                                                                                                  | [ARC-7](#arc-7)                                            |
+| V    | no domain type declares `attachers`, `host`, `incoming`, `outgoing` or `labelTarget`, the fields of diagram-js's element graph                                                                                                                                   | [ARC-7](#arc-7)                                            |
+| W    | no file outside the domain writes position, size, group, ends or waypoints into the live element record                                                                                                                                                          | [ARC-4](#arc-4)                                            |
+| X    | no `eventBus.on` or `eventBus.once`, and no `CommandInterceptor` import or subclass, outside `shared/infrastructure/eventBusListeners.ts`                                                                                                                        | [ARC-10](#arc-10)                                          |
+| Y    | in `story/domain`, only `elementReferences.ts` decides whether an element record's `parent` resolves; four allowlisted files name it without deciding, and the import's nesting and prune and the text merge import it                                           | [DOC-2](documents.md#doc-2), [DOC-7](documents.md#doc-7)   |
+| Z    | no recursive call cycle in production code; recursion outside the domain only with a bound listed in `BOUNDED_RECURSION`                                                                                                                                         | [ARC-11](#arc-11)                                          |
+| AA   | retired names stay retired: no spelling that a rename retired in `src`, `demo`, `scripts`, `README.md` or `docs/Client.md`, a list that only grows                                                                                                               | [FND-4](foundations.md#fnd-4)                              |
+| AB   | no raw `.fire(` or `.createEvent(` on an event bus outside `eventBusListeners.ts` and `completingEvents.ts`, and no `new Diagram(` or `clear()`/`destroy()` on a diagram outside `EditorSessionOwner.ts`                                                         | [ARC-10](#arc-10), [ARC-6](#arc-6)                         |
+| AC   | no file a conflicted merge or a rejected patch leaves (`*.orig`, `*.rej`) is tracked                                                                                                                                                                             | ARC-2                                                      |
+| AD   | no fold of text (case, a replace by a fixed string, a split joined again, texts joined by a separator) unless listed with its reason, no assertion to a `DerivedIdentifier` type outside `derivedIdentifier.ts`, the icon class prefix only in `iconCssClass.ts` | [ARC-12](#arc-12)                                          |
+| AE   | no `addEventListener` on the document, the window, their body or root element, or an `ownerDocument` or `defaultView` without a `signal` in its options literal, and no min-dom `event.bind` or `on…` handler there                                              | [ARC-6](#arc-6)                                            |
+| AF   | no spec outside `src/__tests__/growth/` reads a clock (`Date.now`, `performance.now`, `process` timers, `new Date()`) or sets a test, suite or hook timeout at or below the runner's default of 5,000 ms, literal, `const` or `vi.setConfig`                     | [TST-6](testing.md#tst-6)                                  |
+| AG   | no `addMarker`, `removeMarker` or `toggleMarker` on a canvas outside the files in `ONE_ELEMENT_MARKERS`, each of which marks one element per user action                                                                                                         | [ARC-11](#arc-11)                                          |
+| AI   | no `prepareForRendering`, which prepares artwork to be drawn inline, called or taken from a sanitizer outside the files in `INLINE_ARTWORK`, and each of them makes an `ArtworkIdScope` and applies it for every preparation                                     | [ARC-12](#arc-12)                                          |
 
 **Rejected alternatives.**
 
@@ -1657,14 +1660,20 @@ Chromium inside its nested delete.
   artwork was given, so an icon painted with the gradient, clip path or
   shape of another icon that used the same id, an element with the
   recolored definitions of another element of its icon, and a client with
-  the definitions of another client on the page
+  the definitions of another client on the page; 2026-12-22 the names of
+  the text merge's conflicts are derived identifiers spelled as JSON Pointers beside element ids, and a
+  join of texts by a separator is a fold, because the merge joined keys
+  with `.`, so an unknown field `domainStory.title` and the title, or an
+  element `iconSet.name` and the icon set's name, shared one conflict name
+  ([DOC-7](documents.md#doc-7))
 - Enforced by: architecture rules AD and AI ([ARC-2](#arc-2)); the brand of
   `DerivedIdentifier`
 
 **Context.** The editor derives identifiers from text a host or a story
 document chooses: the CSS class of an icon from its icon name, the replace
 entry id from the icon category and the icon name, the id of an activity's
-arrowhead marker from its color. diagram-js keys menu entries and finds
+arrowhead marker from its color, and the name of a conflict the text merge
+reports from the keys down to a field or from an element id. diagram-js keys menu entries and finds
 markers by these identifiers, and the icon stylesheet keeps one rule per
 class. Each derivation folded the text to make it fit where it goes:
 lowercase, every special character to `_`. A fold makes different texts
@@ -1683,10 +1692,20 @@ parts)` in `shared/domain/derivedIdentifier.ts`. In each part a letter or
   fixed prefix and number of parts two different texts never give one
   identifier, and the result holds only characters a CSS class, an HTML or
   SVG id and a `marker#<id>` selector accept.
+- A name the core hands a host for a field of a story document is the JSON
+  Pointer ([RFC 6901](https://www.rfc-editor.org/rfc/rfc6901)) to it,
+  spelled by `jsonPointer(segments)` in the same module: `/` before each
+  segment, and in a segment `~` as `~0` and `/` as `~1`, so two different
+  lists of keys never give one pointer. A name that stands in the same list
+  beside such pointers, such as an element id, is spelled by
+  `nameBesideJsonPointers(name)`: as itself, or behind a `~` when it is
+  empty or begins with `/` or `~`, so it never meets a pointer or another
+  such name. A host reads a name that begins with `/` as a pointer.
 - Each kind of identifier has one domain function that names its prefix and
   its parts, and a type branded with its kind: `iconCssClass` gives an
   `IconCssClass`, `replaceEntryId` a `ReplaceEntryId`, `markerId` a
-  `MarkerId`. The places that take one, such as `IconStyle.cssClassName` and
+  `MarkerId`, `elementConflictName` and `fieldConflictName` a
+  `MergeConflictName`. The places that take one, such as `IconStyle.cssClassName` and
   `ReplaceOption.actionName`, take its type, so a plain string does not fit.
 - The ids inside an icon's artwork are derived per drawing when the
   artwork is drawn inline. The canvas draws it into the page, so its ids
@@ -1715,9 +1734,11 @@ parts)` in `shared/domain/derivedIdentifier.ts`. In each part a letter or
   `domainStory-actor<name>` and the context pad's `append.actor<name>`, is
   injective as it is and stays so.
 - A fold of text, a change of case, a replacement of what a pattern or a
-  literal matches with a fixed string, or a split joined again (such as
-  whitespace to hyphens), derives no identifier. Where production code
-  folds text, it compares or cleans text whose case or characters do not
+  literal matches with a fixed string, a split joined again (such as
+  whitespace to hyphens), or texts joined by a separator that a text may
+  hold itself (`${path}.${key}`, `path + "." + key`, `keys.join(".")`; a
+  separator is anything without a letter or digit, whitespace included),
+  derives no identifier. Where production code folds text, it compares or cleans text whose case or characters do not
   matter there, and rule AD lists each such file with its reason.
 
 **Rejected alternatives.**
@@ -1726,6 +1747,10 @@ parts)` in `shared/domain/derivedIdentifier.ts`. In each part a letter or
   defect; a crafted icon set or story document can choose them.
 - **A hash of the text:** injective only with high probability, and it
   makes a class or an id unreadable in the DOM.
+- **A list of keys in the host contract instead of a pointer:** the
+  collaborative-modeler contract types `conflictingIds` as strings, which
+  this package cannot change; a pointer is a standard spelling of such a
+  list that every host can split again.
 - **`CSS.escape`:** it keeps case and characters, but it is a DOM API the
   domain cannot call, and its output is a selector fragment, not a class
   or an id: `CSS.escape("2fa")` is `\32 fa`.
@@ -1745,7 +1770,15 @@ parts)` in `shared/domain/derivedIdentifier.ts`. In each part a letter or
   and so does every artwork in the visual export. An id inside drawn
   artwork is longer, and a host that looked one up by the id the artwork
   was given no longer finds it; it was never part of the host contract.
+- The text merge's conflict names changed for hosts: a field is named
+  `/domainStory/title` instead of `domainStory.title`, and an element whose
+  id begins with `/` or `~` gets a `~` before it ([DOC-7](documents.md#doc-7)).
+- A separator join that writes text for a person, such as the path in an
+  import error, or a syntax, such as an SVG path or a CSS color, is listed
+  with its reason in rule AD.
 - The fold scan is syntactic, as [ARC-2](#arc-2) accepts: a fold through a
-  helper that takes the method by name slips past it. The brand catches the
+  helper that takes the method by name slips past it, and so does a join by
+  a separator held in a constant or appended by a statement of its own. It
+  reads an `html` template as markup, not as a join. The brand catches the
   derivations that reach a typed place, and the browser spec of icon names
   that derive alike catches the rest for icons.

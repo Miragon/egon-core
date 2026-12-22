@@ -799,7 +799,7 @@ describe("merging story documents (ADR DOC-7)", () => {
             expectConflict(
                 edited(BASE, retitle("At the cinema")),
                 edited(BASE, retitle("Box office")),
-                ["domainStory.title"],
+                ["/domainStory/title"],
             );
         });
 
@@ -807,7 +807,7 @@ describe("merging story documents (ADR DOC-7)", () => {
             expectConflict(
                 edited(BASE, redescribe("Cash only")),
                 edited(BASE, redescribe("Cards too")),
-                ["domainStory.description"],
+                ["/domainStory/description"],
             );
         });
 
@@ -833,7 +833,7 @@ describe("merging story documents (ADR DOC-7)", () => {
                 edited(BASE, (story) => {
                     story.domainStory.scope!["granularity"] = "medium-grained";
                 }),
-                ["domainStory.scope.granularity"],
+                ["/domainStory/scope/granularity"],
             );
         });
 
@@ -868,7 +868,7 @@ describe("merging story documents (ADR DOC-7)", () => {
                 edited(BASE, (story) => {
                     story.domainStory.scope!["domainPurity"] = "pure";
                 }),
-                ["domainStory.scope"],
+                ["/domainStory/scope"],
             );
         });
 
@@ -911,7 +911,7 @@ describe("merging story documents (ADR DOC-7)", () => {
                     edited(BASE, (story) => {
                         delete story.domainStory.scope;
                     }),
-                    ["domainStory.scope"],
+                    ["/domainStory/scope"],
                 );
             });
 
@@ -921,7 +921,7 @@ describe("merging story documents (ADR DOC-7)", () => {
                     edited(BASE, (story) => {
                         story.domainStory.scope!["domainPurity"] = "pure";
                     }),
-                    ["domainStory.scope"],
+                    ["/domainStory/scope"],
                 );
             });
         });
@@ -934,7 +934,7 @@ describe("merging story documents (ADR DOC-7)", () => {
                 edited(BASE, (story) => {
                     story.domainStory.version = "5.0.0";
                 }),
-                ["domainStory.version"],
+                ["/domainStory/version"],
             );
         });
     });
@@ -962,7 +962,7 @@ describe("merging story documents (ADR DOC-7)", () => {
                 edited(BASE, (story) => {
                     story.iconSet.name = "Arthouse";
                 }),
-                ["iconSet.name"],
+                ["/iconSet/name"],
             );
         });
 
@@ -1002,7 +1002,7 @@ describe("merging story documents (ADR DOC-7)", () => {
                 edited(BASE, (story) => {
                     story.iconSet.actors["Person"] = "<svg>person 3</svg>";
                 }),
-                ["iconSet.actors.Person"],
+                ["/iconSet/actors/Person"],
             );
         });
 
@@ -1014,7 +1014,7 @@ describe("merging story documents (ADR DOC-7)", () => {
                 edited(BASE, (story) => {
                     delete story.iconSet.actors["System"];
                 }),
-                ["iconSet.actors.System"],
+                ["/iconSet/actors/System"],
             );
         });
 
@@ -1187,7 +1187,7 @@ describe("merging story documents (ADR DOC-7)", () => {
                         };
                     }),
                 ),
-            ).toEqual(["iconSet.actors"]);
+            ).toEqual(["/iconSet/actors"]);
         });
 
         it("names only the dictionary when its palette orders conflict, not an element drawn with an icon one side added", () => {
@@ -1229,14 +1229,14 @@ describe("merging story documents (ADR DOC-7)", () => {
                     reordered,
                     otherwiseReorderedWithClerk,
                 ),
-            ).toEqual(["iconSet.actors"]);
+            ).toEqual(["/iconSet/actors"]);
             expect(
                 conflictsOf(
                     threeActors,
                     otherwiseReorderedWithClerk,
                     reordered,
                 ),
-            ).toEqual(["iconSet.actors"]);
+            ).toEqual(["/iconSet/actors"]);
         });
 
         const systemActor: ElementRecord = {
@@ -1256,7 +1256,7 @@ describe("merging story documents (ADR DOC-7)", () => {
             expectConflict(
                 edited(BASE, removeSystemIcon),
                 edited(BASE, addElement(systemActor)),
-                ["iconSet.actors.System", "till"],
+                ["/iconSet/actors/System", "till"],
             );
         });
 
@@ -1270,7 +1270,7 @@ describe("merging story documents (ADR DOC-7)", () => {
             expectConflict(
                 edited(BASE, removeSystemIcon),
                 edited(BASE, addElement(systemActor), addElement(zebra)),
-                ["iconSet.actors.System", "till", "zebra"],
+                ["/iconSet/actors/System", "till", "zebra"],
             );
         });
 
@@ -1284,7 +1284,7 @@ describe("merging story documents (ADR DOC-7)", () => {
                     addElement(systemActor),
                 ),
                 edited(BASE, removeSystemIcon),
-                ["iconSet.actors.System", "till"],
+                ["/iconSet/actors/System", "till"],
             );
         });
 
@@ -1294,7 +1294,7 @@ describe("merging story documents (ADR DOC-7)", () => {
                     delete story.iconSet.workObjects["Document"];
                 }),
                 edited(BASE, addElement(popcorn)),
-                ["iconSet.workObjects.Document", "popcorn"],
+                ["/iconSet/workObjects/Document", "popcorn"],
             );
         });
 
@@ -1351,7 +1351,7 @@ describe("merging story documents (ADR DOC-7)", () => {
                         withoutSystemIcon,
                         edited(withTill, moveTill),
                     ),
-                ).toEqual(["iconSet.actors.System", "till"]);
+                ).toEqual(["/iconSet/actors/System", "till"]);
             });
         });
 
@@ -1375,10 +1375,10 @@ describe("merging story documents (ADR DOC-7)", () => {
                     story.iconSet.name = "Multiplex";
                 });
                 expect(conflictsOf(unnamed, withoutIcons, renamed)).toEqual([
-                    "iconSet.name",
+                    "/iconSet/name",
                 ]);
                 expect(conflictsOf(unnamed, renamed, withoutIcons)).toEqual([
-                    "iconSet.name",
+                    "/iconSet/name",
                 ]);
             });
         });
@@ -1431,28 +1431,28 @@ describe("merging story documents (ADR DOC-7)", () => {
                 (story: EditableStory, value: unknown) => {
                     story["origin"] = value;
                 },
-                "origin",
+                "/origin",
             ],
             [
                 "the domain story",
                 (story: EditableStory, value: unknown) => {
                     story.domainStory["origin"] = value;
                 },
-                "domainStory.origin",
+                "/domainStory/origin",
             ],
             [
                 "the scope",
                 (story: EditableStory, value: unknown) => {
                     story.domainStory.scope!["origin"] = value;
                 },
-                "domainStory.scope.origin",
+                "/domainStory/scope/origin",
             ],
             [
                 "the icon set",
                 (story: EditableStory, value: unknown) => {
                     story.iconSet["origin"] = value;
                 },
-                "iconSet.origin",
+                "/iconSet/origin",
             ],
         ])("on %s, keeps a new one from each side", (_level, setField) => {
             const expected = edited(
@@ -1473,28 +1473,28 @@ describe("merging story documents (ADR DOC-7)", () => {
                 (story: EditableStory, value: unknown) => {
                     story["origin"] = value;
                 },
-                "origin",
+                "/origin",
             ],
             [
                 "the domain story",
                 (story: EditableStory, value: unknown) => {
                     story.domainStory["origin"] = value;
                 },
-                "domainStory.origin",
+                "/domainStory/origin",
             ],
             [
                 "the scope",
                 (story: EditableStory, value: unknown) => {
                     story.domainStory.scope!["origin"] = value;
                 },
-                "domainStory.scope.origin",
+                "/domainStory/scope/origin",
             ],
             [
                 "the icon set",
                 (story: EditableStory, value: unknown) => {
                     story.iconSet["origin"] = value;
                 },
-                "iconSet.origin",
+                "/iconSet/origin",
             ],
         ])(
             "on %s, conflicts on two different values, naming the field",
@@ -1515,7 +1515,7 @@ describe("merging story documents (ADR DOC-7)", () => {
                 edited(BASE, (story) => {
                     story["origin"] = { tool: "a" };
                 }),
-                ["origin"],
+                ["/origin"],
             );
         });
 
@@ -1569,6 +1569,131 @@ describe("merging story documents (ADR DOC-7)", () => {
             expect(
                 Object.getOwnPropertyDescriptor(merged, "__proto__")?.value,
             ).toEqual({ tool: "a" });
+        });
+    });
+
+    describe("what a conflict names: each conflict under a name of its own", () => {
+        const withField =
+            (name: string, value: unknown) => (story: EditableStory) => {
+                Object.defineProperty(story, name, {
+                    value,
+                    enumerable: true,
+                    writable: true,
+                    configurable: true,
+                });
+            };
+
+        it("names an unknown field whose key holds a dot apart from the nested field the key spells", () => {
+            expectConflict(
+                edited(
+                    BASE,
+                    withField("domainStory.title", "a"),
+                    retitle("At the cinema"),
+                ),
+                edited(
+                    BASE,
+                    withField("domainStory.title", "b"),
+                    retitle("At the box office"),
+                ),
+                ["/domainStory.title", "/domainStory/title"],
+            );
+        });
+
+        it("names an unknown field whose key spells a nested field by its own key alone", () => {
+            expectConflict(
+                edited(BASE, withField("iconSet.name", "a")),
+                edited(BASE, withField("iconSet.name", "b")),
+                ["/iconSet.name"],
+            );
+        });
+
+        it("names an unknown icon-set field whose key holds a dot apart from the icon the key spells", () => {
+            const setBoth = (value: string) => (story: EditableStory) => {
+                story.iconSet["actors.Person"] = value;
+                story.iconSet.actors["Person"] = `<svg>${value}</svg>`;
+            };
+            expectConflict(
+                edited(BASE, setBoth("a")),
+                edited(BASE, setBoth("b")),
+                ["/iconSet/actors.Person", "/iconSet/actors/Person"],
+            );
+        });
+
+        it("writes a slash in a key as ~1 and a tilde as ~0, so keys that differ there stay apart", () => {
+            expectConflict(
+                edited(
+                    BASE,
+                    withField("a/b", "x"),
+                    withField("a~1b", "x"),
+                    withField("~", "x"),
+                ),
+                edited(
+                    BASE,
+                    withField("a/b", "y"),
+                    withField("a~1b", "y"),
+                    withField("~", "y"),
+                ),
+                ["/a~01b", "/a~1b", "/~0"],
+            );
+        });
+
+        it("names the icon an element lost by its icon name as one segment", () => {
+            const deskIcon = (story: EditableStory) => {
+                story.iconSet.actors["Cash.desk/2"] = "<svg>desk</svg>";
+            };
+            const base = edited(BASE, deskIcon);
+            const desk: ElementRecord = {
+                id: "desk",
+                type: "domainStory:actorCash.desk/2",
+                name: "Desk",
+                x: 700,
+                y: 100,
+                width: 75,
+                height: 75,
+            };
+            const removeDeskIcon = (story: EditableStory) => {
+                delete story.iconSet.actors["Cash.desk/2"];
+            };
+            const expected = ["/iconSet/actors/Cash.desk~12", "desk"];
+            expect(
+                conflictsOf(
+                    base,
+                    edited(base, removeDeskIcon),
+                    edited(base, addElement(desk)),
+                ),
+            ).toEqual(expected);
+            expect(
+                conflictsOf(
+                    base,
+                    edited(base, addElement(desk)),
+                    edited(base, removeDeskIcon),
+                ),
+            ).toEqual(expected);
+        });
+
+        it("names an element by its id, apart from every field", () => {
+            const fieldLike = (name: string) => (story: EditableStory) => {
+                story.iconSet.name = name;
+                addElement({ ...popcorn, id: "/iconSet/name", name })(story);
+            };
+            expectConflict(
+                edited(BASE, fieldLike("Multiplex")),
+                edited(BASE, fieldLike("Arthouse")),
+                ["/iconSet/name", "~/iconSet/name"],
+            );
+        });
+
+        it("puts a tilde before an element id that begins with one, so it stays apart from the id without it", () => {
+            const relabel = (name: string) => (story: EditableStory) => {
+                addElement({ ...popcorn, id: "~popcorn", name })(story);
+                addElement({ ...popcorn, id: "~~popcorn", name })(story);
+                addElement({ ...popcorn, name })(story);
+            };
+            expectConflict(
+                edited(BASE, relabel("Nachos")),
+                edited(BASE, relabel("Pretzel")),
+                ["popcorn", "~~popcorn", "~~~popcorn"],
+            );
         });
     });
 
