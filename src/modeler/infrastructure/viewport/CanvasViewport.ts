@@ -12,6 +12,10 @@ import {
 } from "../../domain/model/ViewportKeeper";
 import type { DomainStoryInteractions } from "../interaction/DomainStoryInteractions";
 import { listen } from "../../../shared/infrastructure/eventBusListeners";
+import {
+    observeSize,
+    untilDestroyed,
+} from "../../../shared/infrastructure/pageListeners";
 
 interface CanvasSize {
     readonly width: number;
@@ -58,11 +62,12 @@ export class CanvasViewport {
 
         const container = canvas.getContainer();
         this.window = container.ownerDocument.defaultView;
-        const Observer = this.window?.ResizeObserver;
-        const observer = Observer && new Observer(() => this.followSize());
-        observer?.observe(container);
+        observeSize(
+            container,
+            () => this.followSize(),
+            untilDestroyed(eventBus),
+        );
         listen(eventBus, "diagram.destroy", () => {
-            observer?.disconnect();
             if (this.pendingRecheck !== undefined) {
                 this.window?.cancelAnimationFrame(this.pendingRecheck);
             }

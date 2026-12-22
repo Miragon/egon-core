@@ -1805,8 +1805,8 @@ function derivedIdentifierAssertions(
 /**
  * Rule AE. The page: the global document or window, their body and root
  * element, and a document or window reached through `ownerDocument` or
- * `defaultView`. A page held under another name slips past, as ADR ARC-2
- * accepts for its scans.
+ * `defaultView`. A page held under another name slips past this scan;
+ * `pageLifetimeSites`, its type-aware half, finds it.
  */
 const PAGE_RECEIVER =
     /(?:^|\.)(?:document|window|globalThis|self|ownerDocument|defaultView)(?:\.(?:body|documentElement))?$/;
@@ -1879,6 +1879,236 @@ function pageListenersWithoutSignal(source: string): string[] {
             ? "event.bind on the page"
             : undefined;
     });
+}
+
+/**
+ * Rule AE. The one module that observes the page, and ends each observation
+ * with the signal it is handed (ADR ARC-6).
+ */
+const PAGE_LISTENERS_MODULE = "src/shared/infrastructure/pageListeners.ts";
+
+/**
+ * Rule AE, its type-aware half. What the page keeps alive, found by what it
+ * is rather than by what it is called: a listener without a signal on a
+ * document, a window, the global object, a media query list or the body or
+ * root element of a document, under any name; an observer constructed
+ * outside `pageListeners.ts`; and a timer that repeats until it is cleared.
+ */
+function pageLifetimeSites(
+    program: ts.Program,
+    root: string,
+    isScanned: (repoRelativePath: string) => boolean,
+): string[] {
+    const checker = program.getTypeChecker();
+    const fromTheLibrary = (node: ts.Node): boolean => {
+        const declarations = checker.getSymbolAtLocation(node)?.declarations;
+        return (
+            declarations !== undefined &&
+            declarations.length > 0 &&
+            declarations.every((declaration) =>
+                program.isSourceFileDefaultLibrary(declaration.getSourceFile()),
+            )
+        );
+    };
+    const sites: string[] = [];
+    for (const sourceFile of program.getSourceFiles()) {
+        const file = relative(root, sourceFile.fileName).split("\\").join("/");
+        if (!isScanned(file)) continue;
+        const found = (node: ts.Node): string | undefined => {
+            if (ts.isNewExpression(node)) {
+                const observer = observerName(checker.getTypeAtLocation(node));
+                return observer !== undefined && file !== PAGE_LISTENERS_MODULE
+                    ? `new ${observer}`
+                    : undefined;
+            }
+            if (
+                ts.isBinaryExpression(node) &&
+                node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+            ) {
+                const { left } = node;
+                if (
+                    ts.isIdentifier(left) &&
+                    /^on[a-z]+$/.test(left.text) &&
+                    fromTheLibrary(left)
+                ) {
+                    return "on… handler on the page";
+                }
+                if (
+                    ts.isPropertyAccessExpression(left) &&
+                    /^on[a-z]+$/.test(left.name.text)
+                ) {
+                    const target = pageTarget(checker, left.expression);
+                    return target && `on… handler on ${target}`;
+                }
+                return undefined;
+            }
+            if (!ts.isCallExpression(node)) return undefined;
+            const callee = node.expression;
+            const name = ts.isIdentifier(callee)
+                ? callee
+                : ts.isPropertyAccessExpression(callee)
+                  ? callee.name
+                  : undefined;
+            if (name === undefined) return undefined;
+            if (name.text === "setInterval" && fromTheLibrary(name)) {
+                return "setInterval";
+            }
+            if (ts.isIdentifier(callee)) {
+                return callee.text === "addEventListener" &&
+                    fromTheLibrary(callee) &&
+                    !namesASignal(node.arguments[2])
+                    ? "addEventListener on the page"
+                    : undefined;
+            }
+            const receiver = (callee as ts.PropertyAccessExpression).expression;
+            if (name.text === "addEventListener") {
+                const target = pageTarget(checker, receiver);
+                return target !== undefined && !namesASignal(node.arguments[2])
+                    ? `addEventListener on ${target}`
+                    : undefined;
+            }
+            if (name.text === "addListener") {
+                const target = pageTarget(checker, receiver);
+                return target === "a media query list"
+                    ? `addListener on ${target}`
+                    : undefined;
+            }
+            if (name.text === "bind") {
+                const [target, type] = node.arguments;
+                return target !== undefined &&
+                    type !== undefined &&
+                    (ts.isStringLiteral(type) ||
+                        ts.isNoSubstitutionTemplateLiteral(type)) &&
+                    pageTarget(checker, target) === "the page"
+                    ? "event.bind on the page"
+                    : undefined;
+            }
+            return undefined;
+        };
+        const visit = (node: ts.Node): void => {
+            const what = found(node);
+            if (what !== undefined) {
+                const { line } = sourceFile.getLineAndCharacterOfPosition(
+                    node.getStart(),
+                );
+                sites.push(`${file}:${line + 1} → ${what}`);
+            }
+            ts.forEachChild(node, visit);
+        };
+        visit(sourceFile);
+    }
+    return sites;
+}
+
+/** Rule AE. The types whose listeners live as long as the page. */
+const PAGE_TYPES: Readonly<Record<string, string>> = {
+    Document: "the page",
+    Window: "the page",
+    globalThis: "the page",
+    MediaQueryList: "a media query list",
+};
+
+/** Rule AE. The elements of a document that live as long as it does. */
+const PAGE_ELEMENTS: ReadonlySet<string> = new Set(["body", "documentElement"]);
+
+/** Rule AE. What a type is to the page, through its unions and bases. */
+function pageTypeOf(
+    checker: ts.TypeChecker,
+    type: ts.Type,
+): string | undefined {
+    if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) {
+        return undefined;
+    }
+    if (type.isUnionOrIntersection()) {
+        for (const part of type.types) {
+            const target = pageTypeOf(checker, part);
+            if (target !== undefined) return target;
+        }
+        return undefined;
+    }
+    const symbol = type.getSymbol();
+    const named = symbol && PAGE_TYPES[symbol.escapedName.toString()];
+    if (named !== undefined) return named;
+    if (type.isClassOrInterface()) {
+        for (const base of checker.getBaseTypes(type)) {
+            const target = pageTypeOf(checker, base);
+            if (target !== undefined) return target;
+        }
+    }
+    return undefined;
+}
+
+/**
+ * Rule AE. What an expression is to the page: by its type, or, for the body
+ * and the root element, which are typed as any element, by where it came
+ * from, also under another name. An element handed in as a parameter, or
+ * kept in a field assigned later, slips past.
+ */
+function pageTarget(
+    checker: ts.TypeChecker,
+    expression: ts.Expression,
+    seen: Set<ts.Node> = new Set(),
+): string | undefined {
+    let node: ts.Expression = expression;
+    while (
+        ts.isParenthesizedExpression(node) ||
+        ts.isNonNullExpression(node) ||
+        ts.isAsExpression(node) ||
+        ts.isTypeAssertionExpression(node) ||
+        ts.isSatisfiesExpression(node)
+    ) {
+        node = node.expression;
+    }
+    if (seen.has(node)) return undefined;
+    seen.add(node);
+    const byType = pageTypeOf(checker, checker.getTypeAtLocation(node));
+    if (byType !== undefined) return byType;
+    if (
+        ts.isPropertyAccessExpression(node) &&
+        PAGE_ELEMENTS.has(node.name.text) &&
+        pageTarget(checker, node.expression, seen) === "the page"
+    ) {
+        return "the page";
+    }
+    const named = ts.isPropertyAccessExpression(node) ? node.name : node;
+    for (const declaration of checker.getSymbolAtLocation(named)
+        ?.declarations ?? []) {
+        if (
+            (ts.isVariableDeclaration(declaration) ||
+                ts.isPropertyDeclaration(declaration)) &&
+            declaration.initializer !== undefined
+        ) {
+            const target = pageTarget(checker, declaration.initializer, seen);
+            if (target !== undefined) return target;
+        }
+        if (
+            ts.isBindingElement(declaration) &&
+            ts.isObjectBindingPattern(declaration.parent) &&
+            PAGE_ELEMENTS.has(
+                (declaration.propertyName ?? declaration.name).getText(),
+            )
+        ) {
+            const source = declaration.parent.parent;
+            if (
+                (ts.isVariableDeclaration(source) || ts.isParameter(source)) &&
+                source.initializer !== undefined &&
+                pageTarget(checker, source.initializer, seen) === "the page"
+            ) {
+                return "the page";
+            }
+        }
+    }
+    return undefined;
+}
+
+/** Rule AE. The name of an observer type: one that ends with `disconnect`. */
+function observerName(type: ts.Type): string | undefined {
+    const name = type.getSymbol()?.escapedName.toString();
+    return name !== undefined &&
+        name.endsWith("Observer") &&
+        type.getProperty("disconnect") !== undefined
+        ? name
+        : undefined;
 }
 
 /**
@@ -3705,6 +3935,206 @@ describe("architecture", () => {
                     `(ADR ARC-6)`,
             ).toEqual([]);
         }, 60_000);
+
+        // The type-aware half: a page under another name, an observer, whose
+        // callback the page keeps until it is disconnected, a media query
+        // list, which lives as long as its window, and a timer that repeats.
+        describe("whatever it is called, and for an observer too", () => {
+            const REJECTED: Record<string, readonly [string, string]> = {
+                "a document held under another name": [
+                    'const doc = document;\ndoc.addEventListener("click", () => {});',
+                    "addEventListener on the page",
+                ],
+                "a window held under another name": [
+                    'const win = window;\nwin.addEventListener("resize", () => {});',
+                    "addEventListener on the page",
+                ],
+                "the global object held under another name": [
+                    'const global = globalThis;\nglobal.addEventListener("error", () => {});',
+                    "addEventListener on the page",
+                ],
+                "self held under another name": [
+                    'const me = self;\nme.addEventListener("message", () => {});',
+                    "addEventListener on the page",
+                ],
+                "a document destructured from a window": [
+                    'const { document: doc } = window;\ndoc.addEventListener("keydown", () => {});',
+                    "addEventListener on the page",
+                ],
+                "a window destructured from an element's document": [
+                    'declare const element: Element;\nconst { defaultView } = element.ownerDocument;\ndefaultView?.addEventListener("scroll", () => {});',
+                    "addEventListener on the page",
+                ],
+                "a document handed in as a parameter": [
+                    'export const attach = (target: Document): void =>\n    target.addEventListener("keydown", () => {});',
+                    "addEventListener on the page",
+                ],
+                "a window kept in a field": [
+                    'declare const keeper: { readonly view: Window | null };\nkeeper.view?.addEventListener("resize", () => {});',
+                    "addEventListener on the page",
+                ],
+                "a body held under another name": [
+                    'const body = document.body;\nbody.addEventListener("click", () => {});',
+                    "addEventListener on the page",
+                ],
+                "a root element destructured from a document": [
+                    'const { documentElement: root } = document;\nroot.addEventListener("keydown", () => {});',
+                    "addEventListener on the page",
+                ],
+                "the global addEventListener": [
+                    'addEventListener("resize", () => {});',
+                    "addEventListener on the page",
+                ],
+                "an on… handler on a window under another name": [
+                    "const win = window;\nwin.onresize = () => {};",
+                    "on… handler on the page",
+                ],
+                "a global on… handler": [
+                    "onresize = () => {};",
+                    "on… handler on the page",
+                ],
+                "event.bind on a document under another name": [
+                    'declare const domEvent: {\n    bind(target: EventTarget, type: string, listener: () => void): void;\n};\nconst doc = document;\ndomEvent.bind(doc, "click", () => {});',
+                    "event.bind on the page",
+                ],
+                "a listener on a media query list": [
+                    'matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {});',
+                    "addEventListener on a media query list",
+                ],
+                "a listener on a media query list held under another name": [
+                    'const wide = window.matchMedia("(min-width: 600px)");\nwide.addEventListener("change", () => {});',
+                    "addEventListener on a media query list",
+                ],
+                "a media query list's addListener": [
+                    'matchMedia("print").addListener(() => {});',
+                    "addListener on a media query list",
+                ],
+                "a media query list's onchange": [
+                    'matchMedia("print").onchange = () => {};',
+                    "on… handler on a media query list",
+                ],
+                "a MutationObserver": [
+                    "new MutationObserver(() => {}).observe(document.body, { childList: true });",
+                    "new MutationObserver",
+                ],
+                "a ResizeObserver": [
+                    "export const observer = new ResizeObserver(() => {});",
+                    "new ResizeObserver",
+                ],
+                "an IntersectionObserver": [
+                    "export const observer = new IntersectionObserver(() => {});",
+                    "new IntersectionObserver",
+                ],
+                "an observer reached through an element's window": [
+                    "declare const element: Element;\nconst Observer = element.ownerDocument.defaultView!.ResizeObserver;\nexport const observer = new Observer(() => {});",
+                    "new ResizeObserver",
+                ],
+                "a repeating timer": [
+                    "setInterval(() => {}, 1000);",
+                    "setInterval",
+                ],
+                "a repeating timer on a window": [
+                    "window.setInterval(() => {}, 1000);",
+                    "setInterval",
+                ],
+            };
+            const ALLOWED: Record<string, string> = {
+                "a listener on a document under another name with a signal":
+                    'const doc = document;\ndoc.addEventListener("click", () => {}, { signal: AbortSignal.abort() });',
+                "a listener on a media query list with a signal":
+                    'matchMedia("print").addEventListener("change", () => {}, { signal: AbortSignal.abort() });',
+                "a listener on an element the core created":
+                    'const box = document.createElement("div");\nbox.addEventListener("input", () => {});',
+                "a listener on an element the core found":
+                    'document.querySelector("div")?.addEventListener("click", () => {});',
+                "an on… handler on an element the core created":
+                    'const box = document.createElement("div");\nbox.onclick = () => {};',
+                "a media query read once":
+                    'export const dark = matchMedia("(prefers-color-scheme: dark)").matches;',
+                "a listener on an abort signal":
+                    'const stop = new AbortController();\nstop.signal.addEventListener("abort", () => {});',
+                "a removal from the page":
+                    'const doc = document;\ndoc.removeEventListener("click", () => {});',
+                "a timer that runs once": "setTimeout(() => {}, 0);",
+                "an animation frame": "window.requestAnimationFrame(() => {});",
+                "a function of its own named addEventListener":
+                    'function addEventListener(type: string, listener: () => void): void {\n    void type;\n    void listener;\n}\naddEventListener("resize", () => {});',
+                "a function bound to the window":
+                    "export const bound = function () {}.bind(window);",
+                "an observer named in a type only":
+                    "export let observer: ResizeObserver | MutationObserver | undefined;",
+            };
+
+            const canaryFile = (name: string): string =>
+                `src/canary/${name.replace(/[^a-z]+/gi, "-")}.ts`;
+
+            let canarySites: readonly string[] = [];
+
+            beforeAll(() => {
+                const files: Record<string, string> = {
+                    [PAGE_LISTENERS_MODULE]:
+                        "export const observer = new MutationObserver(() => {});\nexport {};",
+                };
+                for (const [name, [code]] of Object.entries(REJECTED)) {
+                    files[canaryFile(name)] = `${code}\nexport {};`;
+                }
+                for (const [name, code] of Object.entries(ALLOWED)) {
+                    files[canaryFile(name)] = `${code}\nexport {};`;
+                }
+                canarySites = pageLifetimeSites(
+                    canaryProgram(files, {
+                        lib: ["lib.es2022.d.ts", "lib.dom.d.ts"],
+                    }),
+                    CANARY_ROOT,
+                    (file) => file.startsWith("src/"),
+                );
+            }, 60_000);
+
+            it.each(Object.entries(REJECTED))(
+                "rejects %s",
+                (name, [code, what]) => {
+                    const line = code.split("\n").length;
+                    expect(
+                        canarySites.filter((site) =>
+                            site.startsWith(`${canaryFile(name)}:`),
+                        ),
+                    ).toEqual([`${canaryFile(name)}:${line} → ${what}`]);
+                },
+            );
+
+            it.each(Object.keys(ALLOWED))("allows %s", (name) => {
+                expect(
+                    canarySites.filter((site) =>
+                        site.startsWith(`${canaryFile(name)}:`),
+                    ),
+                ).toEqual([]);
+            });
+
+            it("leaves the observers of the module that ends them out", () => {
+                expect(
+                    canarySites.filter((site) =>
+                        site.startsWith(PAGE_LISTENERS_MODULE),
+                    ),
+                ).toEqual([]);
+            });
+
+            // Builds a Program over every production file, so it gets the
+            // timeout of rule K's scan.
+            it("no production file leaves anything on the page that outlives the session", () => {
+                const sourceFiles = new Set(listSourceFiles());
+                expect(
+                    pageLifetimeSites(productionProgram(), REPO_ROOT, (file) =>
+                        sourceFiles.has(file),
+                    ),
+                    `listen through listenOnPage() and observe through ` +
+                        `observeSize() or observeMutations() from ` +
+                        `shared/infrastructure/pageListeners, or pass the ` +
+                        `signal of an owner the session's teardown releases; ` +
+                        `a timer that repeats is a timer that runs once ` +
+                        `again (ADR ARC-6)`,
+                ).toEqual([]);
+            }, 60_000);
+        });
     });
 
     // ─── Y. An element record's references are resolved in one module ───────

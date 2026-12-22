@@ -263,6 +263,17 @@ const OPEN_AT_DESTROY: OpenAtDestroy[] = [
         open: async (diagram) => openLabelEditor(diagram, "alice", "Bob"),
     },
     {
+        name: "a label editor on a work object opened in the same task as the destroy",
+        open: async (diagram) => {
+            dblClickOn(hitOf(diagram, "receipt"));
+            const editor = diagram.container.querySelector<HTMLElement>(
+                ".djs-direct-editing-content",
+            );
+            expect(editor).not.toBeNull();
+            return centreOf(editor!);
+        },
+    },
+    {
         name: "a label editor on a work object with typed input and its suggestions",
         open: async (diagram) => openLabelEditor(diagram, "receipt", "In"),
     },
