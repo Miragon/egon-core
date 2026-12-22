@@ -59,6 +59,11 @@ shared harness and the code it exercises (ADR ARC-2).
   onto their graphics. Change diagram-js's markers (`canvas.addMarker` and its
   siblings) only for one element per user action, in a file listed in
   `ONE_ELEMENT_MARKERS` (ADR ARC-11, rule AG).
+- Show an icon's artwork as an image of its own, such as the icon
+  stylesheet's data URL. A file that draws it inline calls
+  `prepareForRendering`, is listed in `INLINE_ARTWORK` and runs every
+  attribute of each drawing through an `ArtworkIdScope`, so its ids reach
+  no other drawing (ADR ARC-12, rule AI).
 - Start every behaviour change with a failing spec. Wiring, type-only changes
   and presentation with no independent expected value are exempt
   (ADR TST-5).
