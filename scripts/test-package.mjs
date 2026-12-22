@@ -277,6 +277,9 @@ async function stageConsumer(root, archivePath, repositoryPackage) {
             "npmScopes:",
             "    miragon:",
             '        npmRegistryServer: "https://registry.npmjs.org"',
+            // The repository's exceptions to the release-age gate, so a
+            // contract release the repository already installs resolves.
+            ...(await repositoryPreapprovedPackages()),
             "",
         ].join("\n"),
     );
@@ -329,6 +332,17 @@ async function stageConsumer(root, archivePath, repositoryPackage) {
         stageBundleFixture(root, "client-only", false),
         stageBundleFixture(root, "opted-in", true),
     ]);
+}
+
+async function repositoryPreapprovedPackages() {
+    const configuration = await readFile(
+        join(repositoryRoot, ".yarnrc.yml"),
+        "utf8",
+    );
+    const block = configuration.match(
+        /^npmPreapprovedPackages:\n(?: {4}- .+\n?)*/m,
+    );
+    return block ? block[0].trimEnd().split("\n") : [];
 }
 
 async function stageBundleFixture(consumerRoot, name, includeIcons) {

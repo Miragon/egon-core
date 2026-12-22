@@ -1107,10 +1107,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@miragon/modeler-api@npm:2.0.0":
-  version: 2.0.0
-  resolution: "@miragon/modeler-api@npm:2.0.0"
-  checksum: 10c0/88fe66983dab2da2085b422288cba8c36edf5342dad09b131a2d79d0f4109c367f6a0c17a08269221f7f62cae9c2b437fc81930efb164f4cbcc1882be3183dad
+"@miragon/modeler-api@npm:2.1.0":
+  version: 2.1.0
+  resolution: "@miragon/modeler-api@npm:2.1.0"
+  checksum: 10c0/15f09863bf6318d228d585628fce17065f781b528c16cb04b929873edaf3934385242403353dcc9d296fd5228ad9388190a5a8ef77009d8cb94059908da9cafd
   languageName: node
   linkType: hard
 
@@ -3258,7 +3258,7 @@ __metadata:
   dependencies:
     "@bpmn-io/align-to-origin": "npm:0.7.0"
     "@eslint/js": "npm:10.0.1"
-    "@miragon/modeler-api": "npm:2.0.0"
+    "@miragon/modeler-api": "npm:2.1.0"
     "@playwright/test": "npm:1.66.0"
     "@stryker-mutator/core": "npm:10.1.1"
     "@stryker-mutator/typescript-checker": "npm:10.1.1"
