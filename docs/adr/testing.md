@@ -563,9 +563,14 @@ to 5,000 ms, which a fast machine would also meet for a quadratic walk.
       reports it, as Node does; the wall clock in a browser, which does not.
     - **Sizes:** calibration doubles the size until the fastest of 3 runs
       takes at least 10 ms. The pass is then timed at that size n and at
-      2n, 4n and 8n, in 3 rounds that alternate their direction, each run
+      2n, 4n and 8n, in 5 rounds that alternate their direction, each run
       on a freshly built input after a garbage collection. The fastest run
       of each size counts.
+    - **Small runs:** a case keeps each run of its pass small, a few
+      thousand elements at most at n. Where one run that small is too
+      cheap to time, the case times many: `repeat` for a pass that leaves
+      its input unchanged, several inputs built for one run for a pass
+      that changes it.
     - **Exponent:** the slope of the least-squares line through
       `(log size, log time)`.
     - **Reference:** a loop that is linear by construction runs right after
@@ -576,7 +581,7 @@ to 5,000 ms, which a fast machine would also meet for a quadratic walk.
       times; then the case fails as too busy to measure. A verdict is never
       retried.
     - **Limit:** the corrected exponent may not exceed 1.5, which lies
-      between a linear pass with its cache effects, up to about 1.35, and a
+      between a linear pass with its cache effects, up to about 1.3, and a
       quadratic pass at 2. A case cannot change the limit.
 
 **Rejected alternatives.**
@@ -594,12 +599,21 @@ to 5,000 ms, which a fast machine would also meet for a quadratic walk.
 - **A reference that touches memory as the passes do:** its cache effects
   follow its own footprint, not the pass's. It grew as size^1.3 to size^1.5
   and left a quadratic canary only 0.6 above it.
+- **One large run per size:** a single run of `createReplayStory` over 8,000
+  to 64,000 sentences grew as size^1.31 to size^1.43 on a quiet machine,
+  and above size^1.5 beside the other workers of a full test run: the
+  memory and the garbage collection of one large run grow with its size
+  and with what else the machine runs. Eight runs over 1,000 to 8,000
+  sentences grow as about size^1.15 to size^1.2, under load as well.
+- **3 rounds:** beside the other test workers, the fastest of 3 runs at a
+  size was often still a disturbed one, and single sizes strayed by half.
 
 **Consequences.**
 
 - A linear pass passes beside 12 busy loops and 8 cache-thrashing
-  processes, and beside a Stryker run. The quadratic canaries fail at
-  size^1.95 and above.
+  processes, beside a Stryker run, and in a full test run beside 12 busy
+  loops and 6 processes that saturate the memory. The quadratic canaries
+  fail at size^1.95 and above.
 - The growth specs take about three times as long: the domain spec about a
   minute instead of 20 s, the browser spec about two minutes instead of
   40 s, on a quiet machine. The browser spec keeps one client per size
@@ -607,8 +621,10 @@ to 5,000 ms, which a fast machine would also meet for a quadratic walk.
 - Thread processor time resolves to about 1 ms, which the 10 ms minimum
   covers. The browser tier has only the wall clock, so there the reference
   carries the load.
-- Cache effects are real time and stay in the exponent. A case whose sizes
-  lie where its input leaves the caches times many runs of smaller inputs
-  with `repeat`.
+- Cache effects are real time and stay in the exponent; small runs keep
+  them small. Small runs also hide a cheap quadratic term longer: a term
+  that costs a third of the linear work at n is the least the limit
+  catches, so a pass whose quadratic risk is a cheap lookup keeps its n in
+  the thousands.
 - Waiting for an asynchronous condition with a timeout, such as
   `vi.waitFor`, is no timing claim and stays outside this decision.

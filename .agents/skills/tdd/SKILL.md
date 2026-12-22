@@ -136,11 +136,12 @@ that needs the canvas.
 - Never assert a wall-clock budget: no clock in a spec, and no test timeout
   at or below the default 5,000 ms (rule AF). It flakes on a slow runner and
   passes a quadratic pass on a fast one.
-- A case whose sizes lie where its input leaves the CPU caches grows as
-  size^1.3 or more while linear. Time many runs of a smaller input with
-  `repeat` there.
-- Use `repeat` only for a pass too cheap to time once, and declare it
-  `pure: true`; the harness checks that the pass leaves its input unchanged.
+- Keep one run small. A single run that builds or walks tens of thousands
+  of elements grows as size^1.3 or more while linear, and more beside
+  other test workers. Time many runs of a smaller input instead: `repeat`
+  with `pure: true` for a pass that leaves its input unchanged (the harness
+  checks it), several inputs built for one run for a pass that changes
+  its input.
 - A pass that recursed gets a depth spec as well: 20,000 levels, asserting
   the first and last ids of the result.
 - A bug fix of a quadratic pass starts by watching its growth case fail:

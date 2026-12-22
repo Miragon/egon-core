@@ -34,8 +34,11 @@ import { formatStoryDocumentText } from "../storyDocumentText";
 /**
  * Every domain pass over a story document scales with its size (ADR ARC-11):
  * one growth case per pass, each timed at four sizes up to eight times the
- * smallest (ADR TST-6). Timing specs run outside the mutation run, which
- * would only slow them down.
+ * smallest (ADR TST-6). A case keeps one run of its pass small and times
+ * several where one is too cheap, because a single run over tens of
+ * thousands of elements grows faster than linearly from memory and garbage
+ * collection alone. Timing specs run outside the mutation run, which would
+ * only slow them down.
  */
 
 const CASES: readonly GrowthCase<never>[] = [
@@ -44,16 +47,25 @@ const CASES: readonly GrowthCase<never>[] = [
         build: (size) =>
             aGroupChain(size, "innermost-first").map(preparedElementOf),
         pass: (elements) => nestInGroups(elements),
+        from: 1_000,
+        repeat: 4,
+        pure: true,
     }),
     growthCase({
         name: "resolving the references of a chain of groups listed innermost first",
         build: (size) => aGroupChain(size, "innermost-first"),
         pass: (records) => resolveEveryReference(records),
+        from: 1_000,
+        repeat: 4,
+        pure: true,
     }),
     growthCase({
         name: "resolving the references of a cycle of groups",
         build: (size) => aGroupCycle(size),
         pass: (records) => resolveEveryReference(records),
+        from: 1_000,
+        repeat: 4,
+        pure: true,
     }),
     growthCase({
         name: "renumbering activities whose sequence numbers lie far apart",
@@ -86,12 +98,21 @@ const CASES: readonly GrowthCase<never>[] = [
     }),
     growthCase({
         name: "the sequence repair of an import",
-        build: (size) => aStoryWithoutSequenceNumbers(size),
-        pass: (elements) => repairSequenceNumbers(elements),
+        // The repair changes its input, so `repeat` cannot serve: each run
+        // repairs sixteen stories of its own, which keeps the size of one
+        // repair small, as `repeat` does for the pure passes.
+        build: (size) =>
+            Array.from({ length: 16 }, () =>
+                aStoryWithoutSequenceNumbers(size),
+            ),
+        pass: (stories) => {
+            for (const elements of stories) repairSequenceNumbers(elements);
+        },
         // The repair keeps getting faster after the warm-up run, so a size
         // calibrated at 10 ms is timed at about 5 ms, where noise decides
         // the exponent.
         minimumTime: 25,
+        from: 1_000,
     }),
     growthCase({
         name: "a dictionary built from a record and read by key",
@@ -117,6 +138,9 @@ const CASES: readonly GrowthCase<never>[] = [
         }),
         pass: ({ base, external, draft }) =>
             mergedWithoutConflict(base, external, draft),
+        from: 1_000,
+        repeat: 4,
+        pure: true,
     }),
     growthCase({
         name: "the merge of the order of icons",
@@ -128,6 +152,8 @@ const CASES: readonly GrowthCase<never>[] = [
         }),
         pass: ({ base, external, draft }) =>
             mergedWithoutConflict(base, external, draft),
+        repeat: 2,
+        pure: true,
     }),
     // Grown in elements only: V8 lists the keys of an object with hundreds
     // of thousands of fields, such as an icon dictionary that large, in time
@@ -141,11 +167,16 @@ const CASES: readonly GrowthCase<never>[] = [
         name: "checking the nesting of a story document",
         build: (size) => aStoryDocument(aFlatStory(size)),
         pass: (document) => assertNestedWithinBound(document),
+        repeat: 64,
+        pure: true,
     }),
     growthCase({
         name: "building a replay",
         build: (size) => aStoryGraphOf(aStoryWithSentences(size)),
         pass: (graph) => createReplayStory(graph),
+        from: 1_000,
+        repeat: 8,
+        pure: true,
     }),
     growthCase({
         name: "placing a chain of nested groups",

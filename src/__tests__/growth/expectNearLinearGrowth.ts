@@ -60,7 +60,7 @@ const SIZE_FACTORS: readonly number[] = [1, 2, 4, 8];
 const LARGEST_FACTOR = SIZE_FACTORS[SIZE_FACTORS.length - 1];
 
 /** Each size is timed once per round; the fastest run of a size counts. */
-const ROUNDS = 3;
+const ROUNDS = 5;
 
 /** Fastest of this many runs, while calibrating the size. */
 const CALIBRATION_RUNS = 3;
@@ -156,8 +156,8 @@ interface Measurement {
  * `largestSize`.
  *
  * A measurement times the pass at that size and at 2, 4 and 8 times it, in
- * 3 rounds that alternate their direction, so a change in the machine's load
- * reaches every size alike. Every timed run starts after a garbage
+ * 5 rounds that alternate their direction, so a change in the machine's load
+ * reaches every size alike, and each size has 5 chances at a quiet moment. Every timed run starts after a garbage
  * collection, where the engine allows one, and the fastest run of each size
  * counts. Right after each run, a reference loop that is linear by
  * construction runs for `minimumTime` at the calibrated size, scaled by the

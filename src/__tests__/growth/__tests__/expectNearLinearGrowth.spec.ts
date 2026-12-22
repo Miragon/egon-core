@@ -118,7 +118,10 @@ describe("expectNearLinearGrowth", () => {
                         { length: size },
                         (_, index) => Math.imul(index, 2_654_435_761) >>> 0,
                     ),
-                pass: (values) => values.sort((left, right) => left - right),
+                pass: (values) =>
+                    values.slice().sort((left, right) => left - right),
+                repeat: 40,
+                pure: true,
             }),
         ).resolves.toBeUndefined();
     }, 60_000);
@@ -211,12 +214,15 @@ describe("expectNearLinearGrowth", () => {
             from: 1_000,
         });
 
-        const measured = built.slice(-12);
+        const measured = built.slice(-20);
         const smallest = measured[0];
         const upward = [1, 2, 4, 8].map((factor) => factor * smallest);
+        const downward = [...upward].reverse();
         expect(measured).toEqual([
             ...upward,
-            ...[...upward].reverse(),
+            ...downward,
+            ...upward,
+            ...downward,
             ...upward,
         ]);
     }, 60_000);
@@ -426,8 +432,8 @@ describe("expectNearLinearGrowth", () => {
         const [warmUpBuild, warmUpPass, ...timed] = steps;
         expect([warmUpBuild, warmUpPass]).toEqual(["build", "pass"]);
         // At least one calibration size timed 3 times, then 4 sizes in
-        // 3 rounds.
-        expect(timed.length).toBeGreaterThanOrEqual(3 * (3 + 4 * 3));
+        // 5 rounds.
+        expect(timed.length).toBeGreaterThanOrEqual(3 * (3 + 4 * 5));
         expect(timed.length % 3).toBe(0);
         for (let index = 0; index < timed.length; index += 3) {
             expect(timed.slice(index, index + 3)).toEqual([
