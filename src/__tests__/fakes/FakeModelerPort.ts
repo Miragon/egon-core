@@ -153,7 +153,7 @@ export class FakeModelerPort implements ModelerPort {
     private story = emptyStory();
     private viewport: ViewportData = { ...INITIAL_FAKE_VIEWPORT };
     private nextRepair?: ImportRepairData;
-    private replay: ReplayStory = { steps: [], groupElementIds: [] };
+    private replay = noReplayStory();
     private replayActive = false;
     private replayStepIndex: number | null = null;
     private replayShowsGroups = false;
@@ -210,7 +210,7 @@ export class FakeModelerPort implements ModelerPort {
     import(document: DomainStoryDocument): void {
         this.failures.throwIfArmed("import");
         this.story = structuredClone(document);
-        this.replay = { steps: [], groupElementIds: [] };
+        this.replay = noReplayStory();
         this.replayActive = false;
         this.replayStepIndex = null;
         const repair = this.nextRepair;
@@ -329,7 +329,7 @@ export class FakeModelerPort implements ModelerPort {
         return this.changeReplay(() => {
             this.replayActive = false;
             this.replayStepIndex = null;
-            this.replay = { steps: [], groupElementIds: [] };
+            this.replay = noReplayStory();
         });
     }
 
@@ -544,7 +544,7 @@ export class FakeModelerPort implements ModelerPort {
             activityNumber:
                 index === null
                     ? null
-                    : (this.replay.steps[index]?.activityNumber ?? null),
+                    : (this.replay.steps[index]?.sequenceNumber ?? null),
             hasGroups: this.replay.groupElementIds.length > 0,
             showGroups: this.replayShowsGroups,
         };
@@ -573,4 +573,8 @@ export class FakeModelerPort implements ModelerPort {
         }
         return after;
     }
+}
+
+function noReplayStory(): ReplayStory {
+    return { steps: [], firstStepOf: new Map(), groupElementIds: [] };
 }

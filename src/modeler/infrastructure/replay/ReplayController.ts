@@ -7,6 +7,7 @@ import type { ElementLike } from "diagram-js/lib/model/Types";
 import type { StoryGraphPort } from "../../../story/domain/ports/StoryGraphPort";
 import {
     createReplayStory,
+    replayStepAt,
     type ReplayStartOptions,
     type ReplayState,
     type ReplayStory,
@@ -53,9 +54,13 @@ export function replaySessionServices(diagram: Diagram): ReplaySessionServices {
     };
 }
 
+function noReplayStory(): ReplayStory {
+    return { steps: [], firstStepOf: new Map(), groupElementIds: [] };
+}
+
 /** Instance-scoped replay state and diagram-js presentation translation. */
 export class ReplayController {
-    private story: ReplayStory = { steps: [], groupElementIds: [] };
+    private story = noReplayStory();
     private active = false;
     private stepIndex: number | null = null;
     private hasGroups = false;
@@ -87,7 +92,7 @@ export class ReplayController {
             stepCount: this.story.steps.length,
             activityNumber:
                 this.active && this.stepIndex !== null
-                    ? (this.story.steps[this.stepIndex]?.activityNumber ?? null)
+                    ? (this.story.steps[this.stepIndex]?.sequenceNumber ?? null)
                     : null,
             hasGroups: this.hasGroups,
             showGroups: this.showGroups,
@@ -121,7 +126,7 @@ export class ReplayController {
         const wasActive = this.active;
         this.active = false;
         this.stepIndex = null;
-        this.story = { steps: [], groupElementIds: [] };
+        this.story = noReplayStory();
         this.stopListeningForCommands();
         if (wasActive) this.clearPresentation();
         return this.publishIfChanged(previous);
@@ -165,7 +170,7 @@ export class ReplayController {
     }
 
     private present(): void {
-        const step = this.story.steps[this.stepIndex ?? 0];
+        const step = replayStepAt(this.story, this.stepIndex ?? 0);
         const visible = new Set(step.visibleElementIds);
         const highlighted = new Set(step.highlightedElementIds);
         const replayGroups = new Set(this.story.groupElementIds);
