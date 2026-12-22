@@ -724,7 +724,7 @@ describe("GroupTree on a chain of 20,000 nested groups", () => {
                 elements: [aGroup("new")],
                 targetId: "actor_19999",
             }),
-        ).toBe("g19999");
+        ).toBe("g998");
         expect(
             tree.landingContainer({
                 elements: [aGroup("g0")],
@@ -750,6 +750,368 @@ describe("GroupTree on a chain of 20,000 nested groups", () => {
         });
     });
 });
+
+describe("GroupTree at the nesting limit", () => {
+    // Groups nest at most GROUP_NESTING_LIMIT deep (ADR EDT-9). A group on
+    // the background lies at depth 1, so `g<n>` of a chain lies at n + 1.
+    describe("a drop", () => {
+        // g999, the innermost group of a 1,000-deep chain, lies at depth
+        // 1,000. single, pair (which holds pairInner) and carol lie on the
+        // background.
+        const tree = new GroupTree(
+            background(
+                aChain(1000),
+                group("single", at(30_000, 0, 100, 100)),
+                group("pair", at(30_000, 500, 300, 300), [
+                    group("pairInner", at(30_050, 550, 100, 100)),
+                ]),
+                actor("carol", at(30_000, 1000)),
+            ),
+        );
+
+        it("a group dropped on the innermost group of a 1,000-deep chain lands in the group at depth 999", () => {
+            expect(
+                tree.landingContainer({
+                    elements: [aGroup("single")],
+                    targetId: "g999",
+                }),
+            ).toBe("g998");
+            expect(
+                tree.landingContainer({
+                    elements: [aGroup("new")],
+                    targetId: "g999",
+                }),
+            ).toBe("g998");
+        });
+
+        it("a group dropped on the group at depth 999 lands in it", () => {
+            expect(
+                tree.landingContainer({
+                    elements: [aGroup("single")],
+                    targetId: "g998",
+                }),
+            ).toBe("g998");
+        });
+
+        it("a group holding a group (height 2) dropped there lands in the group at depth 998", () => {
+            expect(
+                tree.landingContainer({
+                    elements: [aGroup("pair")],
+                    targetId: "g999",
+                }),
+            ).toBe("g997");
+            expect(
+                tree.landingContainer({
+                    elements: [aGroup("single"), aGroup("pair")],
+                    targetId: "g999",
+                }),
+            ).toBe("g997");
+        });
+
+        it("a created group holding a created group lands in the group at depth 998", () => {
+            expect(
+                tree.landingContainer({
+                    elements: [
+                        {
+                            ...aGroup("pasted"),
+                            contents: [
+                                anActor("pastedActor"),
+                                {
+                                    ...aGroup("pastedInner"),
+                                    contents: [anActor("innerActor")],
+                                },
+                            ],
+                        },
+                    ],
+                    targetId: "g999",
+                }),
+            ).toBe("g997");
+        });
+
+        it("a created group holding only an actor lands in the group at depth 999", () => {
+            expect(
+                tree.landingContainer({
+                    elements: [
+                        { ...aGroup("pasted"), contents: [anActor("inside")] },
+                    ],
+                    targetId: "g999",
+                }),
+            ).toBe("g998");
+        });
+
+        it("a group in the tree is measured by what lies in it there", () => {
+            expect(
+                tree.landingContainer({
+                    elements: [{ ...aGroup("pair"), contents: [] }],
+                    targetId: "g999",
+                }),
+            ).toBe("g997");
+        });
+
+        it("an actor dropped there is left to the rules, which land it in the innermost group", () => {
+            expect(
+                tree.landingContainer({
+                    elements: [anActor("carol")],
+                    targetId: "g999",
+                }),
+            ).toBeUndefined();
+        });
+
+        it("an actor dropped with a group does not count", () => {
+            expect(
+                tree.landingContainer({
+                    elements: [anActor("carol"), aGroup("single")],
+                    targetId: "g999",
+                }),
+            ).toBe("g998");
+        });
+
+        it("a group kept out of a dropped group climbs on to fit", () => {
+            // pair is the target's group: it stays in its container, the
+            // background.
+            expect(
+                tree.landingContainer({
+                    elements: [aGroup("pairInner")],
+                    targetId: "pairInner",
+                }),
+            ).toBe("pair");
+        });
+    });
+
+    describe("the background", () => {
+        // g0 of a 1,001-deep chain has height 1,001: no group can hold it.
+        const tree = new GroupTree(
+            background(aChain(1001), group("side", at(30_000, 0, 300, 300))),
+        );
+
+        it("always takes a drop", () => {
+            expect(
+                tree.landingContainer({
+                    elements: [aGroup("g0")],
+                    targetId: "side",
+                }),
+            ).toBe(BACKGROUND);
+            expect(
+                tree.landingContainer({
+                    elements: [aGroup("g0")],
+                    targetId: undefined,
+                }),
+            ).toBe(BACKGROUND);
+        });
+
+        it("a group without a target climbs from where it lies until it fits", () => {
+            expect(
+                tree.landingContainer({
+                    elements: [aGroup("g1000")],
+                    targetId: undefined,
+                }),
+            ).toBe("g998");
+        });
+    });
+
+    describe("taking in", () => {
+        // g998, the innermost group of a 999-deep chain, lies at depth 999.
+        // Each candidate lies in g997, beside g998, with its top-left corner
+        // inside g998's outline.
+        const chain = aChain(999, {
+            997: [
+                group("plain", at(9_985, 9_985, 50, 50)),
+                group("nested", at(9_990, 9_990, 50, 50), [
+                    group("nestedInner", at(9_995, 9_995, 20, 20)),
+                ]),
+                actor("dave", at(9_990, 9_990)),
+            ],
+        });
+        const tree = new GroupTree(background(chain));
+
+        it("resizing the innermost group of a 999-deep chain does not take in a group with a group inside", () => {
+            const taken = tree
+                .membersTakenIn({ changedIds: ["g998"], shiftedIds: [] })
+                .map(({ elementId }) => elementId);
+
+            expect(taken).not.toContain("nested");
+        });
+
+        it("a group at depth 999 takes in a group with no group inside", () => {
+            expect(
+                tree.membersTakenIn({ changedIds: ["g998"], shiftedIds: [] }),
+            ).toEqual([
+                { elementId: "plain", containerId: "g998" },
+                { elementId: "dave", containerId: "g998" },
+            ]);
+        });
+
+        it("a group at depth 1,000 takes in an actor, and one at 1,001 nothing", () => {
+            const deep = new GroupTree(
+                background(
+                    aChain(1001, {
+                        998: [actor("near", at(9_995, 9_995))],
+                        999: [actor("far", at(10_005, 10_005))],
+                    }),
+                ),
+            );
+
+            expect(
+                deep.membersTakenIn({
+                    changedIds: ["g999", "g1000"],
+                    shiftedIds: [],
+                }),
+            ).toEqual([{ elementId: "near", containerId: "g999" }]);
+        });
+
+        it("a group judged later sees the height an earlier group gained", () => {
+            // In g997: holder takes in box first, so g998 may not take in
+            // holder after it.
+            const growing = new GroupTree(
+                background(
+                    aChain(999, {
+                        997: [
+                            group("holder", at(9_985, 9_985, 50, 50)),
+                            group("box", at(9_990, 9_990, 20, 20)),
+                        ],
+                    }),
+                ),
+            );
+
+            expect(
+                growing.membersTakenIn({
+                    changedIds: ["holder", "g998"],
+                    shiftedIds: [],
+                }),
+            ).toEqual([{ elementId: "box", containerId: "holder" }]);
+        });
+
+        it("a group judged later sees the height an enclosing group gained", () => {
+            // In g996, beside g997: frame holds holder and box. holder takes
+            // in box, so frame grows to height 3 and g997, at depth 998, may
+            // not take it in.
+            const growing = new GroupTree(
+                background(
+                    aChain(999, {
+                        996: [
+                            group("frame", at(9_972, 9_972, 100, 100), [
+                                group("holder", at(9_975, 9_975, 50, 50)),
+                                group("box", at(9_980, 9_980, 20, 20)),
+                            ]),
+                        ],
+                    }),
+                ),
+            );
+
+            expect(
+                growing.membersTakenIn({
+                    changedIds: ["holder", "g997"],
+                    shiftedIds: [],
+                }),
+            ).toEqual([{ elementId: "box", containerId: "holder" }]);
+        });
+
+        it("a group that takes in a shorter member keeps its height", () => {
+            // In g997: tall holds tallInner and takes in the actor ed first,
+            // so g998, at depth 999, still may not take tall in after it.
+            const keeping = new GroupTree(
+                background(
+                    aChain(999, {
+                        997: [
+                            group("tall", at(9_985, 9_985, 50, 50), [
+                                group("tallInner", at(9_990, 9_990, 20, 20)),
+                            ]),
+                            actor("ed", at(9_995, 9_995)),
+                        ],
+                    }),
+                ),
+            );
+
+            expect(
+                keeping.membersTakenIn({
+                    changedIds: ["tall", "g998"],
+                    shiftedIds: [],
+                }),
+            ).toEqual([{ elementId: "ed", containerId: "tall" }]);
+        });
+
+        it("an element that is no group adds no level to the groups above it", () => {
+            // A damaged story: in g994, beside g995, frame holds the actor
+            // bob, which holds the group crate. holder takes in box, so
+            // frame grows to height 4, and g995, at depth 996, takes it in.
+            const damaged = new GroupTree(
+                background(
+                    aChain(999, {
+                        994: [
+                            group("frame", at(9_955, 9_955, 100, 100), [
+                                actor("bob", at(9_960, 9_960), [
+                                    group("crate", at(9_962, 9_962, 80, 80), [
+                                        group(
+                                            "holder",
+                                            at(9_965, 9_965, 50, 50),
+                                        ),
+                                        group("box", at(9_970, 9_970, 20, 20)),
+                                    ]),
+                                ]),
+                            ]),
+                        ],
+                    }),
+                ),
+            );
+
+            expect(
+                damaged.membersTakenIn({
+                    changedIds: ["holder", "g995"],
+                    shiftedIds: [],
+                }),
+            ).toEqual([
+                { elementId: "box", containerId: "holder" },
+                { elementId: "frame", containerId: "g995" },
+            ]);
+        });
+
+        it("a group judged later sees the depth it was taken in to", () => {
+            // In g997: outer takes in inner and box first, so inner lies at
+            // depth 1,000 when its turn comes and may not take in box.
+            const sinking = new GroupTree(
+                background(
+                    aChain(999, {
+                        997: [
+                            group("outer", at(9_985, 9_985, 80, 80)),
+                            group("inner", at(9_986, 9_986, 60, 60)),
+                            group("box", at(9_990, 9_990, 20, 20)),
+                        ],
+                    }),
+                ),
+            );
+
+            expect(
+                sinking.membersTakenIn({
+                    changedIds: ["outer", "inner"],
+                    shiftedIds: [],
+                }),
+            ).toEqual([
+                { elementId: "inner", containerId: "outer" },
+                { elementId: "box", containerId: "outer" },
+            ]);
+        });
+    });
+});
+
+/**
+ * `depth` groups, `g0` outermost, each `g<n>` lying in `g<n-1>` and drawn 10
+ * inside it on every side; `extras[n]` lies in `g<n>` before `g<n+1>`. Built
+ * from the innermost group out, so building it never recurses.
+ */
+function aChain(
+    depth: number,
+    extras: Readonly<Record<number, PlacedElement[]>> = {},
+): PlacedElement {
+    let inner: PlacedElement | undefined;
+    for (let level = depth - 1; level >= 0; level--) {
+        const size = 20 * (depth - level) + 100;
+        inner = group(`g${level}`, at(10 * level, 10 * level, size, size), [
+            ...(extras[level] ?? []),
+            ...(inner ? [inner] : []),
+        ]);
+    }
+    return inner!;
+}
 
 /** Built from the innermost group out, so building it never recurses. */
 function aChainWithActors(depth: number): PlacedElement {
