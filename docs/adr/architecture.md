@@ -174,7 +174,7 @@ decision that owns it.
 | AA   | retired names stay retired: no spelling that a rename retired in `src`, `demo`, `scripts`, `README.md` or `docs/Client.md`, a list that only grows                                                                                             | [FND-4](foundations.md#fnd-4)                              |
 | AB   | no raw `.fire(` or `.createEvent(` on an event bus outside `eventBusListeners.ts` and `completingEvents.ts`, and no `new Diagram(` or `clear()`/`destroy()` on a diagram outside `EditorSessionOwner.ts`                                       | [ARC-10](#arc-10), [ARC-6](#arc-6)                         |
 | AC   | no file a conflicted merge or a rejected patch leaves (`*.orig`, `*.rej`) is tracked                                                                                                                                                           | ARC-2                                                      |
-| AD   | no fold of text (case, or a pattern replaced by a fixed string) outside a listed file with its reason, no assertion to a `DerivedIdentifier` type outside `derivedIdentifier.ts`, the icon class prefix only in `iconCssClass.ts`              | [ARC-12](#arc-12)                                          |
+| AD   | no fold of text (case, a replace by a fixed string, a split joined again) unless listed with its reason, no assertion to a `DerivedIdentifier` type outside `derivedIdentifier.ts`, the icon class prefix only in `iconCssClass.ts`            | [ARC-12](#arc-12)                                          |
 
 **Rejected alternatives.**
 
@@ -1618,8 +1618,9 @@ parts)` in `shared/domain/derivedIdentifier.ts`. In each part a letter or
   verbatim behind a fixed prefix, such as the palette's
   `domainStory-actor<name>` and the context pad's `append.actor<name>`, is
   injective as it is and stays so.
-- A fold of text, a change of case or a replacement of what a pattern
-  matches with a fixed string, derives no identifier. Where production code
+- A fold of text, a change of case, a replacement of what a pattern or a
+  literal matches with a fixed string, or a split joined again (such as
+  whitespace to hyphens), derives no identifier. Where production code
   folds text, it compares or cleans text whose case or characters do not
   matter there, and rule AD lists each such file with its reason.
 

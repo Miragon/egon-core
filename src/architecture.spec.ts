@@ -1577,19 +1577,25 @@ const CASE_FOLDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Rule AD. Every fold of text in production code: a change of case, or a
- * replacement of what a pattern matches with a fixed string. Each one makes
- * several texts into one, so none may derive an identifier.
+ * Rule AD. Every fold of text in production code: a change of case, a
+ * replacement of what a pattern or a literal matches with a fixed string, or
+ * a split joined again, such as whitespace to hyphens. Each one makes several
+ * texts into one, so none may derive an identifier.
  */
 function textFolds(source: string): string[] {
     return callSites(source, (node) => {
         const call = calledMethod(node);
         if (call === undefined || !ts.isCallExpression(node)) return undefined;
         if (CASE_FOLDS.has(call.method)) return call.method;
+        if (
+            call.method === "join" &&
+            calledMethod(call.receiver)?.method === "split"
+        ) {
+            return "split-join";
+        }
         const [pattern, replacement] = node.arguments;
         return ["replace", "replaceAll"].includes(call.method) &&
             pattern !== undefined &&
-            !ts.isStringLiteralLike(pattern) &&
             replacement !== undefined &&
             (ts.isStringLiteralLike(replacement) ||
                 ts.isTemplateExpression(replacement))
@@ -1616,8 +1622,8 @@ const FOLDS_THAT_DERIVE_NO_IDENTIFIER: Readonly<
         why: "an icon's SVG loses its width and height, so the mask scales",
     },
     "src/modeler/infrastructure/export/StaticSvgExporter.ts": {
-        sites: 1,
-        why: "a character XML forbids becomes U+FFFD in the visual export",
+        sites: 9,
+        why: "a character XML forbids becomes U+FFFD in the visual export, and the embedded story document and the markup write the characters a reader could misread as escapes that read back as the same text",
     },
     "src/modeler/infrastructure/labeling/utils.ts": {
         sites: 2,
@@ -3607,14 +3613,18 @@ describe("architecture", () => {
             ["name.replaceAll(/\\s/g, `-`)", "replaceAll"],
             ['name.replace(SPECIAL, "")', "replace"],
             ["name.replace(SPECIAL, `${a}`)", "replace"],
+            ['name.replaceAll(" ", "-")', "replaceAll"],
+            ['name.replace(".", "_")', "replace"],
+            ['name.split(" ").join("-")', "split-join"],
+            ["name.split(/\\s+/).join(SEPARATOR)", "split-join"],
         ])("finds the fold %j", (code, what) => {
             expect(textFolds(code)).toEqual([`1 → ${what}`]);
         });
 
         it.each([
-            'name.replace("%", "\\\\u0025")',
-            'name.replaceAll("<", "&lt;")',
             "name.replace(/<svg[^>]+>/, (match) => match)",
+            "name.split(/\\r?\\n/).length",
+            '[prefix, name].join("-")',
             "name.replace(PATTERN, escape)",
             "name.toString()",
             "toLowerCase(name)",
