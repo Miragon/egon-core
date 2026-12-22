@@ -8,6 +8,7 @@ import {
     createTestDiagram,
     type TestDiagram,
 } from "../../../__tests__/helpers/createTestDiagram";
+import { aNestedValue } from "../../../__tests__/builders/largeStories";
 import {
     TEST_ICON_NAMES,
     TEST_ICON_SET,
@@ -467,6 +468,53 @@ describe("EgonClient on real adapters (browser)", () => {
             await diagram.events.flush();
 
             expect(importRepaired).not.toHaveBeenCalled();
+        });
+    });
+
+    // The import bounds the nesting of a story document at 1,000 levels, the
+    // document itself being level 1 (ADR DOC-4). Below the bound the engine
+    // copies and clones it, through the copy of the story drawn.
+    describe("a story document nested 1,000 levels deep", () => {
+        /** Levels 1 to 4 lead to the actor's record, so its notes start at 5. */
+        function storyWithNotes(notesLevels: number): DomainStoryDocument {
+            const story = storyAt({ x: 100, y: 100 });
+            const [actor, ...others] = story.domainStory.businessObjects;
+            return {
+                ...story,
+                domainStory: {
+                    ...story.domainStory,
+                    businessObjects: [
+                        {
+                            ...(actor as object),
+                            notes: aNestedValue(notesLevels),
+                        },
+                        ...others,
+                    ],
+                },
+            };
+        }
+
+        it("a story document with a 1,000-deep unknown field is imported and exported unchanged", async () => {
+            diagram = await createTestDiagram();
+
+            diagram.client.import(storyWithNotes(996));
+
+            const [actor] = diagram.client.export().domainStory
+                .businessObjects as unknown as Record<string, unknown>[];
+            expect(actor["notes"]).toEqual(aNestedValue(996));
+        });
+
+        it("rejects a story document nested 1,001 levels deep and keeps the story drawn", async () => {
+            diagram = await createTestDiagram();
+            diagram.client.import(storyAt({ x: 100, y: 100 }));
+            const before = diagram.client.export();
+
+            expect(() => diagram?.client.import(storyWithNotes(997))).toThrow(
+                new Error(
+                    "domainStory.businessObjects[0].notes: a value nested more than 1000 levels deep",
+                ),
+            );
+            expect(diagram.client.export()).toEqual(before);
         });
     });
 

@@ -8,6 +8,7 @@ import {
     type ReferencingRecord,
 } from "./elementReferences";
 import { iconNameOf } from "./elementTypes";
+import { sameJsonValue } from "./jsonValue";
 
 /**
  * The three-way merge of story documents: either the merged document, or
@@ -438,25 +439,6 @@ function iconCategoryOf(element: ElementRecord): IconCategory | undefined {
     return undefined;
 }
 
-/**
- * Structural equality of JSON values: the order of an object's keys does not
- * count. A list compares by its indexes, like a record, but never equals one.
- */
-function sameJsonValue(left: unknown, right: unknown): boolean {
-    if (left === right) return true;
-    if (!isRecordOrList(left) || !isRecordOrList(right)) return false;
-    if (Array.isArray(left) !== Array.isArray(right)) return false;
-    const names = Object.keys(left);
-    return (
-        names.length === Object.keys(right).length &&
-        names.every(
-            (name) =>
-                hasOwnField(right, name) &&
-                sameJsonValue(left[name], right[name]),
-        )
-    );
-}
-
 function namesOf(sides: Sides<FieldRecord>): ReadonlySet<string> {
     return new Set([
         ...Object.keys(sides.base),
@@ -500,11 +482,6 @@ function defineField(
         writable: true,
         configurable: true,
     });
-}
-
-/** A list is read by its indexes, as a record of them. */
-function isRecordOrList(value: unknown): value is FieldRecord {
-    return typeof value === "object" && value !== null;
 }
 
 /** The levels a story document always has (ADR DOC-1). */

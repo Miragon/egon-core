@@ -1,3 +1,5 @@
+import { copyJsonValue, defineField } from "./jsonValue";
+
 /**
  * The fields of one level of a story document that the core does not read.
  * An import keeps them and an export writes them back unchanged (ADR DOC-4).
@@ -236,28 +238,8 @@ function copyFields(
     const copy: Record<string, unknown> = {};
     for (const name of Object.keys(record)) {
         if (copied(name)) {
-            defineField(copy, name, deepCopy(record[name]));
+            defineField(copy, name, copyJsonValue(record[name]));
         }
     }
     return copy;
-}
-
-function deepCopy(value: unknown): unknown {
-    if (Array.isArray(value)) return value.map(deepCopy);
-    if (value === null || typeof value !== "object") return value;
-    return copyFields(value as FieldRecord, EVERY_FIELD);
-}
-
-/** Assignment would turn a `__proto__` field into a prototype change. */
-function defineField(
-    target: Record<string, unknown>,
-    name: string,
-    value: unknown,
-): void {
-    Object.defineProperty(target, name, {
-        value,
-        enumerable: true,
-        writable: true,
-        configurable: true,
-    });
 }

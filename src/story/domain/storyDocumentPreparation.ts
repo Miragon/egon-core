@@ -7,6 +7,7 @@ import type { StoryMetadata } from "./domainStory";
 import { parseEgn, validateRetainedGeometry } from "./egnParser";
 import { defaultSizeOf } from "./elementSize";
 import { nestInGroups, type PreparedElement } from "./groupNesting";
+import { assertNestedWithinBound } from "./jsonValue";
 import type { IconSetExportConfiguration } from "./iconSet";
 import {
     needsPreV050Repair,
@@ -85,7 +86,8 @@ export interface PreparedStoryDocument {
  * is a fresh copy.
  *
  * @throws Error naming the field path, for a story document the import
- * rejects; a SyntaxError for JSON text that does not parse.
+ * rejects, one nested deeper than `MAX_JSON_DEPTH` included; a SyntaxError
+ * for JSON text that does not parse.
  */
 export function prepareStoryDocument(
     documentAsRead: unknown,
@@ -95,6 +97,9 @@ export function prepareStoryDocument(
         typeof documentAsRead === "string"
             ? JSON.parse(documentAsRead)
             : documentAsRead;
+    // Before the parse, whose copies would carry a value too deep on to
+    // the clone of the story drawn (ADR DOC-4).
+    assertNestedWithinBound(value);
     const { iconSet, domainStory, unknownFields } = parseEgn(value);
     // The repairs change records in place, but only the copies the parse
     // made, so the story document as read stays as it is.

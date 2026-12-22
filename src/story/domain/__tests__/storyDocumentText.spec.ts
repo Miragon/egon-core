@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -6,6 +9,11 @@ import {
 } from "../storyDocumentText";
 import type { DomainStoryDocument } from "../DomainStoryDocument";
 import { aStory } from "../../../__tests__/builders/aStory";
+import { aNestedValue } from "../../../__tests__/builders/largeStories";
+import {
+    importFixture,
+    type FixtureName,
+} from "../../../__tests__/helpers/importFixture";
 
 function linesEndingInNewline(...lines: string[]): string {
     return `${lines.join("\n")}\n`;
@@ -34,6 +42,68 @@ function elementIdsInTextOrder(written: string): string[] {
     return [...written.matchAll(/^ {8}"id": "(.*)",?$/gmu)].map(
         ([, id]) => JSON.parse(`"${id}"`) as string,
     );
+}
+
+/**
+ * The SHA-256 of each fixture's canonical text, recorded from the recursive
+ * writer before the iterative one replaced it: the bytes may not change
+ * (ADR DOC-5).
+ */
+const RECORDED_TEXT_DIGESTS: Readonly<Record<FixtureName, string>> = {
+    "dst_export_version_1_0_0.json":
+        "d345447309380f62b9b5fdb3cc93d7d37637aa3b6a429168131d6ac1de6d045f",
+    "dst_export_version_1_1_0.json":
+        "54a86d264135571c9564526e2291262d2a9b1c87310cdddbc1979e1e6398c678",
+    "dst_export_version_1_2_0.json":
+        "bd6de9d6c754195611265a6df42e13a3c17780c66e95cf3ea41267e04326542f",
+    "dst_export_version_1_3_0.json":
+        "b9c5569953c311db3459d911d586e40a8b4a048306c29b011a5d09f8e6475cca",
+    "dst_export_version_1_4_0.json":
+        "6b7d81ebc1eb6b5479cff853a5d21ccd843f823b30386af907ed1cb63cb25f0b",
+    "dst_export_version_1_5_0.json":
+        "1a9051f544ab4dd700e277089b0c021747398e1d427b3e1d64ed78beff5c92d6",
+    "dst_export_version_2_2_0.json":
+        "34d87d770c22d289769a741cbb31daa203115892bdb366c7fd530e964395217e",
+    "egn_export_version_4_0_0.json":
+        "e3eb08b1af0f3e8d471001fb53caace37e9add761ce35f7a3aaa874e57e7f2d6",
+    "egn_cinema_story.egn.json":
+        "46c96353f5f12ee4ec693adeafebc5c3097aec95083d383e739d106d9dc551bb",
+    "egonio_annotations_and_nested_groups.egn":
+        "40d3b723634346d41cd34f0cb771bfa1618d247e7ae571beac11b3a516232824",
+    "egonio_parallel_activities_without_scope.egn":
+        "634846f8afa229b6a1ae8fb9231e19e0d75c82f92614d3d4f4bcecb6a0efb656",
+    "egonio_uploaded_icons.egn":
+        "5a10f13006f17dd7235b757614a2e08461d56a3464b6488bde3b19a0d5a1a48a",
+};
+
+/** The canonical texts of the conformance kit and of the text merge. */
+const CANONICAL_TEXT_FOLDER = resolve(
+    __dirname,
+    "../../../modeler/infrastructure/collaborative/__tests__/fixtures",
+);
+
+function canonicalTextFiles(): string[] {
+    return readdirSync(CANONICAL_TEXT_FOLDER, { recursive: true })
+        .map(String)
+        .filter((file) => file.endsWith(".egn"))
+        .sort();
+}
+
+/**
+ * The canonical text of `{ "deep": aNestedValue(levels) }`, line by line,
+ * from the layout of JSON with a two-space indent.
+ */
+function textOfDeepField(levels: number): string {
+    const opening = ["{", '  "deep": {'];
+    const closing = ["}", ""];
+    for (let level = 2; level <= levels; level++) {
+        opening.push(`${"  ".repeat(level)}"a": {`);
+    }
+    opening[opening.length - 1] = opening[opening.length - 1] + "}";
+    for (let level = 1; level < levels; level++) {
+        closing.unshift(`${"  ".repeat(level)}}`);
+    }
+    return [...opening, ...closing].join("\n");
 }
 
 describe("story document text", () => {
@@ -515,6 +585,49 @@ describe("story document text", () => {
                 ].join("\n"),
             );
         });
+
+        // Five times the depth an import accepts, and past where a writer
+        // that recursed once per level overflowed. The indent makes the text
+        // grow with the square of the depth, so 20,000 levels would outgrow
+        // the longest string an engine holds.
+        it("writes a 5,000-deep unknown field", () => {
+            expect(
+                formatStoryDocumentText(document({ deep: aNestedValue(5000) })),
+            ).toBe(textOfDeepField(5000));
+        });
+
+        it.each(Object.keys(RECORDED_TEXT_DIGESTS) as FixtureName[])(
+            "writes %s with the bytes it had",
+            (name) => {
+                const written = formatStoryDocumentText(
+                    importFixture<DomainStoryDocument>(name),
+                );
+
+                expect(createHash("sha256").update(written).digest("hex")).toBe(
+                    RECORDED_TEXT_DIGESTS[name],
+                );
+            },
+        );
+
+        it("finds the canonical texts of the conformance kit and of the text merge", () => {
+            expect(canonicalTextFiles()).toHaveLength(39);
+        });
+
+        it.each(canonicalTextFiles())(
+            "writes the canonical text %s again byte for byte",
+            (file) => {
+                const text = readFileSync(
+                    join(CANONICAL_TEXT_FOLDER, file),
+                    "utf8",
+                );
+
+                expect(
+                    formatStoryDocumentText(
+                        parseStoryDocumentText(text) as DomainStoryDocument,
+                    ),
+                ).toBe(text);
+            },
+        );
 
         it("writes the same text again for the story document read from its text", () => {
             const written = formatStoryDocumentText(

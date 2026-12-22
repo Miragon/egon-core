@@ -21,7 +21,9 @@ import { GroupTree, type PlacedElement } from "../groupTree";
 import { repairSequenceNumbers } from "../importRepair";
 import { placedStoryOf } from "../placedStory";
 import { createReplayStory } from "../replay";
+import { assertNestedWithinBound } from "../jsonValue";
 import { mergeStoryDocuments } from "../storyDocumentMerge";
+import { formatStoryDocumentText } from "../storyDocumentText";
 
 /**
  * Every domain pass over a story document scales with its size (ADR ARC-11):
@@ -89,6 +91,19 @@ const CASES: readonly GrowthCase<never>[] = [
         }),
         pass: ({ base, external, draft }) =>
             mergedWithoutConflict(base, external, draft),
+    }),
+    // Grown in elements only: V8 lists the keys of an object with hundreds
+    // of thousands of fields, such as an icon dictionary that large, in time
+    // that grows faster than linearly, and both passes list them once.
+    growthCase({
+        name: "writing the canonical text",
+        build: (size) => aStoryDocument(aFlatStory(size)),
+        pass: (document) => formatStoryDocumentText(document),
+    }),
+    growthCase({
+        name: "checking the nesting of a story document",
+        build: (size) => aStoryDocument(aFlatStory(size)),
+        pass: (document) => assertNestedWithinBound(document),
     }),
     growthCase({
         name: "building a replay",
