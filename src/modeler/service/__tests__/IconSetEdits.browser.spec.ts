@@ -1,6 +1,8 @@
 // Browser tier: the client runs on the real canvas, and some cases import a
 // story or run a command through the command stack (ADR TST-2).
 import type CommandStack from "diagram-js/lib/command/CommandStack";
+import type Canvas from "diagram-js/lib/core/Canvas";
+import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { aStory } from "../../../__tests__/builders/aStory";
@@ -11,6 +13,7 @@ import {
 import type { EgonClient } from "../EgonClient";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type { IconSetData } from "../../../iconSet/domain/IconTypes";
+import { clickOn, clientPointOf } from "../../../__tests__/helpers/pointer";
 
 function artwork(marker: string): string {
     return (
@@ -306,6 +309,39 @@ describe("icon-set edits are story changes (ADR ICO-6)", () => {
             actors: {},
             workObjects: {},
         });
+    });
+
+    it("a host icon whose icon name contains an element type is offered in the palette and drawn", async () => {
+        const diagram = await aClient();
+        const canvas = diagram.services.get<Canvas>("canvas");
+        const elementRegistry =
+            diagram.services.get<ElementRegistry>("elementRegistry");
+
+        diagram.client.addIcon(
+            "actor",
+            "domainStory:actorBoss",
+            artwork("boss"),
+        );
+        const entry = diagram.container.querySelector(
+            '.djs-palette [data-action="domainStory-actordomainStory:actorBoss"]',
+        );
+        expect(entry).not.toBeNull();
+        const placement = clickOn(entry!);
+        placement.moveTo(
+            clientPointOf(canvas, { x: 400, y: 300 }),
+            elementRegistry.getGraphics(canvas.getRootElement()),
+        );
+        placement.release();
+
+        const [boss] = elementRegistry.filter(
+            (element) =>
+                element.type === "domainStory:actordomainStory:actorBoss",
+        );
+        expect(
+            elementRegistry
+                .getGraphics(boss!)
+                .querySelector('[data-artwork="boss"]'),
+        ).not.toBeNull();
     });
 
     it("delivers a command and an icon-set edit in one debounce window as one story.changed", async () => {
