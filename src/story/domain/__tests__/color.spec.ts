@@ -126,7 +126,7 @@ describe("colorIncludesIncomingConnection", () => {
         "domainStory:group",
         "domainStory:activity",
         "domainStory:connection",
-        "textAnnotation",
+        "annotation",
     ])("recolors %s without the connections that reach it", (type) => {
         expect(colorIncludesIncomingConnection(type)).toBe(false);
     });
