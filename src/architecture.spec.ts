@@ -4548,6 +4548,14 @@ describe("rule AH: only the core's bendpoints module loads diagram-js's bendpoin
             diagramJsBendpointsImports(readSource(BENDPOINTS_MODULE_OWNER)),
         ).toHaveLength(1);
     });
+
+    // The service is ported from diagram-js's, whose MIT license asks every
+    // copy to carry its notice, and the build drops the source's comments.
+    it("ships diagram-js's license notice with the package (ADR FND-2)", () => {
+        expect(readSource("public/THIRD_PARTY_NOTICES.txt")).toContain(
+            readSource("node_modules/diagram-js/LICENSE").trim(),
+        );
+    });
 });
 
 /**

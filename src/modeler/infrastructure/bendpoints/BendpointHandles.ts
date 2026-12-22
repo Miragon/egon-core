@@ -1,6 +1,7 @@
 // Ported from diagram-js's `lib/features/bendpoints/Bendpoints.js`.
-// Copyright (c) 2014-present Camunda Services GmbH, under the MIT License:
-// https://github.com/bpmn-io/diagram-js/blob/main/LICENSE
+// Copyright (c) 2014-present Camunda Services GmbH, under the MIT License,
+// whose full text is in `public/THIRD_PARTY_NOTICES.txt`, which the package
+// ships.
 import type Canvas from "diagram-js/lib/core/Canvas";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type BendpointMove from "diagram-js/lib/features/bendpoints/BendpointMove";
@@ -145,20 +146,22 @@ export class BendpointHandles {
     updateHandles(connection: CanvasItem): void {
         const container = this.getBendpointsContainer(connection);
         if (!container) return;
-        container
-            .querySelectorAll(`.${SEGMENT_DRAGGER_CLS}, .${BENDPOINT_CLS}`)
-            .forEach((node) => svgRemove(node as SVGElement));
+        for (const handle of [SEGMENT_DRAGGER_CLS, BENDPOINT_CLS]) {
+            container
+                .querySelectorAll(`.${handle}`)
+                .forEach((node) => svgRemove(node as SVGElement));
+        }
         this.createSegmentDraggers(container, connection);
         this.createBendpoints(container, connection);
     }
 
-    getBendpointsContainer(element: CanvasItem): SVGElement | undefined;
+    getBendpointsContainer(element: CanvasItem): SVGElement | null;
     getBendpointsContainer(element: CanvasItem, create: true): SVGElement;
     getBendpointsContainer(
         element: CanvasItem,
         create = false,
-    ): SVGElement | undefined {
-        const existing = this.containers.get(element.id);
+    ): SVGElement | null {
+        const existing = this.containers.get(element.id) ?? null;
         if (existing || !create) return existing;
 
         const container = svgCreate("g");
@@ -227,7 +230,9 @@ export class BendpointHandles {
     private follow({ element, originalEvent }: PointerEvent): void {
         const { waypoints } = element;
         if (!waypoints) return;
-        const container = this.getBendpointsContainer(element, true);
+        // An activity that only took markers has no handles yet, and an
+        // empty container would keep it from ever getting them.
+        const container = this.addHandles(element);
         const intersection = getConnectionIntersection(
             this.canvas,
             waypoints,

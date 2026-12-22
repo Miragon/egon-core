@@ -12,7 +12,10 @@ What the package ships and how a version is released.
   collaborative-modeler facade is published ([API-4](public-api.md#api-4));
   2026-12-21 the declarations resolve under Node16 and NodeNext as well as
   Bundler, with the host requirements stated, because under NodeNext every
-  export silently degraded to TypeScript's error type
+  export silently degraded to TypeScript's error type; 2026-12-22 the
+  package ships diagram-js's license notice too, because the core compiles
+  code ported from it into its own chunks
+  ([ARC-13](architecture.md#arc-13))
 - Enforced by: architecture rule G; `yarn test:package`, which type-checks
   the installed declarations under Bundler and NodeNext
   ([TST-3](testing.md#tst-3)); the build, which fails on a declaration
@@ -53,7 +56,9 @@ is usable depends on what a host has to import and configure.
   declared as runtime dependencies. The one exception is `react-colorful`,
   which is bundled and mapped onto diagram-js's Preact
   ([EDT-2](editor-features.md#edt-2)). Its license notice ships in the
-  package. Consumers never need React. `@miragon/modeler-api` is a runtime
+  package, and so does diagram-js's, for the code ported from it into the
+  core's sources ([ARC-13](architecture.md#arc-13)). Consumers never need
+  React. `@miragon/modeler-api` is a runtime
   dependency that only the collaborative entry imports: neither the main
   entry nor any chunk it loads imports it, so an `EgonClient` host's bundle
   does not contain it.

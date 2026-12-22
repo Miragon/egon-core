@@ -135,6 +135,9 @@ Dependency rules:
   2026-12-22 rule AG keeps diagram-js's markers to the files that mark one
   element per user action, because the replay marked every element through
   them and took time quadratic in the connections ([ARC-11](#arc-11));
+  2026-12-22 rule AH keeps diagram-js's bendpoints module to the core's own
+  `bendpoints` module, which replaces a service that took time quadratic in
+  the selected connections ([ARC-13](#arc-13));
   2026-12-22 rule AI keeps the preparing of artwork to be drawn inline to
   the files that give each drawing its own ids, because drawn artwork
   referred to the definitions of another icon, element or client
@@ -193,6 +196,7 @@ decision that owns it.
 | AE   | no `addEventListener` on the document, the window, their body or root element, or an `ownerDocument` or `defaultView` without a `signal` in its options literal, and no min-dom `event.bind` or `on…` handler there                                              | [ARC-6](#arc-6)                                            |
 | AF   | no spec outside `src/__tests__/growth/` reads a clock (`Date.now`, `performance.now`, `process` timers, `new Date()`) or sets a test, suite or hook timeout at or below the runner's default of 5,000 ms, literal, `const` or `vi.setConfig`                     | [TST-6](testing.md#tst-6)                                  |
 | AG   | no `addMarker`, `removeMarker` or `toggleMarker` on a canvas outside the files in `ONE_ELEMENT_MARKERS`, each of which marks one element per user action                                                                                                         | [ARC-11](#arc-11)                                          |
+| AH   | no import of diagram-js's bendpoints module or its `Bendpoints` outside `modeler/infrastructure/bendpoints/index.ts`, and the package's third-party notices carry diagram-js's license                                                                           | [ARC-13](#arc-13)                                          |
 | AI   | no `prepareForRendering`, which prepares artwork to be drawn inline, called or taken from a sanitizer outside the files in `INLINE_ARTWORK`, and each of them makes an `ArtworkIdScope` and applies it for every preparation                                     | [ARC-12](#arc-12)                                          |
 
 **Rejected alternatives.**
@@ -1804,7 +1808,8 @@ parts)` in `shared/domain/derivedIdentifier.ts`. In each part a letter or
   connections on every marker change, so selecting every element of a
   long domain story, and clearing that selection, took time quadratic in
   its connections
-- Enforced by: architecture rule AH ([ARC-2](#arc-2)); the growth spec
+- Enforced by: architecture rule AH ([ARC-2](#arc-2)), which also holds
+  diagram-js's license notice in the package; the growth spec
   `selectionGrowth.browser.spec.ts` ([ARC-11](#arc-11)); the behaviour
   spec `BendpointHandles.browser.spec.ts`
 
@@ -1870,4 +1875,6 @@ GPL-3.0-or-later code may include ([FND-2](foundations.md#fnd-2)).
   whoever bumps diagram-js compares the two, and the behaviour spec holds
   what the core relies on.
 - A host that reads the `.djs-bendpoints` of a connection that was only
-  marked, never hovered or selected alone, finds none.
+  marked, never hovered, moved over or selected alone, finds none.
+- The package ships diagram-js's license notice for the ported code
+  ([REL-1](release-and-distribution.md#rel-1)).

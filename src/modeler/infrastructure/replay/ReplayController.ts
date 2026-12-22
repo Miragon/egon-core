@@ -200,8 +200,9 @@ export class ReplayController {
      * Writes the class onto the element's own graphics, not through
      * diagram-js's markers: every marker change runs every listener of
      * `element.marker.update`, and a replay that marked every element
-     * through them took time quadratic in the connections (ADR ARC-11). A class already in place stays untouched, so
-     * a replay step changes only the elements whose presentation changes.
+     * through them took time quadratic in the connections (ADR ARC-11). A
+     * class already in place stays untouched, so a replay step changes only
+     * the elements whose presentation changes.
      */
     private mark(element: ElementLike, marker: string, enabled: boolean) {
         this.registry.getGraphics(element)?.classList.toggle(marker, enabled);

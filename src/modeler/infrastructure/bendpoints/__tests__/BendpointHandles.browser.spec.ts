@@ -125,6 +125,26 @@ describe("the bendpoint handles of an activity", () => {
         expect(bendpointsIn(container)).toBe(activity.waypoints.length + 1);
     });
 
+    it("appear on a pointer move that no hover came before", () => {
+        const first = anActivity(200);
+        const second = anActivity(400);
+        const selection = modeler.get<Selection>("selection");
+        selection.select([first.source!, first, second]);
+
+        pointer("mousemove", hitOf(second), canvasPoint(midOf(second)));
+
+        const container = onlyContainer();
+        expect(bendpointsIn(container)).toBe(second.waypoints.length + 1);
+        expect(container.classList.contains("selected")).toBe(true);
+    });
+
+    it("are reported as null while they are not drawn, as diagram-js reports them", () => {
+        const activity = anActivity();
+        const bendpoints = modeler.get<BendpointHandles>("bendpoints");
+
+        expect(bendpoints.getBendpointsContainer(activity)).toBeNull();
+    });
+
     it("lose the hover marker and hide the floating bendpoint when the pointer leaves", () => {
         const activity = anActivity();
         hover(activity);
