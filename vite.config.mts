@@ -215,7 +215,10 @@ export default defineConfig({
                 test: {
                     name: "browser",
                     include: ["src/**/*.browser.spec.ts"],
-                    setupFiles: ["src/__tests__/setup/browserLeakGuard.ts"],
+                    setupFiles: [
+                        "src/__tests__/setup/browserLeakGuard.ts",
+                        "src/__tests__/setup/catalogueStopGuard.ts",
+                    ],
                     browser: {
                         enabled: true,
                         headless: true,
