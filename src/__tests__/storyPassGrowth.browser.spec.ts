@@ -32,10 +32,7 @@ import type { ElementRecord } from "../story/domain/elementRecord";
  * The cases whose pass is not near-linear yet. Each is skipped until the
  * change that fixes its pass removes it here.
  */
-const PENDING: readonly string[] = [
-    "the story graph of a flat canvas",
-    "starting a replay",
-];
+const PENDING: readonly string[] = ["starting a replay"];
 
 /**
  * One client per spec showing a story document of the size asked for. The
@@ -102,8 +99,10 @@ const CASES: readonly GrowthCase<never>[] = [
                 await clients.showing(size, aFlatStory)
             ).services.get<DiagramJsStoryGraph>("domainStoryGraph"),
         pass: (storyGraph) => storyGraph.storyGraph(),
-        // One read of a canvas the browser can hold is too quick to time.
-        repeat: 20,
+        // At the sizes one read takes long enough to time, garbage
+        // collection in the page's large heap decides the ratio, not the
+        // read; many reads of a small canvas keep it out.
+        repeat: 200,
         pure: true,
         snapshot: (storyGraph) => JSON.stringify(storyGraph.storyGraph()),
     }),

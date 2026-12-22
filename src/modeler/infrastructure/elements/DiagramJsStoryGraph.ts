@@ -42,24 +42,48 @@ export class DiagramJsStoryGraph implements StoryGraphPort {
 
     storyGraph(): StoryGraph {
         const background = this.canvas.getRootElement();
+        const stackIndexOf = stackIndexes();
         return {
             backgroundId: background.id,
             elements: this.elementRegistry
                 .getAll()
                 .filter((element) => element !== background)
-                .map(graphElementOf),
+                .map((element) => graphElementOf(element, stackIndexOf)),
         };
     }
 }
 
-function graphElementOf(element: ElementLike): StoryGraphElement {
+/**
+ * Each element's place in its container's drawing order. The first element
+ * to ask reads its container's children for all its siblings, so the graph
+ * of a flat canvas costs no `indexOf` per element.
+ */
+function stackIndexes(): (
+    element: ElementLike,
+    container: GraphItem["parent"],
+) => number {
+    const indexes = new Map<unknown, number>();
+    return (element, container) => {
+        if (!indexes.has(element)) {
+            container.children.forEach((child, index) =>
+                indexes.set(child, index),
+            );
+        }
+        return indexes.get(element) ?? -1;
+    };
+}
+
+function graphElementOf(
+    element: ElementLike,
+    stackIndexOf: ReturnType<typeof stackIndexes>,
+): StoryGraphElement {
     const item = element as unknown as GraphItem;
     const base = {
         id: item.id,
         type: item.type,
         label: item.businessObject.name,
         containerId: item.parent.id,
-        stackIndex: item.parent.children.indexOf(element),
+        stackIndex: stackIndexOf(element, item.parent),
     };
     if (isConnection(element)) {
         return {
