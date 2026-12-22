@@ -201,6 +201,13 @@ counting the document itself as level 1, is rejected too, with the error
 `<path>: a value nested more than 1000 levels deep`; the path names the
 element record or field that holds the value, such as
 `domainStory.businessObjects[3].notes`.
+So is a story document whose groups nest more than 1,000 deep, a group on
+the background lying at depth 1: the editor removes groups by recursing
+once per level, so it could not remove them
+([ADR EDT-9](adr/editor-features.md#edt-9)). The error names the first such
+group and the group it lies in, such as
+`element "g1000".parent: the group lies in "g999" at nesting depth 1001, deeper than 1000`.
+A group whose `parent` does not resolve lies on the background.
 
 Fields the core does not read are kept: on the envelope, on `domainStory`, on
 `scope`, on `iconSet`, on elements and on waypoints. An unknown field never
@@ -926,7 +933,10 @@ code-point order:
 - two different artworks of one icon, two different icon-set names or two
   different reorderings of a palette: `iconSet.actors.Person`,
   `iconSet.name` or `iconSet.actors`; an icon that one side removed while
-  the other draws a merged element with it: the icon and those elements.
+  the other draws a merged element with it: the icon and those elements;
+- groups that the two sides together nest more than 1,000 deep, which the
+  import refuses: every group past that depth, also one neither side
+  changed.
 
 Sequence numbers are never renumbered: activities that both sides gave the
 same sequence number keep it. Geometry is not reconciled. A text that is not

@@ -557,10 +557,17 @@ activity could change the sequence numbers of others.
 - Status: accepted
 - History: 2026-12-21 decided and accepted, because group nesting had no
   bound while diagram-js recurses once per level of it, so editing could
-  build a chain of groups that the editor could no longer remove
+  build a chain of groups that the editor could no longer remove;
+  2026-12-21 the import rejects a story document whose groups nest deeper
+  ([DOC-2](documents.md#doc-2)) and the text merge reports such a result as
+  a conflict ([DOC-7](documents.md#doc-7)), because the core had imported
+  such a story, could not remove its groups and exported it again, so the
+  bound now holds wherever a story enters or changes
 - Enforced by: `groupDepth.spec.ts`, `groupTree.spec.ts`,
-  `GroupNestingLimit.browser.spec.ts`; the growth cases of taking in
-  members in `storyPassGrowth.spec.ts` ([ARC-11](architecture.md#arc-11))
+  `storyDocumentPreparation.spec.ts`, `storyDocumentMerge.spec.ts`,
+  `GroupNestingLimit.browser.spec.ts`, `EgonClient.browser.spec.ts`; the
+  growth cases of taking in members and of checking the nesting of an
+  import in `storyPassGrowth.spec.ts` ([ARC-11](architecture.md#arc-11))
 
 **Context.** diagram-js removes a group by recursing once per level of
 nesting: `DeleteShapeHandler.preExecute` removes each member through
@@ -605,20 +612,32 @@ past the depth at which removal overflows.
 - `DomainStoryUpdater` applies both decisions in the command that runs
   them, as for every group decision ([EDT-6](#edt-6)), so each user action
   stays one undo step ([EDT-5](#edt-5)).
+- The bound holds wherever a story enters or changes, not only in editing.
+  The import rejects a story document whose groups, as it resolves them,
+  nest deeper ([DOC-2](documents.md#doc-2)); a group whose `parent` does
+  not resolve, or that lies on a cycle, lies on the background. The text
+  merge names every merged group that lies deeper as a conflict
+  ([DOC-7](documents.md#doc-7)). So every story the core holds is within
+  the bound, and every story it exports imports again.
 
 **Rejected alternatives.**
 
 - **Refuse the drop:** the user would get no feedback on the canvas for why
   a group does not move; landing in the nearest container that fits keeps
   the drop and the group's position.
+- **Repair a story document that nests deeper on import, by moving the
+  groups past the limit to the background:** that loses the membership the
+  user drew without asking, and the next save makes the loss permanent
+  ([DOC-2](documents.md#doc-2)). The core never writes such a story
+  document, and a rejection names the group, so the user can fix the file.
 - **The depth of the overflow, about 2,000:** the overflow depends on the
   engine and on what else is on the stack, and layout is already slow
   there.
 
 **Consequences.**
 
-- Editing never creates a nesting the editor cannot remove. A story
-  document can still carry a deeper one until an import bounds it as well;
-  in such a story a drop climbs past the groups that are too deep.
+- Editing never creates a nesting the editor cannot remove, and no story
+  the core holds carries one: a story document with a deeper one fails to
+  import, with an error that names the first such group.
 - A group dropped deep inside a chain can land a few levels higher than
   the target the user pointed at.

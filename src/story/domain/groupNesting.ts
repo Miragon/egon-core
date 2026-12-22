@@ -1,6 +1,7 @@
 import type { ElementRecord } from "./elementRecord";
 import { isGroup } from "./elementPredicates";
 import { resolveElementReferences } from "./elementReferences";
+import { GROUP_NESTING_LIMIT, groupLevelsOf } from "./groupDepth";
 
 /** An element that is not a connection, ready to draw. */
 export interface PreparedElement {
@@ -49,6 +50,33 @@ export function nestInGroups(
         drawn.push(nestedIn(element, references.groupOf(element.id)));
     }
     return drawn;
+}
+
+/**
+ * Checks that the groups, as {@link nestInGroups} nested them, nest at most
+ * `GROUP_NESTING_LIMIT` deep (ADR EDT-9): diagram-js removes a group by
+ * recursing once per level of nesting, so the editor could draw a deeper
+ * story but not delete its groups, and editing never nests them deeper.
+ *
+ * @throws Error naming the first group in draw order that lies deeper, and
+ * the group it lies in.
+ */
+export function assertGroupsNestWithinLimit(
+    nested: readonly PreparedElement[],
+): void {
+    const groupIds = new Map(
+        nested.map((element) => [element.id, element.groupId]),
+    );
+    const levels = groupLevelsOf(nested, (id) => groupIds.get(id));
+    const tooDeep = nested.find(
+        (element) => levels.depthOf(element.id) > GROUP_NESTING_LIMIT,
+    );
+    if (tooDeep === undefined) return;
+    throw new Error(
+        `element ${JSON.stringify(tooDeep.id)}.parent: the group lies in ` +
+            `${JSON.stringify(tooDeep.groupId)} at nesting depth ` +
+            `${levels.depthOf(tooDeep.id)}, deeper than ${GROUP_NESTING_LIMIT}`,
+    );
 }
 
 /**

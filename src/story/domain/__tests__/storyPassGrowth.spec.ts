@@ -16,7 +16,11 @@ import {
 import { Dictionary } from "../dictionary";
 import type { ElementRecord } from "../elementRecord";
 import { ElementType } from "../elementTypes";
-import { nestInGroups, type PreparedElement } from "../groupNesting";
+import {
+    assertGroupsNestWithinLimit,
+    nestInGroups,
+    type PreparedElement,
+} from "../groupNesting";
 import { GroupTree, type PlacedElement } from "../groupTree";
 import { repairSequenceNumbers } from "../importRepair";
 import { placedStoryOf } from "../placedStory";
@@ -47,6 +51,17 @@ const CASES: readonly GrowthCase<never>[] = [
         build: (size) =>
             aGroupChain(size, "innermost-first").map(preparedElementOf),
         pass: (elements) => nestInGroups(elements),
+    }),
+    growthCase({
+        name: "checking how deep the nested groups of an import lie",
+        build: (size) => nestInGroups(chainsOfGroups(size)),
+        pass: (nested) => assertGroupsNestWithinLimit(nested),
+        // The check builds three maps over the groups. Timed once, it
+        // reaches 10 ms only past a hundred thousand groups, where cache
+        // misses in those maps, not the pass, decide the ratio.
+        from: 250,
+        repeat: 200,
+        pure: true,
     }),
     growthCase({
         name: "the sequence repair of an import",
@@ -187,6 +202,20 @@ function growthCase<Input>(growth: GrowthCase<Input>): GrowthCase<never> {
 function preparedElementOf(record: ElementRecord): PreparedElement {
     const { x, y, width, height } = record as unknown as Record<string, number>;
     return { record, id: record.id, type: record.type, x, y, width, height };
+}
+
+/**
+ * `size` groups in chains of 1,000, each group lying in the one before it,
+ * so every chain reaches the nesting limit and none passes it.
+ */
+function chainsOfGroups(size: number): PreparedElement[] {
+    return aGroupChain(size, "outermost-first").map((record, level) =>
+        preparedElementOf(
+            level % 1000 === 0
+                ? ({ ...record, parent: undefined } as ElementRecord)
+                : record,
+        ),
+    );
 }
 
 /** Every other element, starting at `first`, gets a label of its own. */

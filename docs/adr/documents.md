@@ -182,7 +182,11 @@ A written file follows these element-level rules:
   before the parser runs, and the parser checks a level written as JSON
   text when it decodes it, because the import's own clone of the story it
   draws threw RangeError from 2,000 levels in Node and from between 4,000
-  and 8,000 in Chromium
+  and 8,000 in Chromium; 2026-12-21 an import rejects a story document whose
+  groups nest more than 1,000 deep ([EDT-9](editor-features.md#edt-9)),
+  because the core had drawn such a story, could not remove its groups,
+  which overflows diagram-js from about 2,000 levels, and exported it
+  again
 - Enforced by: rule S in `src/architecture.spec.ts` (only
   `storyDocumentPreparation.ts` imports `egnParser`, `importRepair` and
   `groupNesting`), rule Y (in `story/domain`, only `elementReferences.ts`
@@ -262,6 +266,14 @@ save.
   holds it, such as `domainStory.businessObjects[3].notes`. The preparation
   checks the story document as read, before the parser copies anything;
   the parser checks a level written as JSON text when it decodes it.
+- Reject a story document whose groups nest more than
+  `GROUP_NESTING_LIMIT` (1,000) levels deep
+  ([EDT-9](editor-features.md#edt-9)), with an error such as
+  `element "g1000".parent: the group lies in "g999" at nesting depth 1001, deeper than 1000`.
+  It names the first such group in draw order and the group it lies in.
+  Depth counts the groups as the
+  import resolves membership: a group whose `parent` does not resolve, or
+  that lies on a cycle, lies on the background at depth 1.
 - Reject an element id that names a property every JavaScript object has,
   inherited from `Object.prototype` (`toString`, `constructor`,
   `__proto__`, `hasOwnProperty`, …), with an error that names the id, as
@@ -801,7 +813,10 @@ new id must not start with an existing short id.
   2026-12-21 a side nested more than 1,000 levels deep is a
   `MergeConflictError` without ids, because the import rejects it
   ([DOC-4](#doc-4)); values compare with a loop instead of recursing once
-  per level
+  per level; 2026-12-21 a merged group that lies more than 1,000 deep is a
+  conflict ([EDT-9](editor-features.md#edt-9)), because the import rejects
+  such a text, and two sides that each nest within the limit can together
+  pass it
 - Enforced by: rule Y in `src/architecture.spec.ts`
   ([ARC-2](architecture.md#arc-2)), `storyDocumentMerge.spec.ts` and
   `elementReferences.spec.ts` (domain),
@@ -862,6 +877,14 @@ dropping the connection or moving the member to the background
   a cycle the import would break; the merge names both. A cycle that the
   two sides close through a group neither changed names that group too, so
   there an element neither side changed conflicts.
+- **Groups nest at most 1,000 deep** ([EDT-9](editor-features.md#edt-9)).
+  Each side nests within the limit, but the two can pass it together, for
+  example when one side adds groups inside a chain and the other wraps the
+  chain in a group. The merge then names every merged group that lies
+  deeper than the limit, as the import resolves membership
+  ([DOC-2](#doc-2)). That can name a group neither side changed, as a
+  cycle the two sides close does, because the groups the sides changed may
+  all lie within the limit.
 - **Sequence numbers are never renumbered.** When both sides add numbered
   activities that end up with the same sequence number, the merge keeps both
   exactly as each side wrote them. Sequence numbers the editor changed on

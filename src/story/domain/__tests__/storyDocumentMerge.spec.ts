@@ -213,6 +213,39 @@ function expectMerged(
     expect(mergedOf(BASE, draft, external)).toEqual(inIdOrder(expected));
 }
 
+/**
+ * Adds `length` groups `<prefix>0`, `<prefix>1`, …, each lying in the one
+ * before, and `<prefix>0` in `outermostGroupId`.
+ */
+function addGroupChain(
+    prefix: string,
+    length: number,
+    outermostGroupId?: string,
+) {
+    return (story: EditableStory) => {
+        for (let level = 0; level < length; level++) {
+            const groupId =
+                level === 0 ? outermostGroupId : `${prefix}${level - 1}`;
+            story.domainStory.businessObjects.push({
+                id: `${prefix}${level}`,
+                type: "domainStory:group",
+                name: "",
+                x: 0,
+                y: 400,
+                width: 300,
+                height: 200,
+                ...(groupId === undefined ? {} : { parent: groupId }),
+            });
+        }
+    };
+}
+
+function moveIntoGroup(id: string, groupId: string) {
+    return (story: EditableStory) => {
+        elementOf(story, id).parent = groupId;
+    };
+}
+
 function deepFreeze<T>(value: T): T {
     if (typeof value === "object" && value !== null) {
         Object.values(value).forEach(deepFreeze);
@@ -576,6 +609,75 @@ describe("merging story documents (ADR DOC-7)", () => {
                 ),
                 ["box_office"],
             );
+        });
+    });
+
+    // Each side's import accepts groups nesting up to 1,000 deep (ADR
+    // EDT-9), and so must the import of what the merge writes.
+    describe("group nesting: the merged groups nest at most 1,000 deep", () => {
+        /** `g0` to `g499` nest 500 deep. */
+        const withChain = edited(BASE, addGroupChain("g", 500));
+        /** A group around the chain: `g499` lies at depth 501. */
+        const wrapped = edited(
+            withChain,
+            addGroupChain("outer", 1),
+            moveIntoGroup("g0", "outer0"),
+        );
+
+        it("reports a conflict when the merged groups nest 1,001 deep", () => {
+            // 500 groups more in `g499`: 1,000 deep on this side alone.
+            const deepened = edited(
+                withChain,
+                addGroupChain("inner", 500, "g499"),
+            );
+
+            expect(conflictsOf(withChain, deepened, wrapped)).toEqual([
+                "inner499",
+            ]);
+            expect(conflictsOf(withChain, wrapped, deepened)).toEqual([
+                "inner499",
+            ]);
+        });
+
+        it("merges two sides whose groups stay within the limit", () => {
+            const deepened = edited(
+                withChain,
+                addGroupChain("inner", 499, "g499"),
+            );
+            const expected = inIdOrder(
+                edited(
+                    withChain,
+                    addGroupChain("inner", 499, "g499"),
+                    addGroupChain("outer", 1),
+                    moveIntoGroup("g0", "outer0"),
+                ),
+            );
+
+            expect(mergedOf(withChain, deepened, wrapped)).toEqual(expected);
+            expect(mergedOf(withChain, wrapped, deepened)).toEqual(expected);
+        });
+
+        it("names every group past the limit, also one that no side changed", () => {
+            // On each side the chain nests 507 deep; merged, the two inserted
+            // runs of 495 groups push `m8` and `m9` past the limit.
+            const chained = edited(
+                BASE,
+                addGroupChain("a", 2),
+                addGroupChain("m", 10, "a1"),
+            );
+            const raised = edited(
+                chained,
+                addGroupChain("p", 495),
+                moveIntoGroup("a0", "p494"),
+            );
+            const spread = edited(
+                chained,
+                addGroupChain("q", 495, "a0"),
+                moveIntoGroup("a1", "q494"),
+            );
+
+            expect(conflictsOf(chained, raised, spread)).toEqual(["m8", "m9"]);
+            expect(conflictsOf(chained, spread, raised)).toEqual(["m8", "m9"]);
         });
     });
 

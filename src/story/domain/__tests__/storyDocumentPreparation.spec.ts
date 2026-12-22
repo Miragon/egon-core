@@ -13,7 +13,10 @@ import {
     type FixtureName,
     importFixture,
 } from "../../../__tests__/helpers/importFixture";
-import { aNestedValue } from "../../../__tests__/builders/largeStories";
+import {
+    aGroupChain,
+    aNestedValue,
+} from "../../../__tests__/builders/largeStories";
 
 // Vitest injects __dirname even though this file is ESM.
 const FIXTURE_FOLDER = resolve(__dirname, "../../../__tests__/fixtures");
@@ -92,6 +95,18 @@ function storyDocument(
         },
         ...envelope,
     };
+}
+
+/**
+ * `depth` groups, `g0` outermost and each `g<n>` lying in `g<n-1>`, with
+ * `outermost` fields on `g0`.
+ */
+function groupChain(depth: number, outermost: JsonRecord = {}): JsonRecord[] {
+    const [first, ...rest] = aGroupChain(
+        depth,
+        "outermost-first",
+    ) as unknown as JsonRecord[];
+    return [{ ...first, ...outermost }, ...rest];
 }
 
 function prepare(document: unknown): PreparedStoryDocument {
@@ -445,6 +460,12 @@ const REJECTED_DOCUMENTS: readonly {
         document: { stories: [aNestedValue(999)] },
         message: "stories[0].a.a: a value nested more than 1000 levels deep",
     },
+    {
+        what: "a chain of 1,001 groups",
+        document: storyDocument(groupChain(1001)),
+        message:
+            'element "g1000".parent: the group lies in "g999" at nesting depth 1001, deeper than 1000',
+    },
     ...[0, -1].map((legacyHeight) => ({
         what: `an annotation without a height whose legacy height is ${legacyHeight}`,
         document: storyDocument([
@@ -473,6 +494,52 @@ describe("prepareStoryDocument rejections", () => {
         ).toThrow(
             new Error(
                 "stories[0].a.a: a value nested more than 1000 levels deep",
+            ),
+        );
+    });
+
+    // diagram-js removes a group by recursing once per level of nesting
+    // (ADR EDT-9), so a deeper story could be drawn but not edited.
+    it("imports a chain of 1,000 groups", () => {
+        const prepared = prepare(
+            storyDocument([
+                ...groupChain(1000),
+                actor("clerk", { parent: "g999" }),
+            ]),
+        );
+
+        expect(prepared.elements).toHaveLength(1001);
+        expect(groupIds(prepared)["g999"]).toBe("g998");
+        expect(groupIds(prepared)["clerk"]).toBe("g999");
+    });
+
+    it("a group whose group reference does not resolve does not count: it lies on the background", () => {
+        const prepared = prepare(
+            storyDocument(groupChain(1000, { parent: "ghost" })),
+        );
+
+        expect(groupIds(prepared)["g0"]).toBeUndefined();
+        expect(groupIds(prepared)["g999"]).toBe("g998");
+    });
+
+    it("a group on a cycle lies on the background, so the cycle counts once", () => {
+        const prepared = prepare(
+            storyDocument([
+                ...groupChain(1000, { parent: "loop" }),
+                group("loop", { parent: "g0" }),
+            ]),
+        );
+
+        expect(groupIds(prepared)["g0"]).toBeUndefined();
+        expect(groupIds(prepared)["g999"]).toBe("g998");
+    });
+
+    it("rejects a group past the limit under a group whose own group reference does not resolve", () => {
+        expect(() =>
+            prepare(storyDocument(groupChain(1001, { parent: "ghost" }))),
+        ).toThrow(
+            new Error(
+                'element "g1000".parent: the group lies in "g999" at nesting depth 1001, deeper than 1000',
             ),
         );
     });

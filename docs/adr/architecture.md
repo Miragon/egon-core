@@ -1467,7 +1467,10 @@ unwrap, that)`. An update of diagram-js that changes this fails
   unknown fields walk with loops now; 2026-12-21 the group nesting limit is
   named: `GROUP_NESTING_LIMIT`, 1,000 levels, in `story/domain/groupDepth.ts`
   ([EDT-9](editor-features.md#edt-9)), which editing keeps, because
-  diagram-js removes a group by recursing once per level of nesting
+  diagram-js removes a group by recursing once per level of nesting;
+  2026-12-21 the import and the text merge keep the group nesting limit
+  too, because a story the core held past it could be exported but not
+  edited
 - Enforced by: architecture rule Z ([ARC-2](#arc-2)); the growth specs
   `storyPassGrowth.spec.ts` and `storyPassGrowth.browser.spec.ts`, which
   use `expectNearLinearGrowth`
@@ -1513,7 +1516,8 @@ Chromium inside its nested delete.
   ([DOC-4](documents.md#doc-4)), which copies, compares and checks JSON
   values with loops. Group nesting is bounded at `GROUP_NESTING_LIMIT`,
   1,000 levels, in `story/domain/groupDepth.ts`
-  ([EDT-9](editor-features.md#edt-9)); editing keeps it.
+  ([EDT-9](editor-features.md#edt-9)); editing, the import and the text
+  merge keep it.
 - Every covered pass has a growth case: `expectNearLinearGrowth` times the
   pass at a calibrated size and at eight times that size, the fastest of 3
   runs each, and fails above 20 times the time. A linear pass grows about
