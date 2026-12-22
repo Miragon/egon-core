@@ -1577,29 +1577,94 @@ const CASE_FOLDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Rule AD. Between two substitutions of a template, a separator: no letter,
- * digit or whitespace, so it joins two texts rather than writing prose.
+ * Rule AD. A separator between two texts: no letter or digit, so it joins
+ * them rather than writing prose. Whitespace separates too.
  */
-const SEPARATOR_SPAN = /^[^\p{L}\p{N}\s]+$/u;
+const SEPARATOR_SPAN = /^[^\p{L}\p{N}]+$/u;
+
+function isSum(node: ts.Node): node is ts.BinaryExpression {
+    return (
+        ts.isBinaryExpression(node) &&
+        [ts.SyntaxKind.PlusToken, ts.SyntaxKind.PlusEqualsToken].includes(
+            node.operatorToken.kind,
+        )
+    );
+}
+
+/** Rule AD. An `html` template writes markup: the tag reads its parts apart. */
+function isMarkup(template: ts.TemplateExpression): boolean {
+    const { parent } = template;
+    return (
+        ts.isTaggedTemplateExpression(parent) && parent.tag.getText() === "html"
+    );
+}
+
+/** Rule AD. The operands of a `+` chain, its parentheses opened. */
+function summed(node: ts.Expression): readonly ts.Expression[] {
+    if (ts.isParenthesizedExpression(node)) return summed(node.expression);
+    return ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.PlusToken
+        ? [...summed(node.left), ...summed(node.right)]
+        : [node];
+}
+
+/** Rule AD. Whether a separator stands between two texts that are not fixed. */
+function separatorBetween(texts: readonly ts.Expression[]): boolean {
+    let started = false;
+    let separated = false;
+    for (const text of texts) {
+        if (!ts.isStringLiteralLike(text)) {
+            if (separated) return true;
+            started = true;
+        } else if (started && SEPARATOR_SPAN.test(text.text)) {
+            separated = true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Rule AD. A whole `+` chain or `+=` that joins two texts by a separator; the
+ * chains inside it are part of it.
+ */
+function isSeparatorSum(node: ts.Node): boolean {
+    if (!isSum(node)) return false;
+    let outer = node.parent;
+    while (ts.isParenthesizedExpression(outer)) outer = outer.parent;
+    if (isSum(outer)) return false;
+    return separatorBetween(
+        node.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken
+            ? [node.left, ...summed(node.right)]
+            : summed(node),
+    );
+}
 
 /**
  * Rule AD. Every fold of text in production code: a change of case, a
  * replacement of what a pattern or a literal matches with a fixed string, a
  * split joined again, such as whitespace to hyphens, or texts joined by a
- * separator, in a template or by `join`, which a text may hold itself. Each
- * one makes several texts into one, so none may derive an identifier.
+ * separator, in a template, with `+`, `concat` or `join`, which a text may
+ * hold itself. Each one makes several texts into one, so none may derive an
+ * identifier.
  */
 function textFolds(source: string): string[] {
     return callSites(source, (node) => {
-        if (ts.isTemplateExpression(node)) {
+        if (ts.isTemplateExpression(node) && !isMarkup(node)) {
             const joinsBySeparator = node.templateSpans
                 .slice(0, -1)
                 .some((span) => SEPARATOR_SPAN.test(span.literal.text));
             return joinsBySeparator ? "separator-join" : undefined;
         }
+        if (isSeparatorSum(node)) return "separator-join";
         const call = calledMethod(node);
         if (call === undefined || !ts.isCallExpression(node)) return undefined;
         if (CASE_FOLDS.has(call.method)) return call.method;
+        if (
+            call.method === "concat" &&
+            separatorBetween([call.receiver, ...node.arguments])
+        ) {
+            return "separator-join";
+        }
         if (call.method === "join") {
             return calledMethod(call.receiver)?.method === "split"
                 ? "split-join"
@@ -1630,8 +1695,8 @@ const FOLDS_THAT_DERIVE_NO_IDENTIFIER: Readonly<
         why: "URL schemes, element, attribute and property names and MIME types compare without case, and markup is stripped of whitespace and a DOCTYPE before it is checked",
     },
     "src/iconSet/infrastructure/IconCssInjector.ts": {
-        sites: 2,
-        why: "an icon's SVG loses its width and height, so the mask scales, and the stylesheet joins its rules, one per line",
+        sites: 3,
+        why: "an icon's SVG loses its width and height, so the mask scales, and the stylesheet writes each rule in CSS syntax and joins them, one per line",
     },
     "src/modeler/infrastructure/collaborative/mergeDomainStoryText.ts": {
         sites: 1,
@@ -1693,16 +1758,28 @@ function derivedIdentifierAssertions(
     isScanned: (repoRelativePath: string) => boolean,
 ): string[] {
     const checker = program.getTypeChecker();
-    const isDerivedIdentifier = (type: ts.Type): boolean =>
-        type.isUnion()
-            ? type.types.some(isDerivedIdentifier)
-            : checker
-                  .getPropertiesOfType(type)
-                  .some((property) =>
-                      property.escapedName
-                          .toString()
-                          .startsWith("__@derivedFrom"),
-                  );
+    const isBrand = (type: ts.Type): boolean =>
+        checker
+            .getPropertiesOfType(type)
+            .some((property) =>
+                property.escapedName.toString().startsWith("__@derivedFrom"),
+            );
+    // A list, a set or a map of a kind passes its strings off just as well.
+    // `seen` ends a type that holds itself.
+    const isDerivedIdentifier = (
+        type: ts.Type,
+        seen = new Set<ts.Type>(),
+    ): boolean => {
+        if (seen.has(type)) return false;
+        seen.add(type);
+        const parts = type.isUnion()
+            ? type.types
+            : checker.getTypeArguments(type as ts.TypeReference);
+        return (
+            isBrand(type) ||
+            parts.some((part) => isDerivedIdentifier(part, seen))
+        );
+    };
     const sites: string[] = [];
     for (const sourceFile of program.getSourceFiles()) {
         const file = relative(root, sourceFile.fileName).split("\\").join("/");
@@ -4014,6 +4091,18 @@ describe("architecture", () => {
             ["parts.join(`/`)", "join"],
             ["parts.join()", "join"],
             ["parts.join(SEPARATOR)", "join"],
+            ["`${category} ${name}`", "separator-join"],
+            ["`${path} / ${name}`", "separator-join"],
+            ["String.raw`${path}.${name}`", "separator-join"],
+            ["`${key}: ${value}`", "separator-join"],
+            ['path + "." + name', "separator-join"],
+            ['path + "." + key + "." + name', "separator-join"],
+            ['prefix + ("-" + name)', "separator-join"],
+            ['category + " " + name', "separator-join"],
+            ["path + `/` + name", "separator-join"],
+            ['path += "." + name', "separator-join"],
+            ['id += name + "-" + color', "separator-join"],
+            ['path.concat(".", name)', "separator-join"],
         ])("finds the fold %j", (code, what) => {
             expect(textFolds(code)).toEqual([`1 → ${what}`]);
         });
@@ -4027,6 +4116,15 @@ describe("architecture", () => {
             "`#${red}${green}`",
             "`egon-icon-${name}`",
             "type Key = `${E}.${string}`;",
+            "keyPrefix + name",
+            '"#" + id',
+            'name + ".egn"',
+            '"url(#" + id + ")"',
+            'path + ": expected " + what',
+            "x + width + 1",
+            'pointer += "/"',
+            "elements.concat(others)",
+            "html`<b>${label}</b> <i>${value}</i>`",
             "name.replace(PATTERN, escape)",
             "name.toString()",
             "toLowerCase(name)",
@@ -4055,12 +4153,18 @@ describe("architecture", () => {
                     'export const id = (name: string) => name as DerivedIdentifier<"entry">;',
                 "an assertion to a union with a kind":
                     "export const css = (name: string) => name as IconCssClass | undefined;",
+                "an assertion to a list of a kind":
+                    "export const css = (names: string[]) => names as readonly IconCssClass[];",
+                "an assertion to a set of a kind":
+                    "export const css = (names: Set<string>) => names as Set<IconCssClass>;",
             };
             const ALLOWED: Record<string, string> = {
                 "a derived identifier":
                     'export const css = (name: string): IconCssClass => derivedIdentifier("egon-icon", [name]);',
                 "an assertion to a plain string":
                     "export const text = (name: unknown) => name as string;",
+                "an assertion to a type that holds itself":
+                    "type Tree = string | Tree[]; export const tree = (value: unknown) => value as Tree;",
                 "an assertion from a derived identifier":
                     "export const text = (css: IconCssClass) => css as string;",
             };

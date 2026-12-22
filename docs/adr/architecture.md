@@ -140,8 +140,8 @@ Dependency rules:
   referred to the definitions of another icon, element or client
   ([ARC-12](#arc-12));
   2026-12-22 rule AD counts texts joined by a separator, in a template or
-  by `join`, as a fold, because the text merge joined keys with `.` and
-  named two conflicts alike ([ARC-12](#arc-12))
+  with `+`, `concat` or `join`, as a fold, because the text merge joined
+  keys with `.` and named two conflicts alike ([ARC-12](#arc-12))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -1660,8 +1660,8 @@ Chromium inside its nested delete.
   artwork was given, so an icon painted with the gradient, clip path or
   shape of another icon that used the same id, an element with the
   recolored definitions of another element of its icon, and a client with
-  the definitions of another client on the page; 2026-12-22 the names of the text merge's conflicts are
-  derived identifiers spelled as JSON Pointers beside element ids, and a
+  the definitions of another client on the page; 2026-12-22 the names of
+  the text merge's conflicts are derived identifiers spelled as JSON Pointers beside element ids, and a
   join of texts by a separator is a fold, because the merge joined keys
   with `.`, so an unknown field `domainStory.title` and the title, or an
   element `iconSet.name` and the icon set's name, shared one conflict name
@@ -1736,8 +1736,9 @@ parts)` in `shared/domain/derivedIdentifier.ts`. In each part a letter or
 - A fold of text, a change of case, a replacement of what a pattern or a
   literal matches with a fixed string, a split joined again (such as
   whitespace to hyphens), or texts joined by a separator that a text may
-  hold itself (`${path}.${key}`, `keys.join(".")`), derives no identifier. Where production code
-  folds text, it compares or cleans text whose case or characters do not
+  hold itself (`${path}.${key}`, `path + "." + key`, `keys.join(".")`; a
+  separator is anything without a letter or digit, whitespace included),
+  derives no identifier. Where production code folds text, it compares or cleans text whose case or characters do not
   matter there, and rule AD lists each such file with its reason.
 
 **Rejected alternatives.**
@@ -1776,6 +1777,8 @@ parts)` in `shared/domain/derivedIdentifier.ts`. In each part a letter or
   import error, or a syntax, such as an SVG path or a CSS color, is listed
   with its reason in rule AD.
 - The fold scan is syntactic, as [ARC-2](#arc-2) accepts: a fold through a
-  helper that takes the method by name slips past it. The brand catches the
+  helper that takes the method by name slips past it, and so does a join by
+  a separator held in a constant or appended by a statement of its own. It
+  reads an `html` template as markup, not as a join. The brand catches the
   derivations that reach a typed place, and the browser spec of icon names
   that derive alike catches the rest for icons.
