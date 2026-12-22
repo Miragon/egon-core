@@ -384,7 +384,10 @@ describe("expectNearLinearGrowth", () => {
                 name: "a cheap pure pass",
                 build: (size) => Array.from({ length: size }, (_, i) => i),
                 pass: (values) => values.reduce((sum, value) => sum + value, 0),
-                repeat: 20,
+                // A fast machine sums 128,000 numbers 20 times within 10 ms,
+                // the largest size calibration may pick; 1,000 sums reach it
+                // far below that size.
+                repeat: 1_000,
                 pure: true,
             }),
         ).resolves.toBeUndefined();
