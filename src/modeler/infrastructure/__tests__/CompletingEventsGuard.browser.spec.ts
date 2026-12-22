@@ -29,7 +29,7 @@ import {
     type ClientPoint,
     type HeldPointer,
 } from "../../../__tests__/helpers/pointer";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type { ColorPickerProvider } from "../../service/ColorPickerProvider";
 import type { DomainStoryModeling } from "../modeling/DomainStoryModeling";
@@ -151,7 +151,7 @@ describe("the core's own journeys", () => {
         get<DomainStoryModeling>("modeling").connect(
             elementOf<Shape>("actor_alice"),
             elementOf<Shape>("work_receipt"),
-            { type: ElementTypes.ACTIVITY } as Partial<Connection>,
+            { type: ElementType.ACTIVITY } as Partial<Connection>,
         );
 
         expect(elementOf<Shape>("actor_alice").x).not.toBe(200);

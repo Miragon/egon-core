@@ -33,7 +33,7 @@ import {
     pressOn,
     type ClientPoint,
 } from "../../../__tests__/helpers/pointer";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type {
     ColorPickerHandle,
@@ -468,7 +468,7 @@ describe("an event the core relies on, which an extension module stops", () => {
         const activity = modelingOf(diagram).connect(
             elementOf<Shape>(diagram, "first_actor"),
             elementOf<Shape>(diagram, "first_invoice"),
-            { type: ElementTypes.ACTIVITY } as Partial<Connection>,
+            { type: ElementType.ACTIVITY } as Partial<Connection>,
         ) as Connection;
 
         expect(activity.businessObject.number).toBe(1);
