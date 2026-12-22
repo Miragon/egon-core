@@ -32,7 +32,7 @@ import type { ElementRecord } from "../story/domain/elementRecord";
  * The cases whose pass is not near-linear yet. Each is skipped until the
  * change that fixes its pass removes it here.
  */
-const PENDING: readonly string[] = ["starting a replay"];
+const PENDING: readonly string[] = [];
 
 /**
  * The clients of one growth case. The read-only passes share one client per
@@ -115,6 +115,17 @@ const CASES: readonly GrowthCase<never>[] = [
             (await clients.showing(size, aStoryWithSentences)).client,
         pass: (client) => {
             client.startReplay();
+            client.stopReplay();
+        },
+    }),
+    growthCase({
+        name: "seeking a replay to its last replay step and back",
+        build: async (size) =>
+            (await clients.showing(size, aStoryWithSentences)).client,
+        pass: (client) => {
+            client.startReplay();
+            client.seekReplayStep(Number.MAX_SAFE_INTEGER);
+            client.seekReplayStep(0);
             client.stopReplay();
         },
     }),

@@ -1,6 +1,7 @@
 import "diagram-js/assets/diagram-js.css";
 import "../../../../styles.scss";
 
+import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import { afterEach, describe, expect, it } from "vitest";
@@ -58,6 +59,7 @@ function twoSentenceStoryWithAGroupAroundTheFirstSentence(): DomainStoryDocument
 }
 
 const FIRST_SENTENCE = ["activity_writes", "actor_alice", "work_invoice"];
+const SECOND_SENTENCE = ["activity_files", "actor_bob", "work_receipt"];
 const WHOLE_STORY = [
     "activity_files",
     "activity_writes",
@@ -101,6 +103,16 @@ describe("Replay visibility", () => {
             .sort();
     }
 
+    function currentElementIds(container: HTMLElement): string[] {
+        return Array.from(
+            container.querySelectorAll<SVGGElement>(
+                ".djs-element.egon-replay-current",
+            ),
+        )
+            .map((graphics) => graphics.dataset["elementId"] ?? "")
+            .sort();
+    }
+
     it("shows only the first sentence at the first replay step", async () => {
         const { client, container } = await diagramShowingTheStory();
 
@@ -117,6 +129,66 @@ describe("Replay visibility", () => {
         client.stopReplay();
 
         expect(shownElementIds(container)).toEqual(WHOLE_STORY);
+    });
+
+    it("highlights only the sentences of the current replay step", async () => {
+        const { client, container } = await diagramShowingTheStory();
+        client.startReplay();
+        expect(currentElementIds(container)).toEqual(FIRST_SENTENCE);
+
+        client.nextReplayStep();
+
+        expect(shownElementIds(container)).toEqual(WHOLE_STORY);
+        expect(currentElementIds(container)).toEqual(SECOND_SENTENCE);
+    });
+
+    it("hides the later sentences again when the replay steps back", async () => {
+        const { client, container } = await diagramShowingTheStory();
+        client.startReplay();
+        client.nextReplayStep();
+
+        client.previousReplayStep();
+
+        expect(shownElementIds(container)).toEqual(FIRST_SENTENCE);
+        expect(currentElementIds(container)).toEqual(FIRST_SENTENCE);
+    });
+
+    it("shows the whole story, nothing highlighted, when a replay stops at its last step", async () => {
+        const { client, container } = await diagramShowingTheStory();
+        client.startReplay();
+        client.seekReplayStep(1);
+
+        client.stopReplay();
+
+        expect(shownElementIds(container)).toEqual(WHOLE_STORY);
+        expect(currentElementIds(container)).toEqual([]);
+    });
+
+    it("shows and hides the groups as the user chooses during a replay", async () => {
+        const { client, container } = await diagramShowingTheStory(
+            twoSentenceStoryWithAGroupAroundTheFirstSentence(),
+        );
+        client.startReplay({ showGroups: false });
+
+        client.setReplayShowGroups(true);
+        expect(shownElementIds(container)).toEqual(
+            [...FIRST_SENTENCE, "group_billing"].sort(),
+        );
+
+        client.setReplayShowGroups(false);
+        expect(shownElementIds(container)).toEqual(FIRST_SENTENCE);
+    });
+
+    it("leaves the undo history as it was", async () => {
+        const { client, services } = await diagramShowingTheStory();
+        const commandStack = services.get<CommandStack>("commandStack");
+
+        client.startReplay();
+        client.nextReplayStep();
+        client.stopReplay();
+
+        expect(commandStack.canUndo()).toBe(false);
+        expect(commandStack.canRedo()).toBe(false);
     });
 
     // diagram-js draws the members of a group next to the group's graphics,

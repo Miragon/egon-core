@@ -4238,6 +4238,102 @@ describe("rule AF: no spec times the code under test (ADR TST-6)", () => {
     }, 60_000);
 });
 
+/**
+ * Rule AG (ADR ARC-11). The files that change one of diagram-js's markers,
+ * each with the one element it marks per user action. diagram-js answers
+ * every marker change on a connection by looking through the bendpoints of
+ * all connections, so a presentation over many elements, such as a replay,
+ * writes classes onto the elements' graphics instead.
+ */
+const ONE_ELEMENT_MARKERS: Readonly<Record<string, string>> = {
+    "src/modeler/infrastructure/labeling/DomainStoryLabelEditingPreview.ts":
+        "hides the text of the element whose label editor is open",
+    "src/modeler/infrastructure/renderer/DomainStoryRenderer.ts":
+        "hides the connection whose bendpoint the user drags",
+};
+
+const MARKER_METHODS: ReadonlySet<string> = new Set([
+    "addMarker",
+    "removeMarker",
+    "toggleMarker",
+]);
+
+/**
+ * Rule AG. Parsed with its receiver: a marker change on a canvas held under
+ * a name without `canvas` slips past, as ADR ARC-2 accepts for its scans.
+ */
+function canvasMarkerChanges(source: string): string[] {
+    return callSites(source, (node) => {
+        const call = calledMethod(node);
+        return call !== undefined &&
+            MARKER_METHODS.has(call.method) &&
+            /canvas/i.test(call.receiver.getText())
+            ? `canvas.${call.method}`
+            : undefined;
+    });
+}
+
+// Replay marked every element through canvas.addMarker, and diagram-js's
+// bendpoints answered each change on a connection with a lookup over the
+// bendpoints of all connections: starting a replay of 8,000 sentences took
+// seconds, growing with the square of the connections.
+describe("rule AG: only a file that marks one element changes diagram-js's markers (ADR ARC-11)", () => {
+    it.each([
+        ["this.canvas.addMarker(element, 'egon-replay-hidden');", "addMarker"],
+        ["canvas.removeMarker(element as any, MARKER);", "removeMarker"],
+        [
+            'diagram.get<Canvas>("canvas").toggleMarker(element, "x");',
+            "toggleMarker",
+        ],
+        ["this.services.canvas?.addMarker(element, marker);", "addMarker"],
+        ["this._canvas.addMarker(element, marker);", "addMarker"],
+    ])("rejects %j", (code, method) => {
+        expect(canvasMarkerChanges(code)).toEqual([`1 → canvas.${method}`]);
+    });
+
+    it.each([
+        "this.addMarker(id, { element: path });",
+        "canvas.hasMarker(element, 'selected');",
+        "graphics.classList.toggle('egon-replay-hidden', hidden);",
+        "// canvas.addMarker(element, 'x');",
+        'const name = "canvas.addMarker";',
+    ])("allows %j", (code) => {
+        expect(canvasMarkerChanges(code)).toEqual([]);
+    });
+
+    it("names the line of each site", () => {
+        expect(
+            canvasMarkerChanges(
+                "const a = 1;\ncanvas.addMarker(a, 'x');\ncanvas.removeMarker(a, 'x');",
+            ),
+        ).toEqual(["2 → canvas.addMarker", "3 → canvas.removeMarker"]);
+    });
+
+    // Parses every source file, so it gets the timeout of rule K's scan.
+    it("no other production file changes a marker", () => {
+        const offenders = listSourceFiles()
+            .filter((file) => !(file in ONE_ELEMENT_MARKERS))
+            .flatMap((file) =>
+                canvasMarkerChanges(readSource(file)).map(
+                    (site) => `${file}:${site}`,
+                ),
+            );
+        expect(
+            offenders,
+            `write the classes of a presentation over many elements onto ` +
+                `their graphics, as the replay does; a file that marks one ` +
+                `element per user action is listed in ONE_ELEMENT_MARKERS ` +
+                `with that element (ADR ARC-11)`,
+        ).toEqual([]);
+    }, 60_000);
+
+    it("still finds the marker changes of every listed file", () => {
+        for (const file of Object.keys(ONE_ELEMENT_MARKERS)) {
+            expect(canvasMarkerChanges(readSource(file)), file).not.toEqual([]);
+        }
+    });
+});
+
 /** Rule F targets. Shared infrastructure leaves are for infrastructure only. */
 function isAllowedCrossFeatureTarget(
     target: string,

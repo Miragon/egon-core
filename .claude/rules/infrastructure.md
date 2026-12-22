@@ -55,6 +55,10 @@ shared harness and the code it exercises (ADR ARC-2).
 - Recurse only with a bound listed in `BOUNDED_RECURSION` (ADR ARC-11,
   rule Z). A pass that runs once per import, draw, export or cut is at most
   O(n log n) and gets a growth case.
+- Present a state over many elements, as the replay does, by writing classes
+  onto their graphics. Change diagram-js's markers (`canvas.addMarker` and its
+  siblings) only for one element per user action, in a file listed in
+  `ONE_ELEMENT_MARKERS` (ADR ARC-11, rule AG).
 - Start every behaviour change with a failing spec. Wiring, type-only changes
   and presentation with no independent expected value are exempt
   (ADR TST-5).

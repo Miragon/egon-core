@@ -1,5 +1,4 @@
 import type Diagram from "diagram-js";
-import type Canvas from "diagram-js/lib/core/Canvas";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { ElementLike } from "diagram-js/lib/model/Types";
@@ -22,7 +21,6 @@ const CURRENT_MARKER = "egon-replay-current";
 /** The services of one editor session that a replay reads and marks. */
 export interface ReplaySessionServices {
     readonly eventBus: EventBus;
-    readonly canvas: Canvas;
     readonly elementRegistry: ElementRegistry;
     readonly storyGraph: StoryGraphPort;
     /**
@@ -40,7 +38,6 @@ export interface ReplaySessionServices {
 export function replaySessionServices(diagram: Diagram): ReplaySessionServices {
     return {
         eventBus: diagram.get<EventBus>("eventBus"),
-        canvas: diagram.get<Canvas>("canvas"),
         elementRegistry: diagram.get<ElementRegistry>("elementRegistry"),
         storyGraph: diagram.get<StoryGraphPort>("domainStoryGraph"),
         directEditing: diagram.get("directEditing", false),
@@ -68,7 +65,6 @@ export class ReplayController {
     private destroyed = false;
     private stopCommandListening: Unsubscribe | undefined;
     private readonly eventBus: EventBus;
-    private readonly canvas: Canvas;
     private readonly registry: ElementRegistry;
     private readonly commandChanged = () => {
         if (this.active) this.stop();
@@ -81,7 +77,6 @@ export class ReplayController {
     ) {
         this.showGroups = initialShowGroups;
         this.eventBus = services.eventBus;
-        this.canvas = services.canvas;
         this.registry = services.elementRegistry;
     }
 
@@ -184,8 +179,8 @@ export class ReplayController {
             const isVisible = group
                 ? this.showGroups && replayGroups.has(element.id)
                 : visible.has(targetId);
-            this.toggleMarker(element, HIDDEN_MARKER, !isVisible);
-            this.toggleMarker(
+            this.mark(element, HIDDEN_MARKER, !isVisible);
+            this.mark(
                 element,
                 CURRENT_MARKER,
                 isVisible && highlighted.has(targetId),
@@ -196,18 +191,21 @@ export class ReplayController {
     private clearPresentation(): void {
         for (const element of this.elements()) {
             if (!element?.id || !element.businessObject) continue;
-            this.canvas.removeMarker(element as any, HIDDEN_MARKER);
-            this.canvas.removeMarker(element as any, CURRENT_MARKER);
+            this.mark(element, HIDDEN_MARKER, false);
+            this.mark(element, CURRENT_MARKER, false);
         }
     }
 
-    private toggleMarker(
-        element: ElementLike,
-        marker: string,
-        enabled: boolean,
-    ) {
-        if (enabled) this.canvas.addMarker(element as any, marker);
-        else this.canvas.removeMarker(element as any, marker);
+    /**
+     * Writes the class onto the element's own graphics, not through
+     * diagram-js's markers: diagram-js answers every marker change on a
+     * connection by looking through the bendpoints of all connections, so a
+     * replay that marked every element took time quadratic in the
+     * connections (ADR ARC-11). A class already in place stays untouched, so
+     * a replay step changes only the elements whose presentation changes.
+     */
+    private mark(element: ElementLike, marker: string, enabled: boolean) {
+        this.registry.getGraphics(element)?.classList.toggle(marker, enabled);
     }
 
     private closeTransientUi(): void {

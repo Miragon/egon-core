@@ -221,7 +221,10 @@ label layout.
   without a mark left on the story an import drew again in the same canvas
   ([ARC-8](architecture.md#arc-8)); 2026-12-09 starting a replay also
   closes the activity popup, whose next outside click otherwise committed it
-  and ended the replay
+  and ended the replay; 2026-12-22 the controller writes its classes onto
+  the elements' graphics instead of through diagram-js's markers, because
+  every marker change on a connection made starting a replay take time
+  quadratic in the connections ([ARC-11](architecture.md#arc-11))
 
 **Context.** Upstream replay mixes Angular signals, snackbars, timers, and
 document-wide DOM queries with the story traversal. The core needs
@@ -238,8 +241,12 @@ on one page must not affect each other.
     - Steps reveal elements cumulatively and include attached annotations.
     - Groups are an optional presentation set, off by default.
 - Each editor session has one replay controller. It hides, reveals, and
-  highlights elements and their label graphics using diagram-js markers and
-  the session's own registry and canvas, never global DOM selectors.
+  highlights elements and their label graphics with the classes
+  `egon-replay-hidden` and `egon-replay-current`, which it writes onto the
+  graphics it finds in the session's own registry, never through global DOM
+  selectors and never through diagram-js's markers
+  ([ARC-11](architecture.md#arc-11)). A replay step writes only the classes
+  that change.
 - The public controls are start, stop, next, previous, seek, and toggle
   groups. They are synchronous and return the new state. `replay.changed`
   publishes a detached copy of the state.
