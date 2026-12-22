@@ -20,7 +20,11 @@ import {
     type ActivityPopupInput,
     type ReopenedInput,
 } from "../../domain/model/InteractionInput";
-import { listen } from "../../../shared/infrastructure/eventBusListeners";
+import {
+    listen,
+    type Unsubscribe,
+} from "../../../shared/infrastructure/eventBusListeners";
+import { listenOnPage } from "../../../shared/infrastructure/pageListeners";
 
 /** The fields of an activity's element record that the popup reads. */
 interface ActivityRecordFields {
@@ -40,6 +44,7 @@ export class DomainStoryPopupService {
     private popupElement: HTMLElement | null = null;
     private openActivity: Connection | null = null;
     private openedWith: ActivityPopupInput | null = null;
+    private stopListeningToPage: Unsubscribe | null = null;
     private outsideClickRegistrationTimer: ReturnType<
         typeof setTimeout
     > | null = null;
@@ -190,7 +195,13 @@ export class DomainStoryPopupService {
         // immediately submit it as an outside click.
         this.outsideClickRegistrationTimer = setTimeout(() => {
             this.outsideClickRegistrationTimer = null;
-            document.addEventListener("click", this.handleOutsideClick, true);
+            this.stopListeningToPage = listenOnPage(
+                this.eventBus,
+                document,
+                "click",
+                this.handleOutsideClick,
+                { capture: true },
+            );
         }, 0);
     }
 
@@ -208,7 +219,8 @@ export class DomainStoryPopupService {
             this.outsideClickRegistrationTimer = null;
         }
 
-        document.removeEventListener("click", this.handleOutsideClick, true);
+        this.stopListeningToPage?.();
+        this.stopListeningToPage = null;
 
         if (this.popupMount) {
             render(null, this.popupMount);
