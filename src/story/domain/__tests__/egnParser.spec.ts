@@ -840,10 +840,6 @@ const ICON_SET = {
 };
 
 /**
- * diagram-js keeps its elements in a plain object, so an id that every
- * JavaScript object already has as a property cannot be added there.
- */
-/**
  * The import bounds the nesting of a story document at 1,000 levels, the
  * document itself being level 1 (ADR DOC-4). The preparation checks the
  * document as read; a level written as JSON text is decoded here, so the
@@ -895,6 +891,10 @@ describe("values nested in a level written as JSON text", () => {
     });
 });
 
+/**
+ * diagram-js keeps its elements in a plain object, so an id that every
+ * JavaScript object already has as a property cannot be added there.
+ */
 describe("element ids that name a property of every object", () => {
     it.each([
         "toString",

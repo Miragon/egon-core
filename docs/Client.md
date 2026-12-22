@@ -204,9 +204,9 @@ element record or field that holds the value, such as
 Fields the core does not read are kept: on the envelope, on `domainStory`, on
 `scope`, on `iconSet`, on elements and on waypoints. An unknown field never
 makes an import fail by its value, only by its nesting, and `export` writes
-it back unchanged. On the envelope,
-`domainStory`, `scope` and `iconSet` it comes after the known fields; elements
-and untouched waypoints keep the field order of the imported document.
+it back unchanged. On the envelope, `domainStory`, `scope` and `iconSet` it
+comes after the known fields; elements and untouched waypoints keep the field
+order of the imported document.
 Icon-set edits keep the unknown `iconSet` fields; only the next import
 replaces them. Changing the icon of an actor or a work object keeps its unknown
 fields. A pasted element gets none of the unknown fields of its original, and a

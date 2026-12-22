@@ -481,8 +481,9 @@ must work with negative coordinates.
   the import clones the story it draws with `structuredClone`, which throws
   RangeError from 2,000 levels in Node and between 4,000 and 8,000 in
   Chromium, `JSON.stringify` throws from 20,000 levels in Node, and the
-  core's own copy, comparison and canonical writer recursed once per level
-  and overflowed from 2,000 levels; they now walk with loops
+  core's own copy, comparison and canonical writer recursed once per level:
+  the writer overflowed from 2,000 levels, the copy from 4,000 in Chromium
+  and 20,000 in Node; they now walk with loops
   ([ARC-11](architecture.md#arc-11))
 - Enforced by: `unknownFields.spec.ts`, `jsonValue.spec.ts`,
   `storyDocument.spec.ts`,
@@ -658,11 +659,12 @@ not on the key order of the text it was imported from. One pure domain
 function, `formatStoryDocumentText`, writes it from the story document. It
 walks the value with a loop over an explicit stack, so the depth of a value
 never decides the depth of the call stack
-([ARC-11](architecture.md#arc-11)). The fixed orders are the order in which `unknownFields.ts` lists the known
-fields of each level, so a field cannot be known to the import and missing
-from the text's order. Field names are sorted by this decision's own
-code-point order, not by the element-id order of [DOC-1](#doc-1), so a change
-of the id order does not change the field order of the text.
+([ARC-11](architecture.md#arc-11)). The fixed orders are the order in which
+`unknownFields.ts` lists the known fields of each level, so a field cannot be
+known to the import and missing from the text's order. Field names are sorted
+by this decision's own code-point order, not by the element-id order of
+[DOC-1](#doc-1), so a change of the id order does not change the field order
+of the text.
 
 `EgonClient.export()` keeps returning an object, and the host keeps choosing
 its bytes. Its elements are already sorted by the same code-point order
