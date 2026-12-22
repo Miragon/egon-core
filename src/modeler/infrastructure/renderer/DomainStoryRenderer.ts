@@ -40,6 +40,8 @@ import type { IconSanitizerPort } from "../../../iconSet/domain/ports/IconSaniti
 import { ColorPickerPreviewState } from "../color-picker/ColorPickerPreviewState";
 import { listen } from "../../../shared/infrastructure/eventBusListeners";
 import { markerId, type MarkerId } from "../../domain/identifiers/markerId";
+import { ArtworkIdScope } from "../../domain/identifiers/artworkIdScope";
+import { scopeArtworkIds } from "./scopeArtworkIds";
 
 /**
  * Draws Domain Storytelling elements and never writes to the model (ADR ARC-4).
@@ -57,7 +59,8 @@ export class DomainStoryRenderer extends BaseRenderer {
         "domainStoryColorPickerPreviewState",
     ];
 
-    // Per-instance so SVG marker ids never collide between two renderers on one page.
+    // Per-instance so SVG marker and artwork ids never collide between two
+    // renderers on one page.
     private rendererId = new Ids().next();
 
     private markers = new Map<MarkerId, SVGMarkerElement>();
@@ -344,6 +347,8 @@ export class DomainStoryRenderer extends BaseRenderer {
             pickedColor,
         );
         const rendered = svgCreate(safeMarkup);
+        const drawing = { rendererId: this.rendererId, elementId: element.id };
+        scopeArtworkIds(rendered, new ArtworkIdScope(drawing));
         svgAttr(rendered, dimensions);
         svgAppend(parent, rendered);
         return rendered;

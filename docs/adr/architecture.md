@@ -134,7 +134,11 @@ Dependency rules:
   passed what a growth case would have failed ([TST-6](testing.md#tst-6));
   2026-12-22 rule AG keeps diagram-js's markers to the files that mark one
   element per user action, because the replay marked every element through
-  them and took time quadratic in the connections ([ARC-11](#arc-11))
+  them and took time quadratic in the connections ([ARC-11](#arc-11));
+  2026-12-22 rule AI keeps the preparing of artwork to be drawn inline to
+  the files that give each drawing its own ids, because drawn artwork
+  referred to the definitions of another icon, element or client
+  ([ARC-12](#arc-12))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -186,6 +190,7 @@ decision that owns it.
 | AE   | no `addEventListener` on the document, the window, their body or root element, or an `ownerDocument` or `defaultView` without a `signal` in its options literal, and no min-dom `event.bind` or `on…` handler there                            | [ARC-6](#arc-6)                                            |
 | AF   | no spec outside `src/__tests__/growth/` reads a clock (`Date.now`, `performance.now`, `process` timers, `new Date()`) or sets a test, suite or hook timeout at or below the runner's default of 5,000 ms, literal, `const` or `vi.setConfig`   | [TST-6](testing.md#tst-6)                                  |
 | AG   | no `addMarker`, `removeMarker` or `toggleMarker` on a canvas outside the files in `ONE_ELEMENT_MARKERS`, each of which marks one element per user action                                                                                       | [ARC-11](#arc-11)                                          |
+| AI   | no `prepareForRendering` call, which prepares artwork to be drawn inline, outside the files in `INLINE_ARTWORK`, and each of them makes an `ArtworkIdScope`                                                                                    | [ARC-12](#arc-12)                                          |
 
 **Rejected alternatives.**
 
@@ -1647,8 +1652,13 @@ Chromium inside its nested delete.
   punctuation, so the icons `Folder` and `folder` showed one artwork and
   kept one replace entry, an icon named `tool-group` took the group tool's
   glyph, and the colors `rgb(10.5,2,3)` and `rgb(10,5.2,3)` shared one
-  arrowhead
-- Enforced by: architecture rule AD ([ARC-2](#arc-2)); the brand of
+  arrowhead; 2026-12-22 the ids inside drawn artwork are derived per
+  drawing, because the canvas and the visual export kept the ids an
+  artwork was given, so an icon painted with the gradient, clip path or
+  shape of another icon that used the same id, an element with the
+  recolored definitions of another element of its icon, and a client with
+  the definitions of another client on the page
+- Enforced by: architecture rules AD and AI ([ARC-2](#arc-2)); the brand of
   `DerivedIdentifier`
 
 **Context.** The editor derives identifiers from text a host or a story
@@ -1678,6 +1688,25 @@ parts)` in `shared/domain/derivedIdentifier.ts`. In each part a letter or
   `IconCssClass`, `replaceEntryId` a `ReplaceEntryId`, `markerId` a
   `MarkerId`. The places that take one, such as `IconStyle.cssClassName` and
   `ReplaceOption.actionName`, take its type, so a plain string does not fit.
+- The ids inside an icon's artwork are derived per drawing when the
+  artwork is drawn inline. The canvas draws it into the page, so its ids
+  share one document with every other drawing, every other client and
+  diagram-js's own definitions, and a reference resolves to the first
+  element with its id. `ArtworkIdScope` in
+  `modeler/domain/identifiers/artworkIdScope.ts` decides the value of each
+  attribute of one drawing: an `id` becomes an `ArtworkId`, spelled from the
+  prefix `egon-artwork`, the renderer, the element and the given id, and
+  `href`, `xlink:href`, every `url(#…)` in an attribute or a `style` and
+  the ARIA id lists follow it. A reference to an id the artwork does not
+  define then resolves to nothing. The renderer applies the decision to
+  the sanitized drawing before it joins the page, so the scoping writes
+  only ids and local references the sanitizing policy accepts
+  ([ICO-2](icons.md#ico-2)). The artwork the icon catalog keeps, `export`
+  writes and the icon stylesheet publishes stays as it was given, and a
+  palette, context pad or replace menu entry shows it as an image of its
+  own, a data URL, whose ids no other document sees. Rule AI lists every
+  file that prepares artwork to be drawn inline and holds it to an
+  `ArtworkIdScope`.
 - Each kind has a prefix of its own where identifiers share a namespace. Only
   icon classes begin with `egon-icon-`; the built-in glyphs keep
   `icon-domain-story-`.
@@ -1711,6 +1740,11 @@ parts)` in `shared/domain/derivedIdentifier.ts`. In each part a letter or
   the file format ([DOC-1](documents.md#doc-1)) or of the host contract, but
   an icon's class changed from `icon-domain-story-<lowercased name>` to
   `egon-icon-<name>`, and a replace entry id keeps the icon name's case.
+- Every drawn artwork refers to its own definitions, whatever ids another
+  icon, another element of its icon or another client on the page uses,
+  and so does every artwork in the visual export. An id inside drawn
+  artwork is longer, and a host that looked one up by the id the artwork
+  was given no longer finds it; it was never part of the host contract.
 - The fold scan is syntactic, as [ARC-2](#arc-2) accepts: a fold through a
   helper that takes the method by name slips past it. The brand catches the
   derivations that reach a typed place, and the browser spec of icon names

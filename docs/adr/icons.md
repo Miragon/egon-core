@@ -82,7 +82,10 @@ that differ in case are two icons.
   and SVG `font` elements are removed, because a committed bypass corpus
   showed that Chromium decodes a CSS escape such as `\75 rl(` into an
   external `url()` and reads a bare string in `image-set()` as one, and that
-  the HTML parser leaves SVG at `<font color>`
+  the HTML parser leaves SVG at `<font color>`; 2026-12-22 the renderer
+  gives the ids of each drawing their own spelling after the last pass
+  ([ARC-12](architecture.md#arc-12)), because drawn artwork referred to the
+  definitions of another drawing with the same ids
 
 **Context.** Icons enter through story import, `loadIcons()`, and `addIcon()`.
 They were kept verbatim and published in CSS data URLs. For actors and work
@@ -136,6 +139,10 @@ Security Policy cannot be relied on, because hosts may not deploy one.
   policy runs again on the transformed SVG immediately before tiny-svg appends
   it. Nothing is written back to business objects
   ([ARC-4](architecture.md#arc-4)).
+- After that pass the renderer derives the ids of the drawing and the local
+  references to them ([ARC-12](architecture.md#arc-12)). It writes only
+  ids of letters, digits, `_` and `-` and `#id` or `url(#id)` references,
+  which the policy accepts, so the pass need not run again.
 
 **Rejected alternatives.**
 

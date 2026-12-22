@@ -4334,6 +4334,96 @@ describe("rule AG: only a file that marks one element changes diagram-js's marke
     });
 });
 
+/**
+ * Rule AI (ADR ARC-12). The files that prepare an icon's artwork to be drawn
+ * inline, each with what it draws. Inline artwork shares one document with
+ * every other drawing and every other client on the page, so each of these
+ * files gives the ids of every drawing their own spelling through an
+ * `ArtworkIdScope`. A place that shows artwork as an image of its own, as the
+ * icon stylesheet does with a data URL, needs neither.
+ */
+const INLINE_ARTWORK: Readonly<Record<string, string>> = {
+    "src/modeler/infrastructure/renderer/DomainStoryRenderer.ts":
+        "the artwork of every actor and work object on the canvas, which the visual export copies",
+};
+
+/** Rule AI. Parsed with its receiver, whatever the sanitizer is held as. */
+function inlineArtworkPreparations(source: string): string[] {
+    return callSites(source, (node) =>
+        calledMethod(node)?.method === "prepareForRendering"
+            ? "prepareForRendering"
+            : undefined,
+    );
+}
+
+/** Rule AI. Every drawing an `ArtworkIdScope` spells the ids of. */
+function artworkIdScopes(source: string): string[] {
+    return callSites(source, (node) =>
+        ts.isNewExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "ArtworkIdScope"
+            ? "new ArtworkIdScope"
+            : undefined,
+    );
+}
+
+// Artwork drawn inline kept the ids it was given, so a reference such as
+// url(#a) or href="#b" resolved to the first element with that id on the
+// page: an icon painted with another icon's gradient, an element with the
+// recolored definitions of another element, a client with another client's.
+describe("rule AI: a file that draws artwork inline scopes its ids (ADR ARC-12)", () => {
+    it.each([
+        "this.iconSanitizer.prepareForRendering(icon, color);",
+        "sanitizer?.prepareForRendering(icon, color);",
+        "services.get(token).prepareForRendering(icon, color);",
+    ])("finds the preparation in %j", (code) => {
+        expect(inlineArtworkPreparations(code)).toEqual([
+            "1 → prepareForRendering",
+        ]);
+    });
+
+    it.each([
+        "prepareForRendering(source: string, color: string): string {",
+        "// this.iconSanitizer.prepareForRendering(icon, color);",
+        'const name = "prepareForRendering";',
+    ])("passes over %j", (code) => {
+        expect(inlineArtworkPreparations(code)).toEqual([]);
+    });
+
+    it("finds a scope only where one is made", () => {
+        expect(
+            artworkIdScopes(
+                "const scope: ArtworkIdScope = x;\nnew ArtworkIdScope({ rendererId, elementId });",
+            ),
+        ).toEqual(["2 → new ArtworkIdScope"]);
+    });
+
+    // Parses every source file, so it gets the timeout of rule K's scan.
+    it("no other production file prepares artwork to be drawn inline", () => {
+        const offenders = listSourceFiles()
+            .filter((file) => !(file in INLINE_ARTWORK))
+            .flatMap((file) =>
+                inlineArtworkPreparations(readSource(file)).map(
+                    (site) => `${file}:${site}`,
+                ),
+            );
+        expect(
+            offenders,
+            `show artwork as an image of its own, or list the file in ` +
+                `INLINE_ARTWORK and give each drawing an ArtworkIdScope ` +
+                `(ADR ARC-12)`,
+        ).toEqual([]);
+    }, 60_000);
+
+    it("every listed file prepares artwork and scopes the ids of each drawing", () => {
+        for (const file of Object.keys(INLINE_ARTWORK)) {
+            const source = readSource(file);
+            expect(inlineArtworkPreparations(source), file).not.toEqual([]);
+            expect(artworkIdScopes(source), file).not.toEqual([]);
+        }
+    });
+});
+
 /** Rule F targets. Shared infrastructure leaves are for infrastructure only. */
 function isAllowedCrossFeatureTarget(
     target: string,
