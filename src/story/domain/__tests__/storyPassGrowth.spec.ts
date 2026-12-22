@@ -39,8 +39,6 @@ import { formatStoryDocumentText } from "../storyDocumentText";
 const PENDING: readonly string[] = [
     "the merge of two large story documents",
     "the merge of the order of icons",
-    "placing a chain of nested groups",
-    "keeping the members of a chain of removed groups",
 ];
 
 const CASES: readonly GrowthCase<never>[] = [
@@ -117,12 +115,23 @@ const CASES: readonly GrowthCase<never>[] = [
         name: "placing a chain of nested groups",
         build: (size) => aStoryGraphOf(aGroupChain(size, "outermost-first")),
         pass: (graph) => placedStoryOf(graph),
+        // Each placing builds one object per element. At sizes one placing
+        // takes long enough to time, the CPU caches and the garbage
+        // collector decide the ratio, not the pass; many placings of a small
+        // chain keep them out.
+        from: 250,
+        repeat: 200,
+        pure: true,
     }),
     growthCase({
         name: "keeping the members of a chain of removed groups",
         build: (size) => aPlacedChainWithMembers(size),
         pass: ({ background, innerGroupIds }) =>
             new GroupTree(background).membersKeptOnRemoval(innerGroupIds),
+        // As for placing.
+        from: 250,
+        repeat: 200,
+        pure: true,
     }),
 ];
 

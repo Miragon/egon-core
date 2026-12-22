@@ -1465,11 +1465,7 @@ const BOUNDED_RECURSION: Readonly<Record<string, string>> = {
 };
 
 /** Rule Z. The recursive components of their day, per file; only shrinks. */
-const RECURSION_RATCHET: FrozenSites = {
-    "src/story/domain/groupTree.ts": 2,
-    "src/story/domain/placedStory.ts": 1,
-    "src/modeler/infrastructure/copy-paste/CutKeepingGroupMembers.ts": 1,
-};
+const RECURSION_RATCHET: FrozenSites = {};
 
 /** Rule AB. The modules that fire on the event bus without the type check. */
 const RAW_BUS_FIRE_MODULES: readonly string[] = [

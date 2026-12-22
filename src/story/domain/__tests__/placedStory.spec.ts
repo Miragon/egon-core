@@ -196,3 +196,35 @@ describe("placedStoryOf", () => {
         ]);
     });
 });
+
+describe("placedStoryOf on a deep nesting", () => {
+    // A story document is untrusted: a deep chain of groups must not hold up
+    // the group decisions read from it (ADR ARC-11).
+    it("a chain of 20,000 nested groups is placed", () => {
+        const depth = 20_000;
+        const innermostFirst = Array.from({ length: depth }, (_, index) => {
+            const level = depth - 1 - index;
+            return shape(
+                `g${level}`,
+                GROUP,
+                level === 0 ? BACKGROUND : `g${level - 1}`,
+                0,
+                10 * level,
+                10 * level,
+            );
+        });
+
+        const placed = placedStoryOf({
+            backgroundId: BACKGROUND,
+            elements: innermostFirst,
+        });
+
+        const chain: string[] = [];
+        for (let node = placed.contents[0]; node; node = node.contents[0]) {
+            chain.push(node.id);
+        }
+        expect(chain).toHaveLength(depth);
+        expect(chain.slice(0, 2)).toEqual(["g0", "g1"]);
+        expect(chain[depth - 1]).toBe("g19999");
+    });
+});

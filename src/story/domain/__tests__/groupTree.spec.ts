@@ -418,6 +418,30 @@ describe("GroupTree.membersTakenIn", () => {
         });
     });
 
+    it("leaves what a group did not take in to a later group in drawing order", () => {
+        // mid takes x out from between a and b; big then takes a and b.
+        const tree = new GroupTree(
+            background(
+                group("big", at(0, 0, 300, 300)),
+                group("mid", at(500, 100, 200, 200)),
+                actor("a", at(150, 150)),
+                actor("x", at(600, 150)),
+                actor("b", at(160, 160)),
+            ),
+        );
+
+        expect(
+            tree.membersTakenIn({
+                changedIds: ["mid", "big"],
+                shiftedIds: [],
+            }),
+        ).toEqual([
+            { elementId: "x", containerId: "mid" },
+            { elementId: "a", containerId: "big" },
+            { elementId: "b", containerId: "big" },
+        ]);
+    });
+
     it("processes a repeated group once, at its first place", () => {
         const tree = new GroupTree(
             background(
@@ -649,6 +673,25 @@ describe("GroupTree.membersKeptOnRemoval", () => {
         expect(notAGroup.membersKeptOnRemoval(["alice"])).toEqual([]);
     });
 
+    it("lists the members of a nested removed group where that group is drawn", () => {
+        // drafts is drawn below alice, so its draft comes before alice.
+        const nested = new GroupTree(
+            background(
+                group("billing", at(0, 0, 500, 400), [
+                    group("drafts", at(50, 200, 300, 150), [
+                        workObject("draft", at(100, 250)),
+                    ]),
+                    actor("alice", at(50, 50)),
+                ]),
+            ),
+        );
+
+        expect(nested.membersKeptOnRemoval(["billing", "drafts"])).toEqual([
+            { elementId: "draft", containerId: BACKGROUND },
+            { elementId: "alice", containerId: BACKGROUND },
+        ]);
+    });
+
     it("lifts the members of a removed group into the nearest ancestor that stays, even one that is no group", () => {
         const damaged = new GroupTree(
             background(
@@ -665,3 +708,63 @@ describe("GroupTree.membersKeptOnRemoval", () => {
         ]);
     });
 });
+
+describe("GroupTree on a chain of 20,000 nested groups", () => {
+    // A story document is untrusted: a deep chain of groups must not hold up
+    // a drop or a removal (ADR ARC-11). Each group `g<n>` holds the actor
+    // `actor_<n>` beside the next group.
+    const depth = 20_000;
+    const story = background(aChainWithActors(depth));
+
+    it("is indexed", () => {
+        const tree = new GroupTree(story);
+
+        expect(
+            tree.landingContainer({
+                elements: [aGroup("new")],
+                targetId: "actor_19999",
+            }),
+        ).toBe("g19999");
+        expect(
+            tree.landingContainer({
+                elements: [aGroup("g0")],
+                targetId: "actor_19999",
+            }),
+        ).toBe(BACKGROUND);
+    });
+
+    it("keeps its members when its groups are removed", () => {
+        const innerGroupIds = Array.from(
+            { length: depth - 1 },
+            (_, index) => `g${index + 1}`,
+        );
+        const tree = new GroupTree(story);
+
+        const kept = tree.membersKeptOnRemoval(innerGroupIds);
+
+        expect(kept).toHaveLength(depth - 1);
+        expect(kept[0]).toEqual({ elementId: "actor_1", containerId: "g0" });
+        expect(kept[depth - 2]).toEqual({
+            elementId: "actor_19999",
+            containerId: "g0",
+        });
+    });
+});
+
+/** Built from the innermost group out, so building it never recurses. */
+function aChainWithActors(depth: number): PlacedElement {
+    let inner: PlacedElement | undefined;
+    for (let level = depth - 1; level >= 0; level--) {
+        const size = 20 * (depth - level) + 100;
+        const member = actor(
+            `actor_${level}`,
+            at(10 * level + 5, 10 * level + 5),
+        );
+        inner = group(
+            `g${level}`,
+            at(10 * level, 10 * level, size, size),
+            inner ? [member, inner] : [member],
+        );
+    }
+    return inner!;
+}

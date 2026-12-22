@@ -101,15 +101,30 @@ export class CutKeepingGroupMembers extends CopyPaste {
     }
 }
 
+/**
+ * The cut elements beneath `element`, in preorder: in the order the canvas
+ * draws them, never descending into a cut element. A stack instead of
+ * recursion, so a deep chain of groups costs no stack.
+ */
 function cutElementsBeneath(
     element: Element,
     cutElements: ReadonlySet<Element>,
 ): Element[] {
-    const children: Element[] =
-        (element as { children?: Element[] }).children ?? [];
-    return children.flatMap((child) =>
-        cutElements.has(child)
-            ? [child]
-            : cutElementsBeneath(child, cutElements),
-    );
+    const found: Element[] = [];
+    const pending: Element[] = [];
+    const visitChildrenOf = (parent: Element): void => {
+        const children = (parent as { children?: Element[] }).children ?? [];
+        for (let index = children.length - 1; index >= 0; index--) {
+            pending.push(children[index]);
+        }
+    };
+    visitChildrenOf(element);
+    for (let next = pending.pop(); next; next = pending.pop()) {
+        if (cutElements.has(next)) {
+            found.push(next);
+        } else {
+            visitChildrenOf(next);
+        }
+    }
+    return found;
 }
