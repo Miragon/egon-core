@@ -8,6 +8,7 @@ import {
     type ReferencingRecord,
 } from "./elementReferences";
 import { iconNameOf } from "./elementTypes";
+import { GROUP_NESTING_LIMIT, groupLevelsOf } from "./groupDepth";
 import { sameJsonValue } from "./jsonValue";
 
 /**
@@ -78,7 +79,9 @@ export function mergeStoryDocuments(
     const mergedStory = merged as unknown as DomainStoryDocument;
     const elements = mergedStory.domainStory.businessObjects as ElementRecord[];
 
-    checkReferences(elements, sides, context);
+    const references = resolveElementReferences(elements);
+    checkReferences(elements, references, sides, context);
+    checkGroupNesting(elements, references, context.conflicts);
     const mergedIconSet = asFieldRecord(merged["iconSet"]);
     checkUsedIcons(elements, sides, mergedIconSet, context);
     checkNameOfIconSetWithoutIcons(mergedIconSet, context.conflicts);
@@ -315,13 +318,13 @@ function sameRelativeOrder(
  */
 function checkReferences(
     elements: readonly ElementRecord[],
+    merged: ElementReferences,
     sides: Sides<FieldRecord>,
     context: MergeContext,
 ): void {
     const conflictingIds = new Set(
         context.conflictingRecords.map(({ id }) => id),
     );
-    const merged = resolveElementReferences(elements);
     const onSides = [sides.base, sides.external, sides.draft]
         .map(elementsOf)
         .map((records) => ({
@@ -346,6 +349,26 @@ function checkReferences(
         }
         context.conflicts.add(element.id);
         changes.flat().forEach((id) => context.conflicts.add(id));
+    }
+}
+
+/**
+ * The import rejects groups nested deeper than `GROUP_NESTING_LIMIT`
+ * (ADR EDT-9), so every merged group that lies deeper is named. Each side's
+ * own import accepted its groups, so only the merge puts one there, but the
+ * groups the two sides changed may all lie within the limit: a group no
+ * side changed is named too, as on a cycle the merge closes.
+ */
+function checkGroupNesting(
+    elements: readonly ElementRecord[],
+    references: ElementReferences,
+    conflicts: Set<string>,
+): void {
+    const levels = groupLevelsOf(elements, (id) => references.groupOf(id));
+    for (const element of elements) {
+        if (levels.depthOf(element.id) > GROUP_NESTING_LIMIT) {
+            conflicts.add(element.id);
+        }
     }
 }
 

@@ -8,7 +8,11 @@ import {
     createTestDiagram,
     type TestDiagram,
 } from "../../../__tests__/helpers/createTestDiagram";
-import { aNestedValue } from "../../../__tests__/builders/largeStories";
+import {
+    aGroupChain,
+    aNestedValue,
+    aStoryDocument,
+} from "../../../__tests__/builders/largeStories";
 import {
     TEST_ICON_NAMES,
     TEST_ICON_SET,
@@ -512,6 +516,28 @@ describe("EgonClient on real adapters (browser)", () => {
             expect(() => diagram?.client.import(storyWithNotes(997))).toThrow(
                 new Error(
                     "domainStory.businessObjects[0].notes: a value nested more than 1000 levels deep",
+                ),
+            );
+            expect(diagram.client.export()).toEqual(before);
+        });
+    });
+
+    // diagram-js removes a group by recursing once per level of nesting and
+    // overflows at about 2,000, so the import bounds group nesting at 1,000
+    // as editing does (ADR EDT-9).
+    describe("a story document whose groups nest 1,000 deep", () => {
+        it("an import of a 1,001-deep chain rejects and keeps the current story", async () => {
+            diagram = await createTestDiagram();
+            diagram.client.import(storyAt({ x: 100, y: 100 }));
+            const before = diagram.client.export();
+
+            expect(() =>
+                diagram?.client.import(
+                    aStoryDocument(aGroupChain(1001, "outermost-first")),
+                ),
+            ).toThrow(
+                new Error(
+                    'element "g1000".parent: the group lies in "g999" at nesting depth 1001, deeper than 1000',
                 ),
             );
             expect(diagram.client.export()).toEqual(before);

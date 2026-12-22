@@ -6,7 +6,11 @@ import {
 import type { StoryMetadata } from "./domainStory";
 import { parseEgn, validateRetainedGeometry } from "./egnParser";
 import { defaultSizeOf } from "./elementSize";
-import { nestInGroups, type PreparedElement } from "./groupNesting";
+import {
+    assertGroupsNestWithinLimit,
+    nestInGroups,
+    type PreparedElement,
+} from "./groupNesting";
 import { assertNestedWithinBound } from "./jsonValue";
 import type { IconSetExportConfiguration } from "./iconSet";
 import {
@@ -86,8 +90,9 @@ export interface PreparedStoryDocument {
  * is a fresh copy.
  *
  * @throws Error naming the field path, for a story document the import
- * rejects, one nested deeper than `MAX_JSON_DEPTH` included; a SyntaxError
- * for JSON text that does not parse.
+ * rejects, one nested deeper than `MAX_JSON_DEPTH` or whose groups nest
+ * deeper than `GROUP_NESTING_LIMIT` included; a SyntaxError for JSON text
+ * that does not parse.
  */
 export function prepareStoryDocument(
     documentAsRead: unknown,
@@ -133,10 +138,13 @@ export function prepareStoryDocument(
         }
     }
 
+    const nested = nestInGroups(elements);
+    assertGroupsNestWithinLimit(nested);
+
     return {
         iconSet,
         metadata: { ...repairStoryMetadata(domainStory), unknownFields },
-        elements: nestInGroups(elements),
+        elements: nested,
         connections,
         removedConnections,
     };
