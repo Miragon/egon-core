@@ -895,7 +895,7 @@ const LONG_FILE_RATCHET: FrozenSites = {
     "src/modeler/infrastructure/renderer/DomainStoryRenderer.ts": 789,
     "src/modeler/service/EgonClient.ts": 469,
     "src/story/domain/egnParser.ts": 546,
-    "src/story/domain/storyDocumentMerge.ts": 517,
+    "src/story/domain/storyDocumentMerge.ts": 473,
 };
 
 /**
@@ -1463,9 +1463,6 @@ const BOUNDED_RECURSION: Readonly<Record<string, string>> = {
     "src/iconSet/infrastructure/DomPurifyIconSanitizer.ts":
         "data URLs nested more than 3 deep are dropped",
 };
-
-/** Rule Z. The recursive components of their day, per file; only shrinks. */
-const RECURSION_RATCHET: FrozenSites = {};
 
 /** Rule AB. The modules that fire on the event bus without the type check. */
 const RAW_BUS_FIRE_MODULES: readonly string[] = [
@@ -3369,21 +3366,13 @@ describe("architecture", () => {
             );
         };
 
-        it("no production file recurses", () => {
+        it("no production file recurses outside the bounded recursion", () => {
             expect(
-                grownOffenders(productionRecursion(), RECURSION_RATCHET),
+                productionRecursion(),
                 `walk with a loop and an explicit stack, so the depth of ` +
                     `the input never decides the depth of the call stack ` +
                     `(ADR ARC-11)`,
-            ).toEqual([]);
-        }, 60_000);
-
-        it("removes a file from the list once it recurses less", () => {
-            expect(
-                shrunkOffenders(productionRecursion(), RECURSION_RATCHET),
-                `lower or remove the entry, so the file is held to what ` +
-                    `is left (ADR ARC-9)`,
-            ).toEqual([]);
+            ).toEqual({});
         }, 60_000);
 
         it("bounds recursion only outside the domain", () => {

@@ -119,7 +119,9 @@ Dependency rules:
   diagram's creation, clear and teardown in `EditorSessionOwner`, because a
   raw fire passes a name no type classified ([ARC-10](#arc-10)); 2026-12-21
   rule O gains a type-aware half that forbids comparing a whole element
-  type with a string ([ARC-9](#arc-9))
+  type with a string ([ARC-9](#arc-9)); 2026-12-21 rule Z is no ratchet any
+  more, because no production file recurses outside its stated bound
+  ([ARC-11](#arc-11))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -163,7 +165,7 @@ decision that owns it.
 | W    | no file outside the domain writes position, size, group, ends or waypoints into the live element record                                                                                                                                        | [ARC-4](#arc-4)                                            |
 | X    | no `eventBus.on` or `eventBus.once`, and no `CommandInterceptor` import or subclass, outside `shared/infrastructure/eventBusListeners.ts`                                                                                                      | [ARC-10](#arc-10)                                          |
 | Y    | in `story/domain`, only `elementReferences.ts` decides whether an element record's `parent` resolves; four allowlisted files name it without deciding, and the import's nesting and prune and the text merge import it                         | [DOC-2](documents.md#doc-2), [DOC-7](documents.md#doc-7)   |
-| Z    | no recursive call cycle in production code; recursion outside the domain only with a bound listed in `BOUNDED_RECURSION`, a ratchet                                                                                                            | [ARC-11](#arc-11)                                          |
+| Z    | no recursive call cycle in production code; recursion outside the domain only with a bound listed in `BOUNDED_RECURSION`                                                                                                                       | [ARC-11](#arc-11)                                          |
 | AA   | retired names stay retired: no spelling that a rename retired in `src`, `demo`, `scripts`, `README.md` or `docs/Client.md`, a list that only grows                                                                                             | [FND-4](foundations.md#fnd-4)                              |
 | AB   | no raw `.fire(` or `.createEvent(` on an event bus outside `eventBusListeners.ts` and `completingEvents.ts`, and no `new Diagram(` or `clear()`/`destroy()` on a diagram outside `EditorSessionOwner.ts`                                       | [ARC-10](#arc-10), [ARC-6](#arc-6)                         |
 
@@ -1470,7 +1472,11 @@ unwrap, that)`. An update of diagram-js that changes this fails
   diagram-js removes a group by recursing once per level of nesting;
   2026-12-21 the import and the text merge keep the group nesting limit
   too, because a story the core held past it could be exported but not
-  edited
+  edited; 2026-12-21 every domain pass runs its growth case, the text merge
+  among them, and rule Z has no ratchet left, because no production file
+  recurses outside `BOUNDED_RECURSION`; starting a replay stays pending in
+  the browser growth spec, because diagram-js answers every marker change on
+  a connection with a lookup over the bendpoints of all connections
 - Enforced by: architecture rule Z ([ARC-2](#arc-2)); the growth specs
   `storyPassGrowth.spec.ts` and `storyPassGrowth.browser.spec.ts`, which
   use `expectNearLinearGrowth`
@@ -1521,17 +1527,18 @@ Chromium inside its nested delete.
 - Every covered pass has a growth case: `expectNearLinearGrowth` times the
   pass at a calibrated size and at eight times that size, the fastest of 3
   runs each, and fails above 20 times the time. A linear pass grows about
-  8×, an n log n pass about 10×, a quadratic pass 64×. A pass that is not
-  near-linear yet is listed as pending in its growth spec and skipped until
-  the change that fixes it.
+  8×, an n log n pass about 10×, a quadratic pass 64×. Every domain growth
+  case runs. The browser growth spec lists a pass that is not near-linear
+  yet as pending and skips it until the change that fixes it; today that is
+  starting a replay.
 - Rule Z finds recursion with the TypeScript checker: an edge runs from a
   function to each function a call in it resolves to, directly or through
   that function's `call` or `apply`, and to each function or inline
   callback it hands to a synchronous array method. A strongly
   connected component with two functions or more, or one that calls itself,
   is recursive. A function handed anywhere else, such as to `setTimeout`,
-  is no edge. The recursion found on the day the rule landed is frozen per
-  file in `RECURSION_RATCHET`, which only shrinks ([ARC-9](#arc-9)).
+  is no edge. No production file outside `BOUNDED_RECURSION` holds such a
+  component.
 
 **Rejected alternatives.**
 
@@ -1545,10 +1552,10 @@ Chromium inside its nested delete.
 
 **Consequences.**
 
-- A crafted story document can no longer make an import, a text merge or a
-  replay take quadratic time, or overflow the stack, once every pending
-  growth case runs, the ratchet is empty and the nesting limits are in
-  place. Until then the pending cases and the ratchet name what is left.
+- A crafted story document can no longer make an import or a text merge
+  take quadratic time, or a pass of the core overflow the stack. Starting a
+  replay still takes time quadratic in the connections, and its pending
+  growth case names it until it is fixed.
 - An iterative walk with an explicit stack is longer than the recursive one
   it replaces.
 - The growth specs cost a few seconds per tier, and rule Z adds the build
