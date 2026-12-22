@@ -36,6 +36,7 @@ disagree, the ADR wins and the skill is fixed in the same PR.
 | [ARC-3](../../../docs/adr/architecture.md#arc-3)          | Which conditionals belong in the domain at all.                                            |
 | [ENG-4](../../../docs/adr/engineering-practices.md#eng-4) | Trunk-based delivery; feature flags only outside the domain.                               |
 | [ARC-11](../../../docs/adr/architecture.md#arc-11)        | A pass over a story document is at most O(n log n) and never recursive.                    |
+| [TST-6](../../../docs/adr/testing.md#tst-6)               | A timing spec judges how the time grows, never how long it takes.                          |
 
 ## 1. Classify the change first
 
@@ -127,12 +128,20 @@ that needs the canvas.
 
 - Build the input with `src/__tests__/builders/largeStories.ts`, whose
   builders are linear, and time the pass with `expectNearLinearGrowth` from
-  `src/__tests__/growth/`. It calibrates the size, compares the fastest of
-  3 runs at that size and at 8 times it, and fails above 20 times the time.
-- Never assert a wall-clock budget: it flakes on a slow runner and passes a
-  quadratic pass on a fast one.
-- Use `repeat` only for a pass too cheap to time once, and declare it
-  `pure: true`; the harness checks that the pass leaves its input unchanged.
+  `src/__tests__/growth/` (ADR TST-6). It calibrates the size, times the
+  pass at 1, 2, 4 and 8 times it in alternating rounds beside a linear
+  reference loop, fits the exponent of the growth and fails above
+  size^1.5. The limit is no option: a case near it moves its sizes, never
+  the limit.
+- Never assert a wall-clock budget: no clock in a spec, and no test timeout
+  at or below the default 5,000 ms (rule AF). It flakes on a slow runner and
+  passes a quadratic pass on a fast one.
+- Keep one run small. A single run that builds or walks tens of thousands
+  of elements grows as size^1.3 or more while linear, and more beside
+  other test workers. Time many runs of a smaller input instead: `repeat`
+  with `pure: true` for a pass that leaves its input unchanged (the harness
+  checks it), several inputs built for one run for a pass that changes
+  its input.
 - A pass that recursed gets a depth spec as well: 20,000 levels, asserting
   the first and last ids of the result.
 - A bug fix of a quadratic pass starts by watching its growth case fail:

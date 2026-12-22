@@ -13,7 +13,9 @@ import {
     expectNearLinearGrowth,
     type GrowthCase,
 } from "../../../__tests__/growth/expectNearLinearGrowth";
+import { ActivitySequence, type SequencedActivity } from "../activitySequence";
 import { Dictionary } from "../dictionary";
+import { resolveElementReferences } from "../elementReferences";
 import type { ElementRecord } from "../elementRecord";
 import { ElementType } from "../elementTypes";
 import {
@@ -31,9 +33,12 @@ import { formatStoryDocumentText } from "../storyDocumentText";
 
 /**
  * Every domain pass over a story document scales with its size (ADR ARC-11):
- * one growth case per pass, each timed against its own input eight times
- * the size. Timing specs run outside the mutation run, which would only slow
- * them down.
+ * one growth case per pass, each timed at four sizes up to eight times the
+ * smallest (ADR TST-6). A case keeps one run of its pass small and times
+ * several where one is too cheap, because a single run over tens of
+ * thousands of elements grows faster than linearly from memory and garbage
+ * collection alone. Timing specs run outside the mutation run, which would
+ * only slow them down.
  */
 
 const CASES: readonly GrowthCase<never>[] = [
@@ -42,6 +47,43 @@ const CASES: readonly GrowthCase<never>[] = [
         build: (size) =>
             aGroupChain(size, "innermost-first").map(preparedElementOf),
         pass: (elements) => nestInGroups(elements),
+        from: 1_000,
+        repeat: 4,
+        pure: true,
+    }),
+    growthCase({
+        name: "resolving the references of a chain of groups listed innermost first",
+        build: (size) => aGroupChain(size, "innermost-first"),
+        pass: (records) => resolveEveryReference(records),
+        from: 1_000,
+        repeat: 4,
+        pure: true,
+    }),
+    growthCase({
+        name: "resolving the references of a cycle of groups",
+        build: (size) => aGroupCycle(size),
+        pass: (records) => resolveEveryReference(records),
+        from: 1_000,
+        repeat: 4,
+        pure: true,
+    }),
+    growthCase({
+        name: "renumbering activities whose sequence numbers lie far apart",
+        build: (size) => activitiesFarApart(size),
+        pass: (activities) =>
+            new ActivitySequence(activities).changesFor({
+                type: "edited",
+                activityId: "edited",
+                sequenceNumber: 1,
+                allowsParallelActivities: false,
+            }),
+        // Timed once, the renumbering reaches 10 ms only past a hundred
+        // thousand activities, where the caches, not the pass, decide the
+        // exponent; the gaps make a pass that visits them quadratic at any
+        // size.
+        from: 250,
+        repeat: 50,
+        pure: true,
     }),
     growthCase({
         name: "checking how deep the nested groups of an import lie",
@@ -49,19 +91,28 @@ const CASES: readonly GrowthCase<never>[] = [
         pass: (nested) => assertGroupsNestWithinLimit(nested),
         // The check builds three maps over the groups. Timed once, it
         // reaches 10 ms only past a hundred thousand groups, where cache
-        // misses in those maps, not the pass, decide the ratio.
+        // misses in those maps, not the pass, decide the exponent.
         from: 250,
         repeat: 200,
         pure: true,
     }),
     growthCase({
         name: "the sequence repair of an import",
-        build: (size) => aStoryWithoutSequenceNumbers(size),
-        pass: (elements) => repairSequenceNumbers(elements),
+        // The repair changes its input, so `repeat` cannot serve: each run
+        // repairs sixteen stories of its own, which keeps the size of one
+        // repair small, as `repeat` does for the pure passes.
+        build: (size) =>
+            Array.from({ length: 16 }, () =>
+                aStoryWithoutSequenceNumbers(size),
+            ),
+        pass: (stories) => {
+            for (const elements of stories) repairSequenceNumbers(elements);
+        },
         // The repair keeps getting faster after the warm-up run, so a size
         // calibrated at 10 ms is timed at about 5 ms, where noise decides
-        // the ratio.
+        // the exponent.
         minimumTime: 25,
+        from: 1_000,
     }),
     growthCase({
         name: "a dictionary built from a record and read by key",
@@ -72,7 +123,7 @@ const CASES: readonly GrowthCase<never>[] = [
         },
         // Timed once, the pass reaches 10 ms only at a quarter million icons,
         // where the hash tables of the record and the dictionary have left
-        // the CPU caches and their misses, not the pass, decide the ratio.
+        // the CPU caches and their misses, not the pass, decide the exponent.
         from: 250,
         repeat: 1_000,
         pure: true,
@@ -87,6 +138,9 @@ const CASES: readonly GrowthCase<never>[] = [
         }),
         pass: ({ base, external, draft }) =>
             mergedWithoutConflict(base, external, draft),
+        from: 1_000,
+        repeat: 4,
+        pure: true,
     }),
     growthCase({
         name: "the merge of the order of icons",
@@ -98,6 +152,8 @@ const CASES: readonly GrowthCase<never>[] = [
         }),
         pass: ({ base, external, draft }) =>
             mergedWithoutConflict(base, external, draft),
+        repeat: 2,
+        pure: true,
     }),
     // Grown in elements only: V8 lists the keys of an object with hundreds
     // of thousands of fields, such as an icon dictionary that large, in time
@@ -111,11 +167,16 @@ const CASES: readonly GrowthCase<never>[] = [
         name: "checking the nesting of a story document",
         build: (size) => aStoryDocument(aFlatStory(size)),
         pass: (document) => assertNestedWithinBound(document),
+        repeat: 64,
+        pure: true,
     }),
     growthCase({
         name: "building a replay",
         build: (size) => aStoryGraphOf(aStoryWithSentences(size)),
         pass: (graph) => createReplayStory(graph),
+        from: 1_000,
+        repeat: 8,
+        pure: true,
     }),
     growthCase({
         name: "placing a chain of nested groups",
@@ -123,7 +184,7 @@ const CASES: readonly GrowthCase<never>[] = [
         pass: (graph) => placedStoryOf(graph),
         // Each placing builds one object per element. At sizes one placing
         // takes long enough to time, the CPU caches and the garbage
-        // collector decide the ratio, not the pass; many placings of a small
+        // collector decide the exponent, not the pass; many placings of a small
         // chain keep them out.
         from: 250,
         repeat: 200,
@@ -199,6 +260,42 @@ function chainsOfGroups(size: number): PreparedElement[] {
                 : record,
         ),
     );
+}
+
+/** Asks for the group of every record and for every reference it misses. */
+function resolveEveryReference(records: readonly ElementRecord[]): void {
+    const references = resolveElementReferences(records);
+    for (const record of records) {
+        references.groupOf(record.id);
+        references.unresolvedReferencesOf(record);
+    }
+}
+
+/** `size` groups, each lying in the one before it, `g0` in the last. */
+function aGroupCycle(size: number): ElementRecord[] {
+    return aGroupChain(size, "outermost-first").map((record, level) =>
+        level === 0
+            ? ({ ...record, parent: `g${size - 1}` } as ElementRecord)
+            : record,
+    );
+}
+
+/**
+ * `size` numbered activities, the gaps between their sequence numbers as
+ * large as `size`, and one more without a sequence number. A pass that
+ * visited every sequence number up to the largest would grow with its square.
+ */
+function activitiesFarApart(size: number): SequencedActivity[] {
+    const activities: SequencedActivity[] = Array.from(
+        { length: size },
+        (_, index) => ({
+            id: `activity_${index}`,
+            sourceType: ElementType.ACTOR + "Person",
+            sequenceNumber: (index + 1) * size,
+        }),
+    );
+    activities.push({ id: "edited", sourceType: ElementType.ACTOR + "Person" });
+    return activities;
 }
 
 /** Every other element, starting at `first`, gets a label of its own. */
