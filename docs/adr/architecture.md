@@ -117,7 +117,9 @@ Dependency rules:
   ([ARC-11](#arc-11)); 2026-12-21 rule AB keeps raw fires on the event bus
   in the listener module and the installer of completing events, and a
   diagram's creation, clear and teardown in `EditorSessionOwner`, because a
-  raw fire passes a name no type classified ([ARC-10](#arc-10))
+  raw fire passes a name no type classified ([ARC-10](#arc-10)); 2026-12-21
+  rule O gains a type-aware half that forbids comparing a whole element
+  type with a string ([ARC-9](#arc-9))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -150,7 +152,7 @@ decision that owns it.
 | L    | domain code disables a Stryker mutant only per line, with its mutators and a reason                                                                                                                                                            | [TST-4](testing.md#tst-4)                                  |
 | M    | the rule that an activity is numbered when it starts at an actor is written once                                                                                                                                                               | [ARC-7](#arc-7)                                            |
 | N    | no `any` in domain code, a ratchet                                                                                                                                                                                                             | [ARC-9](#arc-9)                                            |
-| O    | no element type composed or parsed by hand outside `story/domain`, and no call of `is()`, a ratchet                                                                                                                                            | [ARC-9](#arc-9)                                            |
+| O    | no element type composed or parsed by hand outside `story/domain`, and no call of `is()`, a ratchet; no element type compared whole with a string outside `elementTypes.ts` and `elementPredicates.ts`                                         | [ARC-9](#arc-9)                                            |
 | P    | no lookup on the global document in production code, a ratchet                                                                                                                                                                                 | [ARC-9](#arc-9)                                            |
 | Q    | no package import in any feature's service layer, a ratchet                                                                                                                                                                                    | [ARC-1](#arc-1), [ARC-9](#arc-9)                           |
 | R    | a file over 450 lines may not grow, and no other file exceeds 450, a ratchet                                                                                                                                                                   | [ARC-9](#arc-9)                                            |
@@ -187,9 +189,12 @@ decision that owns it.
 - History: 2026-07-26 typed rule verdicts (ADR 0015); 2026-09-06 extended to
   all adapters with the predicate-import ratchet (ADR 0020); 2026-10-26
   extended to domain objects that own invariants ([ARC-7](#arc-7));
-  2026-12-21 the rule path of a pasted connection made explicit
+  2026-12-21 the rule path of a pasted connection made explicit;
+  2026-12-21 what an element is gets asked of `story/domain`, because
+  decisions outside it compared the whole element type and missed a type
+  with a suffix
 - Enforced by: the compiler (`noImplicitReturns`, an exhaustive `switch`);
-  architecture rule J
+  architecture rules J and O
 
 **Context.** The grammar lives in `story/domain/modelingRules.ts`, and
 `modeler/infrastructure/rules/DomainStoryRules.ts` wires it into diagram-js.
@@ -225,6 +230,10 @@ At the rules seam:
 
 For all other adapters:
 
+- What an element is, its element type, its icon name and whether it
+  refers to an icon, is asked of `story/domain/elementTypes.ts` or an
+  element predicate. Architecture rule O forbids composing, parsing or
+  comparing a whole element type anywhere else ([ARC-9](#arc-9)).
 - Direct infrastructure imports of `story/domain/elementPredicates` are frozen
   in an allowlist that can only shrink. A stale entry also fails the rule. A
   new adapter gets a domain-facing decision API instead of a predicate
@@ -1162,7 +1171,11 @@ listener with the elements it started on.
   lookup on the global document, no package import in a service layer, and
   no growth of a file over 450 lines; 2026-12-21 rule O reads the name of
   the element type enum from the file that declares it, because the
-  renamed enum would otherwise have silently disarmed its patterns
+  renamed enum would otherwise have silently disarmed its patterns;
+  2026-12-21 rule O gains a type-aware half without a list, because a
+  whole element type compared with a string passed the raw scan, and an
+  annotation or group whose element type carries a suffix lost its
+  annotation links on recolor and its own default size
 - Enforced by: architecture rules N–R in `src/architecture.spec.ts`
   ([ARC-2](#arc-2)); rule M is the first lock of a rule that is written once
   ([ARC-7](#arc-7))
@@ -1195,6 +1208,19 @@ any rule kept by discipline.
 - Each ratchet that parses source tests its detector with tables of code it
   rejects and code it allows, and its failure message says how to fix the
   code, not how to edit the list.
+- Rule O has two halves. The raw half is a ratchet over the source of every
+  file outside `story/domain`: no element type composed or taken apart by
+  hand, and no call of `is()`. The type-aware half asks the TypeScript
+  checker, over every production file except `elementTypes.ts` and
+  `elementPredicates.ts`, where a whole element type meets a plain string,
+  which includes a value typed `any` or `unknown`, as diagram-js types an
+  element's `type` and `businessObject`: an equality, a `case` of a
+  `switch`, a lookup among element types, a search for one inside a
+  string, an index into a table keyed by them, or a table built from them
+  that any string may key. An element type is the
+  enum declared in `elementTypes.ts`, found by its declaring file, or a
+  string literal type in the `domainStory:` namespace. It landed with no
+  site left, so it has no list; a site found fails at once.
 - A rule that is written once stays written once. Its lock lands in the PR
   that brings its sites to one, as rule M did for the numbered-activity rule
   ([ARC-7](#arc-7)), not before.
@@ -1213,9 +1239,10 @@ any rule kept by discipline.
 
 - Erosion inside the boundaries breaks CI at once, while the refactors that
   remove today's offenders land one at a time.
-- The scans are syntactic: an alias, such as an element type composed
+- The raw scans are syntactic: an alias, such as an element type composed
   through a helper outside `story/domain`, slips past. They are ratchets,
-  not proofs.
+  not proofs. The type-aware half of rule O follows an element type
+  through aliases and helpers, but only into the forms it names.
 - A PR that removes an offender has to touch the architecture spec as well.
   This friction is deliberate: it records the progress where it is checked.
 

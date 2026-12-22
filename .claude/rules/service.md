@@ -21,6 +21,10 @@ shared harness and the code it exercises (ADR ARC-2).
   (ADR ARC-1, rule F).
 - Notation policy and pure geometry belong in the domain, not here
   (ADR ARC-3).
+- Compose and parse element types in `story/domain`, never by hand here,
+  and never compare a whole element type with a string: ask `elementTypeOf`,
+  `iconNameOf` or `refersToIcon`, or an element predicate (ADR ARC-9,
+  rule O).
 - A service may read a feature flag to choose between two domain
   implementations. The flag never enters the domain or `EgonClientConfig`
   (ADR ENG-4).

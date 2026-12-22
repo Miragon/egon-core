@@ -23,9 +23,9 @@ shared harness and the code it exercises (ADR ARC-2).
 - Keep mutable state on didi-instantiated classes, never at module scope
   (ADR ARC-5, rule H). Look elements up under `canvas.getContainer()`, never
   on the global document (ADR ARC-9, rule P).
-- Compose and parse element types in `story/domain`, never by hand here, and
-  test an element with `story/domain/elementPredicates`, not `is()`
-  (ADR ARC-9, rule O).
+- Compose and parse element types in `story/domain`, never by hand here,
+  test an element with `story/domain/elementPredicates`, not `is()`, and
+  never compare a whole element type with a string (ADR ARC-9, rule O).
 - Register on the diagram-js event bus only through `listen()`,
   `listenOnce()` or `QuietCommandInterceptor` from
   `shared/infrastructure/eventBusListeners`; a listener's return value never

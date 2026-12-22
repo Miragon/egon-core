@@ -22,6 +22,10 @@ shared harness and the code it exercises (ADR ARC-2).
   rule H).
 - Type nothing as `any`: use a domain type, or `unknown` with a narrowing
   guard (ADR ARC-9, rule N).
+- Outside `elementTypes.ts` and `elementPredicates.ts`, ask `elementTypeOf`
+  what an element type is; never compare a whole element type with a
+  string, since actors and work objects carry a suffix, and an imported
+  element of any element type may (ADR ARC-9, rule O).
 - A pass over a story document is at most O(n log n) and never recursive;
   give it a growth case (ADR ARC-11, rule Z).
 - In `story/domain`, ask `resolveElementReferences` from

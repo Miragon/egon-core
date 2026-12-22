@@ -405,43 +405,82 @@ describe("IconDictionaryService CSS class generation", () => {
             ]);
         });
 
-        it.each([
-            [
-                ElementType.ACTIVITY,
-                "ValidName",
-                "Unsupported icon element type",
-            ],
-            [
-                ElementType.ACTOR,
-                `Invalid${ElementType.ACTOR}Name`,
-                "Name should not include type",
-            ],
-        ])(
-            "validates type and name before changing any dictionary",
-            (type, name, message) => {
-                const service = new IconDictionaryService(
-                    new RecordingStyleSheetPort(),
-                    passThroughIconSanitizer,
-                );
-                service.updateIconRegistries(
-                    iconSet({ Existing: "<svg>actor</svg>" }, {}),
-                );
-                const before = {
-                    pool: service.getFullDictionary().toRecord(),
-                    actors: service.getActorsDictionary().toRecord(),
-                    workObjects: service.getWorkObjectsDictionary().toRecord(),
-                };
+        it("registers an icon whose icon name contains an element type verbatim", () => {
+            const service = new IconDictionaryService(
+                new RecordingStyleSheetPort(),
+                passThroughIconSanitizer,
+            );
+            service.updateIconRegistries(
+                iconSet({ Person: "<svg>person</svg>" }, {}),
+            );
 
-                expect(() =>
-                    service.upsertIconForType(type, name, "<svg>new</svg>"),
-                ).toThrow(message);
-                expect({
-                    pool: service.getFullDictionary().toRecord(),
-                    actors: service.getActorsDictionary().toRecord(),
-                    workObjects: service.getWorkObjectsDictionary().toRecord(),
-                }).toEqual(before);
-            },
-        );
+            service.upsertIconForType(
+                ElementType.ACTOR,
+                "domainStory:actorBoss",
+                "<svg>boss</svg>",
+            );
+
+            expect(service.getActorsDictionary().toRecord()).toEqual({
+                Person: "<svg>person</svg>",
+                "domainStory:actorBoss": "<svg>boss</svg>",
+            });
+            expect(service.getIconSource("domainStory:actorBoss")).toBe(
+                "<svg>boss</svg>",
+            );
+        });
+
+        it("unregisters it again", () => {
+            const service = new IconDictionaryService(
+                new RecordingStyleSheetPort(),
+                passThroughIconSanitizer,
+            );
+            service.updateIconRegistries(
+                iconSet(
+                    {},
+                    {
+                        Document: "<svg>document</svg>",
+                        "domainStory:workObjectInvoice": "<svg>invoice</svg>",
+                    },
+                ),
+            );
+
+            service.unregisterIconForType(
+                ElementType.WORK_OBJECT,
+                "domainStory:workObjectInvoice",
+            );
+
+            expect(service.getWorkObjectsDictionary().toRecord()).toEqual({
+                Document: "<svg>document</svg>",
+            });
+        });
+
+        it("rejects an element type without icons before changing any dictionary", () => {
+            const service = new IconDictionaryService(
+                new RecordingStyleSheetPort(),
+                passThroughIconSanitizer,
+            );
+            service.updateIconRegistries(
+                iconSet({ Existing: "<svg>actor</svg>" }, {}),
+            );
+            const before = {
+                pool: service.getFullDictionary().toRecord(),
+                actors: service.getActorsDictionary().toRecord(),
+                workObjects: service.getWorkObjectsDictionary().toRecord(),
+            };
+
+            expect(() =>
+                service.upsertIconForType(
+                    ElementType.ACTIVITY,
+                    "ValidName",
+                    "<svg>new</svg>",
+                ),
+            ).toThrow("Unsupported icon element type");
+            expect({
+                pool: service.getFullDictionary().toRecord(),
+                actors: service.getActorsDictionary().toRecord(),
+                workObjects: service.getWorkObjectsDictionary().toRecord(),
+            }).toEqual(before);
+        });
 
         it("finishes sanitization before mutating existing entries", () => {
             const sanitizer = {

@@ -48,9 +48,6 @@ export class IconDictionaryService {
      */
     upsertIconForType(type: ElementType, name: string, src: string): string {
         const selected = this.getSelectedDictionary(type);
-        if (name.includes(type)) {
-            throw new Error("Name should not include type!");
-        }
         const sanitized = this.iconSanitizer.sanitize(src);
         const otherSelected =
             type === ElementType.ACTOR
@@ -68,10 +65,6 @@ export class IconDictionaryService {
     }
 
     unregisterIconForType(type: ElementType, name: string): void {
-        if (name.includes(type)) {
-            throw new Error("Name should not include type!");
-        }
-
         this.getSelectedDictionary(type).delete(name);
     }
 
