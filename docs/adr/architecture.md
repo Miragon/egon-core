@@ -121,7 +121,8 @@ Dependency rules:
   rule O gains a type-aware half that forbids comparing a whole element
   type with a string ([ARC-9](#arc-9)); 2026-12-21 rule Z is no ratchet any
   more, because no production file recurses outside its stated bound
-  ([ARC-11](#arc-11))
+  ([ARC-11](#arc-11)); 2026-12-22 rule AC keeps the copies a
+  conflicted merge leaves out of the repository, because one was committed
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -168,6 +169,7 @@ decision that owns it.
 | Z    | no recursive call cycle in production code; recursion outside the domain only with a bound listed in `BOUNDED_RECURSION`                                                                                                                       | [ARC-11](#arc-11)                                          |
 | AA   | retired names stay retired: no spelling that a rename retired in `src`, `demo`, `scripts`, `README.md` or `docs/Client.md`, a list that only grows                                                                                             | [FND-4](foundations.md#fnd-4)                              |
 | AB   | no raw `.fire(` or `.createEvent(` on an event bus outside `eventBusListeners.ts` and `completingEvents.ts`, and no `new Diagram(` or `clear()`/`destroy()` on a diagram outside `EditorSessionOwner.ts`                                       | [ARC-10](#arc-10), [ARC-6](#arc-6)                         |
+| AC   | no file a conflicted merge or a rejected patch leaves (`*.orig`, `*.rej`) is tracked                                                                                                                                                           | ARC-2                                                      |
 
 **Rejected alternatives.**
 

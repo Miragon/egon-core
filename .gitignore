@@ -30,3 +30,7 @@ coverage
 
 # Claude Code personal overrides stay local; the shared settings are .claude/settings.json
 /.claude/settings.local.json
+
+# What a conflicted merge or a rejected patch leaves next to a file
+*.orig
+*.rej
