@@ -21,8 +21,6 @@ interface BusListener {
 
 interface BusEvent {
     type?: unknown;
-    stopPropagation(): void;
-    preventDefault(): void;
 }
 
 type EventBusInternals = {
@@ -33,6 +31,18 @@ type EventBusInternals = {
         listener: BusListener,
     ): unknown;
 };
+
+/** The two flags that stop an event, and what setting each one does. */
+const STOPPING_FLAGS = {
+    cancelBubble: "stopped the propagation",
+    defaultPrevented: "prevented the default",
+} as const;
+
+/** What the running listener of an event did to it. */
+interface Invocation {
+    readonly type: string;
+    how?: string;
+}
 
 /** The registration frames a stack holds at most. */
 const REGISTRATION_FRAMES = 30;
@@ -70,6 +80,8 @@ export function registeredInASpec(stack: string): boolean {
 }
 
 const registrations = new WeakMap<BusListener, Error>();
+const running = new WeakMap<BusEvent, Invocation>();
+const observed = new WeakSet<BusEvent>();
 const stops: string[] = [];
 const verdicts = new Map<string, boolean>();
 let watching = false;
@@ -82,6 +94,40 @@ function relied(type: unknown): type is string {
         verdicts.set(type, verdict);
     }
     return verdict;
+}
+
+/**
+ * Hears every write of the two flags that stop an event: by
+ * `stopPropagation()`, by `preventDefault()`, by the bus for a returned
+ * value or by a listener itself. Each flag goes on behaving as before, so
+ * one that the installer of completing events defines still ignores the
+ * stop.
+ */
+function observeFlags(event: BusEvent): void {
+    if (observed.has(event)) return;
+    observed.add(event);
+    for (const [flag, how] of Object.entries(STOPPING_FLAGS)) {
+        const own = Object.getOwnPropertyDescriptor(event, flag);
+        let stored: unknown = own?.value;
+        Object.defineProperty(event, flag, {
+            configurable: true,
+            enumerable: true,
+            get: own?.get ?? (() => stored),
+            set: (value: unknown) => {
+                const invocation = running.get(event);
+                // diagram-js fires one event object again under another name
+                // from inside a listener; a stop then belongs to that name.
+                if (value && invocation && event.type === invocation.type) {
+                    invocation.how ??= how;
+                }
+                if (own?.set) {
+                    own.set(value);
+                } else {
+                    stored = value;
+                }
+            },
+        });
+    }
 }
 
 /** Starts watching; a second call changes nothing. */
@@ -107,49 +153,30 @@ export function watchCatalogueStops(): void {
         if (!relied(type)) {
             return invokeListener.call(this, event, args, listener);
         }
-        // diagram-js fires one event object again under another name from
-        // inside a listener, and a stop then belongs to that name's listener.
-        let called: string | undefined;
-        const own = {
-            stopPropagation: Object.getOwnPropertyDescriptor(
-                event,
-                "stopPropagation",
-            ),
-            preventDefault: Object.getOwnPropertyDescriptor(
-                event,
-                "preventDefault",
-            ),
-        };
-        const { stopPropagation, preventDefault } = event;
-        event.stopPropagation = function () {
-            if (event.type === type) called ??= "called stopPropagation()";
-            stopPropagation.call(this);
-        };
-        event.preventDefault = function () {
-            if (event.type === type) called ??= "called preventDefault()";
-            preventDefault.call(this);
-        };
+        observeFlags(event);
+        const outer = running.get(event);
+        const invocation: Invocation = { type };
+        running.set(event, invocation);
         let returned: unknown;
         try {
             returned = invokeListener.call(this, event, args, listener);
+            return returned;
         } finally {
-            for (const name of ["stopPropagation", "preventDefault"] as const) {
-                const descriptor = own[name];
-                if (descriptor) {
-                    Object.defineProperty(event, name, descriptor);
-                } else {
-                    delete (event as Partial<BusEvent>)[name];
-                }
+            if (outer) {
+                running.set(event, outer);
+            } else {
+                running.delete(event);
+            }
+            // Also for a listener that stops the event and then throws.
+            const how =
+                returned !== undefined ? "returned a value" : invocation.how;
+            const registration = registrations.get(listener)?.stack ?? "";
+            if (how !== undefined && !registeredInASpec(registration)) {
+                stops.push(
+                    `a listener ${how} on ${type}; it was registered\n${registration}`,
+                );
             }
         }
-        const how = returned !== undefined ? "returned a value" : called;
-        const registration = registrations.get(listener)?.stack ?? "";
-        if (how !== undefined && !registeredInASpec(registration)) {
-            stops.push(
-                `a listener ${how} on ${type}; it was registered\n${registration}`,
-            );
-        }
-        return returned;
     };
 }
 

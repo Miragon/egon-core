@@ -1,4 +1,4 @@
-import { afterEach } from "vitest";
+import { afterAll, afterEach } from "vitest";
 
 import {
     takeCatalogueStopsOutsideSpecs,
@@ -10,7 +10,7 @@ import {
 // that stubs the report away never sees, so the stop fails the spec here.
 watchCatalogueStops();
 
-afterEach(() => {
+function failOnCatalogueStops(): void {
     const stops = takeCatalogueStopsOutsideSpecs();
     if (stops.length > 0) {
         throw new Error(
@@ -18,4 +18,9 @@ afterEach(() => {
                 `relies on (ADR ARC-10):\n${stops.join("\n")}`,
         );
     }
-});
+}
+
+afterEach(failOnCatalogueStops);
+// A spec's `afterAll` and `onTestFinished` run after the last `afterEach`,
+// and a teardown there fires events of its own.
+afterAll(failOnCatalogueStops);

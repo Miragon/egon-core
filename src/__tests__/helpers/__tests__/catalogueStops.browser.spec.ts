@@ -46,6 +46,7 @@ describe("the guard against a stop of an event the core relies on", () => {
         diagram?.cleanup();
         diagram = undefined;
         vi.unstubAllGlobals();
+        vi.restoreAllMocks();
         takeCatalogueStopsOutsideSpecs();
     });
 
@@ -62,14 +63,28 @@ describe("the guard against a stop of an event the core relies on", () => {
             "export function stopper(eventBus) { eventBus.on('commandStack.changed', 2000, (event) => { event.stopPropagation(); }); }",
             "commandStack.changed",
             { trigger: "execute" },
-            "called stopPropagation()",
+            "stopped the propagation",
         ],
         [
             "calls preventDefault()",
             "export function stopper(eventBus) { eventBus.on('elements.changed', 2000, (event) => { event.preventDefault(); }); }",
             "elements.changed",
             { elements: [] },
-            "called preventDefault()",
+            "prevented the default",
+        ],
+        [
+            "sets cancelBubble itself",
+            "export function stopper(eventBus) { eventBus.on('elements.changed', 2000, (event) => { event.cancelBubble = true; }); }",
+            "elements.changed",
+            { elements: [] },
+            "stopped the propagation",
+        ],
+        [
+            "sets defaultPrevented itself",
+            "export function stopper(eventBus) { eventBus.on('elements.changed', 2000, (event) => { event.defaultPrevented = true; }); }",
+            "elements.changed",
+            { elements: [] },
+            "prevented the default",
         ],
     ])(
         "hears a listener no spec registered that %s",
@@ -86,6 +101,59 @@ describe("the guard against a stop of an event the core relies on", () => {
             expect(stops[0]).toContain(`a listener ${heard} on ${event}`);
         },
     );
+
+    it("hears a stop by a listener that throws after it", async () => {
+        vi.stubGlobal("reportError", () => {});
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const { stopper } = await moduleOutsideTheSpecs(
+            "export function stopper(eventBus) { eventBus.on('elements.changed', 2000, (event) => { event.stopPropagation(); throw new Error('after the stop'); }); }",
+        );
+        diagram = await createTestDiagram({}, [asModule(stopper)]);
+        const eventBus = diagram.services.get<EventBus>("eventBus");
+
+        expect(() =>
+            eventBus.fire("elements.changed", { elements: [] }),
+        ).toThrow("after the stop");
+        expect(takeCatalogueStopsOutsideSpecs()).toHaveLength(1);
+    });
+
+    it("hears a stop beside a spec's own stop of the same event", async () => {
+        vi.stubGlobal("reportError", () => {});
+        const { stopper } = await moduleOutsideTheSpecs(
+            "export function stopper(eventBus) { eventBus.on('elements.changed', 2000, () => false); }",
+        );
+        diagram = await createTestDiagram({}, [
+            asModule((eventBus) =>
+                eventBus.on("elements.changed", 3000, () => false),
+            ),
+            asModule(stopper),
+        ]);
+        diagram.services
+            .get<EventBus>("eventBus")
+            .fire("elements.changed", { elements: [] });
+
+        expect(takeCatalogueStopsOutsideSpecs()).toHaveLength(1);
+    });
+
+    it("leaves a stop to the spec when a listener fires the event again under its own name", async () => {
+        vi.stubGlobal("reportError", () => {});
+        const { stopper } = await moduleOutsideTheSpecs(
+            "export function stopper(eventBus) { let again = true; eventBus.on('elements.changed', 3000, (event) => { if (again) { again = false; eventBus.fire('elements.changed', event); } }); }",
+        );
+        diagram = await createTestDiagram({}, [
+            asModule(stopper),
+            asModule((eventBus) =>
+                eventBus.on("elements.changed", 2000, (event: BusEvent) =>
+                    event.stopPropagation(),
+                ),
+            ),
+        ]);
+        diagram.services
+            .get<EventBus>("eventBus")
+            .fire("elements.changed", { elements: [] });
+
+        expect(takeCatalogueStopsOutsideSpecs()).toEqual([]);
+    });
 
     it("leaves a stop to the spec that registered the listener itself", async () => {
         vi.stubGlobal("reportError", () => {});
