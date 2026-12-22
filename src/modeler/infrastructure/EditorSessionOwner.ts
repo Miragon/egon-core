@@ -272,7 +272,12 @@ export class EditorSessionOwner {
     }
 
     private reportStoppedEvent(eventName: string): void {
-        if (this.reportedStops.has(eventName)) {
+        // A failed creation's teardown reports nothing, so its stop must not
+        // keep a later session's stop of the same event from the host.
+        if (
+            this.reportStop === ignoreCleanupError ||
+            this.reportedStops.has(eventName)
+        ) {
             return;
         }
         this.reportedStops.add(eventName);

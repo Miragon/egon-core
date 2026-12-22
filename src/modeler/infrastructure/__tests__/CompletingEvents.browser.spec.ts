@@ -302,6 +302,32 @@ describe("an event the core relies on, which an extension module stops", () => {
         expect(reportsOf(reported, "diagram.destroy")).toHaveLength(1);
     });
 
+    it("diagram.destroy: a stop the teardown of a failed session creation swallows is still reported when the client is destroyed", async () => {
+        const module = { stopping: false, failNext: false };
+        function stopAndFail(eventBus: EventBus): void {
+            eventBus.on("diagram.destroy", ABOVE_EVERY_LISTENER, () =>
+                module.stopping ? { stopped: true } : undefined,
+            );
+            if (module.failNext) {
+                module.failNext = false;
+                throw new Error("the extension module failed");
+            }
+        }
+        stopAndFail.$inject = ["eventBus"];
+        const diagram = await mount([{ __init__: [stopAndFail] }]);
+        diagram.client.import(story("before"));
+        module.stopping = true;
+        module.failNext = true;
+        expect(() => diagram.client.import(story("after", "second"))).toThrow(
+            "the extension module failed",
+        );
+        expect(reportsOf(reported, "diagram.destroy")).toHaveLength(0);
+
+        diagram.client.destroy();
+
+        expect(reportsOf(reported, "diagram.destroy")).toHaveLength(1);
+    });
+
     it("diagram.clear: the import succeeds and shows only the new story, with one report", async () => {
         const diagram = await mount([stopper("diagram.clear")]);
         diagram.client.import(story("before"));

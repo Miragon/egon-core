@@ -1296,7 +1296,9 @@ because a value can stop the generic end event.
   `element.changed` as `shape.changed`.
 - A stop that was ignored is reported through `reportError`, once per
   event name and client, with the event's name; during a session's
-  teardown through the teardown's error reporter.
+  teardown through the teardown's error reporter. The teardown of a session
+  whose creation failed reports none, and a later stop of the same event
+  is still reported.
 - Every other event stays stoppable: the questions and intermediate events
   that diagram-js, the core or a host stop on purpose, such as every
   `canExecute`, `error`, `drag.init` to `drag.end`, `create.*`,
