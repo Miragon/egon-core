@@ -1589,12 +1589,17 @@ unwrap, that)`. An update of diagram-js that changes this fails
   by id ([ARC-13](#arc-13)); rule AG stays, because every marker change
   still runs every listener of `element.marker.update`; 2026-12-22 the
   canvas growth cases run in one browser spec per area (import, icon set,
-  replay, selection, story graph), so they run in parallel, and the story
-  graph's case times a real canvas up to 2,000 elements only, while a
-  unit-tier case times its drawing order over plain elements up to 8,000,
-  because a linear read of 4,000 to 32,000 diagram-js elements already grew
-  as size^1.31 in Chromium, from its caches alone, and failed beside other
-  test workers
+  replay, selection), so they run in parallel, and the story graph's case
+  moves to the unit tier, over plain elements in a stand-in registry,
+  because its read never makes the canvas run, and over a real canvas a
+  linear read of 4,000 to 32,000 diagram-js elements already grew as
+  size^1.31 in Chromium from its caches alone, failed beside other test
+  workers, and at 250 to 2,000 elements failed in CI while it no longer
+  caught a drawing order looked up per element
+- Enforced by: architecture rules Z and AG ([ARC-2](#arc-2)); the growth specs
+  `storyPassGrowth.spec.ts`, `storyGraphGrowth.spec.ts` and the
+  `*Growth.browser.spec.ts` of each canvas area, which use
+  `expectNearLinearGrowth` ([TST-6](testing.md#tst-6))
 - Enforced by: architecture rules Z and AG ([ARC-2](#arc-2)); the growth specs
   `storyPassGrowth.spec.ts`, `storyGraphGrowth.spec.ts` and the
   `*Growth.browser.spec.ts` of each canvas area, which use

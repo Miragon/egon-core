@@ -10,12 +10,14 @@ import { DiagramJsStoryGraph } from "../DiagramJsStoryGraph";
  * its container's drawing order with it, so a read grows near-linearly with
  * the elements (ADR ARC-11). Unit tier: the read never makes the canvas
  * run, so plain elements in a stand-in registry take the place of
- * diagram-js's (ADR TST-2). The elements a real canvas holds lie scattered
- * between its graphics, and a read of a few thousand of them already
- * outgrows Chromium's caches, which `storyGraphGrowth.browser.spec.ts`
- * therefore stays below; plain elements lie close together, and the node
- * clock counts processor time, so here a read can reach the sizes where a
- * drawing order looked up per element grows quadratically.
+ * diagram-js's (ADR TST-2). That is also what makes the case measurable.
+ * Timed over a real canvas in Chromium, a read already grew faster than
+ * linearly from a few thousand elements on, because the elements a canvas
+ * holds lie scattered between its graphics and outgrow the caches, at a
+ * size that differs from machine to machine. Plain elements lie close
+ * together, and node's clock counts processor time, so here a read reaches
+ * the sizes where a drawing order looked up per element grows
+ * quadratically.
  */
 
 interface PlainElement {
@@ -69,7 +71,7 @@ describe("a read of the story graph", () => {
             name: "the story graph of plain elements in one container",
             build: aFlatCanvas,
             pass: (storyGraph) => storyGraph.storyGraph(),
-            repeat: 160,
+            repeat: 320,
             from: 1_000,
             largestSize: 8_000,
             pure: true,
