@@ -141,13 +141,13 @@ export class IconDictionaryService {
             .resolvableIconNames(documentIconSet);
     }
 
-    addIconsToCss(icons: Dictionary<string>) {
-        icons.keysArray().forEach((key) => {
-            this.iconStyleSheet.addIconStyle(
-                this.getCSSClassOfIcon(key),
-                this.iconSanitizer.sanitize(icons.get(key)),
-            );
-        });
+    addIconsToCss(icons: Dictionary<string>): void {
+        this.iconStyleSheet.addIconStyles(
+            icons.all().map(({ key, value }) => ({
+                cssClassName: this.getCSSClassOfIcon(key),
+                artwork: this.iconSanitizer.sanitize(value),
+            })),
+        );
     }
 
     getFullDictionary(): Dictionary<string> {

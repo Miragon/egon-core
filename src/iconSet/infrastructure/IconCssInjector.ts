@@ -1,4 +1,7 @@
-import { IconStyleSheetPort } from "../domain/ports/IconStyleSheetPort";
+import type {
+    IconStyle,
+    IconStyleSheetPort,
+} from "../domain/ports/IconStyleSheetPort";
 
 /**
  * Declared here, not in the domain (it is a DOM type) nor on the service barrel
@@ -21,37 +24,24 @@ export class IconCssInjector implements IconStyleSheetPort {
 
     constructor(private readonly config?: IconStyleSheetConfig) {}
 
-    addIconStyle(cssClassName: string, svgMarkup: string): void {
+    addIconStyles(styles: readonly IconStyle[]): void {
         const styleElement = this.config?.styleElement;
         const scopeId = this.config?.scopeId;
         if (!styleElement || !scopeId) {
             return;
         }
 
-        // Without width/height the mask scales consistently.
-        const scalableSvg = svgMarkup.replace(/<svg[^>]+>/, (match: string) => {
-            return match.replace(/ (width|height)="[^"]*"/g, "");
-        });
-
-        const bytes = new TextEncoder().encode(scalableSvg);
-        let binary = "";
-        for (const byte of bytes) {
-            binary += String.fromCharCode(byte);
-        }
-        const base64Src = btoa(binary);
-
-        const iconStyle = `
-            [data-egon-icon-scope="${scopeId}"] .${cssClassName}::before {
-              mask-image: url('data:image/svg+xml;base64,${base64Src}');
+        let changed = false;
+        for (const { cssClassName, artwork } of styles) {
+            const iconStyle = iconRule(scopeId, cssClassName, artwork);
+            if (this.rulesByClass.get(cssClassName) !== iconStyle) {
+                this.rulesByClass.set(cssClassName, iconStyle);
+                changed = true;
             }
-        `;
-
-        if (this.rulesByClass.get(cssClassName) === iconStyle) {
-            return;
         }
-
-        this.rulesByClass.set(cssClassName, iconStyle);
-        this.publish(styleElement);
+        if (changed) {
+            this.publish(styleElement);
+        }
     }
 
     clearIconStyles(): void {
@@ -69,4 +59,28 @@ export class IconCssInjector implements IconStyleSheetPort {
             "\n",
         );
     }
+}
+
+function iconRule(
+    scopeId: string,
+    cssClassName: string,
+    artwork: string,
+): string {
+    // Without width/height the mask scales consistently.
+    const scalableSvg = artwork.replace(/<svg[^>]+>/, (match: string) => {
+        return match.replace(/ (width|height)="[^"]*"/g, "");
+    });
+
+    const bytes = new TextEncoder().encode(scalableSvg);
+    let binary = "";
+    for (const byte of bytes) {
+        binary += String.fromCharCode(byte);
+    }
+    const base64Src = btoa(binary);
+
+    return `
+            [data-egon-icon-scope="${scopeId}"] .${cssClassName}::before {
+              mask-image: url('data:image/svg+xml;base64,${base64Src}');
+            }
+        `;
 }

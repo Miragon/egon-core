@@ -8,7 +8,10 @@ import {
     ElementType,
     type ElementTypeWithIcon,
 } from "../../../story/domain/elementTypes";
-import { IconStyleSheetPort } from "../../domain/ports/IconStyleSheetPort";
+import type {
+    IconStyle,
+    IconStyleSheetPort,
+} from "../../domain/ports/IconStyleSheetPort";
 import { IconSetImportExportService } from "../IconSetImportExportService";
 import type { IconSet } from "../../../story/domain/iconSet";
 import { passThroughIconSanitizer } from "../../../__tests__/helpers/passThroughIconSanitizer";
@@ -23,15 +26,21 @@ import {
  * IconCssInjector.spec.ts.
  */
 class RecordingStyleSheetPort implements IconStyleSheetPort {
-    /** Every call since the last clear, in order, repeats included. */
+    /** Every style since the last clear, in order, repeats included. */
     readonly calls: Array<[string, string]> = [];
+    /** Every batch since the last clear, in order. */
+    readonly batches: IconStyle[][] = [];
 
-    addIconStyle(cssClassName: string, svgMarkup: string): void {
-        this.calls.push([cssClassName, svgMarkup]);
+    addIconStyles(styles: readonly IconStyle[]): void {
+        this.batches.push([...styles]);
+        styles.forEach(({ cssClassName, artwork }) =>
+            this.calls.push([cssClassName, artwork]),
+        );
     }
 
     clearIconStyles(): void {
         this.calls.length = 0;
+        this.batches.length = 0;
     }
 }
 
@@ -784,6 +793,37 @@ describe("IconDictionaryService host registrations and story documents (ADR ICO-
         expect(
             next.importDocumentIconSet(undefined).actors.keysArray(),
         ).toEqual(["Person"]);
+    });
+
+    it("restoring host registrations adds every icon's style in one batch", () => {
+        const previous = aService();
+        previous.updateIconRegistries(
+            iconSet(
+                { Person: "<person/>", Clerk: "<clerk/>" },
+                { Document: "<document/>" },
+            ),
+        );
+        const port = new RecordingStyleSheetPort();
+        const next = aService(port);
+
+        next.restoreHostRegistrations(previous.hostRegistrations());
+
+        expect(port.batches).toEqual([
+            [
+                {
+                    cssClassName: `${ICON_CSS_CLASS_PREFIX}person`,
+                    artwork: "<person/>",
+                },
+                {
+                    cssClassName: `${ICON_CSS_CLASS_PREFIX}clerk`,
+                    artwork: "<clerk/>",
+                },
+                {
+                    cssClassName: `${ICON_CSS_CLASS_PREFIX}document`,
+                    artwork: "<document/>",
+                },
+            ],
+        ]);
     });
 
     it("publishes only the host's registrations when it restores them over a story document's artwork", () => {

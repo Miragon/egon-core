@@ -36,7 +36,6 @@ import { mergeStoryDocuments } from "../storyDocumentMerge";
  */
 const PENDING: readonly string[] = [
     "the sequence repair of an import",
-    "a dictionary built from a record and read by key",
     "the merge of two large story documents",
     "the merge of the order of icons",
     "placing a chain of nested groups",
@@ -62,6 +61,12 @@ const CASES: readonly GrowthCase<never>[] = [
             const dictionary = Dictionary.fromRecord(record);
             for (const key of Object.keys(record)) dictionary.get(key);
         },
+        // Timed once, the pass reaches 10 ms only at a quarter million icons,
+        // where the hash tables of the record and the dictionary have left
+        // the CPU caches and their misses, not the pass, decide the ratio.
+        from: 250,
+        repeat: 1_000,
+        pure: true,
     }),
     growthCase({
         name: "the merge of two large story documents",

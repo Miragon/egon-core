@@ -12,7 +12,7 @@ import { passThroughIconSanitizer } from "../../../__tests__/helpers/passThrough
 
 // This proves metadata survival, not CSS injection.
 const noopStyleSheet: IconStyleSheetPort = {
-    addIconStyle() {},
+    addIconStyles() {},
     clearIconStyles() {},
 };
 

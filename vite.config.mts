@@ -159,7 +159,7 @@ export default defineConfig({
                 "src/*/infrastructure/**": {
                     statements: 97,
                     branches: 91,
-                    functions: 98,
+                    functions: 99,
                     lines: 97,
                 },
                 // Rewrites this file, so it is opt-in and never set in CI.

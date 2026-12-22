@@ -11,7 +11,7 @@ function iconServiceWith(names: string[]): IconDictionaryService {
     names.forEach((name) => dictionary.set(name, `<svg id="${name}"/>`));
 
     const service = new IconDictionaryService(
-        { addIconStyle() {}, clearIconStyles() {} },
+        { addIconStyles() {}, clearIconStyles() {} },
         passThroughIconSanitizer,
     );
     service.updateIconRegistries({

@@ -100,6 +100,52 @@ describe("Dictionary", () => {
         expect(dictionary.keysArray()).toEqual(["a", "b", "c"]);
     });
 
+    it("all() returns a copy that a later set does not change", () => {
+        const dictionary = new Dictionary<string>();
+        dictionary.set("a", "1");
+
+        const entries = dictionary.all();
+        dictionary.set("b", "2");
+
+        expect(entries.map(({ key }) => key)).toEqual(["a"]);
+    });
+
+    it("keysArray() returns a copy", () => {
+        const dictionary = new Dictionary<string>();
+        dictionary.set("a", "1");
+
+        const keys = dictionary.keysArray();
+        keys.push("b");
+        dictionary.set("c", "3");
+
+        expect(keys).toEqual(["a", "b"]);
+        expect(dictionary.keysArray()).toEqual(["a", "c"]);
+    });
+
+    it("keeps the place of the first write through replace(), delete(), putEntry() and appendDict()", () => {
+        const dictionary = new Dictionary<string>();
+        dictionary.set("a", "1");
+        dictionary.set("b", "2");
+        dictionary.set("c", "3");
+        const incoming = new Dictionary<string>();
+        incoming.set("d", "4");
+        incoming.set("a", "x");
+
+        dictionary.replace("a", "one");
+        dictionary.delete("b");
+        dictionary.putEntry(new Entry("two", "b"));
+        dictionary.set("c", "three");
+        dictionary.appendDict(incoming);
+
+        expect(dictionary.all().map(({ key, value }) => [key, value])).toEqual([
+            ["a", "one"],
+            ["c", "3"],
+            ["b", "two"],
+            ["d", "4"],
+        ]);
+        expect(dictionary.length).toBe(4);
+    });
+
     it("removes a single key via delete()", () => {
         const dictionary = new Dictionary<string>();
         dictionary.set("a", "1");

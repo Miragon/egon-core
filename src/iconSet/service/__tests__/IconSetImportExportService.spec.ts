@@ -12,7 +12,7 @@ import type { UsedIconList } from "../../../story/domain/UsedIconList";
 
 // This suite exercises import/export, not CSS injection.
 const noopStyleSheet: IconStyleSheetPort = {
-    addIconStyle() {},
+    addIconStyles() {},
     clearIconStyles() {},
 };
 
