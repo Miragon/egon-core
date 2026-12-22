@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { derivedIdentifier } from "../derivedIdentifier";
+import {
+    derivedIdentifier,
+    jsonPointer,
+    nameBesideJsonPointers,
+} from "../derivedIdentifier";
 
 /**
  * Worked examples of ADR ARC-12: a letter or digit stands for itself, every
@@ -69,4 +73,67 @@ describe("derivedIdentifier", () => {
             derivedIdentifier("p", ["a", "b-c"]),
         );
     });
+});
+
+/** Worked examples of RFC 6901 and of ADR ARC-12's names beside pointers. */
+describe("jsonPointer", () => {
+    it("puts a slash before each segment", () => {
+        expect(jsonPointer(["domainStory", "scope", "granularity"])).toBe(
+            "/domainStory/scope/granularity",
+        );
+    });
+
+    it("is empty for the whole document", () => {
+        expect(jsonPointer([])).toBe("");
+    });
+
+    it("spells an empty segment as nothing after its slash", () => {
+        expect(jsonPointer(["", "a", ""])).toBe("//a/");
+    });
+
+    it("keeps a dot, a space and every other character as it is", () => {
+        expect(jsonPointer(["a.b c", "Ä😀:"])).toBe("/a.b c/Ä😀:");
+    });
+
+    it("spells a tilde as ~0 and a slash as ~1, wherever they stand", () => {
+        expect(jsonPointer(["~a/b~", "/~1"])).toBe("/~0a~1b~0/~1~01");
+    });
+
+    it.each([
+        [["a.b"], ["a", "b"]],
+        [["a/b"], ["a", "b"]],
+        [["a~1b"], ["a/b"]],
+        [["a~0b"], ["a~b"]],
+        [[""], []],
+    ])("keeps %j and %j apart", (left, right) => {
+        expect(jsonPointer(left)).not.toBe(jsonPointer(right));
+    });
+});
+
+describe("nameBesideJsonPointers", () => {
+    it.each([
+        ["shape_customer", "shape_customer"],
+        ["a/b", "a/b"],
+        ["a~b", "a~b"],
+        [".", "."],
+        ["/", "~/"],
+        ["/domainStory/title", "~/domainStory/title"],
+        ["~", "~~"],
+        ["~/a", "~~/a"],
+        ["", "~"],
+    ])("spells %j as %j", (name, spelled) => {
+        expect(nameBesideJsonPointers(name)).toBe(spelled);
+    });
+
+    it.each([
+        ["/a", ["a"]],
+        ["", []],
+    ] as const)(
+        "keeps the name %j apart from the pointer to %j",
+        (name, segments) => {
+            expect(nameBesideJsonPointers(name)).not.toBe(
+                jsonPointer(segments),
+            );
+        },
+    );
 });

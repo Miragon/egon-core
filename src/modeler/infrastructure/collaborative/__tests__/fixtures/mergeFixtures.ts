@@ -28,6 +28,8 @@ import removedGroupExternal from "./merge/removed-group-and-new-member.external.
 import removedGroupDraft from "./merge/removed-group-and-new-member.draft.egn?raw";
 import twoTitlesExternal from "./merge/two-titles.external.egn?raw";
 import twoTitlesDraft from "./merge/two-titles.draft.egn?raw";
+import titleKeyExternal from "./merge/two-titles-and-a-key-that-spells-the-title.external.egn?raw";
+import titleKeyDraft from "./merge/two-titles-and-a-key-that-spells-the-title.draft.egn?raw";
 import removedIconExternal from "./merge/removed-icon-and-new-actor-with-it.external.egn?raw";
 import removedIconDraft from "./merge/removed-icon-and-new-actor-with-it.draft.egn?raw";
 import newArtworkExternal from "./merge/new-artwork-and-removed-icon.external.egn?raw";
@@ -79,7 +81,10 @@ export const DISJOINT_MERGES: readonly DisjointMergeFixture[] = [
 ];
 
 export interface ExpectedConflict extends ConflictingMergeFixture {
-    /** What the merge names, in code-point order. */
+    /**
+     * What the merge names, in code-point order: an element by its id, any
+     * other value by the JSON Pointer to its field.
+     */
     readonly conflictingIds: readonly string[];
     /**
      * The text both sides started from, when {@link MERGE_BASE} cannot hold
@@ -118,38 +123,44 @@ export const CONFLICTING_MERGES: readonly ExpectedConflict[] = [
         name: "two different titles",
         external: twoTitlesExternal,
         draft: twoTitlesDraft,
-        conflictingIds: ["domainStory.title"],
+        conflictingIds: ["/domainStory/title"],
+    },
+    {
+        name: "two different titles and two values of an unknown envelope field whose key spells the title's path",
+        external: titleKeyExternal,
+        draft: titleKeyDraft,
+        conflictingIds: ["/domainStory.title", "/domainStory/title"],
     },
     {
         name: "an icon removed outside, an actor drawn with it in the draft",
         external: removedIconExternal,
         draft: removedIconDraft,
-        conflictingIds: ["iconSet.actors.System", "shape_till"],
+        conflictingIds: ["/iconSet/actors/System", "shape_till"],
     },
     {
         name: "new artwork for an icon outside, the icon removed in the draft",
         external: newArtworkExternal,
         draft: newArtworkDraft,
-        conflictingIds: ["iconSet.actors.System"],
+        conflictingIds: ["/iconSet/actors/System"],
     },
     {
         name: "the scope removed outside, a new domain purity in the draft",
         external: removedScopeExternal,
         draft: removedScopeDraft,
-        conflictingIds: ["domainStory.scope"],
+        conflictingIds: ["/domainStory/scope"],
     },
     {
         name: "two different values of one unknown envelope field",
         external: twoOriginsExternal,
         draft: twoOriginsDraft,
-        conflictingIds: ["origin"],
+        conflictingIds: ["/origin"],
     },
     {
         name: "two different orders of three actor icons",
         base: twoPaletteOrdersBase,
         external: twoPaletteOrdersExternal,
         draft: twoPaletteOrdersDraft,
-        conflictingIds: ["iconSet.actors"],
+        conflictingIds: ["/iconSet/actors"],
     },
     {
         name: "two groups that each side put into the other",

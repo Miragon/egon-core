@@ -1577,21 +1577,33 @@ const CASE_FOLDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Rule AD. Between two substitutions of a template, a separator: no letter,
+ * digit or whitespace, so it joins two texts rather than writing prose.
+ */
+const SEPARATOR_SPAN = /^[^\p{L}\p{N}\s]+$/u;
+
+/**
  * Rule AD. Every fold of text in production code: a change of case, a
- * replacement of what a pattern or a literal matches with a fixed string, or
- * a split joined again, such as whitespace to hyphens. Each one makes several
- * texts into one, so none may derive an identifier.
+ * replacement of what a pattern or a literal matches with a fixed string, a
+ * split joined again, such as whitespace to hyphens, or texts joined by a
+ * separator, in a template or by `join`, which a text may hold itself. Each
+ * one makes several texts into one, so none may derive an identifier.
  */
 function textFolds(source: string): string[] {
     return callSites(source, (node) => {
+        if (ts.isTemplateExpression(node)) {
+            const joinsBySeparator = node.templateSpans
+                .slice(0, -1)
+                .some((span) => SEPARATOR_SPAN.test(span.literal.text));
+            return joinsBySeparator ? "separator-join" : undefined;
+        }
         const call = calledMethod(node);
         if (call === undefined || !ts.isCallExpression(node)) return undefined;
         if (CASE_FOLDS.has(call.method)) return call.method;
-        if (
-            call.method === "join" &&
-            calledMethod(call.receiver)?.method === "split"
-        ) {
-            return "split-join";
+        if (call.method === "join") {
+            return calledMethod(call.receiver)?.method === "split"
+                ? "split-join"
+                : "join";
         }
         const [pattern, replacement] = node.arguments;
         return ["replace", "replaceAll"].includes(call.method) &&
@@ -1618,28 +1630,56 @@ const FOLDS_THAT_DERIVE_NO_IDENTIFIER: Readonly<
         why: "URL schemes, element, attribute and property names and MIME types compare without case, and markup is stripped of whitespace and a DOCTYPE before it is checked",
     },
     "src/iconSet/infrastructure/IconCssInjector.ts": {
+        sites: 2,
+        why: "an icon's SVG loses its width and height, so the mask scales, and the stylesheet joins its rules, one per line",
+    },
+    "src/modeler/infrastructure/collaborative/mergeDomainStoryText.ts": {
         sites: 1,
-        why: "an icon's SVG loses its width and height, so the mask scales",
+        why: "the conflict's message lists the conflict names for a person; the host keys on `conflictingIds`",
     },
     "src/modeler/infrastructure/export/StaticSvgExporter.ts": {
-        sites: 9,
-        why: "a character XML forbids becomes U+FFFD in the visual export, and the embedded story document and the markup write the characters a reader could misread as escapes that read back as the same text",
+        sites: 10,
+        why: "a character XML forbids becomes U+FFFD in the visual export, the embedded story document and the markup write the characters a reader could misread as escapes that read back as the same text, and the viewBox joins four numbers",
     },
     "src/modeler/infrastructure/labeling/utils.ts": {
         sites: 2,
         why: "the label suggestions match the typed text without case",
     },
+    "src/modeler/infrastructure/renderer/DomainStoryRenderer.ts": {
+        sites: 1,
+        why: "an SVG path joins numbers by its own syntax",
+    },
     "src/shared/domain/colorConverter.ts": {
-        sites: 3,
-        why: "CSS function names and hex digits carry no case, so two spellings of one color compare equal",
+        sites: 5,
+        why: "CSS function names and hex digits carry no case, so two spellings of one color compare equal, and a color is written in CSS syntax from its numbers",
+    },
+    "src/shared/domain/derivedIdentifier.ts": {
+        sites: 1,
+        why: "the module that spells derived identifiers: no spelled part holds the hyphen that joins them",
     },
     "src/story/domain/color.ts": {
         sites: 1,
         why: "the literals of the default color compare without case",
     },
+    "src/story/domain/egnParser.ts": {
+        sites: 3,
+        why: "an import error names the rejected field by a path for a person to read",
+    },
+    "src/story/domain/elementId.ts": {
+        sites: 1,
+        why: "a new element id joins a prefix of letters and a suffix of letters and digits with the one underscore it holds (ADR DOC-6)",
+    },
     "src/story/domain/importRepair.ts": {
         sites: 1,
         why: "an older story document's spaced icon reference finds the hyphenated icon only when its exact name is missing (ADR ICO-1)",
+    },
+    "src/story/domain/jsonValue.ts": {
+        sites: 2,
+        why: "the error for a value nested too deep names it by a path for a person to read",
+    },
+    "src/story/domain/storyDocumentText.ts": {
+        sites: 1,
+        why: "the canonical writer concatenates the text it wrote",
     },
 };
 
@@ -3965,6 +4005,15 @@ describe("architecture", () => {
             ['name.replace(".", "_")', "replace"],
             ['name.split(" ").join("-")', "split-join"],
             ["name.split(/\\s+/).join(SEPARATOR)", "split-join"],
+            ["`${path}.${name}`", "separator-join"],
+            ["`iconSet.${key}.${iconName}`", "separator-join"],
+            ["`replace-with-${category}-${name}`", "separator-join"],
+            ["`${path}[${index}]`", "separator-join"],
+            ['path.join(".")', "join"],
+            ['[prefix, name].join("-")', "join"],
+            ["parts.join(`/`)", "join"],
+            ["parts.join()", "join"],
+            ["parts.join(SEPARATOR)", "join"],
         ])("finds the fold %j", (code, what) => {
             expect(textFolds(code)).toEqual([`1 → ${what}`]);
         });
@@ -3972,7 +4021,12 @@ describe("architecture", () => {
         it.each([
             "name.replace(/<svg[^>]+>/, (match) => match)",
             "name.split(/\\r?\\n/).length",
-            '[prefix, name].join("-")',
+            "`${path}: expected ${what}`",
+            "`${count} of ${total}`",
+            "`${type}${iconName}`",
+            "`#${red}${green}`",
+            "`egon-icon-${name}`",
+            "type Key = `${E}.${string}`;",
             "name.replace(PATTERN, escape)",
             "name.toString()",
             "toLowerCase(name)",

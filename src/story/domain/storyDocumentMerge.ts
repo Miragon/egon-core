@@ -9,13 +9,18 @@ import {
 } from "./elementReferences";
 import { iconNameOf } from "./elementTypes";
 import { GROUP_NESTING_LIMIT, groupLevelsOf } from "./groupDepth";
-import { sameJsonValue } from "./jsonValue";
+import { defineField, sameJsonValue } from "./jsonValue";
+import {
+    elementConflictName,
+    fieldConflictName,
+    type MergeConflictName,
+} from "./mergeConflictName";
 import { mergePaletteOrder } from "./paletteOrder";
 
 /**
  * The three-way merge of story documents: either the merged document, or
- * what could not be merged, as element ids and field paths in code-point
- * order (ADR DOC-7).
+ * what could not be merged, each conflict once under its own name, in
+ * code-point order (ADR DOC-7).
  */
 export type StoryDocumentMerge =
     | {
@@ -24,7 +29,7 @@ export type StoryDocumentMerge =
       }
     | {
           readonly merged?: undefined;
-          readonly conflictingIds: readonly string[];
+          readonly conflictingIds: readonly MergeConflictName[];
       };
 
 type FieldRecord = Readonly<Record<string, unknown>>;
@@ -38,14 +43,17 @@ interface Sides<T> {
 }
 
 interface MergeContext {
-    readonly conflicts: Set<string>;
+    readonly conflicts: Set<MergeConflictName>;
     /** Each side's record of an element that could not be merged. */
     readonly conflictingRecords: ElementRecord[];
 }
 
+/** The keys from the story document down to a field. */
+type FieldPath = readonly string[];
+
 type FieldMerger = (
     sides: Sides<unknown>,
-    path: string,
+    path: FieldPath,
     context: MergeContext,
 ) => unknown;
 
@@ -77,7 +85,7 @@ export function mergeStoryDocuments(
         conflicts: new Set(),
         conflictingRecords: [],
     };
-    const merged = mergeLevel(sides, "", context, ENVELOPE_LEVEL);
+    const merged = mergeLevel(sides, [], context, ENVELOPE_LEVEL);
     const mergedStory = merged as unknown as DomainStoryDocument;
     const elements = mergedStory.domainStory.businessObjects as ElementRecord[];
 
@@ -131,13 +139,13 @@ function levelMerger(
  */
 function mergeLevel(
     sides: Sides<FieldRecord>,
-    path: string,
+    path: FieldPath,
     context: MergeContext,
     structuredFields: Readonly<Record<string, FieldMerger>>,
 ): Record<string, unknown> {
     const merged: Record<string, unknown> = {};
     for (const name of namesOf(sides)) {
-        const fieldPath = path === "" ? name : `${path}.${name}`;
+        const fieldPath = [...path, name];
         const fieldSides = mapSides(sides, (record) => ownField(record, name));
         const mergeField = hasOwnField(structuredFields, name)
             ? structuredFields[name]!
@@ -150,11 +158,11 @@ function mergeLevel(
 
 function mergeSingleValue(
     sides: Sides<unknown>,
-    path: string,
+    path: FieldPath,
     context: MergeContext,
 ): unknown {
     const merged = mergeValue(sides);
-    if (merged.conflict) context.conflicts.add(path);
+    if (merged.conflict) context.conflicts.add(fieldConflictName(path));
     return merged.value;
 }
 
@@ -184,7 +192,7 @@ function mergeValue<T>(sides: Sides<T | undefined>): {
  */
 function mergeElements(
     sides: Sides<unknown>,
-    _path: string,
+    _path: FieldPath,
     context: MergeContext,
 ): ElementRecord[] {
     const elementsById = mapSides(sides, (elements) =>
@@ -200,7 +208,7 @@ function mergeElements(
         const records = mapSides(elementsById, (byId) => byId.get(id));
         const element = mergeValue(records);
         if (element.conflict) {
-            context.conflicts.add(id);
+            context.conflicts.add(elementConflictName(id));
             context.conflictingRecords.push(
                 ...[records.external, records.draft].filter(isDefined),
             );
@@ -219,7 +227,7 @@ function mergeElements(
  */
 function mergeScope(
     sides: Sides<unknown>,
-    path: string,
+    path: FieldPath,
     context: MergeContext,
 ): Record<string, unknown> | null | undefined {
     const fields = mergeLevel(
@@ -229,12 +237,10 @@ function mergeScope(
         {},
     );
     const form = mergeValue(mapSides(sides, formOfScope));
-    if (form.conflict) {
-        context.conflicts.add(path);
-        return undefined;
-    }
     if (form.value === "fields") return fields;
-    if (Object.keys(fields).length > 0) context.conflicts.add(path);
+    if (form.conflict || Object.keys(fields).length > 0) {
+        context.conflicts.add(fieldConflictName(path));
+    }
     return form.value === "null" ? null : undefined;
 }
 
@@ -251,7 +257,7 @@ function formOfScope(scope: unknown): "fields" | "null" | "absent" {
  */
 function mergePalette(
     sides: Sides<unknown>,
-    path: string,
+    path: FieldPath,
     context: MergeContext,
 ): Record<string, unknown> | undefined {
     const palettes = mapSides(sides, asFieldRecord);
@@ -261,7 +267,7 @@ function mergePalette(
         new Set(Object.keys(icons)),
     );
     if (!order) {
-        context.conflicts.add(path);
+        context.conflicts.add(fieldConflictName(path));
         return undefined;
     }
     const merged: Record<string, unknown> = {};
@@ -308,8 +314,9 @@ function checkReferences(
         if (changes.some((referencedIds) => referencedIds.length === 0)) {
             continue;
         }
-        context.conflicts.add(element.id);
-        changes.flat().forEach((id) => context.conflicts.add(id));
+        [element.id, ...changes.flat()].forEach((id) =>
+            context.conflicts.add(elementConflictName(id)),
+        );
     }
 }
 
@@ -323,12 +330,12 @@ function checkReferences(
 function checkGroupNesting(
     elements: readonly ElementRecord[],
     references: ElementReferences,
-    conflicts: Set<string>,
+    conflicts: Set<MergeConflictName>,
 ): void {
     const levels = groupLevelsOf(elements, (id) => references.groupOf(id));
     for (const element of elements) {
         if (levels.depthOf(element.id) > GROUP_NESTING_LIMIT) {
-            conflicts.add(element.id);
+            conflicts.add(elementConflictName(element.id));
         }
     }
 }
@@ -374,8 +381,10 @@ function checkUsedIcons(
             sameJsonValue(byId.get(element.id), element),
         );
         if (documentsWithoutIcon.length > 0 && !drawnWithoutArtwork) {
-            context.conflicts.add(`iconSet.${key}.${iconName}`);
-            context.conflicts.add(element.id);
+            context.conflicts.add(
+                fieldConflictName(["iconSet", key, iconName]),
+            );
+            context.conflicts.add(elementConflictName(element.id));
         }
     }
 }
@@ -386,7 +395,7 @@ function checkUsedIcons(
  */
 function checkNameOfIconSetWithoutIcons(
     mergedIconSet: FieldRecord,
-    conflicts: Set<string>,
+    conflicts: Set<MergeConflictName>,
 ): void {
     const palettes = ICON_SET_KEYS.map((key) => mergedIconSet[key]);
     if (palettes.some((palette) => palette === undefined)) return;
@@ -394,7 +403,7 @@ function checkNameOfIconSetWithoutIcons(
         (palette) => Object.keys(asFieldRecord(palette)).length === 0,
     );
     if (withoutIcons && mergedIconSet["name"] !== "") {
-        conflicts.add("iconSet.name");
+        conflicts.add(fieldConflictName(["iconSet", "name"]));
     }
 }
 
@@ -447,20 +456,6 @@ function ownField(record: FieldRecord, name: string): unknown {
 /** Not `in`: a field named like an `Object.prototype` member is no field. */
 function hasOwnField(record: object, name: string): boolean {
     return Object.prototype.hasOwnProperty.call(record, name);
-}
-
-/** Assignment would turn a `__proto__` field into a prototype change. */
-function defineField(
-    target: Record<string, unknown>,
-    name: string,
-    value: unknown,
-): void {
-    Object.defineProperty(target, name, {
-        value,
-        enumerable: true,
-        writable: true,
-        configurable: true,
-    });
 }
 
 /** The levels a story document always has (ADR DOC-1). */

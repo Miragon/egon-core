@@ -610,7 +610,7 @@ describe("story document text", () => {
         );
 
         it("finds the canonical texts of the conformance kit and of the text merge", () => {
-            expect(canonicalTextFiles()).toHaveLength(39);
+            expect(canonicalTextFiles()).toHaveLength(41);
         });
 
         it.each(canonicalTextFiles())(
