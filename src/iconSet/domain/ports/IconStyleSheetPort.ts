@@ -1,3 +1,5 @@
+import type { IconCssClass } from "../iconCssClass";
+
 /**
  * The icon service decides which CSS class an icon maps to, not how it becomes
  * a live rule. Implemented in infrastructure and injected as
@@ -20,7 +22,6 @@ export interface IconStyleSheetPort {
 }
 
 export interface IconStyle {
-    /** Already computed: the prefix plus the sanitized icon name. */
-    readonly cssClassName: string;
+    readonly cssClassName: IconCssClass;
     readonly artwork: string;
 }

@@ -14,6 +14,7 @@ import { ElementType } from "../../../story/domain/elementTypes";
 import type { IconOffer } from "../../../story/domain/iconOffers";
 import EventBus from "diagram-js/lib/core/EventBus";
 import { onEditorEvent } from "../events/editorEvents";
+import { iconCssClass } from "../../../iconSet/domain/iconCssClass";
 
 export class DomainStoryPaletteProvider implements PaletteProvider {
     static $inject: string[] = [
@@ -119,7 +120,7 @@ export class DomainStoryPaletteProvider implements PaletteProvider {
         return this.createAction(
             offer.type,
             group,
-            this.iconDictionaryService.getCSSClassOfIcon(offer.iconName),
+            iconCssClass(offer.iconName),
             offer.iconName,
             {},
         );

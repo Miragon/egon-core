@@ -39,6 +39,7 @@ import { DEFAULT_COLOR } from "../../../story/domain/color";
 import type { IconSanitizerPort } from "../../../iconSet/domain/ports/IconSanitizerPort";
 import { ColorPickerPreviewState } from "../color-picker/ColorPickerPreviewState";
 import { listen } from "../../../shared/infrastructure/eventBusListeners";
+import { markerId, type MarkerId } from "../../domain/identifiers/markerId";
 
 /**
  * Draws Domain Storytelling elements and never writes to the model (ADR ARC-4).
@@ -59,7 +60,7 @@ export class DomainStoryRenderer extends BaseRenderer {
     // Per-instance so SVG marker ids never collide between two renderers on one page.
     private rendererId = new Ids().next();
 
-    private markers: Record<string, SVGMarkerElement> = {};
+    private markers = new Map<MarkerId, SVGMarkerElement>();
 
     constructor(
         eventBus: EventBus,
@@ -492,28 +493,21 @@ export class DomainStoryRenderer extends BaseRenderer {
         return offset - 70;
     }
 
-    /**
-     * Folds non-identifier characters to `_`: diagram-js' `PreviewSupport` runs
-     * `querySelector("marker#" + id)`, and the `#` of a colour would throw and
-     * kill every activity drag.
-     */
-    private markerId(type: string, fill: string, stroke: string) {
-        return [type, fill, stroke, this.rendererId]
-            .join("-")
-            .replace(/[^\w-]/g, "_");
+    private markerIdOf(type: string, fill: string, stroke: string): MarkerId {
+        return markerId({ type, fill, stroke, rendererId: this.rendererId });
     }
 
     private marker(type: string, fill: string, stroke: string) {
-        const id = this.markerId(type, fill, stroke);
+        const id = this.markerIdOf(type, fill, stroke);
 
-        if (!this.markers[id]) {
+        if (!this.markers.has(id)) {
             this.createMarker(type, fill, stroke);
         }
         return "url(#" + id + ")";
     }
 
     private createMarker(type: string, fill: string, stroke: string) {
-        const id = this.markerId(type, fill, stroke);
+        const id = this.markerIdOf(type, fill, stroke);
 
         if (type === "activity") {
             const activityArrow = svgCreate("path");
@@ -531,7 +525,7 @@ export class DomainStoryRenderer extends BaseRenderer {
         }
     }
 
-    private addMarker(id: string, options: any) {
+    private addMarker(id: MarkerId, options: any) {
         const attrs = assign(
             {
                 fill: "black",
@@ -571,7 +565,7 @@ export class DomainStoryRenderer extends BaseRenderer {
             svgAppend(this.canvas._svg, defs);
         }
         svgAppend(defs, marker);
-        this.markers[id] = marker;
+        this.markers.set(id, marker);
     }
 
     private drawActivityNumber(

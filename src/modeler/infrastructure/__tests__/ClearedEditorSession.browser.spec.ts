@@ -136,7 +136,7 @@ describe("an editor session cleared for the next story document (browser)", () =
         );
         return Array.from(
             styleElement?.textContent?.matchAll(
-                /\.(icon-domain-story-[\w-]+)::before/g,
+                /\.(egon-icon-[\w-]+)::before/g,
             ) ?? [],
             (match) => match[1],
         ).sort();
@@ -258,10 +258,10 @@ describe("an editor session cleared for the next story document (browser)", () =
                 iconsOf(booted).getFullDictionary().keysArray().sort(),
             ).toEqual(["Document", "Folder", "Group", "Person"]);
             expect(iconClassesInStyleSheet(booted)).toEqual([
-                "icon-domain-story-document",
-                "icon-domain-story-folder",
-                "icon-domain-story-group",
-                "icon-domain-story-person",
+                "egon-icon-Document",
+                "egon-icon-Folder",
+                "egon-icon-Group",
+                "egon-icon-Person",
             ]);
         });
 
@@ -280,11 +280,11 @@ describe("an editor session cleared for the next story document (browser)", () =
             );
 
             expect(iconClassesInStyleSheet(booted)).toEqual([
-                "icon-domain-story-clerk",
-                "icon-domain-story-document",
-                "icon-domain-story-folder",
-                "icon-domain-story-group",
-                "icon-domain-story-person",
+                "egon-icon-Clerk",
+                "egon-icon-Document",
+                "egon-icon-Folder",
+                "egon-icon-Group",
+                "egon-icon-Person",
             ]);
         });
     });

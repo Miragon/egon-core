@@ -1561,6 +1561,130 @@ function diagramLifecycleCalls(source: string): string[] {
     });
 }
 
+/** Rule AD (ADR ARC-12). The one module that makes a derived identifier. */
+const DERIVED_IDENTIFIER_MODULE = "src/shared/domain/derivedIdentifier.ts";
+
+/** Rule AD. The one module that names the prefix of the icon classes. */
+const ICON_CSS_CLASS_MODULE = "src/iconSet/domain/iconCssClass.ts";
+
+const ICON_CSS_CLASS_PREFIX_PATTERN = /(?<![\w-])egon-icon\b/g;
+
+const CASE_FOLDS: ReadonlySet<string> = new Set([
+    "toLowerCase",
+    "toUpperCase",
+    "toLocaleLowerCase",
+    "toLocaleUpperCase",
+]);
+
+/**
+ * Rule AD. Every fold of text in production code: a change of case, a
+ * replacement of what a pattern or a literal matches with a fixed string, or
+ * a split joined again, such as whitespace to hyphens. Each one makes several
+ * texts into one, so none may derive an identifier.
+ */
+function textFolds(source: string): string[] {
+    return callSites(source, (node) => {
+        const call = calledMethod(node);
+        if (call === undefined || !ts.isCallExpression(node)) return undefined;
+        if (CASE_FOLDS.has(call.method)) return call.method;
+        if (
+            call.method === "join" &&
+            calledMethod(call.receiver)?.method === "split"
+        ) {
+            return "split-join";
+        }
+        const [pattern, replacement] = node.arguments;
+        return ["replace", "replaceAll"].includes(call.method) &&
+            pattern !== undefined &&
+            replacement !== undefined &&
+            (ts.isStringLiteralLike(replacement) ||
+                ts.isTemplateExpression(replacement))
+            ? call.method
+            : undefined;
+    });
+}
+
+/**
+ * Rule AD. The folds that derive no identifier, per file, with their count:
+ * each compares or cleans text whose case or characters do not matter there.
+ * A new fold is either such a one, added here with its reason, or an
+ * identifier, which `derivedIdentifier` spells instead.
+ */
+const FOLDS_THAT_DERIVE_NO_IDENTIFIER: Readonly<
+    Record<string, { readonly sites: number; readonly why: string }>
+> = {
+    "src/iconSet/infrastructure/DomPurifyIconSanitizer.ts": {
+        sites: 8,
+        why: "URL schemes, element, attribute and property names and MIME types compare without case, and markup is stripped of whitespace and a DOCTYPE before it is checked",
+    },
+    "src/iconSet/infrastructure/IconCssInjector.ts": {
+        sites: 1,
+        why: "an icon's SVG loses its width and height, so the mask scales",
+    },
+    "src/modeler/infrastructure/export/StaticSvgExporter.ts": {
+        sites: 9,
+        why: "a character XML forbids becomes U+FFFD in the visual export, and the embedded story document and the markup write the characters a reader could misread as escapes that read back as the same text",
+    },
+    "src/modeler/infrastructure/labeling/utils.ts": {
+        sites: 2,
+        why: "the label suggestions match the typed text without case",
+    },
+    "src/shared/domain/colorConverter.ts": {
+        sites: 3,
+        why: "CSS function names and hex digits carry no case, so two spellings of one color compare equal",
+    },
+    "src/story/domain/color.ts": {
+        sites: 1,
+        why: "the literals of the default color compare without case",
+    },
+    "src/story/domain/importRepair.ts": {
+        sites: 1,
+        why: "an older story document's spaced icon reference finds the hyphenated icon only when its exact name is missing (ADR ICO-1)",
+    },
+};
+
+/**
+ * Rule AD. Every assertion to a derived identifier type, `as` or `<…>`: it
+ * would make a string pass for one that `derivedIdentifier` never spelled.
+ */
+function derivedIdentifierAssertions(
+    program: ts.Program,
+    root: string,
+    isScanned: (repoRelativePath: string) => boolean,
+): string[] {
+    const checker = program.getTypeChecker();
+    const isDerivedIdentifier = (type: ts.Type): boolean =>
+        type.isUnion()
+            ? type.types.some(isDerivedIdentifier)
+            : checker
+                  .getPropertiesOfType(type)
+                  .some((property) =>
+                      property.escapedName
+                          .toString()
+                          .startsWith("__@derivedFrom"),
+                  );
+    const sites: string[] = [];
+    for (const sourceFile of program.getSourceFiles()) {
+        const file = relative(root, sourceFile.fileName).split("\\").join("/");
+        if (!isScanned(file) || file === DERIVED_IDENTIFIER_MODULE) continue;
+        const visit = (node: ts.Node): void => {
+            if (
+                (ts.isAsExpression(node) ||
+                    ts.isTypeAssertionExpression(node)) &&
+                isDerivedIdentifier(checker.getTypeFromTypeNode(node.type))
+            ) {
+                const { line } = sourceFile.getLineAndCharacterOfPosition(
+                    node.getStart(),
+                );
+                sites.push(`${file}:${line + 1} → ${node.type.getText()}`);
+            }
+            ts.forEachChild(node, visit);
+        };
+        visit(sourceFile);
+    }
+    return sites;
+}
+
 describe("architecture", () => {
     let edges: Edge[] = [];
 
@@ -3470,6 +3594,178 @@ describe("architecture", () => {
                 offenders,
                 `use the name that replaced the retired one (ADR FND-4)`,
             ).toEqual([]);
+        });
+    });
+    // ─── AD. An identifier derived from text is injective (ADR ARC-12) ──────
+    // The icon class and the replace entry id lowercased the icon name, and
+    // the marker id folded a color's punctuation, so two icons or two colors
+    // shared one identifier and one showed the other's artwork or color.
+    // `derivedIdentifier` spells such an identifier; its brand keeps a plain
+    // string out of the places that take one, and a fold anywhere else must
+    // say why it derives no identifier.
+    describe("an identifier derived from text is injective", () => {
+        it.each([
+            ["name.toLowerCase()", "toLowerCase"],
+            ["name.toUpperCase();", "toUpperCase"],
+            ["name.toLocaleLowerCase('tr')", "toLocaleLowerCase"],
+            ["name?.toLocaleUpperCase()", "toLocaleUpperCase"],
+            ['name.replace(/[^\\w-]/g, "_")', "replace"],
+            ["name.replaceAll(/\\s/g, `-`)", "replaceAll"],
+            ['name.replace(SPECIAL, "")', "replace"],
+            ["name.replace(SPECIAL, `${a}`)", "replace"],
+            ['name.replaceAll(" ", "-")', "replaceAll"],
+            ['name.replace(".", "_")', "replace"],
+            ['name.split(" ").join("-")', "split-join"],
+            ["name.split(/\\s+/).join(SEPARATOR)", "split-join"],
+        ])("finds the fold %j", (code, what) => {
+            expect(textFolds(code)).toEqual([`1 → ${what}`]);
+        });
+
+        it.each([
+            "name.replace(/<svg[^>]+>/, (match) => match)",
+            "name.split(/\\r?\\n/).length",
+            '[prefix, name].join("-")',
+            "name.replace(PATTERN, escape)",
+            "name.toString()",
+            "toLowerCase(name)",
+        ])("allows %j", (code) => {
+            expect(textFolds(code)).toEqual([]);
+        });
+
+        describe("assertions to a derived identifier type", () => {
+            const CANARY_BRAND = [
+                "declare const derivedFrom: unique symbol;",
+                "export type DerivedIdentifier<Kind extends string> = string & { readonly [derivedFrom]: Kind };",
+                "export function derivedIdentifier<Kind extends string>(prefix: string, parts: readonly string[]): DerivedIdentifier<Kind> {",
+                '    return [prefix, ...parts].join("-") as DerivedIdentifier<Kind>;',
+                "}",
+            ].join("\n");
+            const CANARY_IMPORT =
+                'import { derivedIdentifier, type DerivedIdentifier } from "../shared/domain/derivedIdentifier";\n' +
+                'type IconCssClass = DerivedIdentifier<"iconCssClass">;\n';
+
+            const REJECTED: Record<string, string> = {
+                "an as assertion to a kind":
+                    "export const css = (name: string): IconCssClass => name.toLowerCase() as IconCssClass;",
+                "an angle-bracket assertion to a kind":
+                    "export const css = (name: string): IconCssClass => <IconCssClass>name;",
+                "an assertion to the generic brand":
+                    'export const id = (name: string) => name as DerivedIdentifier<"entry">;',
+                "an assertion to a union with a kind":
+                    "export const css = (name: string) => name as IconCssClass | undefined;",
+            };
+            const ALLOWED: Record<string, string> = {
+                "a derived identifier":
+                    'export const css = (name: string): IconCssClass => derivedIdentifier("egon-icon", [name]);',
+                "an assertion to a plain string":
+                    "export const text = (name: unknown) => name as string;",
+                "an assertion from a derived identifier":
+                    "export const text = (css: IconCssClass) => css as string;",
+            };
+
+            const canaryFile = (name: string): string =>
+                `src/canary/${name.replaceAll(" ", "-")}.ts`;
+
+            let canarySites: readonly string[] = [];
+
+            beforeAll(() => {
+                const files: Record<string, string> = {
+                    [DERIVED_IDENTIFIER_MODULE]: CANARY_BRAND,
+                };
+                for (const [name, code] of [
+                    ...Object.entries(REJECTED),
+                    ...Object.entries(ALLOWED),
+                ]) {
+                    files[canaryFile(name)] = CANARY_IMPORT + code;
+                }
+                canarySites = derivedIdentifierAssertions(
+                    canaryProgram(files, { lib: ["lib.es2021.d.ts"] }),
+                    CANARY_ROOT,
+                    (file) => file.startsWith("src/"),
+                );
+            });
+
+            it.each(Object.keys(REJECTED))("rejects %s", (name) => {
+                expect(
+                    canarySites.filter((site) =>
+                        site.startsWith(`${canaryFile(name)}:3 → `),
+                    ),
+                ).toHaveLength(1);
+            });
+
+            it.each(Object.keys(ALLOWED))("allows %s", (name) => {
+                expect(
+                    canarySites.filter((site) =>
+                        site.startsWith(canaryFile(name)),
+                    ),
+                ).toEqual([]);
+            });
+
+            it("leaves the module that spells derived identifiers out", () => {
+                expect(
+                    canarySites.filter((site) =>
+                        site.startsWith(DERIVED_IDENTIFIER_MODULE),
+                    ),
+                ).toEqual([]);
+            });
+
+            // Builds a Program over every production file, so it gets the
+            // timeout of rule K's scan.
+            it("no production file asserts a derived identifier type", () => {
+                const sourceFiles = new Set(listSourceFiles());
+                expect(
+                    derivedIdentifierAssertions(
+                        productionProgram(),
+                        REPO_ROOT,
+                        (file) => sourceFiles.has(file),
+                    ),
+                    `derive the identifier with derivedIdentifier() from ` +
+                        `shared/domain/derivedIdentifier (ADR ARC-12)`,
+                ).toEqual([]);
+            }, 60_000);
+        });
+
+        it("every fold in production code is one that derives no identifier", () => {
+            const folds = Object.fromEntries(
+                listSourceFiles()
+                    .map((file) => [file, textFolds(readSource(file)).length])
+                    .filter(([, sites]) => sites !== 0),
+            );
+            expect(
+                folds,
+                `derive an identifier with derivedIdentifier() from ` +
+                    `shared/domain/derivedIdentifier; a fold that derives ` +
+                    `none goes into FOLDS_THAT_DERIVE_NO_IDENTIFIER with its ` +
+                    `reason (ADR ARC-12)`,
+            ).toEqual(
+                Object.fromEntries(
+                    Object.entries(FOLDS_THAT_DERIVE_NO_IDENTIFIER).map(
+                        ([file, { sites }]) => [file, sites],
+                    ),
+                ),
+            );
+        });
+
+        it("only the icon class module names the icon class prefix, and the stylesheet only to select every icon", () => {
+            const prefixSites = (source: string): number =>
+                source.match(ICON_CSS_CLASS_PREFIX_PATTERN)?.length ?? 0;
+            const offenders = listSourceFiles()
+                .filter((file) => file !== ICON_CSS_CLASS_MODULE)
+                .filter((file) => prefixSites(readSource(file)) !== 0);
+            const styles = readSource("src/styles.scss");
+            const selectsEveryIcon =
+                styles.match(/\[class\*="egon-icon-"\]/g)?.length ?? 0;
+
+            expect(
+                offenders,
+                `an icon class comes from iconCssClass() (ADR ARC-12)`,
+            ).toEqual([]);
+            expect(prefixSites(readSource(ICON_CSS_CLASS_MODULE))).toBe(1);
+            expect(selectsEveryIcon).toBeGreaterThan(0);
+            expect(
+                prefixSites(styles),
+                `no built-in glyph's class may begin with the icon class prefix`,
+            ).toBe(selectsEveryIcon);
         });
     });
 });

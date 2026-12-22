@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-    ICON_CSS_CLASS_PREFIX,
-    IconDictionaryService,
-} from "../IconDictionaryService";
+import { IconDictionaryService } from "../IconDictionaryService";
 import { Dictionary } from "../../../story/domain/dictionary";
 import {
     ElementType,
@@ -66,24 +63,8 @@ function selectedDictionary(
 }
 
 describe("IconDictionaryService CSS class generation", () => {
-    it("turns a dot-containing name into a valid CSS class token", () => {
-        const service = new IconDictionaryService(
-            new RecordingStyleSheetPort(),
-            passThroughIconSanitizer,
-        );
-
-        const cssClass = service.getCSSClassOfIcon("my.icon.v2");
-
-        expect(cssClass).toBe("icon-domain-story-my_icon_v2");
-        // Stripped of the prefix, the token must be a legal CSS identifier
-        // (starts with a letter/underscore, no dots).
-        expect(cssClass.slice(ICON_CSS_CLASS_PREFIX.length)).toMatch(
-            /^[a-zA-Z_][a-zA-Z0-9_-]*$/,
-        );
-    });
-
     describe("addIconsToCss", () => {
-        it("delegates each icon to the port under the palette's own class", () => {
+        it("hands each icon to the port under its own class", () => {
             const port = new RecordingStyleSheetPort();
             const service = new IconDictionaryService(
                 port,
@@ -94,11 +75,29 @@ describe("IconDictionaryService CSS class generation", () => {
 
             service.addIconsToCss(icons);
 
-            // The class handed to the port must equal the palette's.
             expect(port.calls).toEqual([
-                [service.getCSSClassOfIcon("my.icon.v2"), "<svg/>"],
+                ["egon-icon-my_2e_icon_2e_v2", "<svg/>"],
             ]);
-            expect(port.calls[0][0]).toBe("icon-domain-story-my_icon_v2");
+        });
+
+        // Icon names are case-sensitive (ADR ICO-1): one class for both
+        // would show one artwork for two icons.
+        it("hands two icons whose names differ only in case two classes", () => {
+            const port = new RecordingStyleSheetPort();
+            const service = new IconDictionaryService(
+                port,
+                passThroughIconSanitizer,
+            );
+            const icons = new Dictionary<string>();
+            icons.set("Folder", "<svg>upper</svg>");
+            icons.set("folder", "<svg>lower</svg>");
+
+            service.addIconsToCss(icons);
+
+            expect(port.calls).toEqual([
+                ["egon-icon-Folder", "<svg>upper</svg>"],
+                ["egon-icon-folder", "<svg>lower</svg>"],
+            ]);
         });
     });
 
@@ -198,7 +197,7 @@ describe("IconDictionaryService CSS class generation", () => {
                     workObjects: secondWorkObjects,
                 });
                 expect(port.calls[port.calls.length - 1]).toEqual([
-                    service.getCSSClassOfIcon("Same"),
+                    "egon-icon-Same",
                     "<svg>B</svg>",
                 ]);
             },
@@ -267,7 +266,7 @@ describe("IconDictionaryService CSS class generation", () => {
 
             expect(service.getIconSource("Shared")).toBe("<svg>actor</svg>");
             expect(port.calls).toEqual([
-                [service.getCSSClassOfIcon("Shared"), "<svg>actor</svg>"],
+                ["egon-icon-Shared", "<svg>actor</svg>"],
             ]);
             expect(service.getActorsDictionary().get("Shared")).toBe(
                 "<svg>actor</svg>",
@@ -826,9 +825,7 @@ describe("IconDictionaryService host registrations and story documents (ADR ICO-
             Person: "<person/>",
         });
         expect(next.getIconSource("Boss")).toBe("");
-        expect(port.calls).toEqual([
-            [`${ICON_CSS_CLASS_PREFIX}person`, "<person/>"],
-        ]);
+        expect(port.calls).toEqual([["egon-icon-Person", "<person/>"]]);
         expect(
             next.importDocumentIconSet(undefined).actors.keysArray(),
         ).toEqual(["Person"]);
@@ -850,15 +847,15 @@ describe("IconDictionaryService host registrations and story documents (ADR ICO-
         expect(port.batches).toEqual([
             [
                 {
-                    cssClassName: `${ICON_CSS_CLASS_PREFIX}person`,
+                    cssClassName: "egon-icon-Person",
                     artwork: "<person/>",
                 },
                 {
-                    cssClassName: `${ICON_CSS_CLASS_PREFIX}clerk`,
+                    cssClassName: "egon-icon-Clerk",
                     artwork: "<clerk/>",
                 },
                 {
-                    cssClassName: `${ICON_CSS_CLASS_PREFIX}document`,
+                    cssClassName: "egon-icon-Document",
                     artwork: "<document/>",
                 },
             ],
@@ -873,9 +870,7 @@ describe("IconDictionaryService host registrations and story documents (ADR ICO-
 
         service.restoreHostRegistrations(service.hostRegistrations());
 
-        expect(port.calls).toEqual([
-            [`${ICON_CSS_CLASS_PREFIX}person`, "<person/>"],
-        ]);
+        expect(port.calls).toEqual([["egon-icon-Person", "<person/>"]]);
     });
 
     it("sanitizes the host's registrations it restores", () => {

@@ -261,12 +261,12 @@ describe("undo and redo replay a user action on the exported story", () => {
             {
                 what: "an actor with an outgoing activity",
                 id: "alice",
-                entryId: "replace-with-actor-group",
+                entryId: "replace-with-actor-Group",
             },
             {
                 what: "a work object with an incoming and an outgoing activity",
                 id: "invoice",
-                entryId: "replace-with-workObject-folder",
+                entryId: "replace-with-workObject-Folder",
             },
         ])("of $what", async ({ id, entryId }) => {
             await showBillingStory();
@@ -326,7 +326,7 @@ describe("undo and redo replay a user action on the exported story", () => {
             {
                 what: "a change of type of the work object it starts at",
                 userAction: () =>
-                    changeType("invoice", "replace-with-workObject-folder"),
+                    changeType("invoice", "replace-with-workObject-Folder"),
             },
             {
                 what: "a change of its direction, which numbers it",

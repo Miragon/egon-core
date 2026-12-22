@@ -258,7 +258,7 @@ function iconSelector(container: HTMLElement, iconName: string): string {
     const scopeId = container
         .querySelector(".djs-container")!
         .getAttribute("data-egon-icon-scope");
-    return `[data-egon-icon-scope="${scopeId}"] .icon-domain-story-${iconName}::before`.toLowerCase();
+    return `[data-egon-icon-scope="${scopeId}"] .egon-icon-${iconName}::before`;
 }
 
 function svgPublishedFor(container: HTMLElement, iconName: string): string {

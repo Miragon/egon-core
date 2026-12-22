@@ -5,7 +5,6 @@ import {
     type ElementTypeWithIcon,
 } from "../../story/domain/elementTypes";
 import { iconOffers, type IconOffer } from "../../story/domain/iconOffers";
-import { sanitizeForCss } from "../../shared/domain/sanitizer";
 import { IconStyleSheetPort } from "../domain/ports/IconStyleSheetPort";
 import { IconSanitizerPort } from "../domain/ports/IconSanitizerPort";
 import type { IconCategory } from "../domain/IconTypes";
@@ -15,8 +14,7 @@ import type {
     HostIconRegistrations,
 } from "../domain/HostIconRegistrations";
 import { artworkOf } from "../domain/iconSetArtwork";
-
-export const ICON_CSS_CLASS_PREFIX = "icon-domain-story-";
+import { iconCssClass } from "../domain/iconCssClass";
 
 export class IconDictionaryService {
     static $inject: string[] = [
@@ -137,7 +135,7 @@ export class IconDictionaryService {
     addIconsToCss(icons: Dictionary<string>): void {
         this.iconStyleSheet.addIconStyles(
             icons.all().map(({ key, value }) => ({
-                cssClassName: this.getCSSClassOfIcon(key),
+                cssClassName: iconCssClass(key),
                 artwork: this.iconSanitizer.sanitize(value),
             })),
         );
@@ -156,10 +154,6 @@ export class IconDictionaryService {
             },
             elementType,
         );
-    }
-
-    getCSSClassOfIcon(name: string): string {
-        return ICON_CSS_CLASS_PREFIX + sanitizeForCss(name);
     }
 
     /**

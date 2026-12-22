@@ -43,6 +43,10 @@ shared harness and the code it exercises (ADR ARC-2).
   (ADR ARC-10, rule AB).
 - Import another feature only through its `domain/**` or its `service` barrel
   (ADR ARC-1, rule F).
+- Derive a CSS class, a DOM or SVG id or a menu entry id from an icon name,
+  a color or other text only through its domain function, which spells it
+  with `derivedIdentifier`; never lowercase or fold the text yourself
+  (ADR ARC-12, rule AD).
 - Recurse only with a bound listed in `BOUNDED_RECURSION` (ADR ARC-11,
   rule Z). A pass that runs once per import, draw, export or cut is at most
   O(n log n) and gets a growth case.
