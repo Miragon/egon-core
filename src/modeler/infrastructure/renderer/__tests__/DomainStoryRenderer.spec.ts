@@ -51,7 +51,9 @@ describe("DomainStoryRenderer bendpoint drag", () => {
         const { eventBus, canvas, connection, context } = setup();
 
         eventBus.fire("bendpoint.move.start", { context });
+        // Dragging fires the cleanup after the end.
         eventBus.fire("bendpoint.move.end", { context });
+        eventBus.fire("bendpoint.move.cleanup", { context });
 
         expect(canvas.removeMarker).toHaveBeenCalledWith(
             connection,
@@ -63,8 +65,10 @@ describe("DomainStoryRenderer bendpoint drag", () => {
         const { eventBus, canvas, connection, context } = setup();
 
         eventBus.fire("bendpoint.move.start", { context });
-        // ESC aborts the drag: diagram-js fires `.cancel`, never `.end`.
+        // ESC aborts the drag: diagram-js fires `.cancel`, never `.end`, and
+        // the cleanup after it.
         eventBus.fire("bendpoint.move.cancel", { context });
+        eventBus.fire("bendpoint.move.cleanup", { context });
 
         expect(canvas.removeMarker).toHaveBeenCalledWith(
             connection,

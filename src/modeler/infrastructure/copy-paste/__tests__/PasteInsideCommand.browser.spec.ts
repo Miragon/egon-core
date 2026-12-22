@@ -124,9 +124,9 @@ describe("a paste writes color and annotation text inside its command", () => {
         // event, synchronously; EgonClient's story.changed is debounced.
         current.services
             .get<EventBus>("eventBus")
-            .on("commandStack.changed", () =>
-                exportsInListener.push(current.client.export()),
-            );
+            .on("commandStack.changed", () => {
+                exportsInListener.push(current.client.export());
+            });
         pasteByDrag(current, { x: 500, y: 300 });
 
         expect(exportsInListener.length).toBeGreaterThan(0);

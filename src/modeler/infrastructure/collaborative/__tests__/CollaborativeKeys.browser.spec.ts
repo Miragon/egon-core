@@ -225,24 +225,38 @@ describe("the canvas of a collaborative client across an import", () => {
         ]);
     });
 
-    it("rejects an import whose clear an extension module stops, and keeps showing the previous story", async () => {
-        vi.stubGlobal("reportError", vi.fn());
+    it("shows only the imported story when an extension module stops the clear, and reports the stop", async () => {
+        const reported = vi.fn();
+        vi.stubGlobal("reportError", reported);
         const stopper = clearStopper();
         const client = mountClient([stopper.module]);
         await client.modeler.importText(filingAnInvoice);
-        const before = client.modeler.exportText();
+        const svg = canvasElement(client);
         stopper.stops.always = true;
 
         await expect(
             client.modeler.importText(buyingACinemaTicket),
-        ).rejects.toThrow("An extension module stopped diagram.clear");
+        ).resolves.toEqual({ warnings: [] });
 
-        expect(client.modeler.exportText()).toBe(before);
+        expect(client.modeler.exportText()).toBe(buyingACinemaTicket);
         expect(elementIds(client)).toEqual([
-            "connection_4001",
-            "shape_3001",
-            "shape_3002",
+            "connection_2001",
+            "connection_2002",
+            "connection_2003",
+            "shape_1001",
+            "shape_1002",
+            "shape_1003",
+            "shape_1004",
+            "shape_1005",
         ]);
+        expect(canvasElement(client)).toBe(svg);
+        expect(reported).toHaveBeenCalledWith(
+            expect.objectContaining({
+                message: expect.stringContaining(
+                    "An extension module stopped diagram.clear:",
+                ),
+            }),
+        );
     });
 
     it.each([

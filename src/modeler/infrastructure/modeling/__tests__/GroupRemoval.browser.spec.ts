@@ -191,7 +191,9 @@ function recordDeletes(session: Session): number[] {
     const sizes: number[] = [];
     session.eventBus.on(
         "commandStack.elements.delete.preExecute",
-        (event: any) => sizes.push(event.context.elements.length),
+        (event: any) => {
+            sizes.push(event.context.elements.length);
+        },
     );
     return sizes;
 }

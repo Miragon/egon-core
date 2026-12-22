@@ -58,14 +58,14 @@ interface GestureEnd {
 function gestureEndProbe(): { module: ModuleDeclaration; ends: GestureEnd[] } {
     const ends: GestureEnd[] = [];
     function recordGestureEnds(eventBus: EventBus): void {
-        eventBus.on("drag.canceled", () =>
+        eventBus.on("drag.canceled", () => {
             ends.push({
                 candidateStaged:
                     document.querySelector(
                         "[data-egon-import-candidate] .djs-container",
                     ) !== null,
-            }),
-        );
+            });
+        });
     }
     recordGestureEnds.$inject = ["eventBus"];
     return { module: { __init__: [recordGestureEnds] }, ends };

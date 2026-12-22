@@ -31,6 +31,10 @@ shared harness and the code it exercises (ADR ARC-2).
   `shared/infrastructure/eventBusListeners`; a listener's return value never
   reaches the bus. Stop or cancel an event with `event.stopPropagation()` or
   `event.preventDefault()` (ADR ARC-10, rule X).
+- Events the core relies on complete (ADR ARC-10): a stop of one is
+  ignored and reported. Never design a listener that needs to stop one;
+  listen to a completing event, such as a cleanup, for what must run however
+  a gesture ends.
 - Import another feature only through its `domain/**` or its `service` barrel
   (ADR ARC-1, rule F).
 - Start every behaviour change with a failing spec. Wiring, type-only changes

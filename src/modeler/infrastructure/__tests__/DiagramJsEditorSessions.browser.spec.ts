@@ -71,11 +71,15 @@ describeEditorSessionPortContract("DiagramJsEditorSessions", () => {
         openRequests.set(session, open);
         session.eventBus.on(
             "dst.colorPicker.requested",
-            (event: { requestId: string }) => open.add(event.requestId),
+            (event: { requestId: string }) => {
+                open.add(event.requestId);
+            },
         );
         session.eventBus.on(
             "dst.colorPicker.closed",
-            (event: { requestId: string }) => open.delete(event.requestId),
+            (event: { requestId: string }) => {
+                open.delete(event.requestId);
+            },
         );
     };
     return {
@@ -234,9 +238,9 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
         modeling.moveShape(actorOf(live), { x: 10, y: 0 });
         commandStack.undo();
         const changes: unknown[] = [];
-        live.eventBus.on("commandStack.changed", (event: unknown) =>
-            changes.push(event),
-        );
+        live.eventBus.on("commandStack.changed", (event: unknown) => {
+            changes.push(event);
+        });
 
         drawInPlace(port, live, STORY);
 
@@ -256,7 +260,9 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
         const closed: string[] = [];
         live.eventBus.on(
             "dst.colorPicker.closed",
-            (event: { requestId: string }) => closed.push(event.requestId),
+            (event: { requestId: string }) => {
+                closed.push(event.requestId);
+            },
         );
 
         drawInPlace(port, live, STORY);

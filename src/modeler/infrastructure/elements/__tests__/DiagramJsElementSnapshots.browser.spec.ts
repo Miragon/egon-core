@@ -282,9 +282,9 @@ describe("the selection of a session's canvas", () => {
         );
         story.services
             .get<EventBus>("eventBus")
-            .on("commandStack.changed", () =>
-                heard.push("commandStack.changed"),
-            );
+            .on("commandStack.changed", () => {
+                heard.push("commandStack.changed");
+            });
 
         story.services.get<Modeling>("modeling").removeElements([ticket]);
 
