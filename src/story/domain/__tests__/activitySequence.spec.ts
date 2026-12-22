@@ -680,6 +680,57 @@ describe("ActivitySequence, when a story document is imported", () => {
         ]);
     });
 
+    it("fills the gaps between reserved sequence numbers in document order", () => {
+        // 2, 5 and 6 are reserved, so the four activities without a valid
+        // sequence number take 1, 3, 4 and then 7, past the reserved run.
+        const sequence = new ActivitySequence([
+            fromActor("first"),
+            fromActor("five", 5),
+            fromActor("second", null),
+            fromActor("two", 2),
+            fromActor("third", 0),
+            fromActor("six", 6),
+            fromActor("fourth"),
+        ]);
+
+        expect(sequence.changesFor(imported)).toEqual([
+            { activityId: "first", before: undefined, after: 1 },
+            { activityId: "second", before: null, after: 3 },
+            { activityId: "third", before: 0, after: 4 },
+            { activityId: "fourth", before: undefined, after: 7 },
+        ]);
+    });
+
+    it("keeps reserved duplicates", () => {
+        // Two activities share 2 without allowing it; import keeps the
+        // sequence the file tells and numbers only around it.
+        const sequence = new ActivitySequence([
+            fromActor("a", 2),
+            fromActor("b", 2),
+            fromActor("c"),
+            fromActor("d"),
+        ]);
+
+        expect(sequence.changesFor(imported)).toEqual([
+            { activityId: "c", before: undefined, after: 1 },
+            { activityId: "d", before: undefined, after: 3 },
+        ]);
+    });
+
+    it("an unnumbered activity loses its sequence number", () => {
+        // The sequence number it held is not reserved, so a numbered
+        // activity takes it.
+        const sequence = new ActivitySequence([
+            fromWorkObject("unnumbered", 1),
+            fromActor("missing"),
+        ]);
+
+        expect(sequence.changesFor(imported)).toEqual([
+            { activityId: "unnumbered", before: 1, after: null },
+            { activityId: "missing", before: undefined, after: 1 },
+        ]);
+    });
+
     it("keeps parallel activities that share a sequence number", () => {
         const sequence = new ActivitySequence([
             fromActor("a", 2, true),

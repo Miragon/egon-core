@@ -37,7 +37,6 @@ import { formatStoryDocumentText } from "../storyDocumentText";
  * change that fixes its pass removes it here.
  */
 const PENDING: readonly string[] = [
-    "the sequence repair of an import",
     "the merge of two large story documents",
     "the merge of the order of icons",
     "placing a chain of nested groups",
@@ -55,6 +54,10 @@ const CASES: readonly GrowthCase<never>[] = [
         name: "the sequence repair of an import",
         build: (size) => aStoryWithoutSequenceNumbers(size),
         pass: (elements) => repairSequenceNumbers(elements),
+        // The repair keeps getting faster after the warm-up run, so a size
+        // calibrated at 10 ms is timed at about 5 ms, where noise decides
+        // the ratio.
+        minimumTime: 25,
     }),
     growthCase({
         name: "a dictionary built from a record and read by key",
@@ -127,6 +130,10 @@ describe("a domain pass over a story document grows near-linearly", () => {
     it("lists only cases that exist as pending", () => {
         const names = CASES.map(({ name }) => name);
         expect(PENDING.filter((name) => !names.includes(name))).toEqual([]);
+    });
+
+    it("runs where the harness can collect garbage between its runs", () => {
+        expect(typeof (globalThis as { gc?: unknown }).gc).toBe("function");
     });
 
     it.for(CASES.map((growth) => [growth.name, growth] as const))(

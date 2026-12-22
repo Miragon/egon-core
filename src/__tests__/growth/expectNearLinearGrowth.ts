@@ -45,12 +45,23 @@ export interface GrowthCase<Input> {
 const RUNS_PER_SIZE = 3;
 
 /**
+ * Collects the garbage of the inputs built so far, where the engine exposes
+ * a collector, as the domain project does. Without it a timed run at the
+ * large size pays for collecting the earlier large inputs, a cost the small
+ * size never meets, and that alone takes a linear pass near the bound.
+ */
+function collectGarbage(): void {
+    (globalThis as { gc?: () => void }).gc?.();
+}
+
+/**
  * Rejects when the pass grows more than `bound` times while its input grows
  * `factor` times. One untimed warm-up run comes first. Calibration then
  * doubles the size, starting at `from`, until the fastest of 3 runs takes at
  * least `minimumTime` ms, and rejects a pass too cheap to measure before the
  * large size would pass `largestSize`. Finally it compares the fastest of 3
- * runs at that size with the fastest of 3 at `factor` times it.
+ * runs at that size with the fastest of 3 at `factor` times it. Every timed
+ * run starts after a garbage collection, where the engine allows one.
  */
 export async function expectNearLinearGrowth<Input>({
     name,
@@ -87,6 +98,7 @@ export async function expectNearLinearGrowth<Input>({
         let fastest = Infinity;
         for (let run = 0; run < RUNS_PER_SIZE; run++) {
             const input = await build(size);
+            collectGarbage();
             const start = performance.now();
             for (let time = 0; time < repeat; time++) await pass(input);
             fastest = Math.min(fastest, performance.now() - start);
