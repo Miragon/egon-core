@@ -22,6 +22,8 @@ shared harness and the code it exercises (ADR ARC-2).
   rule H).
 - Type nothing as `any`: use a domain type, or `unknown` with a narrowing
   guard (ADR ARC-9, rule N).
+- A pass over a story document is at most O(n log n) and never recursive;
+  give it a growth case (ADR ARC-11, rule Z).
 - In `story/domain`, ask `resolveElementReferences` from
   `elementReferences.ts` whether an element record's `parent`, `source` or
   `target` resolves; never decide it from the fields yourself

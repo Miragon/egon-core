@@ -33,6 +33,10 @@ const unitTierProjects = (projects ?? []).flatMap((project) => {
                     "src/architecture.spec.ts",
                     // Release and packaging scripts reach no domain file.
                     "scripts/**",
+                    // Timing specs kill no mutant usefully, and an
+                    // instrumented run would only make them slow and flaky.
+                    "src/**/storyPassGrowth.spec.ts",
+                    "src/__tests__/growth/**",
                 ],
             },
         },
