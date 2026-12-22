@@ -1006,6 +1006,30 @@ describe("GroupTree at the nesting limit", () => {
             ).toEqual([{ elementId: "box", containerId: "holder" }]);
         });
 
+        it("a group that takes in a shorter member keeps its height", () => {
+            // In g997: tall holds tallInner and takes in the actor ed first,
+            // so g998, at depth 999, still may not take tall in after it.
+            const keeping = new GroupTree(
+                background(
+                    aChain(999, {
+                        997: [
+                            group("tall", at(9_985, 9_985, 50, 50), [
+                                group("tallInner", at(9_990, 9_990, 20, 20)),
+                            ]),
+                            actor("ed", at(9_995, 9_995)),
+                        ],
+                    }),
+                ),
+            );
+
+            expect(
+                keeping.membersTakenIn({
+                    changedIds: ["tall", "g998"],
+                    shiftedIds: [],
+                }),
+            ).toEqual([{ elementId: "ed", containerId: "tall" }]);
+        });
+
         it("an element that is no group adds no level to the groups above it", () => {
             // A damaged story: in g994, beside g995, frame holds the actor
             // bob, which holds the group crate. holder takes in box, so

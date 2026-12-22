@@ -559,7 +559,8 @@ activity could change the sequence numbers of others.
   bound while diagram-js recurses once per level of it, so editing could
   build a chain of groups that the editor could no longer remove
 - Enforced by: `groupDepth.spec.ts`, `groupTree.spec.ts`,
-  `GroupNestingLimit.browser.spec.ts`
+  `GroupNestingLimit.browser.spec.ts`; the growth cases of taking in
+  members in `storyPassGrowth.spec.ts` ([ARC-11](architecture.md#arc-11))
 
 **Context.** diagram-js removes a group by recursing once per level of
 nesting: `DeleteShapeHandler.preExecute` removes each member through
@@ -597,6 +598,10 @@ past the depth at which removal overflows.
     - A moved, resized or shifted group takes in only a candidate it fits:
       its own depth plus the candidate's height is at most the limit. Depths
       and heights follow the elements the same user action already took in.
+      A depth is counted no further than one level past the limit, and a
+      height is raised only up to the first group that is tall enough
+      already, so taking in stays linear in the size of the story
+      ([ARC-11](architecture.md#arc-11)).
 - `DomainStoryUpdater` applies both decisions in the command that runs
   them, as for every group decision ([EDT-6](#edt-6)), so each user action
   stays one undo step ([EDT-5](#edt-5)).

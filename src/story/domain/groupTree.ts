@@ -1,5 +1,6 @@
 import { isGroup } from "./elementPredicates";
 import {
+    GROUP_NESTING_LIMIT,
     groupLevelsOf,
     nestsWithinLimit,
     type GroupLevels,
@@ -121,7 +122,9 @@ export class GroupTree {
         const heightOf = (node: PlacedElement): number =>
             heights.get(node.id) ?? this.levels.heightOf(node.id);
         // A member makes its group, and every group above it, at least one
-        // level taller than itself.
+        // level taller than itself. Each group stays taller than every group
+        // in it, so the walk ends at the first group that is tall enough
+        // already, and an element that is no group costs one step.
         const raise = (group: PlacedElement, height: number): void => {
             for (
                 let node: PlacedElement | undefined = group;
@@ -129,7 +132,8 @@ export class GroupTree {
                 node = containers.get(node.id)
             ) {
                 if (!isGroup(node)) continue;
-                height = Math.max(heightOf(node), height);
+                // Stryker disable next-line EqualityOperator: a group exactly as tall walks on and sets each height it already has
+                if (heightOf(node) >= height) return;
                 heights.set(node.id, height++);
             }
         };
@@ -330,7 +334,12 @@ function levelsBelow(root: DroppedElement): GroupLevels {
     return groupLevelsOf(elements, (id) => enclosingGroups.get(id));
 }
 
-/** Counted afresh: a group taken in earlier lies one level deeper now. */
+/**
+ * Counted afresh: a group taken in earlier lies one level deeper now. The
+ * count stops one level past the limit, where nothing fits any more, so
+ * judging every group of a chain deeper than the limit costs no more than
+ * the limit per group (ADR ARC-11).
+ */
 function depthIn(
     containers: ReadonlyMap<string, PlacedElement>,
     group: PlacedElement,
@@ -338,7 +347,8 @@ function depthIn(
     let depth = 0;
     for (
         let node: PlacedElement | undefined = group;
-        node;
+        // Stryker disable next-line ConditionalExpression: the bound only stops the count where every decision is already no
+        node && depth <= GROUP_NESTING_LIMIT;
         node = containers.get(node.id)
     ) {
         if (isGroup(node)) depth++;

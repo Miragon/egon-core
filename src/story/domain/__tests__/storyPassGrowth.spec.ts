@@ -133,6 +133,28 @@ const CASES: readonly GrowthCase<never>[] = [
         repeat: 200,
         pure: true,
     }),
+    growthCase({
+        name: "judging every group of a chain moved as a whole",
+        build: (size) => {
+            const { background, innerGroupIds } = aPlacedChainWithMembers(size);
+            return { tree: new GroupTree(background), innerGroupIds };
+        },
+        pass: ({ tree, innerGroupIds }) =>
+            tree.membersTakenIn({ changedIds: innerGroupIds, shiftedIds: [] }),
+    }),
+    growthCase({
+        name: "a group deep in a chain taking in the elements it covers",
+        build: (size) => aChainWhoseInnermostGroupCovers(size),
+        pass: ({ tree, innermostId }) =>
+            tree.membersTakenIn({ changedIds: [innermostId], shiftedIds: [] }),
+        snapshot: ({ background }) => JSON.stringify(background),
+        // The chain grows with the elements, so it has to stay within the
+        // nesting limit at both sizes, and a group past the limit takes in
+        // nothing.
+        from: 250,
+        repeat: 200,
+        pure: true,
+    }),
 ];
 
 describe("a domain pass over a story document grows near-linearly", () => {
@@ -221,5 +243,51 @@ function aPlacedChainWithMembers(depth: number): {
             { length: depth - 1 },
             (_, index) => `g${index + 1}`,
         ),
+    };
+}
+
+/**
+ * A chain of `size / 16` groups, `g0` outermost, whose innermost group lies
+ * beside `size` actors that it covers, so judging that group takes every one
+ * of them in.
+ */
+function aChainWhoseInnermostGroupCovers(size: number): {
+    readonly background: PlacedElement;
+    readonly tree: GroupTree;
+    readonly innermostId: string;
+} {
+    const depth = Math.max(2, Math.floor(size / 16));
+    const bounds = (level: number) => ({
+        x: 10 * level,
+        y: 10 * level,
+        width: 20 * (depth - level) + 100,
+        height: 20 * (depth - level) + 100,
+    });
+    const innermost = bounds(depth - 1);
+    const covered = Array.from({ length: size }, (_, index): PlacedElement => ({
+        id: `covered_${index}`,
+        type: ElementType.ACTOR + "Person",
+        bounds: { x: innermost.x + 5, y: innermost.y + 5, width: 1, height: 1 },
+        contents: [],
+    }));
+    let inner: PlacedElement = {
+        id: `g${depth - 1}`,
+        type: ElementType.GROUP,
+        bounds: innermost,
+        contents: [],
+    };
+    for (let level = depth - 2; level >= 0; level--) {
+        inner = {
+            id: `g${level}`,
+            type: ElementType.GROUP,
+            bounds: bounds(level),
+            contents: level === depth - 2 ? [inner, ...covered] : [inner],
+        };
+    }
+    const background = { id: "background", type: "", contents: [inner] };
+    return {
+        background,
+        tree: new GroupTree(background),
+        innermostId: `g${depth - 1}`,
     };
 }
