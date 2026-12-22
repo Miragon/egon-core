@@ -83,15 +83,10 @@ export class DomainStoryRenderer extends BaseRenderer {
             200,
         );
 
-        // An ESC-aborted drag fires only `.cancel`, never `.end`; without it the
-        // connection stays hidden until the next successful drag. Early, before
-        // any listener that stops the event.
-        listen(
-            eventBus,
-            ["bendpoint.move.end", "bendpoint.move.cancel"],
-            ({ context }: any) =>
-                canvas.removeMarker(context.connection, "djs-element-hidden"),
-            2000,
+        // Dragging fires the cleanup after an end and after a cancel, and no
+        // listener can stop it (ADR ARC-10), unlike a rejected or stopped end.
+        listen(eventBus, "bendpoint.move.cleanup", ({ context }: any) =>
+            canvas.removeMarker(context.connection, "djs-element-hidden"),
         );
     }
 

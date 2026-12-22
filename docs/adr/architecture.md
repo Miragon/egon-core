@@ -486,7 +486,11 @@ instance anyway, so clients contaminated each other.
   diagram-js does not, and its timer then threw from a destroyed canvas;
   2026-12-21 an extension module's listener on `diagram.destroy` or
   `diagram.clear` returns nothing, because a value skips the rest of the
-  teardown or the clear ([ARC-10](#arc-10))
+  teardown or the clear ([ARC-10](#arc-10)); 2026-12-21 a stop of
+  `diagram.destroy` or `diagram.clear` by an extension module is ignored
+  and reported, so a session's teardown always completes, because a stopped
+  destroy left its listeners, its resize observer, a held gesture and an
+  open popup alive on the destroyed session ([ARC-10](#arc-10))
 - Enforced by: architecture rule T ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `editorSessionPortContract.ts` (against both session
@@ -627,8 +631,9 @@ change the public surface.
   `diagram.clear` on each import applied in place instead
   ([ARC-8](#arc-8)). The core can roll back only effects the session owns.
   Extensions manage their own external effects. A listener on either event
-  returns nothing: a value skips every listener after it, the teardown of
-  diagram-js's canvas and event bus included ([ARC-10](#arc-10)).
+  cannot stop it: the teardown of the core, of diagram-js's canvas and
+  event bus and of every other module completes, and the stop is reported
+  ([ARC-10](#arc-10)).
 - diagram-js's palette tooltip keeps its show timer running when its
   session is destroyed, so the core cancels it on `diagram.destroy`
   (`PaletteTooltipTeardown`). It reads a private field of diagram-js; an
@@ -911,7 +916,14 @@ functions to objects that protect an invariant.
   previous one ([ARC-10](#arc-10)); 2026-12-21 a clear that an extension
   module stops throws, so the import rejects through the fallbacks instead
   of drawing the next story on top of the previous one, because the
-  core's own rule against such a listener reaches no host code
+  core's own rule against such a listener reaches no host code;
+  2026-12-21 a clear that an extension module stops completes: the stop is
+  ignored and reported, and the import shows only the new story, because
+  [ARC-10](#arc-10) now makes every event the core relies on complete, and
+  a rejection failed every import while the module stopped each clear; the
+  public command events no longer lose their generic end event to a
+  returned value, which leaves the order of the start events as the reason
+  to read diagram-js's execution state
 - Enforced by: `InPlaceImport.browser.spec.ts` (through `EgonClient`),
   `CollaborativeKeys.browser.spec.ts`,
   `DiagramJsCollaborativeEngine.browser.spec.ts` and the conformance kit's
@@ -998,20 +1010,13 @@ listener with the elements it started on.
   and promoted as [ARC-6](#arc-6) describes. The import is
   still rejected with the failure of applying, the failure of the redraw is
   reported, and session-scoped work is invalidated.
-- A clear that an extension module stops throws. The core's own listeners
-  cannot stop it ([ARC-10](#arc-10)), but one of an extension module that
-  returns a value or calls `stopPropagation()` skips every listener after
-  it: `Canvas._clear`, which leaves the previous story under the imported
-  one, or the per-document reset of another module. Each clear therefore
-  registers one more listener, last and at the lowest priority, and throws
-  an error that names the extension module as the cause when that listener
-  did not run. Applying in place then fails, and the fallbacks above take
-  over: the redraw clears again, and a module that stops that clear too
-  sends the import to the last fallback, whose new session needs no clear.
-  The import rejects either way, and so does every later import while the
-  module stops each clear, the first import into a new client included.
-  Unlike the failures that send an import to the swap below, the host
-  causes this one and can avoid it.
+- A clear that an extension module stops still completes. `diagram.clear`
+  is an event the core relies on ([ARC-10](#arc-10)): a listener that
+  returns a value, calls `stopPropagation()` or `preventDefault()` skips
+  no listener after it, neither `Canvas._clear` nor the per-document reset
+  of another module. The stop is reported once per client, and the import
+  shows only the new story in the same canvas, the first import into a new
+  client included.
 - An import requested while a diagram-js command is running is not applied
   in place. The rest of the command would go on against the imported
   document, act on elements the clear removed, and leave its step on the
@@ -1026,8 +1031,9 @@ listener with the elements it started on.
   command reaches it too. A running command is read from diagram-js's
   execution state, because the public `commandStack` events do not bracket
   one: a command's own start event reaches its listeners before the
-  generic one, and a listener that returns a value stops the generic end
-  event ([ARC-10](#arc-10)). `runningCommand.browser.spec.ts` pins both. diagram-js never ends
+  generic one. The generic end event reaches its listeners whatever a
+  hook returns ([ARC-10](#arc-10)). `runningCommand.browser.spec.ts` pins
+  both. diagram-js never ends
   a command that threw, so the next import takes the swap too, which
   discards that broken command stack.
 - An import also takes the swap when the live session could not be held
@@ -1071,17 +1077,17 @@ listener with the elements it started on.
   swap would fail, for a failure the host did not cause and cannot avoid
   ([DOC-2](documents.md#doc-2)).
 - **Tell a running command from the public `commandStack` events:** a
-  counter on them misses a listener of a command's own start event and
-  stays up for good after a listener that returns a value, which the core
-  rules out only for its own listeners ([ARC-10](#arc-10)).
-- **Check that the canvas is empty after the clear:** a stop after
-  `Canvas._clear` empties the canvas but skips the reset of every module
-  after the one that stopped, and a stop on a canvas that shows only its
-  root leaves nothing to find.
-- **Take the swap when the clear is stopped:** the import would succeed,
-  but every import would replace the canvas element and disconnect a
-  `@miragon/modeler-shell` host, and the module that stops the clear would
-  show only as a reported error.
+  counter on them misses a listener of a command's own start event.
+- **Reject an import whose clear an extension module stops:** the core
+  detected the stop with one more listener, last and at the lowest
+  priority, and the import rejected through the fallbacks. Every import
+  failed while the module stopped each clear, the first one into a new
+  client included, although the core can finish the clear itself
+  ([ARC-10](#arc-10)). Checking that the canvas is empty would miss a stop
+  after `Canvas._clear`, which still skips the reset of every module after
+  it.
+- **Take the swap when the clear is stopped:** every import would replace
+  the canvas element and disconnect a `@miragon/modeler-shell` host.
 - **Reject or defer an import requested inside a running command:**
   `EgonClient.import` is synchronous and has never failed for that reason
   ([DOC-2](documents.md#doc-2)), so a rejection would break hosts and a
@@ -1093,14 +1099,8 @@ listener with the elements it started on.
   imports, except across an import that takes the swap and the last
   fallback.
 - An extension module that resets per-document state on `diagram.destroy`
-  must also reset it on `diagram.clear`. Its `diagram.clear` listener must
-  return nothing and must not stop the event ([ARC-10](#arc-10)): a stopped
-  clear makes every import applied in place reject, and the previous story
-  stays.
-- The check of the clear relies on diagram-js running a listener of the
-  lowest priority that registered last after every other one, and on a
-  stop skipping it. An update of diagram-js that changes either fails
-  `InPlaceImport.browser.spec.ts`.
+  must also reset it on `diagram.clear`. A stop of either event by its
+  listener is ignored and reported ([ARC-10](#arc-10)).
 - Every import applied in place draws the story twice, in the rehearsal and
   in place, so it costs about twice the drawing work of the swap, and the
   peak memory of two sessions from [ARC-6](#arc-6) stays. The redraw
@@ -1212,7 +1212,7 @@ any rule kept by discipline.
 - A PR that removes an offender has to touch the architecture spec as well.
   This friction is deliberate: it records the progress where it is checked.
 
-## <a id="arc-10"></a>ARC-10 — A listener on the event bus stops an event only by calling for it
+## <a id="arc-10"></a>ARC-10 — A listener on the event bus stops an event only by calling for it, and never an event the core relies on
 
 - Status: accepted
 - History: 2026-12-21 decided, because a listener that forwarded a call
@@ -1220,9 +1220,20 @@ any rule kept by discipline.
   clipboard's `diagram.clear` listener returned what was copied, and the
   import drew the next story on top of the previous one; 2026-12-21 a
   host's listener that stops `diagram.clear` is detected, and the import
-  rejects ([ARC-8](#arc-8))
+  rejects ([ARC-8](#arc-8)); 2026-12-21 the events the core relies on
+  complete: a catalogue in `shared/infrastructure` names them, an installer
+  on each event bus ignores a stop of one and reports it, and the check of
+  `diagram.clear` goes, because an extension module's listener that stopped
+  `diagram.destroy` left the client's teardown half done, one that stopped
+  `commandStack.changed`, a command hook or a `dst.*` event hid story
+  changes from the host, and the check could only detect a stop of one
+  event, not finish it
 - Enforced by: architecture rule X ([ARC-2](#arc-2)),
-  `eventBusListeners.spec.ts`
+  `eventBusListeners.spec.ts`, `busEvents.spec.ts`,
+  `completingEvents.spec.ts` (the diagram-js internals the installer relies
+  on), `CompletingEvents.browser.spec.ts` (one case per event the core
+  relies on), `CompletingEventsGuard.browser.spec.ts` (the core's own
+  journeys stop nothing)
 
 **Context.** diagram-js reads anything a listener on its event bus returns
 other than `undefined` as "stop this event": it skips every later
@@ -1258,9 +1269,42 @@ because a value can stop the generic end event.
   are and do not go through the module: `RuleProvider.addRule` (a verdict),
   `Keyboard.addListener` (`true` for a handled key), the render hooks of
   `BaseRenderer`, and command handlers (the changed elements).
-- Host code, such as an extension module, is out of the module's reach.
-  [ARC-6](#arc-6) and [ARC-8](#arc-8) tell hosts that its listeners on
-  `diagram.clear` and `diagram.destroy` return nothing.
+- Host code, such as an extension module, is out of the module's reach,
+  so the events the core relies on complete. Such an event is a fact the
+  core keeps state from, and `shared/infrastructure/busEvents.ts` names
+  them: `diagram.clear` and `diagram.destroy`; the changes to elements and
+  their graphics (`elements.changed`, `element.changed`, `shape.changed`,
+  `connection.changed`, `root.changed` and the `shape.*` and
+  `connection.*` additions and removals); `commandStack.changed` and every
+  command hook but `canExecute`, generic and per command; the changes to
+  the view and the selection (`canvas.viewbox.changed`, `canvas.resized`,
+  `selection.changed`); the end of a gesture, a pan, the label editor or
+  the context pad (`drag.ended`, `drag.canceled`, `drag.cleanup`,
+  `hand.move.cleanup`, `bendpoint.move.cleanup`, `directEditing.activate`,
+  `complete`, `cancel` and `deactivate`, `contextPad.close`); and every
+  name that starts with `dst.`, a naming convention for the core's own
+  signals. The catalogue imports no feature ([ARC-1](#arc-1)).
+- `shared/infrastructure/completingEvents.ts` installs on each event bus,
+  in the first module of every editor session, before the core and every
+  extension module. It overrides `createEvent` and `fire` on that bus
+  object, never on the prototype ([ARC-5](#arc-5)). While an event carries
+  a completing name, its `cancelBubble` and `defaultPrevented` read
+  `false` and ignore a stop, and `fire()` returns `undefined`. So a
+  returned value, `stopPropagation()`, `preventDefault()` and a last
+  listener's `false` change nothing, also when diagram-js fires the same
+  event object again under another name, as `ChangeSupport` fires
+  `element.changed` as `shape.changed`.
+- A stop that was ignored is reported through `reportError`, once per
+  event name and client, with the event's name; during a session's
+  teardown through the teardown's error reporter.
+- Every other event stays stoppable: the questions and intermediate events
+  that diagram-js, the core or a host stop on purpose, such as every
+  `canExecute`, `error`, `drag.init` to `drag.end`, `create.*`,
+  `copyPaste.*`, `element.mousedown`, `directEditing.resize`,
+  `canvas.viewbox.changing`, the `bendpoint.move.*` and `hand.move.*` steps
+  before their cleanup, and `render.*`. A core listener that must run
+  however its event ends listens to a completing event, such as a
+  cleanup.
 
 **Rejected alternatives.**
 
@@ -1284,6 +1328,19 @@ because a value can stop the generic end event.
 - **Patching `EventBus.prototype.on` for every listener:** it would break
   the value protocols above and diagram-js's own listeners, and it is state
   shared across instances ([ARC-5](#arc-5)).
+- **A check per event, like the one `diagram.clear` had:** it only detects
+  a stop and cannot finish a teardown that was skipped; firing the event
+  again would run the listeners that ran once more. For events that
+  diagram-js fires itself, such as `commandStack.changed` and the command
+  hooks, the core has no moment after the fire at which to check.
+- **Ignoring only `stopPropagation()`:** `preventDefault()` and a last
+  listener's `false` make `fire()` return `false`, and `Dragging` then
+  skips the prefixed event, such as `hand.move.cleanup`.
+- **Making every event complete:** diagram-js's rules, `create`,
+  `copyPaste` and the drag steps rely on a stop, and so do the core's own
+  `error` listener and its copy of a label.
+- **Rejecting or throwing on a stop:** the core could not finish what the
+  stop skipped, and a host's module would fail inside diagram-js's call.
 
 **Consequences.**
 
@@ -1301,6 +1358,20 @@ unwrap, that)`. An update of diagram-js that changes this fails
   slips past, and so does a hook other than `canExecute` that a
   `RuleProvider` subclass registers, as [ARC-2](#arc-2) accepts for its
   other scans. A rule provider registers through `addRule` alone.
-- A host's listener that returns a value still skips every listener after
-  it. The core detects it only on `diagram.clear`, whose stop makes the
-  import reject ([ARC-8](#arc-8)).
+- A host's listener can no longer stop an event the core relies on: the
+  stop is ignored and reported, so the host learns of the broken module and
+  the core, diagram-js and every other module keep their state. On any
+  other event a host's listener still skips every listener after it, as
+  diagram-js decides.
+- A listener of the core or of diagram-js that returns a value on a
+  completing event would be reported as an extension module's stop.
+  `CompletingEventsGuard.browser.spec.ts` runs the core's journeys and
+  expects no report.
+- The installer relies on diagram-js building every event through the
+  bus's `createEvent`, reading `cancelBubble` before each listener, passing
+  an event object it is given through with only its type swapped, and
+  turning `defaultPrevented` into `false`. An update of diagram-js that
+  changes any of them fails `completingEvents.spec.ts`, which runs against
+  the real `EventBus` and `CommandStack`.
+- Each listener call reads `event.type` once more to decide; the
+  classification of a name is cached per bus.

@@ -7,6 +7,7 @@ import { Ids } from "ids";
 import EgonPlugin from "./plugin";
 import type { DomainStoryTextRendererConfig } from "../domain";
 import { FALLBACK_CANVAS_SIZE } from "../domain/model/ViewportKeeper";
+import { installCompletingEvents } from "../../shared/infrastructure/completingEvents";
 import { reportPostCommitError } from "../../shared/infrastructure/reportError";
 import {
     listen,
@@ -77,6 +78,10 @@ export class EditorSessionOwner {
     private readonly sessionChangeListeners = new Set<SessionChangeListener>();
     /** The session announced last, or the first active one. */
     private announced: EditorSession;
+    /** Shared by every session, so a host hears of each stop once. */
+    private readonly reportedStops = new Set<string>();
+    /** Where a stop goes; a release hands it its own reporter. */
+    private reportStop: (error: unknown) => void = reportPostCommitError;
 
     constructor(
         private readonly container: HTMLElement,
@@ -135,37 +140,13 @@ export class EditorSessionOwner {
     }
 
     /**
-     * Empties a session in place: its canvas, injector and view stay. Throws
-     * when an extension module stopped the clear, so that the import does
-     * not draw the next story on top of the previous one (ADR ARC-8).
+     * Empties a session in place: its canvas, injector and view stay. A stop
+     * of the clear by an extension module is ignored, so the import never
+     * draws the next story on top of the previous one (ADR ARC-8, ARC-10).
      */
     clear(session: EditorSession): void {
         this.requireUndisposed(session);
-        let reachedTheLastListener = false;
-        // Registered last at the lowest priority, so it runs only when no
-        // listener stopped the event: a stop skips `Canvas._clear` or the
-        // per-document reset of a module after it, and neither can be
-        // read from the session afterwards.
-        const stopWatching = listen(
-            session.eventBus,
-            "diagram.clear",
-            () => {
-                reachedTheLastListener = true;
-            },
-            Number.NEGATIVE_INFINITY,
-        );
-        try {
-            session.diagram.clear();
-        } finally {
-            stopWatching();
-        }
-        if (!reachedTheLastListener) {
-            throw new Error(
-                "An extension module stopped diagram.clear: one of its listeners returned a value or called stopPropagation(), " +
-                    "which skips every listener after it, such as the one that clears the canvas. " +
-                    "A diagram.clear listener must return nothing (ADR ARC-8).",
-            );
-        }
+        session.diagram.clear();
     }
 
     /**
@@ -275,6 +256,35 @@ export class EditorSessionOwner {
         return previous;
     }
 
+    /** A stop during the teardown is one of its errors. */
+    private tearDown(
+        eventBus: EventBus,
+        destroy: () => void,
+        reportCleanupError: (error: unknown) => void,
+    ): void {
+        const reportStop = this.reportStop;
+        this.reportStop = reportCleanupError;
+        try {
+            destroyEventBus(eventBus, destroy, reportCleanupError);
+        } finally {
+            this.reportStop = reportStop;
+        }
+    }
+
+    private reportStoppedEvent(eventName: string): void {
+        if (this.reportedStops.has(eventName)) {
+            return;
+        }
+        this.reportedStops.add(eventName);
+        this.reportStop(
+            new Error(
+                `An extension module stopped ${eventName}: one of its listeners returned a value or called ` +
+                    `stopPropagation() or preventDefault(). The core relies on every listener of ${eventName}, ` +
+                    `so the stop was ignored (ADR ARC-10).`,
+            ),
+        );
+    }
+
     private stagingSize(): { width: number; height: number } {
         const liveCanvas = this.active.canvas.getContainer();
         const width = liveCanvas.clientWidth;
@@ -318,7 +328,7 @@ export class EditorSessionOwner {
                 ? session.canvas.getContainer()
                 : undefined;
         try {
-            destroyEventBus(
+            this.tearDown(
                 session.eventBus,
                 () => session.diagram.destroy(),
                 reportCleanupError,
@@ -340,8 +350,13 @@ export class EditorSessionOwner {
 
         let diagram: Diagram | undefined;
         let creationEventBus: EventBus | undefined;
+        // The first module, so the events the core relies on complete
+        // before the core or an extension module registers a listener.
         const captureEventBus = (eventBus: EventBus): object => {
             creationEventBus = eventBus;
+            installCompletingEvents(eventBus, (eventName) =>
+                this.reportStoppedEvent(eventName),
+            );
             return {};
         };
         (captureEventBus as any).$inject = ["eventBus"];
@@ -388,7 +403,7 @@ export class EditorSessionOwner {
         } catch (error) {
             try {
                 if (creationEventBus) {
-                    destroyEventBus(
+                    this.tearDown(
                         creationEventBus,
                         () => creationEventBus?.fire("diagram.destroy"),
                         ignoreCleanupError,

@@ -57,6 +57,18 @@ Extensions must release listeners, timers, and DOM in `diagram.destroy`.
 External effects and mutable shared `value` providers cannot be rolled back by
 the core transaction.
 
+An extension module's listener may stop a question or an intermediate event,
+as diagram-js intends: a `canExecute` rule, a step of a drag before it ends,
+`create.*` or `copyPaste.*`. It cannot stop an event the core relies on: the
+lifecycle (`diagram.clear`, `diagram.destroy`), a change to elements or the
+view (`elements.changed`, `shape.changed`, `commandStack.changed`,
+`canvas.viewbox.changed`, `selection.changed`, …), a command hook other than
+`canExecute`, the end of a gesture, a pan or the label editor, and every
+`dst.*` event. A returned value, `stopPropagation()` or `preventDefault()` on
+such an event is ignored, every later listener still runs, and the client
+reports the stop once per event through `reportError`
+([ADR ARC-10](adr/architecture.md#arc-10)).
+
 ```ts
 const client = await EgonClient.create({
     container: document.getElementById("canvas")!,
@@ -222,12 +234,9 @@ its focus and its keys stay:
   `diagram.destroy`, so per-document state it resets on `diagram.destroy` must
   also be reset on `diagram.clear`. The module is still constructed for each
   rehearsal and [visual export](#static-image-export), and destroyed with it.
-- A `diagram.clear` listener of an extension module returns nothing and does
-  not call `stopPropagation()`. Either stops the clear, so the previous story
-  would stay under the imported one: the import throws instead, with an error
-  that says an extension module stopped `diagram.clear`. The previous story
-  stays shown, as after a drawing that fails in the shown canvas (below): in
-  a new canvas when the module stops the clear of the redraw too.
+- A `diagram.clear` listener of an extension module cannot stop the clear: a
+  stop is ignored and reported through `reportError`, and the import shows
+  only the new story.
 
 In these rare cases the canvas element is still replaced and the extension
 modules of the shown story see `diagram.destroy`. A host's reference to the

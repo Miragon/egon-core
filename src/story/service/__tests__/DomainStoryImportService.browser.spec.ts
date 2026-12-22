@@ -266,7 +266,9 @@ describe("DomainStoryImportService drawing a prepared story document (browser)",
         eventBus.on("dst.config.changed", (event: { iconSet: any }) => {
             announced = event.iconSet;
         });
-        eventBus.on("dst.import.repaired", () => fired.push("repaired"));
+        eventBus.on("dst.import.repaired", () => {
+            fired.push("repaired");
+        });
 
         draw(
             diagram,

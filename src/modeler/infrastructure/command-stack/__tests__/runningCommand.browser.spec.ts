@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CommandInterceptor from "diagram-js/lib/command/CommandInterceptor";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type EventBus from "diagram-js/lib/core/EventBus";
@@ -161,8 +161,9 @@ describe("a nested command", () => {
 /**
  * Why the reader reads diagram-js's execution state, not the public
  * `commandStack.*` events: they do not bracket every listener inside a
- * command. These cases fail once diagram-js changes that, and the reader
- * can then follow the public events instead.
+ * command. The first case fails once diagram-js changes that, and the
+ * reader can then follow the public events instead. The generic end event
+ * is no reason: it reaches its listeners whatever a hook returns.
  */
 describe("the public command events, which do not bracket a command", () => {
     it("reach a listener of the command's own start event before the generic one, at any priority", () => {
@@ -180,7 +181,7 @@ describe("the public command events, which do not bracket a command", () => {
         expect(order).toEqual(["own", "generic"]);
     });
 
-    it("skip the generic end event when an interceptor of the command returns a value", () => {
+    it("reach the generic end event even when an interceptor of the command returns a value, whose stop is reported (ADR ARC-10)", () => {
         class ReturnsAValue extends CommandInterceptor {
             static override $inject = ["eventBus"];
 
@@ -189,12 +190,25 @@ describe("the public command events, which do not bracket a command", () => {
                 this.postExecuted("shape.move", () => true as never);
             }
         }
-        start([moduleWith("returnsAValue", ReturnsAValue)]);
-        const atGenericEnd = seenAt("commandStack.postExecuted", FIRST);
+        const reported = vi.fn();
+        vi.stubGlobal("reportError", reported);
+        try {
+            start([moduleWith("returnsAValue", ReturnsAValue)]);
+            const atGenericEnd = seenAt("commandStack.postExecuted", FIRST);
 
-        modeler.modeling.moveShape(alice, { x: 10, y: 0 });
+            modeler.modeling.moveShape(alice, { x: 10, y: 0 });
 
-        expect(atGenericEnd).toEqual([]);
-        expect(isCommandRunning(commandStack)).toBe(false);
+            expect(atGenericEnd).toEqual([true]);
+            expect(isCommandRunning(commandStack)).toBe(false);
+            expect(reported).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    message: expect.stringContaining(
+                        "An extension module stopped commandStack.shape.move.postExecuted:",
+                    ),
+                }),
+            );
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 });
