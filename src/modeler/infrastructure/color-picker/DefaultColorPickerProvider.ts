@@ -7,6 +7,7 @@ import type {
 } from "../../service/ColorPickerProvider";
 import { isValidHex, rgbaToHex } from "../../../shared/domain/colorConverter";
 import { DEFAULT_COLOR } from "../../../story/domain/color";
+import { observeMutations } from "../../../shared/infrastructure/pageListeners";
 
 interface PopoverProps {
     readonly initialColor: string;
@@ -180,7 +181,6 @@ export function createDefaultColorPickerProvider(
             }
         };
         const onResize = () => position();
-        const observer = new MutationObserver(position);
 
         render(
             html`<${ColorPickerPopover}
@@ -195,8 +195,8 @@ export function createDefaultColorPickerProvider(
             ?.focus({ preventScroll: true });
         position();
 
-        // The page outlives the picker: every listener on it goes with the
-        // picker's disposal, which the session's teardown runs (ADR ARC-6).
+        // The page outlives the picker: every listener and observer on it
+        // goes with the picker's disposal, which the session's teardown runs (ADR ARC-6).
         const onThePage = new AbortController();
         const { signal } = onThePage;
         document.addEventListener("pointerdown", onPointerDown, {
@@ -216,10 +216,12 @@ export function createDefaultColorPickerProvider(
             capture: true,
             signal,
         });
-        observer.observe(document.documentElement, {
-            childList: true,
-            subtree: true,
-        });
+        observeMutations(
+            document.documentElement,
+            { childList: true, subtree: true },
+            position,
+            signal,
+        );
         request.signal.addEventListener("abort", cancelWithoutFocus, {
             once: true,
             signal,
@@ -231,7 +233,6 @@ export function createDefaultColorPickerProvider(
                 if (disposed) return;
                 disposed = true;
                 onThePage.abort();
-                observer.disconnect();
                 render(null, mount);
                 mount.remove();
             },
