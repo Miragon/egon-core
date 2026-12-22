@@ -3,7 +3,6 @@ import type { StoryDrawingPort } from "../domain/ports/StoryDrawingPort";
 import { VersionBannerPort } from "../domain/ports/VersionBannerPort";
 import type { PreparedStoryDocument } from "../domain/storyDocumentPreparation";
 import { IconSetImportExportService } from "../../iconSet/service";
-import { IconSet } from "../domain/iconSet";
 import { DomainStoryPropertiesService } from "../../modeler/service";
 
 /**
@@ -28,12 +27,8 @@ export class DomainStoryImportService {
     ) {}
 
     materialize(prepared: PreparedStoryDocument): void {
-        const iconSet: IconSet =
-            this.iconSetImportExportService.importDocumentIconSet(
-                prepared.iconSet,
-            );
+        this.iconSetImportExportService.importDocumentIconSet(prepared.iconSet);
         this.drawer.draw({
-            iconSet,
             elements: prepared.elements,
             connections: prepared.connections,
         });

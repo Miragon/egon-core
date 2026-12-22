@@ -8,7 +8,10 @@ import {
     createTestDiagram,
     type TestDiagram,
 } from "../../../__tests__/helpers/createTestDiagram";
-import type { IconSetImportExportService } from "../../../iconSet/service";
+import type {
+    IconDictionaryService,
+    IconSetImportExportService,
+} from "../../../iconSet/service";
 import type { DomainStoryPropertiesService } from "../../../modeler/service/DomainStoryPropertiesService";
 import type { DomainStoryDocument } from "../../domain/DomainStoryDocument";
 import { ElementType } from "../../domain/elementTypes";
@@ -18,7 +21,7 @@ import type { DomainStoryImportService } from "../DomainStoryImportService";
 /**
  * How the import draws a story document it has prepared: the order of the
  * drawn elements, their membership in groups, the records they keep, the
- * icon set it announces and the story metadata it stores.
+ * icon set it applies and the story metadata it stores.
  *
  * Browser tier (ADR TST-2): drawing runs `canvas.addShape` and
  * `canvas.addConnection` on the real diagram-js canvas.
@@ -258,13 +261,12 @@ describe("DomainStoryImportService drawing a prepared story document (browser)",
         ]);
     });
 
-    it("announces the icon set of the story document, and leaves announcing a repair to the client", async () => {
+    it("applies the icon set of the story document, and leaves announcing it and a repair to the client", async () => {
         const diagram = await aClient();
         const fired: string[] = [];
-        let announced: { name: string } | undefined;
         const eventBus = diagram.services.get<EventBus>("eventBus");
-        eventBus.on("dst.config.changed", (event: { iconSet: any }) => {
-            announced = event.iconSet;
+        eventBus.on("dst.config.changed", () => {
+            fired.push("icon set");
         });
         eventBus.on("dst.import.repaired", () => {
             fired.push("repaired");
@@ -278,7 +280,11 @@ describe("DomainStoryImportService drawing a prepared story document (browser)",
             ]),
         );
 
-        expect(announced?.name).toBe("drawing icons");
+        expect(
+            diagram.services
+                .get<IconDictionaryService>("domainStoryIconDictionaryService")
+                .getIconSetName(),
+        ).toBe("drawing icons");
         expect(fired).toEqual([]);
         expect(rootChildren(diagram)).toEqual(["alice"]);
     });

@@ -1,18 +1,20 @@
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type { ElementLike } from "diagram-js/lib/core/Types";
 
+import type { CompletingEventName } from "../../../shared/infrastructure/busEvents";
 import {
+    fireBusEvent,
     listen,
     type Unsubscribe,
 } from "../../../shared/infrastructure/eventBusListeners";
-import type { IconSet } from "../../../iconSet/domain/IconTypes";
 import type { ViewportData } from "../../domain";
 
 /**
  * The events egon-core fires on an editor session's diagram-js event bus, and
  * the diagram-js events its adapters read, each with its payload. These are
  * infrastructure signals between diagram-js modules, not domain events: the
- * command stack stays the source of change (ADR ARC-7).
+ * command stack stays the source of change (ADR ARC-7). Every one of them
+ * completes (ADR ARC-10), so a host event never misses its trigger.
  */
 export interface EditorEventMap {
     "commandStack.changed": {
@@ -20,7 +22,8 @@ export interface EditorEventMap {
     };
     "canvas.viewbox.changed": { readonly viewbox: ViewportData };
     "elements.changed": { readonly elements: readonly ElementLike[] };
-    "dst.config.changed": { readonly iconSet?: IconSet };
+    /** The icon set changed; a listener reads it from its service. */
+    "dst.config.changed": Record<string, never>;
     /**
      * An icon-set edit changed the story document; it adds no command
      * (ADR ICO-6). Fires once the export already carries the change.
@@ -40,6 +43,15 @@ export interface EditorEventMap {
 }
 
 export type EditorEventName = keyof EditorEventMap;
+
+type Completing<Name extends CompletingEventName> = Name;
+
+/**
+ * Compiles only while every editor event completes, so the host events,
+ * whose triggers are editor events, and `onEditorEvent` name only events
+ * that reach every listener.
+ */
+export type EditorEventsComplete = Completing<EditorEventName>;
 
 export type EditorEventListener<Name extends EditorEventName> = (
     event: EditorEventMap[Name],
@@ -64,5 +76,5 @@ export function fireEditorEvent<Name extends EditorEventName>(
     name: Name,
     payload: EditorEventMap[Name],
 ): void {
-    eventBus.fire(name, payload);
+    fireBusEvent(eventBus, name, payload);
 }

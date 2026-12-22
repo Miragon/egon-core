@@ -1,4 +1,3 @@
-import type { IconSet } from "../iconSet";
 import type {
     PreparedConnection,
     PreparedElement,
@@ -6,8 +5,6 @@ import type {
 
 /** What a prepared story document puts on an empty canvas. */
 export interface StoryDrawing {
-    /** The icon set the elements are drawn with, announced before them. */
-    readonly iconSet: IconSet;
     /** Every group before what lies in it. */
     readonly elements: readonly PreparedElement[];
     readonly connections: readonly PreparedConnection[];

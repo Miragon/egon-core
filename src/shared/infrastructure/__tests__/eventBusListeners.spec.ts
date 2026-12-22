@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
     QuietCommandInterceptor,
+    fireBusEvent,
     listen,
     listenOnce,
 } from "../eventBusListeners";
@@ -34,9 +35,9 @@ describe("listen", () => {
     it("does not cancel an event for a listener that returns false", () => {
         const eventBus = new EventBus();
         const event = eventBus.createEvent({});
-        listen(eventBus, "element.click", () => false);
+        listen(eventBus, "create.end", () => false);
 
-        const result = eventBus.fire("element.click", event);
+        const result = eventBus.fire("create.end", event);
 
         expect(result).toBeUndefined();
         expect(event.defaultPrevented).toBeFalsy();
@@ -129,13 +130,17 @@ describe("listen", () => {
     it("hears nothing more once unsubscribed, on any of its names", () => {
         const eventBus = new EventBus();
         const heard: string[] = [];
-        const unsubscribe = listen(eventBus, ["a", "b"], () => {
-            heard.push("heard");
-        });
+        const unsubscribe = listen(
+            eventBus,
+            ["diagram.clear", "diagram.destroy"],
+            () => {
+                heard.push("heard");
+            },
+        );
 
         unsubscribe();
-        eventBus.fire("a");
-        eventBus.fire("b");
+        eventBus.fire("diagram.clear");
+        eventBus.fire("diagram.destroy");
 
         expect(heard).toEqual([]);
     });
@@ -146,11 +151,11 @@ describe("listen", () => {
         const listener = (): void => {
             heard.push("heard");
         };
-        const unsubscribe = listen(eventBus, "a", listener);
-        listen(eventBus, "a", listener);
+        const unsubscribe = listen(eventBus, "selection.changed", listener);
+        listen(eventBus, "selection.changed", listener);
 
         unsubscribe();
-        eventBus.fire("a");
+        eventBus.fire("selection.changed");
 
         expect(heard).toEqual(["heard"]);
     });
@@ -160,26 +165,30 @@ describe("listenOnce", () => {
     it("runs the listener for the first event only", () => {
         const eventBus = new EventBus();
         const heard: string[] = [];
-        listenOnce(eventBus, ["a", "b"], (event: { type: string }) => {
-            heard.push(event.type);
-        });
+        listenOnce(
+            eventBus,
+            ["diagram.clear", "diagram.destroy"],
+            (event: { type: string }) => {
+                heard.push(event.type);
+            },
+        );
 
-        eventBus.fire("b");
-        eventBus.fire("a");
-        eventBus.fire("b");
+        eventBus.fire("diagram.destroy");
+        eventBus.fire("diagram.clear");
+        eventBus.fire("diagram.destroy");
 
-        expect(heard).toEqual(["b"]);
+        expect(heard).toEqual(["diagram.destroy"]);
     });
 
     it("lets every later listener run after one that returns a value", () => {
         const eventBus = new EventBus();
         const ran: string[] = [];
-        listenOnce(eventBus, "a", () => "a value");
-        eventBus.on("a", 500, () => {
+        listenOnce(eventBus, "selection.changed", () => "a value");
+        eventBus.on("selection.changed", 500, () => {
             ran.push("500");
         });
 
-        eventBus.fire("a");
+        eventBus.fire("selection.changed");
 
         expect(ran).toEqual(["500"]);
     });
@@ -187,19 +196,19 @@ describe("listenOnce", () => {
     it("runs at the priority it is given", () => {
         const eventBus = new EventBus();
         const ran: string[] = [];
-        eventBus.on("a", () => {
+        eventBus.on("selection.changed", () => {
             ran.push("1000");
         });
         listenOnce(
             eventBus,
-            "a",
+            "selection.changed",
             () => {
                 ran.push("1500");
             },
             1500,
         );
 
-        eventBus.fire("a");
+        eventBus.fire("selection.changed");
 
         expect(ran).toEqual(["1500", "1000"]);
     });
@@ -207,14 +216,43 @@ describe("listenOnce", () => {
     it("never runs when unsubscribed before its event", () => {
         const eventBus = new EventBus();
         const heard: string[] = [];
-        const unsubscribe = listenOnce(eventBus, "a", () => {
+        const unsubscribe = listenOnce(eventBus, "selection.changed", () => {
             heard.push("heard");
         });
 
         unsubscribe();
-        eventBus.fire("a");
+        eventBus.fire("selection.changed");
 
         expect(heard).toEqual([]);
+    });
+});
+
+describe("fireBusEvent", () => {
+    it("hands its payload to every listener of the name", () => {
+        const eventBus = new EventBus();
+        const heard: unknown[] = [];
+        eventBus.on("element.changed", (event: { element: unknown }) => {
+            heard.push(event.element);
+        });
+        eventBus.on("element.changed", 500, (event: { element: unknown }) => {
+            heard.push(event.element);
+        });
+
+        fireBusEvent(eventBus, "element.changed", { element: "alice" });
+
+        expect(heard).toEqual(["alice", "alice"]);
+    });
+
+    it("fires an event without a payload", () => {
+        const eventBus = new EventBus();
+        const heard: string[] = [];
+        eventBus.on("diagram.destroy", (event: { type: string }) => {
+            heard.push(event.type);
+        });
+
+        fireBusEvent(eventBus, "diagram.destroy");
+
+        expect(heard).toEqual(["diagram.destroy"]);
     });
 });
 

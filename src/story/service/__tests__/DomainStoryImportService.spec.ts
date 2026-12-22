@@ -3,7 +3,10 @@ import { Injector } from "didi";
 
 import ImportModule from "../importModule";
 import type { DomainStoryImportService } from "../DomainStoryImportService";
-import type { IconSetImportExportService } from "../../../iconSet/service";
+import type {
+    IconDictionaryService,
+    IconSetImportExportService,
+} from "../../../iconSet/service";
 import type { DomainStoryPropertiesService } from "../../../modeler/service/DomainStoryPropertiesService";
 import type { DomainStoryDocument } from "../../domain/DomainStoryDocument";
 import { ElementType } from "../../domain/elementTypes";
@@ -15,8 +18,8 @@ import type { VersionBannerPort } from "../../domain/ports/VersionBannerPort";
 import { prepareStoryDocument } from "../../domain/storyDocumentPreparation";
 
 /**
- * What the import does around drawing a prepared story document: it hands
- * the elements to the drawing port with the icon set it imported, then
+ * What the import does around drawing a prepared story document: it imports
+ * the icon set, hands the elements to the drawing port, then
  * shows the version and keeps the story metadata. Unit tier (ADR TST-2):
  * the canvas sits behind the drawing port, which a recording double
  * replaces here.
@@ -66,11 +69,19 @@ const storyDocument = {
     },
 } as unknown as DomainStoryDocument;
 
+interface IconSetShown {
+    readonly name: string;
+    readonly actors: readonly string[];
+}
+
 class RecordingDrawer implements StoryDrawingPort {
     readonly drawings: StoryDrawing[] = [];
+    readonly iconSetsWhenDrawn: IconSetShown[] = [];
+    readIconSet: () => IconSetShown = () => ({ name: "", actors: [] });
 
     draw(drawing: StoryDrawing): void {
         this.drawings.push(drawing);
+        this.iconSetsWhenDrawn.push(this.readIconSet());
     }
 }
 
@@ -102,6 +113,13 @@ function anImport() {
     const icons = injector.get<IconSetImportExportService>(
         "domainStoryIconSetImportExportService",
     );
+    const dictionary = injector.get<IconDictionaryService>(
+        "domainStoryIconDictionaryService",
+    );
+    drawer.readIconSet = () => ({
+        name: dictionary.getIconSetName(),
+        actors: dictionary.getActorsDictionary().keysArray(),
+    });
     return {
         drawer,
         banner,
@@ -119,15 +137,16 @@ function anImport() {
 }
 
 describe("DomainStoryImportService", () => {
-    it("hands the prepared elements to the drawing port with the icon set of the story document", () => {
+    it("hands the prepared elements to the drawing port once the icon set of the story document is in place", () => {
         const { service, drawer, prepared } = anImport();
 
         service.materialize(prepared());
 
         expect(drawer.drawings).toHaveLength(1);
         const [drawing] = drawer.drawings;
-        expect(drawing.iconSet.name).toBe("drawing icons");
-        expect(drawing.iconSet.actors.has("Person")).toBe(true);
+        expect(drawer.iconSetsWhenDrawn).toEqual([
+            { name: "drawing icons", actors: ["Person"] },
+        ]);
         expect(drawing.elements.map((element) => element.id)).toEqual([
             "actor_1",
             "actor_2",

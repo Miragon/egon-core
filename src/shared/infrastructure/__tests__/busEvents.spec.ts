@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isCompletingEvent } from "../busEvents";
+import { STOPPABLE_EVENTS, isCompletingEvent } from "../busEvents";
 
 /** Unit tier (ADR TST-2): the catalogue is a pure classification of names. */
 describe("isCompletingEvent", () => {
@@ -112,4 +112,13 @@ describe("isCompletingEvent", () => {
     ])("%j is stoppable", (name) => {
         expect(isCompletingEvent(name)).toBe(false);
     });
+});
+
+describe("STOPPABLE_EVENTS", () => {
+    it.each(STOPPABLE_EVENTS)(
+        "%s, which the core listens to, stays stoppable on the bus",
+        (name) => {
+            expect(isCompletingEvent(name)).toBe(false);
+        },
+    );
 });

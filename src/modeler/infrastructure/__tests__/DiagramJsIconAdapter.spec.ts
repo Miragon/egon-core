@@ -163,7 +163,7 @@ describe("DiagramJsIconAdapter", () => {
 
             expect(mocks.mockEventBus.fire).toHaveBeenCalledWith(
                 "dst.config.changed",
-                expect.objectContaining({ iconSet: expect.any(Object) }),
+                {},
             );
         });
     });
@@ -206,7 +206,7 @@ describe("DiagramJsIconAdapter", () => {
 
             expect(mocks.mockEventBus.fire).toHaveBeenCalledWith(
                 "dst.config.changed",
-                expect.objectContaining({ iconSet: expect.any(Object) }),
+                {},
             );
         });
 
@@ -260,7 +260,7 @@ describe("DiagramJsIconAdapter", () => {
             expect(mocks.mockEventBus.fire).toHaveBeenNthCalledWith(
                 2,
                 "dst.config.changed",
-                expect.objectContaining({ iconSet: expect.any(Object) }),
+                {},
             );
             expect(
                 mocks.mockIconDictionaryService.upsertIconForType.mock
@@ -338,7 +338,7 @@ describe("DiagramJsIconAdapter", () => {
 
             expect(mocks.mockEventBus.fire).toHaveBeenCalledWith(
                 "dst.config.changed",
-                expect.objectContaining({ iconSet: expect.any(Object) }),
+                {},
             );
         });
     });

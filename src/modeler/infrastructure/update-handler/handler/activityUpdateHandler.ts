@@ -8,6 +8,7 @@ import {
 } from "../../../../story/domain/activitySequence";
 import type { StoryGraphPort } from "../../../../story/domain/ports/StoryGraphPort";
 import { SequenceNumberWriter } from "../../popup/SequenceNumberWriter";
+import { fireBusEvent } from "../../../../shared/infrastructure/eventBusListeners";
 
 /**
  * The whole activity edit: label, allowance for parallel activities, and the
@@ -63,7 +64,7 @@ export class ActivityChangedHandler implements CommandHandler {
         businessObject.multipleNumberAllowed =
             context.newMultipleNumberAllowed ?? false;
 
-        this.eventBus.fire("element.changed", { element });
+        fireBusEvent(this.eventBus, "element.changed", { element });
 
         return [element];
     }
@@ -79,7 +80,7 @@ export class ActivityChangedHandler implements CommandHandler {
         businessObject.multipleNumberAllowed = context.oldMultipleNumberAllowed;
         this.writer.revert(context);
 
-        this.eventBus.fire("element.changed", { element });
+        fireBusEvent(this.eventBus, "element.changed", { element });
 
         return [element];
     }
@@ -124,7 +125,7 @@ export class ActivityDirectionChangedHandler implements CommandHandler {
             ).changesFor({ type: "sourceChanged", activityId: element.id }),
         );
 
-        this.eventBus.fire("element.changed", { element });
+        fireBusEvent(this.eventBus, "element.changed", { element });
 
         return [element];
     }
@@ -138,7 +139,7 @@ export class ActivityDirectionChangedHandler implements CommandHandler {
         element.target = swapSource;
         element.waypoints = context.oldWaypoints;
 
-        this.eventBus.fire("element.changed", { element });
+        fireBusEvent(this.eventBus, "element.changed", { element });
 
         return [element];
     }

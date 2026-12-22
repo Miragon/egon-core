@@ -35,6 +35,12 @@ shared harness and the code it exercises (ADR ARC-2).
   ignored and reported. Never design a listener that needs to stop one;
   listen to a completing event, such as a cleanup, for what must run however
   a gesture ends.
+- Fire through `fireBusEvent()` from `shared/infrastructure/eventBusListeners`
+  or through `fireEditorEvent()`, never with a raw `eventBus.fire` or
+  `createEvent`. A new event name goes into `shared/infrastructure/busEvents.ts`
+  by ADR ARC-10's criterion, completing or stoppable, before it compiles.
+  Create, clear and destroy a diagram only in `EditorSessionOwner`
+  (ADR ARC-10, rule AB).
 - Import another feature only through its `domain/**` or its `service` barrel
   (ADR ARC-1, rule F).
 - Recurse only with a bound listed in `BOUNDED_RECURSION` (ADR ARC-11,
