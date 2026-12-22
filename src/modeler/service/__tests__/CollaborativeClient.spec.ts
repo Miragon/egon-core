@@ -1511,8 +1511,8 @@ describe("CollaborativeClient", () => {
                     extensions.renameLabels([
                         {
                             category: "workObject",
-                            originalName: "Ticket",
-                            name: "Voucher",
+                            originalLabel: "Ticket",
+                            label: "Voucher",
                         },
                     ]),
             ],

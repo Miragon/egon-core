@@ -23,7 +23,7 @@ export interface EgonClientConfig {
     readonly colorPicker?: ColorPickerProvider | false;
     /**
      * Icon data to load during creation. Omit or use `false` for an empty
-     * palette; import `defaultIcons` from `egon-core/icons` for the starter set.
+     * palette; import `starterIcons` from `egon-core/icons` for the starter set.
      */
-    readonly defaultIcons?: IconSetData | false;
+    readonly initialIconSet?: IconSetData | false;
 }

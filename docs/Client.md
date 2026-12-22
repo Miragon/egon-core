@@ -9,7 +9,7 @@ contract use `egon-core/collaborative` instead (see
 
 ```ts
 import { EgonClient } from "egon-core";
-import { defaultIcons } from "egon-core/icons";
+import { starterIcons } from "egon-core/icons";
 import "egon-core/style.css";
 ```
 
@@ -35,15 +35,15 @@ static create(
 
 ### `EgonClientConfig`
 
-| Field          | Type                             | Description                                                                                                 |
-| -------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `container`    | `HTMLElement`                    | The element to render the diagram into.                                                                     |
-| `width`        | `string?`                        | Canvas width (default `"100%"`).                                                                            |
-| `height`       | `string?`                        | Canvas height (default `"100%"`).                                                                           |
-| `viewport`     | `ViewportData?`                  | Initial viewport (scroll + zoom).                                                                           |
-| `textRenderer` | `DomainStoryTextRendererConfig?` | Label typography overrides.                                                                                 |
-| `colorPicker`  | `ColorPickerProvider \| false`   | Built-in when omitted; custom provider; or no actions. Ignored with [`ports`](#test-doubles-through-ports). |
-| `defaultIcons` | `IconSetData \| false`           | Optional icon data loaded before creation resolves.                                                         |
+| Field            | Type                             | Description                                                                                                 |
+| ---------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `container`      | `HTMLElement`                    | The element to render the diagram into.                                                                     |
+| `width`          | `string?`                        | Canvas width (default `"100%"`).                                                                            |
+| `height`         | `string?`                        | Canvas height (default `"100%"`).                                                                           |
+| `viewport`       | `ViewportData?`                  | Initial viewport (scroll + zoom).                                                                           |
+| `textRenderer`   | `DomainStoryTextRendererConfig?` | Label typography overrides.                                                                                 |
+| `colorPicker`    | `ColorPickerProvider \| false`   | Built-in when omitted; custom provider; or no actions. Ignored with [`ports`](#test-doubles-through-ports). |
+| `initialIconSet` | `IconSetData \| false`           | Optional icon data loaded before creation resolves.                                                         |
 
 `additionalModules` accepts extra diagram-js
 [`ModuleDeclaration`](https://github.com/nikku/didi)s. `ports` is intended for
@@ -73,18 +73,18 @@ reports the stop once per event through `reportError`
 const client = await EgonClient.create({
     container: document.getElementById("canvas")!,
     viewport: { x: 0, y: 0, width: 1200, height: 800 },
-    defaultIcons,
+    initialIconSet: starterIcons,
 });
 ```
 
-`defaultIcons` is an explicitly imported starter pack containing the `Person`
-actor and `Document` work object. Omitting the option or setting it to `false`
-keeps the initial palette empty; a host may pass its own `IconSetData` through
-the same option. Initialization uses the normal icon sanitization and loading
+`starterIcons` is an explicitly imported icon set containing the `Person`
+actor and `Document` work object, passed here as the `initialIconSet`.
+Omitting the option or setting it to `false` keeps the initial palette empty;
+a host may pass its own `IconSetData` through the same option. Initialization uses the normal icon sanitization and loading
 pipeline before `create()` resolves. If it fails, creation disposes the new
 client and rejects. Later `loadIcons()` calls and imports of a document with
 an icon set replace this initial selection. A document without an icon set
-gets the icon set the host chose last again: `defaultIcons`, or the icon set of
+gets the icon set the host chose last again: `initialIconSet`, or the icon set of
 the last `loadIcons()` call, including icons the host removed from it in an
 earlier story.
 
@@ -157,13 +157,13 @@ user's commit does not undo another author's change. Otherwise it closes. A
 rejected import leaves it open as it was.
 
 An element may refer to an icon that the document's icon set lacks. Such a
-reference is resolved only from artwork the host registered (`defaultIcons`,
+reference is resolved only from artwork the host registered (`initialIconSet`,
 `loadIcons`, `addIcon`), never from artwork that an earlier imported
 document brought; if the host registered none under that name, the element
 stays without artwork and the export leaves the icon out, exactly as in a
 fresh client. A document that carries no icon set (`iconSet`, `domain` or
 `config`), such as a bare element array or a legacy `dst` file, gets the icon
-set the host chose last: `defaultIcons`, or the icon set of the last
+set the host chose last: `initialIconSet`, or the icon set of the last
 `loadIcons` call. A `loadIcons` call without a name keeps the shown story's
 icon-set name for that story's export, but such a later document gets the name
 the host gave before, never the name of an earlier document's icon set. Icon-set
@@ -360,8 +360,8 @@ debounced, so a burst of changes of both kinds arrives as one call, and
 An icon-set edit before the first import is a story change too. A host that
 subscribes, calls `loadIcons` and only then imports its file asynchronously
 gets a `story.changed` whose `export()` is an empty story with those icons;
-saving it would overwrite the file. Pass the icons as `defaultIcons`, which
-are no story change, or call `loadIcons` before you subscribe, or import before you
+saving it would overwrite the file. Pass the icons as `initialIconSet`, which
+is no story change, or call `loadIcons` before you subscribe, or import before you
 subscribe.
 
 The client keeps no saved or unsaved state of its own
@@ -538,7 +538,7 @@ exported icon set as it was fires no `story.changed`, for example:
 - a name on an icon set without icons, because the export writes no name
   then.
 
-The `defaultIcons` a client is created with are part of setting it up, not an
+The `initialIconSet` a client is created with is part of setting it up, not an
 icon-set edit: the new client starts without changes. Every later call is an
 icon-set edit, before the first import as after it (see [Events](#events)).
 
@@ -621,21 +621,21 @@ renameLabels(changes: readonly LabelRename[]): readonly string[]
 ```
 
 The dictionary is a detached current snapshot with `activities` and
-`workObjects` arrays. Entries are deduplicated by exact label text and sorted
-case-insensitively. A work-object entry may include representative `icon`
-artwork as a data URL that an `<img>` can load: SVG artwork is
-percent-encoded, so a `#` in it, as in `fill="#ff0000"`, stays part of the
-picture; image artwork keeps its own data URL. Missing artwork never hides the
-label.
+`workObjects` arrays of `{ label, originalLabel }` entries. Entries are
+deduplicated by exact label text and sorted case-insensitively. A work-object
+entry may include representative `icon` artwork as a data URL that an `<img>`
+can load: SVG artwork is percent-encoded, so a `#` in it, as in
+`fill="#ff0000"`, stays part of the picture; image artwork keeps its own data
+URL. Missing artwork never hides the label.
 
-Each rename is `{ category: "activity" | "workObject", originalName, name }`.
+Each rename is `{ category: "activity" | "workObject", originalLabel, label }`.
 All matches are resolved before changes begin, so swaps and chains are
-simultaneous. An empty `name` clears the label. Unchanged and unmatched entries
+simultaneous. An empty `label` clears it. Unchanged and unmatched entries
 are no-ops. Conflicting replacements for the same category/original text throw
 before mutation. The returned IDs are the changed elements.
 
 The whole effective batch is one undoable operation using the existing label
-layout commands, so activity numbers and layout behavior are preserved.
+layout commands, so sequence numbers and layout behavior are preserved.
 `labels.changed` provides a fresh snapshot after rename, undo/redo, and every
 successful import.
 
@@ -664,7 +664,7 @@ interface ReplayState {
     active: boolean;
     stepIndex: number | null; // zero-based; null while inactive
     stepCount: number;
-    activityNumber: number | null;
+    sequenceNumber: number | null;
     hasGroups: boolean;
     showGroups: boolean;
 }

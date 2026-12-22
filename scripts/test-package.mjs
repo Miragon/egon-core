@@ -343,10 +343,10 @@ async function stageBundleFixture(consumerRoot, name, includeIcons) {
         [
             'import { EgonClient } from "egon-core";',
             ...(includeIcons
-                ? ['import { defaultIcons } from "egon-core/icons";']
+                ? ['import { starterIcons } from "egon-core/icons";']
                 : []),
             'const container = document.querySelector<HTMLElement>("#canvas")!;',
-            `void EgonClient.create({ container, colorPicker: false${includeIcons ? ", defaultIcons" : ""} }).then((client) => client.destroy());`,
+            `void EgonClient.create({ container, colorPicker: false${includeIcons ? ", initialIconSet: starterIcons" : ""} }).then((client) => client.destroy());`,
             "",
         ].join("\n"),
     );

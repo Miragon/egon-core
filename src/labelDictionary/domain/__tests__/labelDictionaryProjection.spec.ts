@@ -204,7 +204,7 @@ describe("resolveRename", () => {
             ["an unknown category", { category: "group" }, "group"],
             [
                 "a missing category",
-                { originalName: "a", name: "b" },
+                { originalLabel: "a", label: "b" },
                 "undefined",
             ],
             ["a null entry", null, "undefined"],
@@ -227,13 +227,13 @@ describe("resolveRename", () => {
                     [
                         {
                             category: "activity",
-                            originalName: "send",
-                            name: "one",
+                            originalLabel: "send",
+                            label: "one",
                         },
                         {
                             category: "activity",
-                            originalName: "send",
-                            name: "two",
+                            originalLabel: "send",
+                            label: "two",
                         },
                     ],
                 ),
@@ -254,13 +254,13 @@ describe("resolveRename", () => {
                     [
                         {
                             category: "workObject",
-                            originalName: "doc",
-                            name: "a",
+                            originalLabel: "doc",
+                            label: "a",
                         },
                         {
                             category: "workObject",
-                            originalName: "doc",
-                            name: "b",
+                            originalLabel: "doc",
+                            label: "b",
                         },
                     ],
                 ),
@@ -274,18 +274,18 @@ describe("resolveRename", () => {
                     [
                         {
                             category: "activity",
-                            originalName: "send",
-                            name: "x",
+                            originalLabel: "send",
+                            label: "x",
                         },
                         {
                             category: "activity",
-                            originalName: "other",
-                            name: "y",
+                            originalLabel: "other",
+                            label: "y",
                         },
                         {
                             category: "activity",
-                            originalName: "send",
-                            name: "z",
+                            originalLabel: "send",
+                            label: "z",
                         },
                     ],
                 ),
@@ -294,8 +294,8 @@ describe("resolveRename", () => {
 
         it("lets the first failing entry in batch order decide the error", () => {
             const conflict = [
-                { category: "activity", originalName: "send", name: "one" },
-                { category: "activity", originalName: "send", name: "two" },
+                { category: "activity", originalLabel: "send", label: "one" },
+                { category: "activity", originalLabel: "send", label: "two" },
             ];
 
             expect(() =>
@@ -319,13 +319,13 @@ describe("resolveRename", () => {
                     [
                         {
                             category: "activity",
-                            originalName: "send",
-                            name: "x",
+                            originalLabel: "send",
+                            label: "x",
                         },
                         {
                             category: "activity",
-                            originalName: "send",
-                            name: "x",
+                            originalLabel: "send",
+                            label: "x",
                         },
                     ],
                 ),
@@ -339,13 +339,13 @@ describe("resolveRename", () => {
                     [
                         {
                             category: "activity",
-                            originalName: "send",
-                            name: "x",
+                            originalLabel: "send",
+                            label: "x",
                         },
                         {
                             category: "workObject",
-                            originalName: "send",
-                            name: "y",
+                            originalLabel: "send",
+                            label: "y",
                         },
                     ],
                 ),
@@ -372,18 +372,18 @@ describe("resolveRename", () => {
                     [
                         {
                             category: "activity",
-                            originalName: "send",
-                            name: "receive",
+                            originalLabel: "send",
+                            label: "receive",
                         },
                         {
                             category: "activity",
-                            originalName: "receive",
-                            name: "send",
+                            originalLabel: "receive",
+                            label: "send",
                         },
                         {
                             category: "workObject",
-                            originalName: "send",
-                            name: "stored",
+                            originalLabel: "send",
+                            label: "stored",
                         },
                     ],
                 ),
@@ -405,8 +405,8 @@ describe("resolveRename", () => {
                     [
                         {
                             category: "workObject",
-                            originalName: "order",
-                            name: "cart",
+                            originalLabel: "order",
+                            label: "cart",
                         },
                     ],
                 ),
@@ -418,8 +418,16 @@ describe("resolveRename", () => {
                 resolveRename(
                     [activity("x", "a"), activity("y", "b")],
                     [
-                        { category: "activity", originalName: "a", name: "b" },
-                        { category: "activity", originalName: "b", name: "c" },
+                        {
+                            category: "activity",
+                            originalLabel: "a",
+                            label: "b",
+                        },
+                        {
+                            category: "activity",
+                            originalLabel: "b",
+                            label: "c",
+                        },
                     ],
                 ),
             ).toEqual([
@@ -435,8 +443,8 @@ describe("resolveRename", () => {
                     [
                         {
                             category: "workObject",
-                            originalName: "bill",
-                            name: "invoice",
+                            originalLabel: "bill",
+                            label: "invoice",
                         },
                     ],
                 ),
@@ -452,13 +460,21 @@ describe("resolveRename", () => {
                         activity("x", "a"),
                     ],
                     [
-                        { category: "activity", originalName: "a", name: "1" },
+                        {
+                            category: "activity",
+                            originalLabel: "a",
+                            label: "1",
+                        },
                         {
                             category: "workObject",
-                            originalName: "c",
-                            name: "3",
+                            originalLabel: "c",
+                            label: "3",
                         },
-                        { category: "activity", originalName: "b", name: "2" },
+                        {
+                            category: "activity",
+                            originalLabel: "b",
+                            label: "2",
+                        },
                     ],
                 ),
             ).toEqual([
@@ -475,13 +491,13 @@ describe("resolveRename", () => {
                     [
                         {
                             category: "activity",
-                            originalName: "send",
-                            name: "send",
+                            originalLabel: "send",
+                            label: "send",
                         },
                         {
                             category: "workObject",
-                            originalName: "missing",
-                            name: "new",
+                            originalLabel: "missing",
+                            label: "new",
                         },
                     ],
                 ),
@@ -492,7 +508,13 @@ describe("resolveRename", () => {
             expect(
                 resolveRename(
                     [activity("a", "send")],
-                    [{ category: "activity", originalName: "send", name: "" }],
+                    [
+                        {
+                            category: "activity",
+                            originalLabel: "send",
+                            label: "",
+                        },
+                    ],
                 ),
             ).toEqual([{ elementId: "a", label: "" }]);
         });
@@ -504,8 +526,8 @@ describe("resolveRename", () => {
                     [
                         {
                             category: "workObject",
-                            originalName: "",
-                            name: "invoice",
+                            originalLabel: "",
+                            label: "invoice",
                         },
                     ],
                 ),
@@ -519,8 +541,8 @@ describe("resolveRename", () => {
                     [
                         {
                             category: "activity",
-                            originalName: "undefined",
-                            name: "x",
+                            originalLabel: "undefined",
+                            label: "x",
                         },
                     ],
                 ),
@@ -534,13 +556,13 @@ describe("resolveRename", () => {
                     [
                         {
                             category: "activity",
-                            originalName: "undefined",
-                            name: "x",
+                            originalLabel: "undefined",
+                            label: "x",
                         },
                         {
                             category: "workObject",
-                            originalName: "undefined",
-                            name: "x",
+                            originalLabel: "undefined",
+                            label: "x",
                         },
                     ],
                 ),
@@ -551,7 +573,13 @@ describe("resolveRename", () => {
             expect(
                 resolveRename(
                     [activity("a", nullLabel)],
-                    [{ category: "activity", originalName: "null", name: "x" }],
+                    [
+                        {
+                            category: "activity",
+                            originalLabel: "null",
+                            label: "x",
+                        },
+                    ],
                 ),
             ).toEqual([]);
         });
@@ -561,13 +589,17 @@ describe("resolveRename", () => {
             ["with an original label of null", null, nullLabel],
         ])(
             "never reaches an element without a label from an untyped entry %s",
-            (_case, originalName, label) => {
+            (_case, originalLabel, label) => {
                 expect(
                     resolveRename(
                         [activity("a", label), workObject("w", label)],
                         untypedBatch(
-                            { category: "activity", originalName, name: "x" },
-                            { category: "workObject", originalName, name: "y" },
+                            { category: "activity", originalLabel, label: "x" },
+                            {
+                                category: "workObject",
+                                originalLabel,
+                                label: "y",
+                            },
                         ),
                     ),
                 ).toEqual([]);

@@ -2,7 +2,7 @@ import { test, expect } from "./fixtures";
 import type { Page } from "@playwright/test";
 import {
     activityIds,
-    activityNumber,
+    sequenceNumber,
     canvas,
     connectThroughContextPad,
     createShape,
@@ -92,8 +92,8 @@ test("copy and paste a sentence with the keyboard", async ({ page }) => {
         target: pastedWorkObject.id,
     });
     // The pasted activity starts at an actor, so it tells a new sentence.
-    await expect(activityNumber(page, places)).toHaveText("1");
-    await expect(activityNumber(page, pastedActivity.id)).toHaveText("2");
+    await expect(sequenceNumber(page, places)).toHaveText("1");
+    await expect(sequenceNumber(page, pastedActivity.id)).toHaveText("2");
 
     // The copy keeps its layout and lands where the user dropped it.
     const offset = (element: ExportedElement, other: ExportedElement) => ({
@@ -119,5 +119,5 @@ test("copy and paste a sentence with the keyboard", async ({ page }) => {
     await expect(diagramElement(page, pastedActor.id)).toContainText(
         "Customer",
     );
-    await expect(activityNumber(page, pastedActivity.id)).toHaveText("2");
+    await expect(sequenceNumber(page, pastedActivity.id)).toHaveText("2");
 });

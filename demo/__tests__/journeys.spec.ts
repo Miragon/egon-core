@@ -2,7 +2,7 @@ import { test, expect } from "./fixtures";
 import type { Locator, Page } from "@playwright/test";
 import {
     activityIds,
-    activityNumber,
+    sequenceNumber,
     canvas,
     clickDiagramElement,
     connectThroughContextPad,
@@ -56,8 +56,8 @@ test("draw and number", async ({ page }) => {
     const activityOne = await connectThroughContextPad(page, actor, first);
     const activityTwo = await connectThroughContextPad(page, actor, second);
 
-    await expect(activityNumber(page, activityOne)).toHaveText("1");
-    await expect(activityNumber(page, activityTwo)).toHaveText("2");
+    await expect(sequenceNumber(page, activityOne)).toHaveText("1");
+    await expect(sequenceNumber(page, activityTwo)).toHaveText("2");
 });
 
 test("connect, renumber, undo and redo", async ({ page }) => {
@@ -76,8 +76,8 @@ test("connect, renumber, undo and redo", async ({ page }) => {
     const popup = await openActivityPopup(page, activityTwo);
     await popup.locator('input[name="index"]').fill("1");
     await popup.getByRole("button", { name: "Update" }).click();
-    await expect(activityNumber(page, activityOne)).toHaveText("2");
-    await expect(activityNumber(page, activityTwo)).toHaveText("1");
+    await expect(sequenceNumber(page, activityOne)).toHaveText("2");
+    await expect(sequenceNumber(page, activityTwo)).toHaveText("1");
 
     // diagram-js binds keyboard commands to the canvas SVG, so return focus
     // there after the popup button was removed from the document.
@@ -87,23 +87,23 @@ test("connect, renumber, undo and redo", async ({ page }) => {
             position: { x: 800, y: 500 },
         });
     await page.keyboard.press(`${primaryModifier}+z`);
-    await expect(activityNumber(page, activityOne)).toHaveText("1");
-    await expect(activityNumber(page, activityTwo)).toHaveText("2");
+    await expect(sequenceNumber(page, activityOne)).toHaveText("1");
+    await expect(sequenceNumber(page, activityTwo)).toHaveText("2");
     await page.keyboard.press(`${primaryModifier}+Shift+z`);
-    await expect(activityNumber(page, activityOne)).toHaveText("2");
-    await expect(activityNumber(page, activityTwo)).toHaveText("1");
+    await expect(sequenceNumber(page, activityOne)).toHaveText("2");
+    await expect(sequenceNumber(page, activityTwo)).toHaveText("1");
 
     await page.keyboard.press(`${primaryModifier}+z`);
     await page.keyboard.press(`${primaryModifier}+z`);
     await expect(diagramElement(page, activityTwo)).toHaveCount(0);
-    await expect(activityNumber(page, activityOne)).toHaveText("1");
+    await expect(sequenceNumber(page, activityOne)).toHaveText("1");
 
     await page.keyboard.press(`${primaryModifier}+Shift+z`);
     await expect(diagramElement(page, activityTwo)).toBeVisible();
-    await expect(activityNumber(page, activityTwo)).toHaveText("2");
+    await expect(sequenceNumber(page, activityTwo)).toHaveText("2");
     await page.keyboard.press(`${primaryModifier}+Shift+z`);
-    await expect(activityNumber(page, activityOne)).toHaveText("2");
-    await expect(activityNumber(page, activityTwo)).toHaveText("1");
+    await expect(sequenceNumber(page, activityOne)).toHaveText("2");
+    await expect(sequenceNumber(page, activityTwo)).toHaveText("1");
 });
 
 test("edit labels and choose an autocomplete suggestion", async ({ page }) => {

@@ -94,7 +94,7 @@ describe("contract package reach", () => {
                 'export * from "./shared.js";\nconst load = () => import("./lazy.js");',
             "lazy.js": 'import "./shared.js";',
             "shared.js": 'import { x } from "diagram-js";',
-            "icons.js": "export const defaultIcons = {};",
+            "icons.js": "export const starterIcons = {};",
             "collaborative.js":
                 'import { MergeConflictError } from "@miragon/modeler-api";\nimport "./shared.js";',
         });
@@ -108,7 +108,7 @@ describe("contract package reach", () => {
         const distRoot = await distFixture({
             "index.js": 'const load = () => import("./lazy-a1.js");',
             "lazy-a1.js": 'export { x } from "@miragon/modeler-api";',
-            "icons.js": "export const defaultIcons = {};",
+            "icons.js": "export const starterIcons = {};",
             "collaborative.js": 'import "@miragon/modeler-api";',
         });
 
@@ -120,7 +120,7 @@ describe("contract package reach", () => {
     it("rejects a collaborative entry that bundles the contract package instead of importing it", async () => {
         const distRoot = await distFixture({
             "index.js": "export {};",
-            "icons.js": "export const defaultIcons = {};",
+            "icons.js": "export const starterIcons = {};",
             "collaborative.js":
                 "class MergeConflictError extends Error {}\nexport { MergeConflictError };",
         });
@@ -153,8 +153,8 @@ async function packageFixture(overrides = {}) {
     for (const [file, contents] of Object.entries({
         "index.js": "export {};",
         "index.d.ts": "export {};",
-        "icons.js": "export const defaultIcons = {};",
-        "icons.d.ts": "export declare const defaultIcons: {};",
+        "icons.js": "export const starterIcons = {};",
+        "icons.d.ts": "export declare const starterIcons: {};",
         "collaborative.js":
             "export const createCollaborativeModeler = () => {};",
         "collaborative.d.ts":

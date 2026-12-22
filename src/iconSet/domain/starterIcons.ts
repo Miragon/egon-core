@@ -13,7 +13,7 @@ const workObjects = Object.freeze({
 });
 
 /** Optional starter artwork for hosts that want a minimal creation palette. */
-export const defaultIcons: IconSetData = Object.freeze({
+export const starterIcons: IconSetData = Object.freeze({
     name: "egon-default",
     actors,
     workObjects,

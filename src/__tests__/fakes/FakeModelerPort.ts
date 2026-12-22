@@ -291,10 +291,10 @@ export class FakeModelerPort implements ModelerPort {
             const change = changes.find(
                 (candidate) =>
                     candidate.category === category &&
-                    candidate.originalName === record.name,
+                    candidate.originalLabel === record.name,
             );
-            if (change && change.name !== record.name) {
-                record.name = change.name;
+            if (change && change.label !== record.name) {
+                record.name = change.label;
                 renamed.push(record.id);
             }
         }
@@ -524,7 +524,7 @@ export class FakeModelerPort implements ModelerPort {
                 ),
             ]
                 .sort((left, right) => left.localeCompare(right))
-                .map((name): LabelEntry => ({ name, originalName: name }));
+                .map((label): LabelEntry => ({ label, originalLabel: label }));
         return {
             activities: distinct(
                 (record) => record.type === ElementType.ACTIVITY,
@@ -541,7 +541,7 @@ export class FakeModelerPort implements ModelerPort {
             active: this.replayActive,
             stepIndex: index,
             stepCount: this.replay.steps.length,
-            activityNumber:
+            sequenceNumber:
                 index === null
                     ? null
                     : (this.replay.steps[index]?.sequenceNumber ?? null),

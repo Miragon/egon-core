@@ -28,7 +28,7 @@ export class IconCatalog {
         this.show(iconName, artwork);
     }
 
-    /** `loadIcons` and `defaultIcons`. */
+    /** `loadIcons` and `initialIconSet`. */
     chooseHostIconSet(iconSet: ChosenIconSet): void {
         this.registrations = this.registrations.withChosenIconSet(iconSet);
         this.showAll(iconSet);

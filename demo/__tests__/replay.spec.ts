@@ -1,7 +1,7 @@
 import { test, expect } from "./fixtures";
 import type { Page } from "@playwright/test";
 import {
-    activityNumber,
+    sequenceNumber,
     connectThroughContextPad,
     createShape,
     diagramElement,
@@ -50,9 +50,9 @@ test("replay a domain story one replay step at a time", async ({ page }) => {
     // click hit, so two quick clicks there cannot form a double-click.
     const writes = await connectThroughContextPad(page, clerk, invoice);
     const reaches = await connectThroughContextPad(page, order, clerk);
-    await expect(activityNumber(page, places)).toHaveText("1");
-    await expect(activityNumber(page, reaches)).toHaveCount(0);
-    await expect(activityNumber(page, writes)).toHaveText("2");
+    await expect(sequenceNumber(page, places)).toHaveText("1");
+    await expect(sequenceNumber(page, reaches)).toHaveCount(0);
+    await expect(sequenceNumber(page, writes)).toHaveText("2");
 
     const all = [customer, order, clerk, invoice, places, reaches, writes];
     const firstSentence = [customer, places, order, reaches, clerk];

@@ -325,10 +325,10 @@ const FROZEN_INDEX_TYPE_EXPORTS: readonly string[] = [
 
 /** The deliberately narrow, data-only secondary entry (ADRs API-1, ICO-5). */
 const FROZEN_ICONS_SPECIFIERS: readonly string[] = [
-    "./iconSet/domain/defaultIcons",
+    "./iconSet/domain/starterIcons",
 ];
 
-const FROZEN_ICONS_RUNTIME_EXPORTS: readonly string[] = ["defaultIcons"];
+const FROZEN_ICONS_RUNTIME_EXPORTS: readonly string[] = ["starterIcons"];
 
 /**
  * The collaborative-modeler facade's entry (ADRs API-1, API-4). The factory
@@ -886,6 +886,9 @@ const RETIRED_NAMES: readonly { pattern: RegExp; instead: string }[] = [
         pattern: /unsupported element family/,
         instead: "'unsupported element type'",
     },
+    { pattern: /\bactivityNumber\b/, instead: "sequenceNumber" },
+    { pattern: /\bdefaultIcons\b/, instead: "starterIcons or initialIconSet" },
+    { pattern: /\boriginalName\b/, instead: "originalLabel" },
 ];
 
 /**
@@ -1547,7 +1550,7 @@ describe("architecture", () => {
 
             const iconFiles = [
                 "src/icons.ts",
-                "src/iconSet/domain/defaultIcons.ts",
+                "src/iconSet/domain/starterIcons.ts",
             ];
             const forbiddenRuntimeReferences = iconFiles.flatMap((file) => {
                 const content = readSource(file);
@@ -1589,7 +1592,7 @@ describe("architecture", () => {
 
             expect(
                 [...reachable].filter((file) =>
-                    file.endsWith("/defaultIcons.ts"),
+                    file.endsWith("/starterIcons.ts"),
                 ),
             ).toEqual([]);
         });
@@ -3030,6 +3033,9 @@ describe("architecture", () => {
             '"replace-with-workobject-folder"',
             "this.addTextAnnotation()",
             "unsupported element family",
+            "state.activityNumber",
+            'import { defaultIcons } from "egon-core/icons";',
+            '{ name: "send", originalName: "send" }',
         ])("rejects %j", (code) => {
             expect(retiredNameSites(code)).not.toEqual([]);
         });
@@ -3041,6 +3047,9 @@ describe("architecture", () => {
             '"append.text-annotation"',
             '"bpmn-icon-text-annotation"',
             "workObject",
+            "state.sequenceNumber",
+            "initialIconSet: starterIcons",
+            '{ label: "send", originalLabel: "send" }',
         ])("allows %j", (code) => {
             expect(retiredNameSites(code)).toEqual([]);
         });

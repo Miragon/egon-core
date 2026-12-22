@@ -6,7 +6,7 @@ import { artworkOf } from "./iconSetArtwork";
 export type ChosenIconSet = Omit<IconSet, "name"> & { readonly name?: string };
 
 /**
- * What the host registered with a client (`defaultIcons`, `loadIcons`,
+ * What the host registered with a client (`initialIconSet`, `loadIcons`,
  * `addIcon`): artwork by icon name and the icon set the host chose last. It
  * outlives every story document, so it is all that a story document imported
  * later may draw on besides itself (ADR ICO-7). A value: registering returns

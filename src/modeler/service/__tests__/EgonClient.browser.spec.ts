@@ -20,7 +20,7 @@ import type { ViewportData } from "../../domain";
 import type { DomainStoryElementFactory } from "../../infrastructure/element-factory/DomainStoryElementFactory";
 import type { DomainStoryModeling } from "../../infrastructure/modeling/DomainStoryModeling";
 import type { IconDictionaryService } from "../../../iconSet/service";
-import { defaultIcons } from "../../../icons";
+import { starterIcons } from "../../../icons";
 
 /**
  * The public API on the real adapters. `EgonClient.spec.ts` proves routing
@@ -594,7 +594,7 @@ describe("EgonClient on real adapters (browser)", () => {
 
     describe("icons", () => {
         it("loads, renders, exports and re-imports the optional starter icons", async () => {
-            diagram = await createTestDiagram({ defaultIcons });
+            diagram = await createTestDiagram({ initialIconSet: starterIcons });
             const createShape = iconShapeFactory(diagram);
             let reopened: TestDiagram | undefined;
 
@@ -648,7 +648,7 @@ describe("EgonClient on real adapters (browser)", () => {
         });
 
         it("keeps starter icon initialization isolated between clients", async () => {
-            diagram = await createTestDiagram({ defaultIcons });
+            diagram = await createTestDiagram({ initialIconSet: starterIcons });
             const empty = await createTestDiagram();
 
             try {
@@ -668,7 +668,7 @@ describe("EgonClient on real adapters (browser)", () => {
         });
 
         it("does not restore starter icons after later replacements", async () => {
-            diagram = await createTestDiagram({ defaultIcons });
+            diagram = await createTestDiagram({ initialIconSet: starterIcons });
 
             diagram.client.loadIcons({
                 name: "replacement",
@@ -741,7 +741,9 @@ describe("EgonClient on real adapters (browser)", () => {
         ])(
             "%s rejects an unknown icon category and leaves the icon set as it was",
             async (_method, call) => {
-                diagram = await createTestDiagram({ defaultIcons });
+                diagram = await createTestDiagram({
+                    initialIconSet: starterIcons,
+                });
                 const { client } = diagram;
                 const before = client.getIconConfiguration();
 

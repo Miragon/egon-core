@@ -1,6 +1,6 @@
 import { test, expect } from "./fixtures";
 import {
-    activityNumber,
+    sequenceNumber,
     connectThroughContextPad,
     createShape,
     diagramElement,
@@ -37,8 +37,8 @@ test("export the domain story as an SVG that carries its story document", async 
     await popup.getByRole("button", { name: "Update" }).click();
     await expect(diagramElement(page, records)).toContainText("records");
     const approves = await connectThroughContextPad(page, manager, order);
-    await expect(activityNumber(page, records)).toHaveText("1");
-    await expect(activityNumber(page, approves)).toHaveText("2");
+    await expect(sequenceNumber(page, records)).toHaveText("1");
+    await expect(sequenceNumber(page, approves)).toHaveText("2");
 
     // A replay on the canvas hides the second sentence, but the image shows
     // the whole domain story with no replay marker. It is drawn from the

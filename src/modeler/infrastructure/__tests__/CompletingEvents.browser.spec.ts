@@ -19,7 +19,7 @@ import type {
     Shape,
 } from "diagram-js/lib/model/Types";
 
-import { defaultIcons } from "../../../icons";
+import { starterIcons } from "../../../icons";
 import { aStory } from "../../../__tests__/builders/aStory";
 import { canvasEvent } from "../../../__tests__/helpers/canvasEvent";
 import {
@@ -366,7 +366,7 @@ describe("an event the core relies on, which an extension module stops", () => {
         await expect(storyChanged).resolves.toBeUndefined();
         await expect(labelsChanged).resolves.toEqual(
             expect.objectContaining({
-                workObjects: [expect.objectContaining({ name: "Bill" })],
+                workObjects: [expect.objectContaining({ label: "Bill" })],
             }),
         );
         expect(reportsOf(reported, "commandStack.changed")).toHaveLength(1);
@@ -469,7 +469,7 @@ describe("an event the core relies on, which an extension module stops", () => {
 
         await expect(labelsChanged).resolves.toEqual(
             expect.objectContaining({
-                workObjects: [expect.objectContaining({ name: "Invoice" })],
+                workObjects: [expect.objectContaining({ label: "Invoice" })],
             }),
         );
         expect(reportsOf(reported, "dst.import.committed")).toHaveLength(1);
@@ -637,7 +637,7 @@ describe("an event the core relies on, which an extension module stops", () => {
         }
 
         it("places an actor when nothing stops create.end", async () => {
-            const diagram = await mount([], { defaultIcons });
+            const diagram = await mount([], { initialIconSet: starterIcons });
 
             await placeAnActor(diagram);
 
@@ -647,7 +647,7 @@ describe("an event the core relies on, which an extension module stops", () => {
         it("create.end returning false, which stays allowed: the placement is rejected and nothing is reported", async () => {
             const diagram = await mount(
                 [stopper("create.end", ABOVE_EVERY_LISTENER, () => false)],
-                { defaultIcons },
+                { initialIconSet: starterIcons },
             );
 
             await placeAnActor(diagram);

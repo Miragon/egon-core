@@ -90,7 +90,7 @@ export class ReplayController {
             active: this.active,
             stepIndex: this.active ? this.stepIndex : null,
             stepCount: this.story.steps.length,
-            activityNumber:
+            sequenceNumber:
                 this.active && this.stepIndex !== null
                     ? (this.story.steps[this.stepIndex]?.sequenceNumber ?? null)
                     : null,
