@@ -739,18 +739,20 @@ function canvasHeldWrites(source: string): string[] {
 const EVENT_BUS_LISTENERS = "src/shared/infrastructure/eventBusListeners.ts";
 const COMMAND_INTERCEPTOR = "diagram-js/lib/command/CommandInterceptor";
 /**
- * `eventBus`, `this.eventBus`, `session.eventBus`, and the bus fetched from
- * an injector, `get("eventBus")` or `get<EventBus>("eventBus")`.
+ * `eventBus`, `this.eventBus`, `session.eventBus`, the bus an accessor
+ * returns, `this.eventBus(diagram)`, and the bus fetched from an injector,
+ * `get("eventBus")` or `get<EventBus>("eventBus")`.
  */
 function isEventBusReceiver(receiver: ts.Expression): boolean {
     if (ts.isCallExpression(receiver)) {
         const [first] = receiver.arguments;
         return (
-            ts.isPropertyAccessExpression(receiver.expression) &&
-            receiver.expression.name.text === "get" &&
-            first !== undefined &&
-            ts.isStringLiteralLike(first) &&
-            first.text === "eventBus"
+            /eventBus$/i.test(receiver.expression.getText()) ||
+            (ts.isPropertyAccessExpression(receiver.expression) &&
+                receiver.expression.name.text === "get" &&
+                first !== undefined &&
+                ts.isStringLiteralLike(first) &&
+                first.text === "eventBus")
         );
     }
     return /eventBus$/i.test(receiver.getText());
@@ -1266,6 +1268,17 @@ function rawBusFires(source: string): string[] {
     });
 }
 
+/**
+ * Rule AB. `diagram`, `session.diagram`, and the diagram an accessor
+ * returns, `this.diagram()` or `this.getDiagram()`.
+ */
+function isDiagramReceiver(receiver: ts.Expression): boolean {
+    const named = ts.isCallExpression(receiver)
+        ? receiver.expression
+        : receiver;
+    return /diagram$/i.test(named.getText());
+}
+
 /** Rule AB. `new Diagram(`, and `clear()` or `destroy()` on a diagram. */
 function diagramLifecycleCalls(source: string): string[] {
     return callSites(source, (node) => {
@@ -1278,7 +1291,7 @@ function diagramLifecycleCalls(source: string): string[] {
         const call = calledMethod(node);
         return call !== undefined &&
             ["clear", "destroy"].includes(call.method) &&
-            /diagram$/i.test(call.receiver.getText())
+            isDiagramReceiver(call.receiver)
             ? `diagram.${call.method}`
             : undefined;
     });
@@ -2499,6 +2512,7 @@ describe("architecture", () => {
             ['eventBus.on<Payload>("a", 500, listener);', "eventBus.on"],
             ['session.eventBus.on("diagram.destroy", destroy);', "eventBus.on"],
             ['injector.get("eventBus").on("error", handle);', "eventBus.on"],
+            ['this.eventBus(diagram).on("error", handle);', "eventBus.on"],
             [
                 'diagram.get<EventBus>("eventBus").once("diagram.clear", reset);',
                 "eventBus.once",
@@ -2590,6 +2604,10 @@ describe("architecture", () => {
                 'diagram.get<EventBus>("eventBus").fire("diagram.clear");',
                 "eventBus.fire",
             ],
+            [
+                'this.eventBus(diagram).fire("dst.config.changed", {});',
+                "eventBus.fire",
+            ],
         ])("rejects the raw fire %j", (code, what) => {
             expect(rawBusFires(code)).toEqual([`1 → ${what}`]);
         });
@@ -2599,6 +2617,8 @@ describe("architecture", () => {
             ["session.diagram.clear();", "diagram.clear"],
             ["diagram?.destroy();", "diagram.destroy"],
             ["() => session.diagram.destroy(),", "diagram.destroy"],
+            ["this.getDiagram().destroy();", "diagram.destroy"],
+            ["this.diagram().clear();", "diagram.clear"],
         ])("rejects the lifecycle call %j", (code, what) => {
             expect(diagramLifecycleCalls(code)).toEqual([`1 → ${what}`]);
         });
@@ -2608,6 +2628,9 @@ describe("architecture", () => {
             "registry.clear();",
             "this.controller.destroy();",
             "this.hostEvents.destroy();",
+            "this.previewState.clear();",
+            "this.replay(diagram).destroy();",
+            "this.popupMenu(diagram).fire('x');",
             "fireBusEvent(eventBus, 'element.changed', { element });",
             "fireEditorEvent(eventBus, 'dst.import.committed', {});",
             "popupMenu.fire('x');",
