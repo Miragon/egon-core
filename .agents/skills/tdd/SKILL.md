@@ -135,8 +135,10 @@ that needs the canvas.
   `pure: true`; the harness checks that the pass leaves its input unchanged.
 - A pass that recursed gets a depth spec as well: 20,000 levels, asserting
   the first and last ids of the result.
-- A bug fix of a quadratic pass starts by removing its case from `PENDING`
-  and watching it fail.
+- A bug fix of a quadratic pass starts by watching its growth case fail:
+  add the case, or, for a canvas pass, remove it from the browser spec's
+  `PENDING`. Every domain growth case runs, so the domain spec has no such
+  list.
 
 ## 4. Domain files only
 
