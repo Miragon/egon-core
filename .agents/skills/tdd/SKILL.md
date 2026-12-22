@@ -123,8 +123,11 @@ Three rules hold for every spec:
 A pass over a story document, in the domain or once per import, draw,
 export or cut in infrastructure, gets a growth case when you add or change
 it. Add it to the matrix of its tier: `src/story/domain/__tests__/storyPassGrowth.spec.ts`
-for a domain pass, `src/__tests__/storyPassGrowth.browser.spec.ts` for one
-that needs the canvas.
+for a domain pass, and for one that needs the canvas the browser spec of
+its area, `src/__tests__/<area>Growth.browser.spec.ts` (import, icon set,
+replay, story graph), declared through `describeCanvasGrowth` from
+`src/__tests__/growth/canvasGrowth.ts`. An area of its own gets a file of
+its own, so the browser project runs the areas in parallel.
 
 - Build the input with `src/__tests__/builders/largeStories.ts`, whose
   builders are linear, and time the pass with `expectNearLinearGrowth` from
@@ -141,12 +144,16 @@ that needs the canvas.
   other test workers. Time many runs of a smaller input instead: `repeat`
   with `pure: true` for a pass that leaves its input unchanged (the harness
   checks it), several inputs built for one run for a pass that changes
-  its input.
+  its input. In Chromium a read of more than a few thousand diagram-js
+  elements already outgrows the caches: cap a canvas case with
+  `largestSize`, and time a lookup whose regression only shows on larger
+  inputs in the unit tier over plain stand-ins, where the pass never makes
+  the canvas run, as `storyGraphGrowth.spec.ts` does for the story graph.
 - A pass that recursed gets a depth spec as well: 20,000 levels, asserting
   the first and last ids of the result.
 - A bug fix of a quadratic pass starts by watching its growth case fail:
-  add the case, or, for a canvas pass, remove it from the browser spec's
-  `PENDING`. Every domain growth case runs, so the domain spec has no such
+  add the case, or, for a canvas pass, remove it from the `pending` list
+  its browser spec hands `describeCanvasGrowth`. Every domain growth case runs, so the domain spec has no such
   list.
 
 ## 4. Domain files only

@@ -5018,7 +5018,7 @@ describe("rule AF: no spec times the code under test (ADR TST-6)", () => {
                 "src/architecture.spec.ts",
                 "src/story/domain/__tests__/activitySequence.spec.ts",
                 "src/story/domain/__tests__/storyPassGrowth.spec.ts",
-                "src/__tests__/storyPassGrowth.browser.spec.ts",
+                "src/__tests__/importGrowth.browser.spec.ts",
                 "scripts/__tests__/mutation-gate.spec.mjs",
                 ".claude/hooks/__tests__/stop-gate.spec.mjs",
             ]),
