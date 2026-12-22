@@ -41,6 +41,11 @@ shared harness and the code it exercises (ADR ARC-2).
   by ADR ARC-10's criterion, completing or stoppable, before it compiles.
   Create, clear and destroy a diagram only in `EditorSessionOwner`
   (ADR ARC-10, rule AB).
+- Listen on the page (the document, the window, their body or root
+  element) only through `listenOnPage()` from
+  `shared/infrastructure/pageListeners`, or with the `signal` of an owner the
+  session's teardown releases, never until an interaction's end event
+  (ADR ARC-6, rule AE).
 - Import another feature only through its `domain/**` or its `service` barrel
   (ADR ARC-1, rule F).
 - Derive a CSS class, a DOM or SVG id or a menu entry id from an icon name,

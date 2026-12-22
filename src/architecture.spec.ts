@@ -1685,6 +1685,85 @@ function derivedIdentifierAssertions(
     return sites;
 }
 
+/**
+ * Rule AE. The page: the global document or window, their body and root
+ * element, and a document or window reached through `ownerDocument` or
+ * `defaultView`. A page held under another name slips past, as ADR ARC-2
+ * accepts for its scans.
+ */
+const PAGE_RECEIVER =
+    /(?:^|\.)(?:document|window|globalThis|self|ownerDocument|defaultView)(?:\.(?:body|documentElement))?$/;
+
+function isPageReceiver(receiver: ts.Expression): boolean {
+    const path = receiver
+        .getText()
+        .replace(/\s+/g, "")
+        .replace(/\?\./g, ".")
+        .replace(/!/g, "");
+    return PAGE_RECEIVER.test(path);
+}
+
+/** Rule AE. Only an options literal shows the signal it passes. */
+function namesASignal(options: ts.Expression | undefined): boolean {
+    return (
+        options !== undefined &&
+        ts.isObjectLiteralExpression(options) &&
+        options.properties.some(
+            (property) =>
+                (ts.isPropertyAssignment(property) ||
+                    ts.isShorthandPropertyAssignment(property)) &&
+                property.name.getText() === "signal",
+        )
+    );
+}
+
+/**
+ * Rule AE. min-dom's `event.bind(target, type, listener)`, the way diagram-js
+ * listens on the document: a page as its target and an event type as its
+ * second argument, which tells it from `Function.prototype.bind`.
+ */
+function isEventBindOnThePage(node: ts.CallExpression): boolean {
+    const [target, type] = node.arguments;
+    return (
+        target !== undefined &&
+        type !== undefined &&
+        isPageReceiver(target) &&
+        (ts.isStringLiteral(type) || ts.isNoSubstitutionTemplateLiteral(type))
+    );
+}
+
+/** Rule AE. `document.onclick = …`: a handler that takes no signal at all. */
+function isOnHandlerOnThePage(node: ts.Node): boolean {
+    return (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        ts.isPropertyAccessExpression(node.left) &&
+        /^on[a-z]+$/.test(node.left.name.text) &&
+        isPageReceiver(node.left.expression)
+    );
+}
+
+/** Rule AE. A listener added to the page without a signal that ends it. */
+function pageListenersWithoutSignal(source: string): string[] {
+    return callSites(source, (node) => {
+        if (isOnHandlerOnThePage(node)) return "on… handler on the page";
+        const call = calledMethod(node);
+        if (call === undefined) return undefined;
+        const { arguments: args } = node as ts.CallExpression;
+        if (
+            call.method === "addEventListener" &&
+            isPageReceiver(call.receiver) &&
+            !namesASignal(args[2])
+        ) {
+            return "addEventListener on the page";
+        }
+        return call.method === "bind" &&
+            isEventBindOnThePage(node as ts.CallExpression)
+            ? "event.bind on the page"
+            : undefined;
+    });
+}
+
 describe("architecture", () => {
     let edges: Edge[] = [];
 
@@ -3240,6 +3319,101 @@ describe("architecture", () => {
                 diagramLifecycleCalls(readSource(DIAGRAM_LIFECYCLE_OWNER)),
             ).not.toEqual([]);
         });
+    });
+
+    // ─── AE. A listener on the page ends with the editor session ────────────
+    // (ADR ARC-6). The page outlives every session, and a listener on it
+    // keeps whatever it refers to reachable. The label editor's suggestions
+    // removed theirs only on the editor's complete or cancel, which a
+    // teardown never fires, so a destroyed client stayed reachable from the
+    // document. A listener on the page goes through listenOnPage() or names
+    // the AbortSignal that ends it, so its end is decided where it begins.
+    describe("a listener on the page carries the signal that ends it", () => {
+        it.each([
+            'document.addEventListener("click", onClick);',
+            'document.addEventListener("click", onClick, true);',
+            'document.addEventListener("click", onClick, { capture: true });',
+            'document.addEventListener("click", onClick, options);',
+            'window.addEventListener("resize", onResize, { once: true });',
+            'document.body.addEventListener("click", onClick, true);',
+            'document.documentElement.addEventListener("keydown", onKey);',
+            'container.ownerDocument.addEventListener("keydown", onKey);',
+            'this.window?.addEventListener("resize", onResize);',
+            'element.ownerDocument.defaultView!.addEventListener("scroll", f);',
+            'globalThis.addEventListener("error", onError);',
+            'document\n    .addEventListener("click", onClick);',
+        ])("rejects %j", (code) => {
+            expect(pageListenersWithoutSignal(code)).toEqual([
+                "1 → addEventListener on the page",
+            ]);
+        });
+
+        // min-dom's event.bind, the way diagram-js listens on the document,
+        // and an on… handler take no signal at all.
+        it.each([
+            'domEvent.bind(document, "mousemove", onMove);',
+            'domEvent.bind(document, "click", onClick, true);',
+            'event.bind(window, "resize", onResize, false);',
+            'domEvent.bind(this.container.ownerDocument, "keydown", onKey);',
+        ])("rejects %j", (code) => {
+            expect(pageListenersWithoutSignal(code)).toEqual([
+                "1 → event.bind on the page",
+            ]);
+        });
+
+        it.each([
+            "document.onclick = onClick;",
+            "window.onresize = () => position();",
+            "document.body.onkeydown = onKey;",
+        ])("rejects %j", (code) => {
+            expect(pageListenersWithoutSignal(code)).toEqual([
+                "1 → on… handler on the page",
+            ]);
+        });
+
+        it.each([
+            'document.addEventListener("click", onClick, { capture: true, signal });',
+            'window.addEventListener("resize", onResize, { signal: onThePage.signal });',
+            'listenOnPage(eventBus, document, "click", onClick);',
+            'editingBox.addEventListener("input", onInput);',
+            'mount.addEventListener("click", onClick, true);',
+            'request.signal.addEventListener("abort", cancel, { once: true });',
+            'document.removeEventListener("click", onClick);',
+            '// document.addEventListener("click", onClick);',
+            'const code = "document.addEventListener(";',
+            'domEvent.bind(container, "click", onClick);',
+            "const bound = handler.bind(window);",
+            "const scheduled = requestFrame.bind(window, step, 1);",
+            "editingBox.oninput = onInput;",
+            "const handler = document.onclick;",
+            "if (window.onresize === null) position();",
+        ])("allows %j", (code) => {
+            expect(pageListenersWithoutSignal(code)).toEqual([]);
+        });
+
+        it("names the line of each site", () => {
+            expect(
+                pageListenersWithoutSignal(
+                    'const a = 1;\nwindow.addEventListener("resize", f);',
+                ),
+            ).toEqual(["2 → addEventListener on the page"]);
+        });
+
+        // Parses every source file, so it gets the timeout of rule K's scan.
+        it("no production file adds a listener to the page without a signal", () => {
+            const offenders = listSourceFiles().flatMap((file) =>
+                pageListenersWithoutSignal(readSource(file)).map(
+                    (site) => `${file}:${site}`,
+                ),
+            );
+            expect(
+                offenders,
+                `listen through listenOnPage() from ` +
+                    `shared/infrastructure/pageListeners, or pass the ` +
+                    `signal of an owner the session's teardown releases ` +
+                    `(ADR ARC-6)`,
+            ).toEqual([]);
+        }, 60_000);
     });
 
     // ─── Y. An element record's references are resolved in one module ───────

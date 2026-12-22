@@ -126,7 +126,9 @@ Dependency rules:
   2026-12-22 rule AD keeps an identifier derived from text to
   `derivedIdentifier` and every other fold of text to a listed reason,
   because folded icon names and colors shared one identifier
-  ([ARC-12](#arc-12))
+  ([ARC-12](#arc-12)); 2026-12-22 rule AE makes every listener on the page
+  name the signal that ends it, because a listener that waited for the end
+  of an interaction kept a destroyed client reachable ([ARC-6](#arc-6))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -175,6 +177,7 @@ decision that owns it.
 | AB   | no raw `.fire(` or `.createEvent(` on an event bus outside `eventBusListeners.ts` and `completingEvents.ts`, and no `new Diagram(` or `clear()`/`destroy()` on a diagram outside `EditorSessionOwner.ts`                                       | [ARC-10](#arc-10), [ARC-6](#arc-6)                         |
 | AC   | no file a conflicted merge or a rejected patch leaves (`*.orig`, `*.rej`) is tracked                                                                                                                                                           | ARC-2                                                      |
 | AD   | no fold of text (case, a replace by a fixed string, a split joined again) unless listed with its reason, no assertion to a `DerivedIdentifier` type outside `derivedIdentifier.ts`, the icon class prefix only in `iconCssClass.ts`            | [ARC-12](#arc-12)                                          |
+| AE   | no `addEventListener` on the document, the window, their body or root element, or an `ownerDocument` or `defaultView` without a `signal` in its options literal, and no min-dom `event.bind` or `on…` handler there                            | [ARC-6](#arc-6)                                            |
 
 **Rejected alternatives.**
 
@@ -515,13 +518,21 @@ instance anyway, so clients contaminated each other.
   `diagram.destroy` or `diagram.clear` by an extension module is ignored
   and reported, so a session's teardown always completes, because a stopped
   destroy left its listeners, its resize observer, a held gesture and an
-  open popup alive on the destroyed session ([ARC-10](#arc-10))
-- Enforced by: architecture rule T ([ARC-2](#arc-2)),
+  open popup alive on the destroyed session ([ARC-10](#arc-10)); 2026-12-22
+  a listener a session adds to the page ends with the session at the
+  latest, through `listenOnPage()` or the signal of an owner the teardown
+  releases, because the label editor's suggestions removed their listener
+  on the document only when the editor completed or cancelled, which a
+  teardown never fires, so a client destroyed with the label editor open
+  on a work object stayed reachable from the document
+- Enforced by: architecture rules T and AE ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `editorSessionPortContract.ts` (against both session
   ports), `EditorSessionOwner.browser.spec.ts` (one case per follower of
   the announcement), `AtomicImport.browser.spec.ts`,
-  `PaletteTooltip.browser.spec.ts`
+  `PaletteTooltip.browser.spec.ts`, `ClientTeardown.browser.spec.ts`
+  (every stop of `diagram.destroy` against everything the user can have
+  open: a gesture, an interaction, the popup menu or the color picker)
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -609,6 +620,20 @@ live session; the cancelled gesture does not come back. Session-scoped work
 successful import or by destruction. A failed import does not invalidate
 it, except for what ARC-8's fallbacks stop.
 
+The page outlives every session: the document, the window, their body and
+root element. A listener a session adds there keeps whatever it refers to
+reachable for as long as the page lives, so it ends with the session at
+the latest. It goes through `listenOnPage()` (shared infrastructure), which
+removes it when its owner releases it or on `diagram.destroy`, whichever
+comes first, or it names the `signal` of an owner the session's teardown
+releases, as the built-in color picker does with its disposal. Its removal
+never waits for an event that only the end of an interaction fires, such
+as the label editor's complete or cancel: a teardown ends the interaction
+without it. A destroyed client therefore leaves nothing on the page that
+reaches it, whatever the user had open and whatever an extension module
+does to `diagram.destroy`; `ClientTeardown.browser.spec.ts` checks this
+with a forced garbage collection.
+
 The import hands the live session's viewport to the candidate. Each
 session's view is owned by a `ViewportKeeper` (modeler domain), whose
 decisions `CanvasViewport` applies to the canvas. A canvas without a size,
@@ -659,6 +684,12 @@ change the public surface.
   cannot stop it: the teardown of the core, of diagram-js's canvas and
   event bus and of every other module completes, and the stop is reported
   ([ARC-10](#arc-10)).
+- A listener on the page that does not show its `signal` in an options
+  literal fails architecture rule AE, and so does min-dom's `event.bind`
+  or an `on…` handler on the page, which take no signal at all. A page
+  held under another name, or a `MutationObserver` or `ResizeObserver` on
+  the page, slips past the scan; the teardown spec's forced collection
+  catches what it misses for what it opens.
 - diagram-js's palette tooltip keeps its show timer running when its
   session is destroyed, so the core cancels it on `diagram.destroy`
   (`PaletteTooltipTeardown`). It reads a private field of diagram-js; an

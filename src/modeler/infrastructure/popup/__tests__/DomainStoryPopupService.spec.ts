@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Canvas from "diagram-js/lib/core/Canvas";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
-import type EventBus from "diagram-js/lib/core/EventBus";
+import EventBus from "diagram-js/lib/core/EventBus";
 import type { Connection } from "diagram-js/lib/model/Types";
 
 import { DomainStoryPopupService } from "../DomainStoryPopupService";
@@ -13,7 +13,7 @@ import { ElementType } from "../../../../story/domain/elementTypes";
  * mapping spans `PopupMenu`'s state too. Unit tier: no canvas, no SVG (ADR TST-2).
  */
 describe("DomainStoryPopupService", () => {
-    const liveListeners: Map<string, (event: unknown) => void>[] = [];
+    const liveBuses: EventBus[] = [];
 
     /**
      * An activity as the popup reads it: a type, the element it starts at,
@@ -41,12 +41,12 @@ describe("DomainStoryPopupService", () => {
             container?: HTMLElement;
         } = {},
     ) {
-        const listeners = new Map<string, (event: unknown) => void>();
-        const eventBus = {
-            on: vi.fn((event: string, callback: (event: unknown) => void) =>
-                listeners.set(event, callback),
-            ),
-        } as unknown as EventBus;
+        // A real bus without a canvas: the service and its listener on the
+        // page both end on its `diagram.destroy`.
+        const eventBus = new EventBus();
+        const destroy = (): void => {
+            eventBus.fire("diagram.destroy");
+        };
         const commandStack = { execute: vi.fn() } as unknown as CommandStack;
         const container = options.container ?? document.createElement("div");
         if (!container.isConnected) document.body.appendChild(container);
@@ -61,9 +61,9 @@ describe("DomainStoryPopupService", () => {
             eventBus,
             commandStack,
         );
-        liveListeners.push(listeners);
+        liveBuses.push(eventBus);
 
-        return { commandStack, container, listeners, service };
+        return { commandStack, container, destroy, service };
     }
 
     /** Opens the popup and waits for the outside-click handler's timer. */
@@ -96,8 +96,8 @@ describe("DomainStoryPopupService", () => {
     }
 
     afterEach(() => {
-        liveListeners.splice(0).forEach((listeners) => {
-            listeners.get("diagram.destroy")?.({});
+        liveBuses.splice(0).forEach((eventBus) => {
+            eventBus.fire("diagram.destroy");
         });
         document.body.innerHTML = "";
         vi.useRealTimers();
@@ -251,7 +251,7 @@ describe("DomainStoryPopupService", () => {
 
         it("destroys cleanly before outside-click registration", () => {
             vi.useFakeTimers();
-            const { commandStack, container, listeners, service } = makeSut();
+            const { commandStack, container, destroy, service } = makeSut();
             const element = makeActivity({
                 id: "activity_1",
                 name: "old",
@@ -260,7 +260,7 @@ describe("DomainStoryPopupService", () => {
             });
 
             service.open(element);
-            listeners.get("diagram.destroy")!({});
+            destroy();
             vi.runAllTimers();
             document.body.dispatchEvent(
                 new MouseEvent("click", { bubbles: true }),
@@ -273,7 +273,7 @@ describe("DomainStoryPopupService", () => {
         });
 
         it("destroys cleanly after outside-click registration", async () => {
-            const { commandStack, container, listeners, service } = makeSut();
+            const { commandStack, container, destroy, service } = makeSut();
             const element = makeActivity({
                 id: "activity_1",
                 name: "old",
@@ -282,7 +282,7 @@ describe("DomainStoryPopupService", () => {
             });
 
             await openPopup(service, container, element);
-            listeners.get("diagram.destroy")!({});
+            destroy();
             document.body.dispatchEvent(
                 new MouseEvent("click", { bubbles: true }),
             );

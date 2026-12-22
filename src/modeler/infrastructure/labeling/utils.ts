@@ -6,6 +6,7 @@ import {
     semanticLabelField,
 } from "../../../story/domain/labelPolicy";
 import { listenOnce } from "../../../shared/infrastructure/eventBusListeners";
+import { listenOnPage } from "../../../shared/infrastructure/pageListeners";
 
 export function getLabel(element: Element) {
     let semantic;
@@ -221,7 +222,14 @@ export function createAutocompleteForEdit(
         }
     }
 
-    document.addEventListener("click", documentClickListener);
+    // The page outlives the session, and a teardown ends the label editor
+    // without its complete or cancel (ADR ARC-6).
+    const stopListeningToPage = listenOnPage(
+        eventBus,
+        document,
+        "click",
+        documentClickListener,
+    );
 
     /**
      * Escape-cancelling runs `TextBox.destroy()`, which only unbinds diagram-js's
@@ -230,7 +238,7 @@ export function createAutocompleteForEdit(
     function teardown() {
         editingBox.removeEventListener("input", inputFunction);
         editingBox.removeEventListener("keydown", keydownFunction, true);
-        document.removeEventListener("click", documentClickListener);
+        stopListeningToPage();
         if (recycledEditingBox.__egonAutocompleteTeardown === teardown) {
             delete recycledEditingBox.__egonAutocompleteTeardown;
         }

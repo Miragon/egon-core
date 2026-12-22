@@ -195,17 +195,34 @@ export function createDefaultColorPickerProvider(
             ?.focus({ preventScroll: true });
         position();
 
-        document.addEventListener("pointerdown", onPointerDown, true);
-        document.addEventListener("focusin", onFocusIn, true);
-        document.addEventListener("keydown", onKeyDown, true);
-        window.addEventListener("resize", onResize);
-        window.addEventListener("scroll", cancelWithoutFocus, true);
+        // The page outlives the picker: every listener on it goes with the
+        // picker's disposal, which the session's teardown runs (ADR ARC-6).
+        const onThePage = new AbortController();
+        const { signal } = onThePage;
+        document.addEventListener("pointerdown", onPointerDown, {
+            capture: true,
+            signal,
+        });
+        document.addEventListener("focusin", onFocusIn, {
+            capture: true,
+            signal,
+        });
+        document.addEventListener("keydown", onKeyDown, {
+            capture: true,
+            signal,
+        });
+        window.addEventListener("resize", onResize, { signal });
+        window.addEventListener("scroll", cancelWithoutFocus, {
+            capture: true,
+            signal,
+        });
         observer.observe(document.documentElement, {
             childList: true,
             subtree: true,
         });
         request.signal.addEventListener("abort", cancelWithoutFocus, {
             once: true,
+            signal,
         });
 
         return {
@@ -213,16 +230,7 @@ export function createDefaultColorPickerProvider(
             dispose() {
                 if (disposed) return;
                 disposed = true;
-                request.signal.removeEventListener("abort", cancelWithoutFocus);
-                document.removeEventListener(
-                    "pointerdown",
-                    onPointerDown,
-                    true,
-                );
-                document.removeEventListener("focusin", onFocusIn, true);
-                document.removeEventListener("keydown", onKeyDown, true);
-                window.removeEventListener("resize", onResize);
-                window.removeEventListener("scroll", cancelWithoutFocus, true);
+                onThePage.abort();
                 observer.disconnect();
                 render(null, mount);
                 mount.remove();
