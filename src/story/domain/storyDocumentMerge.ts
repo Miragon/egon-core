@@ -10,6 +10,7 @@ import {
 import { iconNameOf } from "./elementTypes";
 import { GROUP_NESTING_LIMIT, groupLevelsOf } from "./groupDepth";
 import { sameJsonValue } from "./jsonValue";
+import { mergePaletteOrder } from "./paletteOrder";
 
 /**
  * The three-way merge of story documents: either the merged document, or
@@ -48,9 +49,10 @@ type FieldMerger = (
     context: MergeContext,
 ) => unknown;
 
-type IconCategory = "actors" | "workObjects";
+/** The keys under which an icon set keeps its icons; not icon categories. */
+type IconSetKey = "actors" | "workObjects";
 
-const ICON_CATEGORIES: readonly IconCategory[] = Object.freeze([
+const ICON_SET_KEYS: readonly IconSetKey[] = Object.freeze([
     "actors",
     "workObjects",
 ]);
@@ -267,47 +269,6 @@ function mergePalette(
     return merged;
 }
 
-function mergePaletteOrder(
-    orders: Sides<readonly string[]>,
-    mergedNames: ReadonlySet<string>,
-): string[] | undefined {
-    const externalReordered = !sameRelativeOrder(orders.base, orders.external);
-    const draftReordered = !sameRelativeOrder(orders.base, orders.draft);
-    if (
-        externalReordered &&
-        draftReordered &&
-        !sameRelativeOrder(orders.external, orders.draft)
-    ) {
-        return undefined;
-    }
-    const [leading, following] =
-        externalReordered && !draftReordered
-            ? [orders.external, orders.draft]
-            : [orders.draft, orders.external];
-    const order = leading.filter((name) => mergedNames.has(name));
-    following.forEach((name, index) => {
-        if (order.includes(name) || !mergedNames.has(name)) return;
-        const predecessor = following
-            .slice(0, index)
-            .reverse()
-            .find((candidate) => order.includes(candidate));
-        const position =
-            predecessor === undefined ? 0 : order.indexOf(predecessor) + 1;
-        order.splice(position, 0, name);
-    });
-    return order;
-}
-
-/** Whether the names both lists hold come in the same order in both. */
-function sameRelativeOrder(
-    left: readonly string[],
-    right: readonly string[],
-): boolean {
-    const shared = left.filter((name) => right.includes(name));
-    const sharedInRightOrder = right.filter((name) => left.includes(name));
-    return shared.every((name, index) => name === sharedInRightOrder[index]);
-}
-
 /**
  * Rule 2 and its kin: each reference of an element resolves in the merged
  * document as on a side that holds the element as merged, so that the import
@@ -395,23 +356,25 @@ function checkUsedIcons(
     mergedIconSet: FieldRecord,
     context: MergeContext,
 ): void {
-    const documents = [sides.base, sides.external, sides.draft];
+    const documents = [sides.base, sides.external, sides.draft].map(
+        (document) => ({ document, byId: indexById(elementsOf(document)) }),
+    );
     for (const element of elements) {
-        const category = iconCategoryOf(element);
-        if (category === undefined) continue;
-        const palette = mergedIconSet[category];
+        const key = iconSetKeyOf(element);
+        if (key === undefined) continue;
+        const palette = mergedIconSet[key];
         // A palette that could not be merged is named under its own path.
         if (palette === undefined) continue;
         const iconName = iconNameOf(element.type);
         if (hasOwnField(asFieldRecord(palette), iconName)) continue;
         const documentsWithoutIcon = documents.filter(
-            (document) => !offersIcon(document, category, iconName),
+            ({ document }) => !offersIcon(document, key, iconName),
         );
-        const drawnWithoutArtwork = documentsWithoutIcon.some((document) =>
-            sameJsonValue(elementOf(document, element.id), element),
+        const drawnWithoutArtwork = documentsWithoutIcon.some(({ byId }) =>
+            sameJsonValue(byId.get(element.id), element),
         );
         if (documentsWithoutIcon.length > 0 && !drawnWithoutArtwork) {
-            context.conflicts.add(`iconSet.${category}.${iconName}`);
+            context.conflicts.add(`iconSet.${key}.${iconName}`);
             context.conflicts.add(element.id);
         }
     }
@@ -425,7 +388,7 @@ function checkNameOfIconSetWithoutIcons(
     mergedIconSet: FieldRecord,
     conflicts: Set<string>,
 ): void {
-    const palettes = ICON_CATEGORIES.map((category) => mergedIconSet[category]);
+    const palettes = ICON_SET_KEYS.map((key) => mergedIconSet[key]);
     if (palettes.some((palette) => palette === undefined)) return;
     const withoutIcons = palettes.every(
         (palette) => Object.keys(asFieldRecord(palette)).length === 0,
@@ -437,11 +400,11 @@ function checkNameOfIconSetWithoutIcons(
 
 function offersIcon(
     document: FieldRecord,
-    category: IconCategory,
+    key: IconSetKey,
     iconName: string,
 ): boolean {
     const iconSet = asFieldRecord(document["iconSet"]);
-    return hasOwnField(asFieldRecord(iconSet[category]), iconName);
+    return hasOwnField(asFieldRecord(iconSet[key]), iconName);
 }
 
 function elementsOf(document: FieldRecord): readonly ElementRecord[] {
@@ -449,16 +412,9 @@ function elementsOf(document: FieldRecord): readonly ElementRecord[] {
     return story["businessObjects"] as readonly ElementRecord[];
 }
 
-function elementOf(
-    document: FieldRecord,
-    id: string,
-): ElementRecord | undefined {
-    return elementsOf(document).find((element) => element.id === id);
-}
-
-function iconCategoryOf(element: ElementRecord): IconCategory | undefined {
-    if (isActor(element)) return ICON_CATEGORIES[0];
-    if (isWorkObject(element)) return ICON_CATEGORIES[1];
+function iconSetKeyOf(element: ElementRecord): IconSetKey | undefined {
+    if (isActor(element)) return ICON_SET_KEYS[0];
+    if (isWorkObject(element)) return ICON_SET_KEYS[1];
     return undefined;
 }
 

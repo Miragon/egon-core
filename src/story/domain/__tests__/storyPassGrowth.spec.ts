@@ -36,15 +36,6 @@ import { formatStoryDocumentText } from "../storyDocumentText";
  * them down.
  */
 
-/**
- * The cases whose pass is not near-linear yet. Each is skipped until the
- * change that fixes its pass removes it here.
- */
-const PENDING: readonly string[] = [
-    "the merge of two large story documents",
-    "the merge of the order of icons",
-];
-
 const CASES: readonly GrowthCase<never>[] = [
     growthCase({
         name: "nesting a chain of groups listed innermost first",
@@ -173,11 +164,6 @@ const CASES: readonly GrowthCase<never>[] = [
 ];
 
 describe("a domain pass over a story document grows near-linearly", () => {
-    it("lists only cases that exist as pending", () => {
-        const names = CASES.map(({ name }) => name);
-        expect(PENDING.filter((name) => !names.includes(name))).toEqual([]);
-    });
-
     it("runs where the harness can collect garbage between its runs", () => {
         expect(typeof (globalThis as { gc?: unknown }).gc).toBe("function");
     });
@@ -185,10 +171,7 @@ describe("a domain pass over a story document grows near-linearly", () => {
     it.for(CASES.map((growth) => [growth.name, growth] as const))(
         "%s",
         { timeout: 120_000 },
-        async ([name, growth], context) => {
-            if (PENDING.includes(name)) {
-                context.skip("fixed by its own slice");
-            }
+        async ([, growth]) => {
             await expectNearLinearGrowth(growth);
         },
     );
