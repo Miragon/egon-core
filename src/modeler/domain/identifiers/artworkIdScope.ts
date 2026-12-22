@@ -32,7 +32,8 @@ const ARIA_ID_LISTS: readonly string[] = [
 ];
 
 const FRAGMENT_URL = /url\(\s*(["']?)#([^"')\s]+)\1\s*\)/g;
-const ID_IN_LIST = /\S+/g;
+// HTML splits an id list at ASCII whitespace; any other may sit in an id.
+const ID_IN_LIST = /[^\t\n\f\r ]+/g;
 
 /**
  * The ids of one drawing of an artwork. The canvas draws artwork inline, so

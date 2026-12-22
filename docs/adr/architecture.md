@@ -190,7 +190,7 @@ decision that owns it.
 | AE   | no `addEventListener` on the document, the window, their body or root element, or an `ownerDocument` or `defaultView` without a `signal` in its options literal, and no min-dom `event.bind` or `on…` handler there                            | [ARC-6](#arc-6)                                            |
 | AF   | no spec outside `src/__tests__/growth/` reads a clock (`Date.now`, `performance.now`, `process` timers, `new Date()`) or sets a test, suite or hook timeout at or below the runner's default of 5,000 ms, literal, `const` or `vi.setConfig`   | [TST-6](testing.md#tst-6)                                  |
 | AG   | no `addMarker`, `removeMarker` or `toggleMarker` on a canvas outside the files in `ONE_ELEMENT_MARKERS`, each of which marks one element per user action                                                                                       | [ARC-11](#arc-11)                                          |
-| AI   | no `prepareForRendering` call, which prepares artwork to be drawn inline, outside the files in `INLINE_ARTWORK`, and each of them makes an `ArtworkIdScope`                                                                                    | [ARC-12](#arc-12)                                          |
+| AI   | no `prepareForRendering`, which prepares artwork to be drawn inline, called or taken from a sanitizer outside the files in `INLINE_ARTWORK`, and each of them makes an `ArtworkIdScope` and applies it for every preparation                   | [ARC-12](#arc-12)                                          |
 
 **Rejected alternatives.**
 

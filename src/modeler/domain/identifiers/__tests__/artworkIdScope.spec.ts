@@ -116,6 +116,13 @@ describe("ArtworkIdScope", () => {
             );
         });
 
+        // HTML splits an id list at ASCII whitespace alone.
+        it("keeps an id with a no-break space whole", () => {
+            expect(scope.attributeValue("aria-labelledby", "a\u00a0b")).toBe(
+                "egon-artwork-r1-actor_5f_1-a_a0_b",
+            );
+        });
+
         it("in any other ARIA attribute stays", () => {
             expect(scope.attributeValue("aria-label", "t")).toBe("t");
         });

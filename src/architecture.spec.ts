@@ -4347,13 +4347,31 @@ const INLINE_ARTWORK: Readonly<Record<string, string>> = {
         "the artwork of every actor and work object on the canvas, which the visual export copies",
 };
 
-/** Rule AI. Parsed with its receiver, whatever the sanitizer is held as. */
+/**
+ * Rule AI. Every place that takes the method from a sanitizer, whatever the
+ * sanitizer is held as: to call it there, to pass it on or to destructure it.
+ * Parsed, so the declaration of the method is none.
+ */
 function inlineArtworkPreparations(source: string): string[] {
     return callSites(source, (node) =>
-        calledMethod(node)?.method === "prepareForRendering"
+        takenMember(node) === "prepareForRendering"
             ? "prepareForRendering"
             : undefined,
     );
+}
+
+/** Rule AI. `a.b`, `a?.["b"]` and `const { b: c } = a` all take `b`. */
+function takenMember(node: ts.Node): string | undefined {
+    if (ts.isPropertyAccessExpression(node)) return node.name.text;
+    if (ts.isElementAccessExpression(node)) {
+        return ts.isStringLiteralLike(node.argumentExpression)
+            ? node.argumentExpression.text
+            : undefined;
+    }
+    if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+        return (node.propertyName ?? node.name).getText();
+    }
+    return undefined;
 }
 
 /** Rule AI. Every drawing an `ArtworkIdScope` spells the ids of. */
@@ -4364,6 +4382,22 @@ function artworkIdScopes(source: string): string[] {
         node.expression.text === "ArtworkIdScope"
             ? "new ArtworkIdScope"
             : undefined,
+    );
+}
+
+/** Rule AI. One scope made and applied for each preparation, at least. */
+function scopesEveryPreparation(source: string): boolean {
+    const preparations = inlineArtworkPreparations(source).length;
+    const applications = callSites(source, (node) =>
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "scopeArtworkIds"
+            ? "scopeArtworkIds"
+            : undefined,
+    ).length;
+    return (
+        artworkIdScopes(source).length >= preparations &&
+        applications >= preparations
     );
 }
 
@@ -4382,12 +4416,46 @@ describe("rule AI: a file that draws artwork inline scopes its ids (ADR ARC-12)"
         ]);
     });
 
+    // Each draws inline without a call that names the method on its receiver.
+    it.each([
+        "this.iconSanitizer.prepareForRendering.call(this.iconSanitizer, icon, color);",
+        "const prepare = sanitizer.prepareForRendering.bind(sanitizer);",
+        "icons.map(sanitizer.prepareForRendering);",
+        'sanitizer["prepareForRendering"](icon, color);',
+        "const { prepareForRendering } = this.iconSanitizer;",
+        "const { prepareForRendering: prepare } = sanitizer;",
+    ])("finds the method taken from the sanitizer in %j", (code) => {
+        expect(inlineArtworkPreparations(code)).toEqual([
+            "1 → prepareForRendering",
+        ]);
+    });
+
     it.each([
         "prepareForRendering(source: string, color: string): string {",
         "// this.iconSanitizer.prepareForRendering(icon, color);",
         'const name = "prepareForRendering";',
     ])("passes over %j", (code) => {
         expect(inlineArtworkPreparations(code)).toEqual([]);
+    });
+
+    const prepare = "sanitizer.prepareForRendering(icon, color);\n";
+    const scope = "scopeArtworkIds(node, new ArtworkIdScope(drawing));\n";
+
+    it.each([
+        ["a second drawing without a scope", prepare + prepare + scope],
+        ["a scope that is never applied", prepare + "new ArtworkIdScope(d);"],
+        [
+            "a walk without a scope of its own",
+            prepare + "scopeArtworkIds(n, s);",
+        ],
+    ])("misses a scoped drawing for %s", (_name, code) => {
+        expect(scopesEveryPreparation(code)).toBe(false);
+    });
+
+    it("accepts a scope for every preparation", () => {
+        expect(scopesEveryPreparation(prepare + scope + prepare + scope)).toBe(
+            true,
+        );
     });
 
     it("finds a scope only where one is made", () => {
@@ -4419,7 +4487,7 @@ describe("rule AI: a file that draws artwork inline scopes its ids (ADR ARC-12)"
         for (const file of Object.keys(INLINE_ARTWORK)) {
             const source = readSource(file);
             expect(inlineArtworkPreparations(source), file).not.toEqual([]);
-            expect(artworkIdScopes(source), file).not.toEqual([]);
+            expect(scopesEveryPreparation(source), file).toBe(true);
         }
     });
 });
