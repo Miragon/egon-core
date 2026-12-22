@@ -41,6 +41,7 @@ import type {
 } from "../../service/ColorPickerProvider";
 import { createCollaborativeModeler } from "../collaborative/createCollaborativeModeler";
 import filingAnInvoice from "../collaborative/__tests__/fixtures/filing-an-invoice.egn?raw";
+import type { BendpointHandles } from "../bendpoints/BendpointHandles";
 import type { DomainStoryModeling } from "../modeling/DomainStoryModeling";
 
 /**
@@ -599,6 +600,38 @@ describe("an event the core relies on, which an extension module stops", () => {
 
         expect(pickers.disposed()).toBe(1);
         expect(reportsOf(reported, "selection.changed")).toHaveLength(1);
+    });
+
+    it("element.marker.update: the handles of an activity drawn after a multi-selection show it as selected", async () => {
+        const diagram = await mount([stopper("element.marker.update")]);
+        diagram.client.import(story("before"));
+        const activity = elementOf<Connection>(diagram, "first_writes");
+        diagram.services
+            .get<Selection>("selection")
+            .select([elementOf<Shape>(diagram, "first_actor"), activity]);
+
+        const handles = diagram.services
+            .get<BendpointHandles>("bendpoints")
+            .addHandles(activity);
+
+        expect(handles.classList.contains("selected")).toBe(true);
+        expect(reportsOf(reported, "element.marker.update")).toHaveLength(1);
+    });
+
+    it("element.updateId: the handles of an activity follow its new id", async () => {
+        const diagram = await mount([stopper("element.updateId")]);
+        diagram.client.import(story("before"));
+        const activity = elementOf<Connection>(diagram, "first_writes");
+        const bendpoints = diagram.services.get<BendpointHandles>("bendpoints");
+        const handles = bendpoints.addHandles(activity);
+
+        diagram.services
+            .get<ElementRegistry>("elementRegistry")
+            .updateId(activity, "renamed_writes");
+
+        expect(bendpoints.getBendpointsContainer(activity)).toBe(handles);
+        expect(handles.getAttribute("data-element-id")).toBe("renamed_writes");
+        expect(reportsOf(reported, "element.updateId")).toHaveLength(1);
     });
 
     it("directEditing.deactivate: the label editor lets go of the element it edited", async () => {

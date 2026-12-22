@@ -28,6 +28,8 @@ export const COMPLETING_ELEMENT_EVENTS = [
     "connection.added",
     "connection.remove",
     "connection.removed",
+    "element.marker.update",
+    "element.updateId",
 ] as const;
 
 /** The command stack's own signal that its history changed. */
@@ -86,6 +88,9 @@ export const STOPPABLE_EVENTS = [
     "error",
     "element.mousedown",
     "element.dblclick",
+    "element.hover",
+    "element.out",
+    "element.mousemove",
     "popupMenu.open",
     "canvas.viewbox.changing",
     "create.end",

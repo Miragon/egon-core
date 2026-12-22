@@ -24,13 +24,13 @@ describe("the bus event names", () => {
         expectTypeOf(listen).toBeCallableWith(
             eventBus,
             // @ts-expect-error the catalogue classifies no such name
-            "element.hover",
+            "element.click",
             listener,
         );
         expectTypeOf(listenOnce).toBeCallableWith(
             eventBus,
             // @ts-expect-error the catalogue classifies no such name
-            "element.hover",
+            "element.click",
             listener,
         );
     });
@@ -44,7 +44,7 @@ describe("the bus event names", () => {
         expectTypeOf(listen).toBeCallableWith(
             eventBus,
             // @ts-expect-error the catalogue classifies no such name
-            ["shape.remove", "element.hover"],
+            ["shape.remove", "element.click"],
             listener,
         );
     });
@@ -56,7 +56,7 @@ describe("the bus event names", () => {
             { element: {} },
         );
         // @ts-expect-error the catalogue classifies no such name
-        expectTypeOf(fireBusEvent).toBeCallableWith(eventBus, "element.hover");
+        expectTypeOf(fireBusEvent).toBeCallableWith(eventBus, "element.click");
     });
 
     it("a per-command canExecute is stoppable", () => {
