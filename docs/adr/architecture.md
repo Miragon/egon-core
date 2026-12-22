@@ -112,7 +112,9 @@ Dependency rules:
   merge had each restated its rules and disagreed
   ([DOC-2](documents.md#doc-2), [DOC-7](documents.md#doc-7)); 2026-12-21
   rule AA keeps every spelling a rename retired out of the code and the
-  host documentation ([FND-4](foundations.md#fnd-4))
+  host documentation ([FND-4](foundations.md#fnd-4)); 2026-12-21 rule Z
+  forbids recursion in production code outside a stated bound
+  ([ARC-11](#arc-11))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -156,6 +158,7 @@ decision that owns it.
 | W    | no file outside the domain writes position, size, group, ends or waypoints into the live element record                                                                                                                                        | [ARC-4](#arc-4)                                            |
 | X    | no `eventBus.on` or `eventBus.once`, and no `CommandInterceptor` import or subclass, outside `shared/infrastructure/eventBusListeners.ts`                                                                                                      | [ARC-10](#arc-10)                                          |
 | Y    | in `story/domain`, only `elementReferences.ts` decides whether an element record's `parent` resolves; four allowlisted files name it without deciding, and the import's nesting and prune and the text merge import it                         | [DOC-2](documents.md#doc-2), [DOC-7](documents.md#doc-7)   |
+| Z    | no recursive call cycle in production code; recursion outside the domain only with a bound listed in `BOUNDED_RECURSION`, a ratchet                                                                                                            | [ARC-11](#arc-11)                                          |
 | AA   | retired names stay retired: no spelling that a rename retired in `src`, `demo`, `scripts`, `README.md` or `docs/Client.md`, a list that only grows                                                                                             | [FND-4](foundations.md#fnd-4)                              |
 
 **Rejected alternatives.**
@@ -1377,3 +1380,89 @@ unwrap, that)`. An update of diagram-js that changes this fails
   the real `EventBus` and `CommandStack`.
 - Each listener call reads `event.type` once more to decide; the
   classification of a name is cached per bus.
+
+## <a id="arc-11"></a>ARC-11 — A pass over a story document scales with its size, and its stack depth does not depend on it
+
+- Status: accepted
+- History: 2026-12-21 decided, because an import of a chain of groups listed
+  innermost first took time quadratic in its depth, other passes were
+  quadratic as well, and passes that recursed once per level of a nesting
+  threw RangeError at depths a story document can carry
+- Enforced by: architecture rule Z ([ARC-2](#arc-2)); the growth specs
+  `storyPassGrowth.spec.ts` and `storyPassGrowth.browser.spec.ts`, which
+  use `expectNearLinearGrowth`
+
+**Context.** A story document is untrusted input: a host hands the core
+whatever a file holds. Nothing stated how a pass over a story document may
+scale, so each pass picked its own data structures. Some looked an element
+up by scanning a list once per element, rewrote the icon stylesheet once
+per icon, or nested groups round by round, which takes one round per level
+of a chain listed innermost first: 3,275 ms at 20,000 groups, against 41 ms
+for the same chain listed outermost first. Other passes recursed once per
+level of a nesting the story document chooses, through groups, JSON values
+of unknown fields or activities in a row, and threw RangeError from about
+2,000 levels in Node and 4,000 in Chromium. diagram-js recurses on its own
+too: removing every group of a chain 2,000 deep throws RangeError in
+Chromium inside its nested delete.
+
+**Decision.**
+
+- The decision covers every domain pass over the elements, JSON values or
+  icon set of a story document: preparing, parsing and repairing it,
+  resolving its references, nesting its groups, merging two of its texts,
+  writing its canonical text, its replay, label dictionary, sequence
+  numbers, group tree and placed story. It also covers every
+  infrastructure pass that runs once per import, draw, export or cut over
+  the canvas or the icon set: the story graph, the icon stylesheet and the
+  cut.
+- Such a pass costs at most O(n log n) in the size of the story document,
+  counted in elements, icons and JSON values.
+- Production code does not recurse. Outside the domain, a recursion is
+  allowed only with a bound in its input, listed with that bound in
+  `BOUNDED_RECURSION` in `src/architecture.spec.ts` and named here. Today
+  that is `DomPurifyIconSanitizer`, which drops data URLs nested more than
+  3 deep. A new entry needs an edit of this decision that names its bound.
+- Where diagram-js itself recurses once per level of a nesting, the core
+  bounds that nesting where a story enters or changes, so that no pass of
+  the core's own has to overflow in its place. Group nesting and JSON
+  nesting get such limits, each recorded in the decision on the part of the
+  story document it bounds.
+- Every covered pass has a growth case: `expectNearLinearGrowth` times the
+  pass at a calibrated size and at eight times that size, the fastest of 3
+  runs each, and fails above 20 times the time. A linear pass grows about
+  8×, an n log n pass about 10×, a quadratic pass 64×. A pass that is not
+  near-linear yet is listed as pending in its growth spec and skipped until
+  the change that fixes it.
+- Rule Z finds recursion with the TypeScript checker: an edge runs from a
+  function to each function a call in it resolves to, directly or through
+  that function's `call` or `apply`, and to each function or inline
+  callback it hands to a synchronous array method. A strongly
+  connected component with two functions or more, or one that calls itself,
+  is recursive. A function handed anywhere else, such as to `setTimeout`,
+  is no edge. The recursion found on the day the rule landed is frozen per
+  file in `RECURSION_RATCHET`, which only shrinks ([ARC-9](#arc-9)).
+
+**Rejected alternatives.**
+
+- **Larger stacks:** browsers offer no way to raise the stack size, and the
+  depth of the input would still decide whether a pass completes.
+- **Wall-clock budgets in specs:** they depend on the machine and on what
+  else runs, so they flake on a slow runner and pass a quadratic pass on a
+  fast one. The ratio between two sizes on one machine does not.
+- **Review only:** each of the quadratic passes and recursions passed
+  review.
+
+**Consequences.**
+
+- A crafted story document can no longer make an import, a text merge or a
+  replay take quadratic time, or overflow the stack, once every pending
+  growth case runs, the ratchet is empty and the nesting limits are in
+  place. Until then the pending cases and the ratchet name what is left.
+- An iterative walk with an explicit stack is longer than the recursive one
+  it replaces.
+- The growth specs cost a few seconds per tier, and rule Z adds the build
+  of one TypeScript Program, about a second, to the architecture spec.
+- Rule Z does not follow a function through a parameter: a production
+  function that calls a callback it was handed, and is handed itself,
+  slips past, as [ARC-2](#arc-2) accepts for its other scans. The growth
+  specs and the depth specs of each pass catch what it misses.

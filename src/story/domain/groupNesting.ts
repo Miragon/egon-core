@@ -19,10 +19,11 @@ export interface PreparedElement {
 /**
  * Puts the elements in draw order and nests each in the group it lies in, as
  * `resolveElementReferences` decides it (ADR DOC-2). The groups come first,
- * round by round, each round in document order: the groups at the root, then
- * the groups that lie in one of those, and so on. So a nested group comes
- * after its group even when the story document lists it first. The other
- * elements follow in document order.
+ * round by round, each round in document order: a group at the root in
+ * round 0, any other group in the round of the group it lies in, or one
+ * round later when the story document lists it before that group. So a
+ * nested group comes after its group even when the story document lists it
+ * first. The other elements follow in document order.
  *
  * Every returned record is a copy without `children` (ADR DOC-2), and keeps
  * `parent` only where it nests the element; the given elements stay as they
@@ -34,33 +35,68 @@ export function nestInGroups(
     const references = resolveElementReferences(
         elements.map((element) => element.record),
     );
-    const drawnGroupIds = new Set<string>();
-    const drawn: PreparedElement[] = [];
+    const groups = elements.filter((element) => isGroup(element));
+    const groupIds = groups.map((group) => references.groupOf(group.id));
+    const positionOf = new Map<string | undefined, number>(
+        groups.map((group, position) => [group.id, position]),
+    );
 
-    // Ends, because the group an element lies in is always one of these
-    // groups, and no group lies in itself, however far out.
-    let waiting = elements
-        .filter((element) => isGroup(element))
-        .map((group) => ({ group, groupId: references.groupOf(group.id) }));
-    while (waiting.length > 0) {
-        const stillWaiting: typeof waiting = [];
-        for (const entry of waiting) {
-            const { group, groupId } = entry;
-            if (groupId === undefined || drawnGroupIds.has(groupId)) {
-                drawn.push(nestedIn(group, groupId));
-                drawnGroupIds.add(group.id);
-            } else {
-                stillWaiting.push(entry);
-            }
-        }
-        waiting = stillWaiting;
-    }
-
+    const drawn = roundsOf(
+        groupIds.map((groupId) => positionOf.get(groupId)),
+    ).map((position) => nestedIn(groups[position], groupIds[position]));
     for (const element of elements) {
         if (isGroup(element)) continue;
         drawn.push(nestedIn(element, references.groupOf(element.id)));
     }
     return drawn;
+}
+
+/**
+ * The positions of the groups, round by round, each round in document order,
+ * given the position of the group each group lies in. A story document may
+ * nest its groups 20,000 deep, so each group's round is found once, walking
+ * out on an explicit stack to the first group whose round is known
+ * (ADR ARC-11). The walk ends, because no group lies in itself, however far
+ * out.
+ */
+function roundsOf(
+    enclosingPositions: readonly (number | undefined)[],
+): number[] {
+    const roundAt: number[] = [];
+    const rounds: number[][] = [];
+    enclosingPositions.forEach((_, position) => {
+        const walk: number[] = [];
+        for (
+            let at: number | undefined = position;
+            at !== undefined && roundAt[at] === undefined;
+            at = enclosingPositions[at]
+        ) {
+            walk.push(at);
+        }
+        for (let at = walk.pop(); at !== undefined; at = walk.pop()) {
+            const enclosing = enclosingPositions[at];
+            roundAt[at] =
+                enclosing === undefined
+                    ? 0
+                    : roundIn(roundAt[enclosing], enclosing, at);
+        }
+        (rounds[roundAt[position]] ??= []).push(position);
+    });
+    return rounds.flat();
+}
+
+/**
+ * The round of the group at `position`, given the round of the group it lies
+ * in at `enclosing`: a group listed before the group it lies in waits one
+ * round for it.
+ */
+function roundIn(
+    enclosingRound: number,
+    enclosing: number,
+    position: number,
+): number {
+    // Stryker disable next-line EqualityOperator: no group lies in itself, so the two positions never match
+    return enclosing > position ? enclosingRound + 1 : enclosingRound;
 }
 
 /** `groupId` left out: the element lies at the root. */

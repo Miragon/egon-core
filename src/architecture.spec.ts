@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { extractGraph, projectFiles } from "archunit";
 import ts from "typescript";
@@ -912,6 +912,292 @@ function retiredNameSites(source: string): string[] {
         }),
     );
 }
+
+/**
+ * Rule Z (ADR ARC-11). One TypeScript Program over the production files of
+ * `tsconfig.lib.json`, built once, for the rules that need the checker.
+ */
+let builtProductionProgram: ts.Program | undefined;
+
+function productionProgram(): ts.Program {
+    if (!builtProductionProgram) {
+        const { config } = ts.readConfigFile(TSCONFIG, ts.sys.readFile);
+        const parsed = ts.parseJsonConfigFileContent(config, ts.sys, REPO_ROOT);
+        builtProductionProgram = ts.createProgram(
+            parsed.fileNames,
+            parsed.options,
+        );
+    }
+    return builtProductionProgram;
+}
+
+/** A recursive call cycle: the repo-relative files it runs through, and its functions. */
+interface RecursiveComponent {
+    readonly files: readonly string[];
+    readonly functions: readonly string[];
+}
+
+/**
+ * Rule Z. The methods of an array, and of a Map or a Set, that call the
+ * function they are handed before they return.
+ */
+const SYNCHRONOUS_ARRAY_METHODS: ReadonlySet<string> = new Set([
+    "map",
+    "flatMap",
+    "forEach",
+    "filter",
+    "reduce",
+    "reduceRight",
+    "some",
+    "every",
+    "find",
+    "findIndex",
+    "findLast",
+    "findLastIndex",
+    "sort",
+    "toSorted",
+]);
+
+/**
+ * Rule Z. The methods of a function that call it before they return; `bind`
+ * only makes a new function, which runs later if at all.
+ */
+const FORWARDING_CALLS: ReadonlySet<string> = new Set(["call", "apply"]);
+
+/** A function, method, constructor, arrow function or function expression with a body. */
+type FunctionNode =
+    | ts.FunctionDeclaration
+    | ts.MethodDeclaration
+    | ts.ConstructorDeclaration
+    | ts.ArrowFunction
+    | ts.FunctionExpression;
+
+function isFunctionNode(node: ts.Node): node is FunctionNode {
+    return (
+        (ts.isFunctionDeclaration(node) ||
+            ts.isMethodDeclaration(node) ||
+            ts.isConstructorDeclaration(node) ||
+            ts.isArrowFunction(node) ||
+            ts.isFunctionExpression(node)) &&
+        node.body !== undefined
+    );
+}
+
+/** The function a declaration declares: itself, its initializer, or a class's constructor. */
+function functionsDeclaredBy(declaration: ts.Declaration): FunctionNode[] {
+    if (isFunctionNode(declaration)) return [declaration];
+    if (
+        (ts.isVariableDeclaration(declaration) ||
+            ts.isPropertyAssignment(declaration) ||
+            ts.isPropertyDeclaration(declaration)) &&
+        declaration.initializer !== undefined &&
+        isFunctionNode(declaration.initializer)
+    ) {
+        return [declaration.initializer];
+    }
+    if (ts.isClassDeclaration(declaration)) {
+        return declaration.members.filter(
+            (member): member is ts.ConstructorDeclaration =>
+                ts.isConstructorDeclaration(member) && isFunctionNode(member),
+        );
+    }
+    return [];
+}
+
+/** What the checker resolves `expression` to, if it is a function. */
+function resolvedFunctions(
+    checker: ts.TypeChecker,
+    expression: ts.Expression,
+): FunctionNode[] {
+    let symbol = checker.getSymbolAtLocation(
+        ts.isPropertyAccessExpression(expression)
+            ? expression.name
+            : expression,
+    );
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) {
+        symbol = checker.getAliasedSymbol(symbol);
+    }
+    return (symbol?.declarations ?? []).flatMap(functionsDeclaredBy);
+}
+
+function enclosingFunction(node: ts.Node): FunctionNode | undefined {
+    for (let at = node.parent; at !== undefined; at = at.parent) {
+        if (isFunctionNode(at)) return at;
+    }
+    return undefined;
+}
+
+function functionName(node: FunctionNode): string {
+    const owner = node.parent;
+    const className = (at: ts.Node) =>
+        ts.isClassLike(at) && at.name ? at.name.text : "(class)";
+    if (ts.isConstructorDeclaration(node)) {
+        return `${className(owner)}.constructor`;
+    }
+    if (ts.isMethodDeclaration(node)) {
+        return ts.isClassLike(owner)
+            ? `${className(owner)}.${node.name.getText()}`
+            : node.name.getText();
+    }
+    if (ts.isFunctionDeclaration(node) && node.name) return node.name.text;
+    if (ts.isVariableDeclaration(owner) || ts.isPropertyAssignment(owner)) {
+        return owner.name.getText();
+    }
+    if (ts.isPropertyDeclaration(owner)) {
+        return `${className(owner.parent)}.${owner.name.getText()}`;
+    }
+    return "(callback)";
+}
+
+/**
+ * Rule Z. The call graph of the scanned files: an edge runs from the
+ * innermost function around a call to the function the checker resolves its
+ * callee to, or whose `call` or `apply` the callee is, and from the function
+ * around a synchronous array method's call
+ * to the function or inline callback handed to it. Tarjan's algorithm finds
+ * the strongly connected components; one with two functions or more, or
+ * with a function that calls itself, is recursive.
+ */
+function recursiveComponents(
+    program: ts.Program,
+    isScanned: (repoRelativePath: string) => boolean,
+): RecursiveComponent[] {
+    const checker = program.getTypeChecker();
+    const pathOf = (node: ts.Node): string =>
+        relative(REPO_ROOT, node.getSourceFile().fileName)
+            .split("\\")
+            .join("/");
+    const calls = new Map<FunctionNode, Set<FunctionNode>>();
+    const addCall = (from: FunctionNode | undefined, to: FunctionNode) => {
+        if (from === undefined || !isScanned(pathOf(to))) return;
+        const callees = calls.get(from) ?? new Set<FunctionNode>();
+        callees.add(to);
+        calls.set(from, callees);
+    };
+
+    const visit = (node: ts.Node): void => {
+        if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+            const caller = enclosingFunction(node);
+            const callees = resolvedFunctions(checker, node.expression);
+            // `visit.call(…)` and `visit.apply(…)` call `visit` at once;
+            // a method of that name with a body of its own resolves above.
+            if (
+                callees.length === 0 &&
+                ts.isPropertyAccessExpression(node.expression) &&
+                FORWARDING_CALLS.has(node.expression.name.text)
+            ) {
+                callees.push(
+                    ...resolvedFunctions(checker, node.expression.expression),
+                );
+            }
+            callees.forEach((callee) => addCall(caller, callee));
+            if (
+                ts.isCallExpression(node) &&
+                ts.isPropertyAccessExpression(node.expression) &&
+                SYNCHRONOUS_ARRAY_METHODS.has(node.expression.name.text)
+            ) {
+                node.arguments.forEach((argument) =>
+                    (isFunctionNode(argument)
+                        ? [argument]
+                        : resolvedFunctions(checker, argument)
+                    ).forEach((callee) => addCall(caller, callee)),
+                );
+            }
+        }
+        ts.forEachChild(node, visit);
+    };
+    program
+        .getSourceFiles()
+        .filter(
+            (sourceFile) =>
+                !sourceFile.isDeclarationFile && isScanned(pathOf(sourceFile)),
+        )
+        .forEach(visit);
+
+    const components: FunctionNode[][] = [];
+    const indexOf = new Map<FunctionNode, number>();
+    const lowLinkOf = new Map<FunctionNode, number>();
+    const stack: FunctionNode[] = [];
+    const onStack = new Set<FunctionNode>();
+    const connect = (node: FunctionNode): void => {
+        indexOf.set(node, indexOf.size);
+        lowLinkOf.set(node, indexOf.get(node)!);
+        stack.push(node);
+        onStack.add(node);
+        for (const callee of calls.get(node) ?? []) {
+            if (!indexOf.has(callee)) {
+                connect(callee);
+                lowLinkOf.set(
+                    node,
+                    Math.min(lowLinkOf.get(node)!, lowLinkOf.get(callee)!),
+                );
+            } else if (onStack.has(callee)) {
+                lowLinkOf.set(
+                    node,
+                    Math.min(lowLinkOf.get(node)!, indexOf.get(callee)!),
+                );
+            }
+        }
+        if (lowLinkOf.get(node) === indexOf.get(node)) {
+            const component: FunctionNode[] = [];
+            let member: FunctionNode;
+            do {
+                member = stack.pop()!;
+                onStack.delete(member);
+                component.push(member);
+            } while (member !== node);
+            components.push(component);
+        }
+    };
+    calls.forEach((_, node) => {
+        if (!indexOf.has(node)) connect(node);
+    });
+
+    const inSourceOrder = (left: FunctionNode, right: FunctionNode) =>
+        pathOf(left).localeCompare(pathOf(right)) || left.pos - right.pos;
+    return components
+        .filter(
+            (component) =>
+                component.length > 1 ||
+                calls.get(component[0])?.has(component[0]) === true,
+        )
+        .map((component) => component.sort(inSourceOrder))
+        .sort(([left], [right]) => inSourceOrder(left, right))
+        .map((component) => ({
+            files: [...new Set(component.map(pathOf))],
+            functions: component.map(functionName),
+        }));
+}
+
+/**
+ * Each file with the number of recursive components that run through it, a
+ * component counted once per file.
+ */
+function recursionPerFile(
+    components: readonly RecursiveComponent[],
+): Record<string, number> {
+    return tally(components.flatMap(({ files }) => files));
+}
+
+/**
+ * Rule Z. Recursion outside the domain that has a bound in the input it
+ * recurses over, each with its bound as ADR ARC-11 names it.
+ */
+const BOUNDED_RECURSION: Readonly<Record<string, string>> = {
+    "src/iconSet/infrastructure/DomPurifyIconSanitizer.ts":
+        "data URLs nested more than 3 deep are dropped",
+};
+
+/** Rule Z. The recursive components of their day, per file; only shrinks. */
+const RECURSION_RATCHET: FrozenSites = {
+    "src/story/domain/replay.ts": 1,
+    "src/story/domain/unknownFields.ts": 1,
+    "src/story/domain/groupTree.ts": 2,
+    "src/story/domain/placedStory.ts": 1,
+    "src/story/domain/storyDocumentText.ts": 1,
+    "src/story/domain/storyDocumentMerge.ts": 1,
+    "src/modeler/infrastructure/copy-paste/CutKeepingGroupMembers.ts": 1,
+};
 
 describe("architecture", () => {
     let edges: Edge[] = [];
@@ -2299,6 +2585,219 @@ describe("architecture", () => {
                 "src/story/domain/storyDocumentMerge.ts",
             ]);
         });
+    });
+
+    // ─── Z. No recursion in production code (ADR ARC-11) ────────────────────
+    // A pass over a story document recursed once per level of a nesting the
+    // story document chooses, and threw RangeError at a depth a crafted file
+    // reaches. The checker resolves each call to the function it reaches, and
+    // a function handed to a synchronous array method counts as called; a
+    // function handed anywhere else, such as to setTimeout or
+    // addEventListener, runs later on a fresh stack and does not. A cycle in
+    // that graph is recursion.
+    describe("no recursion in production code", () => {
+        /** Builds an in-memory Program, so canaries need no file on disk. */
+        function recursionIn(files: Record<string, string>): string[] {
+            const root = "/canary/";
+            const options: ts.CompilerOptions = {
+                noLib: true,
+                noResolve: false,
+                module: ts.ModuleKind.ESNext,
+                moduleResolution: ts.ModuleResolutionKind.Bundler,
+                target: ts.ScriptTarget.ES2022,
+            };
+            const host = ts.createCompilerHost(options);
+            const sourceOf = (fileName: string): string | undefined =>
+                fileName.startsWith(root)
+                    ? files[fileName.slice(root.length)]
+                    : undefined;
+            host.getSourceFile = (fileName, languageVersion) => {
+                const source = sourceOf(fileName);
+                return source === undefined
+                    ? undefined
+                    : ts.createSourceFile(fileName, source, languageVersion);
+            };
+            host.fileExists = (fileName) => sourceOf(fileName) !== undefined;
+            host.directoryExists = (directory) =>
+                `${directory}/`.startsWith(root);
+            host.realpath = (path) => path;
+            host.readFile = sourceOf;
+            host.getCurrentDirectory = () => root;
+            const program = ts.createProgram(
+                Object.keys(files).map((file) => root + file),
+                options,
+                host,
+            );
+            return recursiveComponents(program, () => true).map(
+                ({ functions }) => functions.join(" ↔ "),
+            );
+        }
+
+        it.each([
+            [
+                "direct recursion",
+                {
+                    "a.ts": "export function depth(n: number): number { return n ? depth(n - 1) : 0; }",
+                },
+                ["depth"],
+            ],
+            [
+                "mutual recursion",
+                {
+                    "a.ts": "function even(n: number): boolean { return n === 0 || odd(n - 1); }\nfunction odd(n: number): boolean { return n !== 0 && even(n - 1); }",
+                },
+                ["even ↔ odd"],
+            ],
+            [
+                "recursion across files",
+                {
+                    "a.ts": 'import { odd } from "./b";\nexport function even(n: number): boolean { return n === 0 || odd(n - 1); }',
+                    "b.ts": 'import { even } from "./a";\nexport function odd(n: number): boolean { return n !== 0 && even(n - 1); }',
+                },
+                ["even ↔ odd"],
+            ],
+            [
+                "recursion through .map(visit)",
+                {
+                    "a.ts": "interface Node { children: Node[] }\nfunction visit(node: Node): number[] { return node.children.map(visit).flat(); }",
+                },
+                ["visit"],
+            ],
+            [
+                "recursion through an inline forEach callback",
+                {
+                    "a.ts": "interface Node { children: Node[] }\nconst visit = (node: Node): void => { node.children.forEach((child) => visit(child)); };",
+                },
+                ["visit ↔ (callback)"],
+            ],
+            [
+                "recursion through this.visit()",
+                {
+                    "a.ts": "interface Node { children: Node[] }\nclass Tree { visit(node: Node): void { for (const child of node.children) this.visit(child); } }",
+                },
+                ["Tree.visit"],
+            ],
+            [
+                "recursion through a constructor",
+                {
+                    "a.ts": "class Chain { next?: Chain; constructor(length: number) { if (length > 0) this.next = new Chain(length - 1); } }",
+                },
+                ["Chain.constructor"],
+            ],
+            [
+                "recursion through this.visit.call()",
+                {
+                    "a.ts": "interface Node { children: Node[] }\nclass Tree { visit(node: Node): void { for (const child of node.children) this.visit.call(this, child); } }",
+                },
+                ["Tree.visit"],
+            ],
+            [
+                "recursion through visit.apply()",
+                {
+                    "a.ts": "interface Node { children: Node[] }\nfunction visit(node: Node): void { for (const child of node.children) visit.apply(undefined, [child]); }",
+                },
+                ["visit"],
+            ],
+        ])("rejects %s", (_, files, components) => {
+            expect(recursionIn(files)).toEqual(components);
+        });
+
+        it.each([
+            [
+                "a function passed to setTimeout",
+                "function poll(): void { setTimeout(poll, 100); }",
+            ],
+            [
+                "a function passed to addEventListener",
+                'declare const element: { addEventListener(name: string, listener: () => void): void; removeEventListener(name: string, listener: () => void): void };\nfunction close(): void { element.removeEventListener("click", onClick); }\nfunction onClick(): void { close(); element.addEventListener("click", onClick); }',
+            ],
+            [
+                "a callback passed to a method not in the list",
+                "declare const tasks: { then(callback: () => void): void };\nfunction loop(): void { tasks.then(loop); tasks.then(() => loop()); }",
+            ],
+            [
+                "a loop",
+                "function sum(values: number[]): number { let total = 0; for (const value of values) total += value; return total; }",
+            ],
+        ])("allows %s", (_, source) => {
+            expect(recursionIn({ "a.ts": source })).toEqual([]);
+        });
+
+        it("allows two functions of the same name in different files", () => {
+            expect(
+                recursionIn({
+                    "a.ts": 'import { visit as visitLeaf } from "./b";\nexport function visit(): void { visitLeaf(); }',
+                    "b.ts": "export function visit(): void {}",
+                }),
+            ).toEqual([]);
+        });
+
+        it("counts a component once per file it runs through", () => {
+            expect(
+                recursionPerFile([
+                    { files: ["src/a.ts"], functions: ["visit"] },
+                    {
+                        files: ["src/a.ts", "src/b.ts"],
+                        functions: ["even", "odd"],
+                    },
+                ]),
+            ).toEqual({ "src/a.ts": 2, "src/b.ts": 1 });
+        });
+
+        // Builds a Program over every production file, so it gets the
+        // timeout of rule K's scan.
+        const productionRecursion = (): Record<string, number> => {
+            const sourceFiles = new Set(listSourceFiles());
+            const found = recursionPerFile(
+                recursiveComponents(productionProgram(), (file) =>
+                    sourceFiles.has(file),
+                ),
+            );
+            return Object.fromEntries(
+                Object.entries(found).filter(
+                    ([file]) => !(file in BOUNDED_RECURSION),
+                ),
+            );
+        };
+
+        it("no production file recurses", () => {
+            expect(
+                grownOffenders(productionRecursion(), RECURSION_RATCHET),
+                `walk with a loop and an explicit stack, so the depth of ` +
+                    `the input never decides the depth of the call stack ` +
+                    `(ADR ARC-11)`,
+            ).toEqual([]);
+        }, 60_000);
+
+        it("removes a file from the list once it recurses less", () => {
+            expect(
+                shrunkOffenders(productionRecursion(), RECURSION_RATCHET),
+                `lower or remove the entry, so the file is held to what ` +
+                    `is left (ADR ARC-9)`,
+            ).toEqual([]);
+        }, 60_000);
+
+        it("bounds recursion only outside the domain", () => {
+            expect(
+                Object.keys(BOUNDED_RECURSION).filter(isDomainFile),
+                `a domain pass may not recurse at all (ADR ARC-11)`,
+            ).toEqual([]);
+        });
+
+        it("still finds recursion in every file with a bound", () => {
+            const sourceFiles = new Set(listSourceFiles());
+            const found = recursionPerFile(
+                recursiveComponents(productionProgram(), (file) =>
+                    sourceFiles.has(file),
+                ),
+            );
+            expect(
+                Object.keys(BOUNDED_RECURSION).filter(
+                    (file) => !(file in found),
+                ),
+                `remove the entry, together with its bound in ADR ARC-11`,
+            ).toEqual([]);
+        }, 60_000);
     });
 
     // ─── AA. Retired names stay retired (ADR FND-4) ─────────────────────────

@@ -35,6 +35,7 @@ disagree, the ADR wins and the skill is fixed in the same PR.
 | [ARC-7](../../../docs/adr/architecture.md#arc-7)          | Domain objects own invariants and return decisions; diagram-js stays the system of record. |
 | [ARC-3](../../../docs/adr/architecture.md#arc-3)          | Which conditionals belong in the domain at all.                                            |
 | [ENG-4](../../../docs/adr/engineering-practices.md#eng-4) | Trunk-based delivery; feature flags only outside the domain.                               |
+| [ARC-11](../../../docs/adr/architecture.md#arc-11)        | A pass over a story document is at most O(n log n) and never recursive.                    |
 
 ## 1. Classify the change first
 
@@ -115,6 +116,27 @@ Three rules hold for every spec:
 - `yarn test:coverage` checks the thresholds over both tiers. When a layer
   gains a whole point, run `yarn test:coverage:ratchet` and commit the config
   change (ADR TST-1).
+
+### Growth cases (ADR ARC-11)
+
+A pass over a story document, in the domain or once per import, draw,
+export or cut in infrastructure, gets a growth case when you add or change
+it. Add it to the matrix of its tier: `src/story/domain/__tests__/storyPassGrowth.spec.ts`
+for a domain pass, `src/__tests__/storyPassGrowth.browser.spec.ts` for one
+that needs the canvas.
+
+- Build the input with `src/__tests__/builders/largeStories.ts`, whose
+  builders are linear, and time the pass with `expectNearLinearGrowth` from
+  `src/__tests__/growth/`. It calibrates the size, compares the fastest of
+  3 runs at that size and at 8 times it, and fails above 20 times the time.
+- Never assert a wall-clock budget: it flakes on a slow runner and passes a
+  quadratic pass on a fast one.
+- Use `repeat` only for a pass too cheap to time once, and declare it
+  `pure: true`; the harness checks that the pass leaves its input unchanged.
+- A pass that recursed gets a depth spec as well: 20,000 levels, asserting
+  the first and last ids of the result.
+- A bug fix of a quadratic pass starts by removing its case from `PENDING`
+  and watching it fail.
 
 ## 4. Domain files only
 

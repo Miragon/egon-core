@@ -1,0 +1,190 @@
+import { describe, expect, it } from "vitest";
+
+import {
+    aFlatStory,
+    aGroupChain,
+    anIconSet,
+    aStoryDocument,
+    aStoryGraphOf,
+    aStoryWithoutSequenceNumbers,
+    aStoryWithSentences,
+} from "../../../__tests__/builders/largeStories";
+import {
+    expectNearLinearGrowth,
+    type GrowthCase,
+} from "../../../__tests__/growth/expectNearLinearGrowth";
+import { Dictionary } from "../dictionary";
+import type { ElementRecord } from "../elementRecord";
+import { ElementType } from "../elementTypes";
+import { nestInGroups, type PreparedElement } from "../groupNesting";
+import { GroupTree, type PlacedElement } from "../groupTree";
+import { repairSequenceNumbers } from "../importRepair";
+import { placedStoryOf } from "../placedStory";
+import { createReplayStory } from "../replay";
+import { mergeStoryDocuments } from "../storyDocumentMerge";
+
+/**
+ * Every domain pass over a story document scales with its size (ADR ARC-11):
+ * one growth case per pass, each timed against its own input eight times
+ * the size. Timing specs run outside the mutation run, which would only slow
+ * them down.
+ */
+
+/**
+ * The cases whose pass is not near-linear yet. Each is skipped until the
+ * change that fixes its pass removes it here.
+ */
+const PENDING: readonly string[] = [
+    "the sequence repair of an import",
+    "a dictionary built from a record and read by key",
+    "the merge of two large story documents",
+    "the merge of the order of icons",
+    "building a replay",
+    "placing a chain of nested groups",
+    "keeping the members of a chain of removed groups",
+];
+
+const CASES: readonly GrowthCase<never>[] = [
+    growthCase({
+        name: "nesting a chain of groups listed innermost first",
+        build: (size) =>
+            aGroupChain(size, "innermost-first").map(preparedElementOf),
+        pass: (elements) => nestInGroups(elements),
+    }),
+    growthCase({
+        name: "the sequence repair of an import",
+        build: (size) => aStoryWithoutSequenceNumbers(size),
+        pass: (elements) => repairSequenceNumbers(elements),
+    }),
+    growthCase({
+        name: "a dictionary built from a record and read by key",
+        build: (size) => anIconSet(size).actors,
+        pass: (record) => {
+            const dictionary = Dictionary.fromRecord(record);
+            for (const key of Object.keys(record)) dictionary.get(key);
+        },
+    }),
+    growthCase({
+        name: "the merge of two large story documents",
+        build: (size) => ({
+            base: aStoryDocument(aFlatStory(size)),
+            // Each side relabels other elements, so nothing conflicts.
+            external: aStoryDocument(relabeled(aFlatStory(size), 0)),
+            draft: aStoryDocument(relabeled(aFlatStory(size), 1)),
+        }),
+        pass: ({ base, external, draft }) =>
+            mergedWithoutConflict(base, external, draft),
+    }),
+    growthCase({
+        name: "the merge of the order of icons",
+        build: (size) => ({
+            base: aStoryDocument([], anIconSet(size)),
+            // The external side adds an icon, which the merge places.
+            external: aStoryDocument([], anIconSet(size + 1)),
+            draft: aStoryDocument([], anIconSet(size)),
+        }),
+        pass: ({ base, external, draft }) =>
+            mergedWithoutConflict(base, external, draft),
+    }),
+    growthCase({
+        name: "building a replay",
+        build: (size) => aStoryGraphOf(aStoryWithSentences(size)),
+        pass: (graph) => createReplayStory(graph),
+    }),
+    growthCase({
+        name: "placing a chain of nested groups",
+        build: (size) => aStoryGraphOf(aGroupChain(size, "outermost-first")),
+        pass: (graph) => placedStoryOf(graph),
+    }),
+    growthCase({
+        name: "keeping the members of a chain of removed groups",
+        build: (size) => aPlacedChainWithMembers(size),
+        pass: ({ background, innerGroupIds }) =>
+            new GroupTree(background).membersKeptOnRemoval(innerGroupIds),
+    }),
+];
+
+describe("a domain pass over a story document grows near-linearly", () => {
+    it("lists only cases that exist as pending", () => {
+        const names = CASES.map(({ name }) => name);
+        expect(PENDING.filter((name) => !names.includes(name))).toEqual([]);
+    });
+
+    it.for(CASES.map((growth) => [growth.name, growth] as const))(
+        "%s",
+        { timeout: 120_000 },
+        async ([name, growth], context) => {
+            if (PENDING.includes(name)) {
+                context.skip("fixed by its own slice");
+            }
+            await expectNearLinearGrowth(growth);
+        },
+    );
+});
+
+/** Lets one list hold cases of different inputs. */
+function growthCase<Input>(growth: GrowthCase<Input>): GrowthCase<never> {
+    return growth as unknown as GrowthCase<never>;
+}
+
+function preparedElementOf(record: ElementRecord): PreparedElement {
+    const { x, y, width, height } = record as unknown as Record<string, number>;
+    return { record, id: record.id, type: record.type, x, y, width, height };
+}
+
+/** Every other element, starting at `first`, gets a label of its own. */
+function relabeled(
+    elements: readonly ElementRecord[],
+    first: number,
+): ElementRecord[] {
+    return elements.map((element, index) =>
+        index % 2 === first ? { ...element, name: `label ${index}` } : element,
+    );
+}
+
+function mergedWithoutConflict(
+    ...[base, external, draft]: Parameters<typeof mergeStoryDocuments>
+): void {
+    const { conflictingIds } = mergeStoryDocuments(base, external, draft);
+    if (conflictingIds) {
+        throw new Error(`the merge conflicts on ${conflictingIds.join(", ")}`);
+    }
+}
+
+/**
+ * A chain of `depth` groups, `g0` outermost, each holding an actor beside the
+ * next group; removing every group but `g0` keeps every actor in `g0`.
+ */
+function aPlacedChainWithMembers(depth: number): {
+    readonly background: PlacedElement;
+    readonly innerGroupIds: readonly string[];
+} {
+    let inner: PlacedElement | undefined;
+    for (let level = depth - 1; level >= 0; level--) {
+        const bounds = {
+            x: 10 * level,
+            y: 10 * level,
+            width: 20 * (depth - level) + 100,
+            height: 20 * (depth - level) + 100,
+        };
+        const actor: PlacedElement = {
+            id: `actor_${level}`,
+            type: ElementType.ACTOR + "Person",
+            bounds: { x: bounds.x + 5, y: bounds.y + 5, width: 1, height: 1 },
+            contents: [],
+        };
+        inner = {
+            id: `g${level}`,
+            type: ElementType.GROUP,
+            bounds,
+            contents: inner ? [actor, inner] : [actor],
+        };
+    }
+    return {
+        background: { id: "background", type: "", contents: [inner!] },
+        innerGroupIds: Array.from(
+            { length: depth - 1 },
+            (_, index) => `g${index + 1}`,
+        ),
+    };
+}

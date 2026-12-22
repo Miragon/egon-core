@@ -106,6 +106,62 @@ describe("nestInGroups draw order", () => {
         ]);
     });
 
+    it("a chain listed innermost first is ordered outermost first", () => {
+        const nested = nestInGroups([
+            group("desk", { parent: "accounting" }),
+            group("accounting", { parent: "headOffice" }),
+            group("headOffice"),
+        ]);
+
+        expect(drawOrder(nested)).toEqual([
+            "headOffice",
+            "accounting in headOffice",
+            "desk in accounting",
+        ]);
+    });
+
+    it("a group listed before the group it lies in comes one round later", () => {
+        const nested = nestInGroups([
+            group("archive", { parent: "headOffice" }),
+            group("headOffice"),
+            group("branch"),
+            group("payroll", { parent: "headOffice" }),
+        ]);
+
+        expect(drawOrder(nested)).toEqual([
+            "headOffice",
+            "branch",
+            "payroll in headOffice",
+            "archive in headOffice",
+        ]);
+    });
+
+    it("a group listed after the group it lies in comes in that group's round", () => {
+        const nested = nestInGroups([
+            group("headOffice"),
+            group("desk", { parent: "accounting" }),
+            group("accounting", { parent: "headOffice" }),
+            group("drawer", { parent: "desk" }),
+        ]);
+
+        expect(drawOrder(nested)).toEqual([
+            "headOffice",
+            "accounting in headOffice",
+            "desk in accounting",
+            "drawer in desk",
+        ]);
+    });
+
+    it("draws a group in a group of a cycle one round after the cycle when listed first", () => {
+        const nested = nestInGroups([
+            group("c", { parent: "a" }),
+            group("a", { parent: "b" }),
+            group("b", { parent: "a" }),
+        ]);
+
+        expect(drawOrder(nested)).toEqual(["a", "b", "c in a"]);
+    });
+
     it("draws groups round by round, each round in document order", () => {
         const nested = nestInGroups([
             group("desk", { parent: "accounting" }),
@@ -125,9 +181,9 @@ describe("nestInGroups draw order", () => {
 
 describe("nestInGroups on a deep nesting", () => {
     // An imported file is untrusted: a deep chain of groups listed innermost
-    // first must not hold up the import for minutes.
-    it("nests a chain of 1000 groups listed innermost first", () => {
-        const depth = 1000;
+    // first must not hold up the import (ADR ARC-11).
+    it("a chain of 20,000 groups listed innermost first is nested", () => {
+        const depth = 20_000;
         const chain = Array.from({ length: depth }, (_, level) =>
             level === 0
                 ? group("g0")
@@ -139,7 +195,7 @@ describe("nestInGroups on a deep nesting", () => {
         const order = drawOrder(nested);
         expect(order).toHaveLength(depth);
         expect(order.slice(0, 3)).toEqual(["g0", "g1 in g0", "g2 in g1"]);
-        expect(order[depth - 1]).toBe("g999 in g998");
+        expect(order[depth - 1]).toBe("g19999 in g19998");
     });
 });
 
