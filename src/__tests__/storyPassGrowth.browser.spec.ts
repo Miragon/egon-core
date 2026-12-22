@@ -35,19 +35,19 @@ import type { ElementRecord } from "../story/domain/elementRecord";
 const PENDING: readonly string[] = ["starting a replay"];
 
 /**
- * One client per spec showing a story document of the size asked for. The
- * read-only passes share it between their runs at one size, so the canvas is
- * drawn once per size, outside the timer.
+ * The clients of one growth case. The read-only passes share one client per
+ * size between their runs, so each canvas is drawn once, outside the timer,
+ * although the harness visits the sizes in turn.
  */
 class Clients {
-    private shown: { size: number; diagram: TestDiagram } | undefined;
+    private readonly showingSize = new Map<number, TestDiagram>();
+    private latest: TestDiagram | undefined;
 
     /** A new client, after the one before is gone. */
     async fresh(): Promise<TestDiagram> {
-        this.cleanup();
-        const diagram = await createTestDiagram();
-        this.shown = { size: Number.NaN, diagram };
-        return diagram;
+        this.latest?.cleanup();
+        this.latest = await createTestDiagram();
+        return this.latest;
     }
 
     /** A client that shows `elements(size)`, drawn once per size. */
@@ -55,19 +55,22 @@ class Clients {
         size: number,
         elements: (size: number) => ElementRecord[],
     ): Promise<TestDiagram> {
-        if (this.shown?.size !== size) {
-            const diagram = await this.fresh();
+        let diagram = this.showingSize.get(size);
+        if (!diagram) {
+            diagram = await createTestDiagram();
             diagram.client.import(
                 aStoryDocument(elements(size), TEST_ICON_SET),
             );
-            this.shown = { size, diagram };
+            this.showingSize.set(size, diagram);
         }
-        return this.shown.diagram;
+        return diagram;
     }
 
     cleanup(): void {
-        this.shown?.diagram.cleanup();
-        this.shown = undefined;
+        this.latest?.cleanup();
+        this.latest = undefined;
+        this.showingSize.forEach((diagram) => diagram.cleanup());
+        this.showingSize.clear();
     }
 }
 
