@@ -77,6 +77,29 @@ export const COMPLETING_ENDING_EVENTS = [
 /** A naming convention: every signal the core fires starts with it. */
 export const CORE_SIGNAL_PREFIX = "dst.";
 
+/**
+ * The stoppable events the core listens to: questions and the steps of a
+ * gesture, a pan, a paste or the label editor before their end, which
+ * diagram-js, the core or a host stop on purpose.
+ */
+export const STOPPABLE_EVENTS = [
+    "error",
+    "element.mousedown",
+    "element.dblclick",
+    "popupMenu.open",
+    "canvas.viewbox.changing",
+    "create.end",
+    "drag.init",
+    "drag.move",
+    "hand.move.init",
+    "hand.move.move",
+    "bendpoint.move.start",
+    "directEditing.resize",
+    "copyPaste.copyElement",
+    "copyPaste.createTree",
+    "copyPaste.pasteElement",
+] as const;
+
 const COMMAND_STACK_PREFIX = "commandStack.";
 
 const COMPLETING_NAMES: readonly string[] = [
@@ -105,3 +128,50 @@ function isCompletingCommandHook(name: string): boolean {
     const hook = name.slice(name.lastIndexOf(".") + 1);
     return COMPLETING_HOOKS.includes(hook);
 }
+
+/** A command hook whose event completes. */
+export type CommandHook = (typeof COMPLETING_COMMAND_HOOKS)[number];
+
+type ExactCompletingEventName =
+    | (typeof COMPLETING_LIFECYCLE_EVENTS)[number]
+    | (typeof COMPLETING_ELEMENT_EVENTS)[number]
+    | (typeof COMPLETING_COMMAND_STACK_EVENTS)[number]
+    | (typeof COMPLETING_VIEW_EVENTS)[number]
+    | (typeof COMPLETING_ENDING_EVENTS)[number];
+
+type ExactStoppableEventName = (typeof STOPPABLE_EVENTS)[number];
+
+/** A name whose event reaches every one of its listeners. */
+export type CompletingEventName =
+    | ExactCompletingEventName
+    | `commandStack.${CommandHook}`
+    | `commandStack.${string}.${CommandHook}`
+    | `${typeof CORE_SIGNAL_PREFIX}${string}`;
+
+/** A name whose event a listener may stop. */
+export type StoppableEventName =
+    | ExactStoppableEventName
+    | "commandStack.canExecute"
+    | `commandStack.${string}.canExecute`;
+
+/**
+ * Every name the core listens to or fires, each classified by the criterion
+ * of ADR ARC-10. A name in neither list does not compile, so a new one is
+ * classified before it is used.
+ */
+export type BusEventName = CompletingEventName | StoppableEventName;
+
+/** Compiles only while `Claim` is `true`. */
+type Holds<Claim extends true> = Claim;
+
+type None<Names> = [Names] extends [never] ? true : false;
+
+/** No name is in both lists. */
+export type ExactListsAreDisjoint = Holds<
+    None<Extract<ExactCompletingEventName, ExactStoppableEventName>>
+>;
+
+/** A `canExecute` asks a question, so no completing name ends in it. */
+export type NoCanExecuteCompletes = Holds<
+    None<Extract<CompletingEventName, `${string}.canExecute`>>
+>;

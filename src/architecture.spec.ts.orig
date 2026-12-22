@@ -1,0 +1,2894 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { extractGraph, projectFiles } from "archunit";
+import ts from "typescript";
+
+/**
+ * Executable layout rules (ADRs ARC-1 to ARC-5, API-1). They are regression
+ * locks: fix the code, never relax a rule. archunit's graph covers internal
+ * imports; raw-source scans cover what it drops under this tsconfig, namely
+ * package imports and dynamic `import()`.
+ */
+// Vitest injects __dirname even though this file is ESM.
+const REPO_ROOT = resolve(__dirname, "..");
+const TSCONFIG = resolve(REPO_ROOT, "tsconfig.lib.json");
+
+type Edge = Awaited<ReturnType<typeof extractGraph>>[number];
+
+/**
+ * Each pattern needs its keyword next to a quoted specifier, so prose in
+ * comments doesn't match. A commented-out import still does: nothing strips
+ * comments.
+ */
+const SPECIFIER_PATTERNS: readonly RegExp[] = [
+    /\bfrom\s*["']([^"']+)["']/g, // import … from "x";  export … from "x"
+    /\bimport\s+["']([^"']+)["']/g, // import "x";  (side-effect)
+    /\bimport\s*\(\s*["']([^"']+)["']/g, // import("x")  (dynamic)
+    /\brequire\s*\(\s*["']([^"']+)["']/g, // require("x")
+];
+
+function importedModules(content: string): string[] {
+    return SPECIFIER_PATTERNS.flatMap((pattern) =>
+        [...content.matchAll(pattern)].map((match) => match[1]),
+    );
+}
+
+/** Non-test `.ts`/`.tsx` files under `src/`, as repo-relative POSIX paths. */
+function listSourceFiles(): string[] {
+    const srcRoot = resolve(REPO_ROOT, "src");
+    const files: string[] = [];
+    const walk = (absoluteDir: string): void => {
+        for (const entry of readdirSync(absoluteDir)) {
+            const absolutePath = join(absoluteDir, entry);
+            if (statSync(absolutePath).isDirectory()) {
+                if (entry !== "__tests__") {
+                    walk(absolutePath);
+                }
+            } else if (
+                /\.tsx?$/.test(entry) &&
+                !/\.(spec|test)\.tsx?$/.test(entry)
+            ) {
+                files.push(
+                    `src/${absolutePath
+                        .slice(srcRoot.length + 1)
+                        .split("\\")
+                        .join("/")}`,
+                );
+            }
+        }
+    };
+    walk(srcRoot);
+    return files;
+}
+
+const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", "coverage"]);
+
+/** Repo-relative paths under `roots` whose file name matches, tests included. */
+function listFilesUnder(roots: readonly string[], fileName: RegExp): string[] {
+    const files: string[] = [];
+    const walk = (repoRelativeDir: string): void => {
+        for (const entry of readdirSync(resolve(REPO_ROOT, repoRelativeDir))) {
+            const repoRelativePath = `${repoRelativeDir}/${entry}`;
+            if (statSync(resolve(REPO_ROOT, repoRelativePath)).isDirectory()) {
+                if (!SKIPPED_DIRECTORIES.has(entry)) {
+                    walk(repoRelativePath);
+                }
+            } else if (fileName.test(entry)) {
+                files.push(repoRelativePath);
+            }
+        }
+    };
+    roots.forEach(walk);
+    return files;
+}
+
+function listCommentScanFiles(): string[] {
+    return [
+        "eslint.config.mjs",
+        "playwright.config.ts",
+        "vite.config.mts",
+        ...listFilesUnder(
+            [".claude/hooks", "src", "demo", "scripts"],
+            /\.(tsx?|mts|mjs)$/,
+        ),
+    ];
+}
+
+/** `CHANGELOG.md` is exempt: Release Please writes its PR links. */
+function listDocumentationFiles(): string[] {
+    return [
+        "AGENTS.md",
+        "GLOSSARY.md",
+        "README.md",
+        ...listFilesUnder(
+            [".agents", ".claude/rules", ".github", "docs", "src"],
+            /\.md$/,
+        ),
+    ];
+}
+
+interface SourceComment {
+    readonly line: number;
+    readonly text: string;
+}
+
+/**
+ * Parsed rather than matched by regex, so `//` inside a string or a colour
+ * literal in code is never mistaken for a comment.
+ */
+function commentsIn(repoRelativePath: string): SourceComment[] {
+    const content = readSource(repoRelativePath);
+    const sourceFile = ts.createSourceFile(
+        repoRelativePath,
+        content,
+        ts.ScriptTarget.Latest,
+        true,
+    );
+    const commentsByStart = new Map<number, SourceComment>();
+    const collect = (ranges: readonly ts.CommentRange[] | undefined): void => {
+        for (const range of ranges ?? []) {
+            commentsByStart.set(range.pos, {
+                line:
+                    sourceFile.getLineAndCharacterOfPosition(range.pos).line +
+                    1,
+                text: content.slice(range.pos, range.end),
+            });
+        }
+    };
+    const visit = (node: ts.Node): void => {
+        collect(ts.getLeadingCommentRanges(content, node.pos));
+        collect(ts.getTrailingCommentRanges(content, node.end));
+        node.getChildren(sourceFile).forEach(visit);
+    };
+    visit(sourceFile);
+    return [...commentsByStart.values()];
+}
+
+/**
+ * The names an entry re-exports as types only, parsed so that comments
+ * between the specifiers and the `type` modifier are read as TypeScript does.
+ */
+function typeOnlyExports(repoRelativePath: string): string[] {
+    const sourceFile = ts.createSourceFile(
+        repoRelativePath,
+        readSource(repoRelativePath),
+        ts.ScriptTarget.Latest,
+        true,
+    );
+    return sourceFile.statements
+        .filter(ts.isExportDeclaration)
+        .flatMap((declaration) => {
+            const clause = declaration.exportClause;
+            if (!clause || !ts.isNamedExports(clause)) return [];
+            return clause.elements
+                .filter(
+                    (element) => declaration.isTypeOnly || element.isTypeOnly,
+                )
+                .map((element) => element.name.text);
+        });
+}
+
+/**
+ * The specifiers of `export *` and `export * as`, whose names no list of
+ * named exports can see.
+ */
+function starExports(repoRelativePath: string): string[] {
+    const sourceFile = ts.createSourceFile(
+        repoRelativePath,
+        readSource(repoRelativePath),
+        ts.ScriptTarget.Latest,
+        true,
+    );
+    return sourceFile.statements
+        .filter(ts.isExportDeclaration)
+        .filter(
+            (declaration) =>
+                !declaration.exportClause ||
+                !ts.isNamedExports(declaration.exportClause),
+        )
+        .map((declaration) => declaration.getText(sourceFile));
+}
+
+function readSource(repoRelativePath: string): string {
+    return readFileSync(resolve(REPO_ROOT, repoRelativePath), "utf8");
+}
+
+function isDomainFile(repoRelativePath: string): boolean {
+    return repoRelativePath.includes("/domain/");
+}
+
+function isServiceFile(repoRelativePath: string): boolean {
+    return /^src\/[^/]+\/service\//.test(repoRelativePath);
+}
+
+function featureOf(repoRelativePath: string): string {
+    return repoRelativePath.split("/")[1] ?? "";
+}
+
+/**
+ * Strips a trailing `/index` so both barrel spellings compare equal. Package
+ * specifiers return `null`: rules C and D cover them, not the boundary scans.
+ */
+function resolveSpecifier(fromFile: string, specifier: string): string | null {
+    if (!specifier.startsWith(".")) {
+        return null;
+    }
+    const fromDir = fromFile.split("/").slice(0, -1);
+    const segments = [...fromDir, ...specifier.split("/")];
+    const resolved: string[] = [];
+    for (const segment of segments) {
+        if (segment === "" || segment === ".") {
+            continue;
+        }
+        if (segment === "..") {
+            resolved.pop();
+        } else {
+            resolved.push(segment);
+        }
+    }
+    return resolved.join("/").replace(/\/index$/, "");
+}
+
+/** Composition roots: the only service files that may wire adapters. */
+const COMPOSITION_ROOT_ALLOWLIST: readonly string[] = [
+    "src/modeler/service/EgonClient.ts", // dynamic import() of the diagram-js adapters
+    "src/iconSet/service/index.ts", // wires IconCssInjector (IconStyleSheetPort)
+    "src/story/service/importModule.ts", // wires VersionBoxBanner (VersionBannerPort)
+];
+
+/** Origins for rule F. `src/index.ts`, `types` and `assets` are not origins. */
+const FEATURE_ROOTS: readonly string[] = [
+    "modeler",
+    "story",
+    "iconSet",
+    "labelDictionary",
+    "shared",
+];
+
+/** Rules G1–G3. Changing the public API means editing these and ADR API-1. */
+const FROZEN_INDEX_SPECIFIERS: readonly string[] = [
+    "./iconSet/domain/IconTypes",
+    "./labelDictionary/domain/LabelDictionary",
+    "./modeler/domain/export/VisualExport",
+    "./modeler/domain/model/TextRendererConfig",
+    "./modeler/domain/model/Viewport",
+    "./modeler/domain/ports/IconPort",
+    "./modeler/domain/ports/ModelerPort",
+    "./modeler/service/ColorPickerProvider",
+    "./modeler/service/EgonClient",
+    "./modeler/service/EgonClientConfig",
+    "./story/domain/DomainStoryDocument",
+    "./story/domain/iconSet",
+    "./story/domain/replay",
+    "./story/domain/scope",
+];
+
+const FROZEN_INDEX_RUNTIME_EXPORTS: readonly string[] = [
+    "DomainPurity",
+    "EgonClient",
+    "Granularity_Goal",
+    "Granularity_Grain",
+    "PointInTime",
+];
+
+/**
+ * Rule G3. Every type name the main entry re-exports. Adding one, even on a
+ * frozen specifier, is a widening; the color-picker bridge stays off this
+ * list because it is internal (ADR API-1).
+ */
+const FROZEN_INDEX_TYPE_EXPORTS: readonly string[] = [
+    "ColorPickerAnchor",
+    "ColorPickerHandle",
+    "ColorPickerProvider",
+    "ColorPickerRequest",
+    "DomainStoryContent",
+    "DomainStoryDocument",
+    "DomainStoryElement",
+    "DomainStoryTextRendererConfig",
+    "DomainStoryTextRendererStyle",
+    "EgonClientConfig",
+    "EgonClientPorts",
+    "EgonEventMap",
+    "EgonEventName",
+    "IconCategory",
+    "IconConfiguration",
+    "IconMap",
+    "IconNamesByCategory",
+    "IconPort",
+    "IconSet",
+    "IconSetData",
+    "IconSetExportConfiguration",
+    "ImportRepairData",
+    "LabelCategory",
+    "LabelDictionary",
+    "LabelDictionaryPort",
+    "LabelEntry",
+    "LabelRename",
+    "LabelRenameBatch",
+    "ModelerPort",
+    "PngExportOptions",
+    "PngExportResult",
+    "ReplayPort",
+    "ReplayStartOptions",
+    "ReplayState",
+    "Scope",
+    "StoryDocumentPort",
+    "SvgExportOptions",
+    "SvgExportResult",
+    "ViewportData",
+    "ViewportPort",
+    "VisualExportOptions",
+    "VisualExportPort",
+    "WorkObjectLabelEntry",
+];
+
+/** The deliberately narrow, data-only secondary entry (ADRs API-1, ICO-5). */
+const FROZEN_ICONS_SPECIFIERS: readonly string[] = [
+    "./iconSet/domain/defaultIcons",
+];
+
+const FROZEN_ICONS_RUNTIME_EXPORTS: readonly string[] = ["defaultIcons"];
+
+/**
+ * The collaborative-modeler facade's entry (ADRs API-1, API-4). The factory
+ * lives in infrastructure, so this entry may name it; the main entry may not.
+ */
+const FROZEN_COLLABORATIVE_SPECIFIERS: readonly string[] = [
+    "./modeler/infrastructure/collaborative/createCollaborativeModeler",
+    "./modeler/infrastructure/collaborative/mergeDomainStoryText",
+    "./modeler/service/CollaborativeExtensions",
+];
+
+const FROZEN_COLLABORATIVE_RUNTIME_EXPORTS: readonly string[] = [
+    "DOMAIN_STORY_NOTATION",
+    "createCollaborativeModeler",
+    "mergeDomainStoryText",
+];
+
+const FROZEN_COLLABORATIVE_TYPE_EXPORTS: readonly string[] = [
+    "CollaborativeClientOptions",
+    "CollaborativeClientWithExtensions",
+    "CollaborativeExtensions",
+];
+
+/** The contract package that only the collaborative entry may reach (ADR API-4). */
+const CONTRACT_PACKAGE = "@miragon/modeler-api";
+
+/**
+ * Source files an entry reaches through relative imports, `import type` and
+ * dynamic `import()` included: archunit's graph has no edge for a dynamic
+ * `import()`, which is how `EgonClient` loads its adapters.
+ */
+function reachableSourceFiles(entry: string): Set<string> {
+    const reachable = new Set<string>();
+    const pending = [entry];
+    while (pending.length > 0) {
+        const file = pending.pop() as string;
+        if (reachable.has(file)) continue;
+        reachable.add(file);
+        for (const specifier of importedModules(readSource(file))) {
+            const target = resolveSpecifier(file, specifier);
+            if (target === null) continue;
+            const targetFile = [
+                `${target}.ts`,
+                `${target}.tsx`,
+                `${target}/index.ts`,
+            ].find((candidate) => {
+                try {
+                    return statSync(resolve(REPO_ROOT, candidate)).isFile();
+                } catch {
+                    return false;
+                }
+            });
+            if (targetFile) pending.push(targetFile);
+        }
+    }
+    return reachable;
+}
+
+function importsContractPackage(file: string): boolean {
+    return importedModules(readSource(file)).some(
+        (specifier) =>
+            specifier === CONTRACT_PACKAGE ||
+            specifier.startsWith(`${CONTRACT_PACKAGE}/`),
+    );
+}
+
+/**
+ * Anchored at column 0 because class members are indented. Non-empty literal
+ * config and `export const` arrow functions deliberately don't match.
+ */
+const MODULE_STATE_PATTERNS: readonly RegExp[] = [
+    /^(?:export\s+)?(?:let|var)\s/, // reassignable binding
+    /^(?:export\s+)?const\s+[\w$]+(?:\s*:[^=]+)?\s*=\s*new\s/, // stateful instance
+    /^(?:export\s+)?const\s+[\w$]+(?:\s*:[^=]+)?\s*=\s*\[\s*\]/, // empty-array accumulator
+];
+
+/** Empty by design: any entry is a reviewed exception to rule H. */
+const MODULE_STATE_ALLOWLIST: readonly string[] = [];
+
+/**
+ * A frozen baseline, not an endorsement: ADR ARC-3 requires it to shrink as
+ * policy leaves adapters, and forbids new entries.
+ */
+const INFRASTRUCTURE_PREDICATE_IMPORT_ALLOWLIST: readonly string[] = [
+    "src/modeler/infrastructure/context-pad/DomainStoryContextPadProvider.ts",
+    "src/modeler/infrastructure/labeling/DomainStoryLabelEditingPreview.ts",
+    "src/modeler/infrastructure/labeling/DomainStoryLabelEditingProvider.ts",
+    "src/modeler/infrastructure/renderer/DomainStoryRenderer.ts",
+    "src/modeler/infrastructure/replace/DomainStoryReplaceMenuProvider.ts",
+    "src/modeler/infrastructure/rules/DomainStoryRules.ts",
+];
+
+/**
+ * Rule I write shapes:
+ * 1. An assignment through `businessObject`/`semantic`.
+ * 2. `assign(` whose first argument is not a literal: min-dash mutates it.
+ *    The `\s*` sits inside the lookaheads: before them, the engine backtracks
+ *    off the spaces and every call matches. `(?!\s*$)` leaves a
+ *    Prettier-wrapped `assign(` to the joined-line check in rule I.
+ */
+const RENDERER_WRITE_PATTERNS: readonly RegExp[] = [
+    /\b(?:businessObject|semantic)(?:\.\w+|\[[^\]]*\])+\s*(?:\+|-|\*|\/|\?\?|\|\||&&)?=(?!=)/,
+    /\bassign\((?!\s*[{[])(?!\s*$)/,
+];
+
+/** Matches `renderer/` folders but not `text-renderer/`. */
+function isRendererFile(repoRelativePath: string): boolean {
+    return /(^|\/)renderer\//.test(repoRelativePath);
+}
+
+function infrastructurePredicateImporters(): string[] {
+    const predicateModule = "src/story/domain/elementPredicates";
+    return listSourceFiles()
+        .filter((file) => file.includes("/infrastructure/"))
+        .filter((file) =>
+            importedModules(readSource(file)).some(
+                (specifier) =>
+                    resolveSpecifier(file, specifier) === predicateModule,
+            ),
+        )
+        .sort();
+}
+
+/**
+ * Rules N–R are semantic ratchets (ADR ARC-9): each freezes the offenders
+ * of its day, file by file with the number of sites, and may only shrink.
+ * Line-free, so an unrelated edit to a listed file breaks nothing.
+ */
+type FrozenSites = Readonly<Record<string, number>>;
+
+function tally(entries: readonly string[]): Record<string, number> {
+    const counts: Record<string, number> = {};
+    for (const entry of entries) {
+        counts[entry] = (counts[entry] ?? 0) + 1;
+    }
+    return counts;
+}
+
+function sitesPerFile(
+    files: readonly string[],
+    sitesIn: (source: string) => number,
+): Record<string, number> {
+    return Object.fromEntries(
+        files
+            .map((file) => [file, sitesIn(readSource(file))] as const)
+            .filter(([, sites]) => sites > 0),
+    );
+}
+
+/** An unlisted file counts as frozen at zero sites. */
+function grownOffenders(
+    found: Readonly<Record<string, number>>,
+    frozen: FrozenSites,
+): string[] {
+    return Object.entries(found)
+        .filter(([file, sites]) => sites > (frozen[file] ?? 0))
+        .map(
+            ([file, sites]) =>
+                `${file}: ${sites} (frozen at ${frozen[file] ?? 0})`,
+        )
+        .sort();
+}
+
+function shrunkOffenders(
+    found: Readonly<Record<string, number>>,
+    frozen: FrozenSites,
+): string[] {
+    return Object.entries(frozen)
+        .filter(([file, sites]) => (found[file] ?? 0) < sites)
+        .map(
+            ([file, sites]) =>
+                `${file}: ${found[file] ?? 0} (frozen at ${sites})`,
+        )
+        .sort();
+}
+
+/** Rule N. Parsed, so `any` in a comment, a string or a name never counts. */
+function anyTypeSites(source: string): number {
+    const sourceFile = ts.createSourceFile(
+        "scanned.ts",
+        source,
+        ts.ScriptTarget.Latest,
+        true,
+    );
+    let sites = 0;
+    const visit = (node: ts.Node): void => {
+        if (node.kind === ts.SyntaxKind.AnyKeyword) {
+            sites += 1;
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+    return sites;
+}
+
+/** Rule O. The file that declares the enum of element types. */
+const ELEMENT_TYPE_ENUM_FILE = "src/story/domain/elementTypes.ts";
+
+function declaredEnumName(source: string): string {
+    const name = /export enum (\w+)/.exec(source)?.[1];
+    if (name === undefined) {
+        throw new Error("the source declares no exported enum");
+    }
+    return name;
+}
+
+/**
+ * Rule O. Read from its declaring file rather than written into the
+ * patterns, so renaming the enum cannot silently disarm them.
+ */
+const ELEMENT_TYPE_ENUM = declaredEnumName(readSource(ELEMENT_TYPE_ENUM_FILE));
+
+/**
+ * Rule O. Raw scans of the forms in which element types are built and taken
+ * apart by hand, so an alias slips past. A template that starts with the
+ * element type composes one; a regular expression that names the prefix or
+ * a `:`-led element type takes one apart; a call of `is()` that is not a
+ * method or its declaration compares a whole type. The words after `:` are
+ * the prefixes of the file format, not the enum's member names.
+ */
+function handBuiltElementTypePatterns(enumName: string): readonly RegExp[] {
+    const member = `${enumName}\\.\\w+`;
+    return [
+        new RegExp(`\`\\$\\{\\s*(?:${member}|elementType)\\s*\\}`, "g"),
+        /`domainStory:[^`]*\$\{/g,
+        new RegExp(`${member}\\s*\\+(?![+=])|(?<!\\+)\\+\\s*${member}`, "g"),
+        /["']domainStory:[^"'\n]*["']\s*\+(?![+=])/g,
+        new RegExp(
+            `\\.(?:startsWith|endsWith|replace|replaceAll|split|indexOf|lastIndexOf|includes|match|matchAll|search)\\(\\s*(?:${member}|\\/[^/\\n]*?(?:domainStory:|:(?:activity|connection|actor|workObject|group|textAnnotation)\\b)|["'\`]domainStory:)`,
+            "g",
+        ),
+        /\/[^/\n]*?(?:domainStory:|:(?:activity|connection|actor|workObject|group|textAnnotation)\b)[^/\n]*\/[a-z]*\s*\.\s*(?:test|exec)\(/g,
+        new RegExp(
+            `(?:${member}|["'\`]domainStory:[^"'\`\\n]*["'\`])\\.length\\b`,
+            "g",
+        ),
+        /(?<![\w$.])(?<!function\s+)is\(/g,
+    ];
+}
+
+const HAND_BUILT_ELEMENT_TYPE_PATTERNS =
+    handBuiltElementTypePatterns(ELEMENT_TYPE_ENUM);
+
+function handBuiltElementTypeSites(source: string): number {
+    return HAND_BUILT_ELEMENT_TYPE_PATTERNS.reduce(
+        (sites, pattern) => sites + [...source.matchAll(pattern)].length,
+        0,
+    );
+}
+
+/**
+ * Rule P. A raw scan of the global `document` (not a property of the same
+ * name) and its `body`. Creating or listening is no lookup and passes.
+ */
+const GLOBAL_DOCUMENT_LOOKUP =
+    /(?<![\w$.])(?:(?:window|globalThis)\s*\.\s*)?document\s*\.\s*(?:body\s*\.\s*)?(?:getElementById|getElementsBy\w+|querySelector(?:All)?|dispatchEvent)\s*\(/g;
+
+function globalDocumentLookups(source: string): number {
+    return [...source.matchAll(GLOBAL_DOCUMENT_LOOKUP)].length;
+}
+
+/** Rule Q. */
+function packageImports(source: string): string[] {
+    return importedModules(source).filter(
+        (specifier) => !specifier.startsWith("."),
+    );
+}
+
+/** Rule R. Counts as `wc -l` does: a trailing newline ends the last line. */
+function lineCount(source: string): number {
+    return (source.match(/\n/g) ?? []).length + (/[^\n]$/.test(source) ? 1 : 0);
+}
+
+/**
+ * Rule V. The fields by which diagram-js links its elements to each other.
+ * `parent` is left out: it is the field by which an element record names
+ * its group (ADR DOC-1). `children` too: the parser still reads it from
+ * older story documents to check it before group nesting drops it.
+ */
+const ELEMENT_GRAPH_FIELDS: ReadonlySet<string> = new Set([
+    "attachers",
+    "host",
+    "incoming",
+    "outgoing",
+    "labelTarget",
+]);
+
+/**
+ * Rule V. Parsed, so a variable, a plain parameter, an object literal or a
+ * property access of the same name never counts; only a field a type
+ * declares does: in an interface, a type literal or a class, a constructor
+ * parameter property included.
+ */
+function elementGraphFields(source: string): string[] {
+    const sourceFile = ts.createSourceFile(
+        "scanned.ts",
+        source,
+        ts.ScriptTarget.Latest,
+        true,
+    );
+    const fields: string[] = [];
+    const visit = (node: ts.Node): void => {
+        const declaresField =
+            ts.isPropertySignature(node) ||
+            ts.isPropertyDeclaration(node) ||
+            (ts.isParameter(node) &&
+                ts.isConstructorDeclaration(node.parent) &&
+                (ts.getModifiers(node) ?? []).length > 0);
+        if (declaresField) {
+            const name = node.name;
+            const text =
+                ts.isIdentifier(name) || ts.isStringLiteral(name)
+                    ? name.text
+                    : undefined;
+            if (text !== undefined && ELEMENT_GRAPH_FIELDS.has(text)) {
+                const { line } = sourceFile.getLineAndCharacterOfPosition(
+                    name.getStart(),
+                );
+                fields.push(`${line + 1} → ${text}`);
+            }
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+    return fields;
+}
+
+/** Empty: no domain file holds an any, and a new one fails as an unlisted file. */
+const ANY_IN_DOMAIN_RATCHET: FrozenSites = {};
+
+/**
+ * Empty: no element type is composed or parsed by hand outside story/domain
+ * any more, and a new one fails as an unlisted file.
+ */
+const HAND_BUILT_ELEMENT_TYPE_RATCHET: FrozenSites = {};
+
+/** Empty: every lookup is gone, and a new one fails as an unlisted file. */
+const GLOBAL_DOCUMENT_LOOKUP_RATCHET: FrozenSites = {};
+
+/**
+ * Empty: no service layer imports a package any more, and a new import fails
+ * as an unlisted entry. `EgonClient`'s didi types are rule D's exception.
+ */
+const SERVICE_PACKAGE_IMPORT_RATCHET: readonly string[] = [];
+
+const SERVICE_PACKAGE_IMPORT_EXCEPTIONS: readonly string[] = [
+    "src/modeler/service/EgonClient.ts → didi",
+];
+
+const LONG_FILE_LIMIT = 450;
+
+/** Each file's line count on the day it was frozen; it may not grow. */
+const LONG_FILE_RATCHET: FrozenSites = {
+    "src/iconSet/infrastructure/DomPurifyIconSanitizer.ts": 665,
+    "src/modeler/infrastructure/renderer/DomainStoryRenderer.ts": 789,
+    "src/modeler/service/EgonClient.ts": 469,
+    "src/story/domain/egnParser.ts": 546,
+    "src/story/domain/storyDocumentMerge.ts": 517,
+};
+
+/**
+ * Rule W. The fields of an element record that the canvas holds, and the
+ * names infrastructure gives the record a canvas element holds.
+ */
+const CANVAS_HELD_FIELD = "(?:x|y|width|height|parent|source|target|waypoints)";
+const LIVE_RECORD = "(?:businessObject|semantic)";
+const QUOTED_CANVAS_HELD_FIELD = `["'\`]${CANVAS_HELD_FIELD}["'\`]`;
+const CANVAS_HELD_ACCESS = `(?:\\.${CANVAS_HELD_FIELD}\\b|\\[\\s*${QUOTED_CANVAS_HELD_FIELD}\\s*\\])`;
+
+/** Rule W. Each way a command could write such a field into the record. */
+const CANVAS_HELD_WRITES: readonly { what: string; pattern: RegExp }[] = [
+    {
+        what: "an assignment",
+        pattern: new RegExp(
+            `\\b${LIVE_RECORD}${CANVAS_HELD_ACCESS}\\s*(?:\\?\\?|\\|\\||&&)?=(?!=)`,
+            "g",
+        ),
+    },
+    {
+        what: "a delete",
+        pattern: new RegExp(
+            `\\bdelete\\s+[\\w$.]*\\b${LIVE_RECORD}${CANVAS_HELD_ACCESS}`,
+            "g",
+        ),
+    },
+    {
+        what: "an assign",
+        pattern: new RegExp(
+            `\\bassign\\(\\s*[\\w$.]*\\b${LIVE_RECORD}\\s*,\\s*` +
+                `(?:\\{(?:[^}]*?,)?\\s*["'\`]?${CANVAS_HELD_FIELD}["'\`]?\\s*[:,}]` +
+                `|pick\\([^)]*${QUOTED_CANVAS_HELD_FIELD})`,
+            "g",
+        ),
+    },
+];
+
+/** Rule W. Whole source, so a Prettier-wrapped write is caught too. */
+function canvasHeldWrites(source: string): string[] {
+    return CANVAS_HELD_WRITES.flatMap(({ what, pattern }) =>
+        [...source.matchAll(pattern)].map(
+            (match) =>
+                `${source.slice(0, match.index).split("\n").length} → ${what}`,
+        ),
+    );
+}
+
+/** Rule X. The one module that registers on the event bus (ADR ARC-10). */
+const EVENT_BUS_LISTENERS = "src/shared/infrastructure/eventBusListeners.ts";
+const COMMAND_INTERCEPTOR = "diagram-js/lib/command/CommandInterceptor";
+/**
+ * `eventBus`, `this.eventBus`, `session.eventBus`, and the bus fetched from
+ * an injector, `get("eventBus")` or `get<EventBus>("eventBus")`.
+ */
+function isEventBusReceiver(receiver: ts.Expression): boolean {
+    if (ts.isCallExpression(receiver)) {
+        const [first] = receiver.arguments;
+        return (
+            ts.isPropertyAccessExpression(receiver.expression) &&
+            receiver.expression.name.text === "get" &&
+            first !== undefined &&
+            ts.isStringLiteralLike(first) &&
+            first.text === "eventBus"
+        );
+    }
+    return /eventBus$/i.test(receiver.getText());
+}
+
+/**
+ * Rule X. Parsed, so a comment, a string or another emitter's `on` never
+ * counts, and a Prettier-wrapped call or a type argument does not hide one.
+ */
+function directBusRegistrations(source: string): string[] {
+    const sourceFile = ts.createSourceFile(
+        "scanned.ts",
+        source,
+        ts.ScriptTarget.Latest,
+        true,
+    );
+    const sites: string[] = [];
+    const record = (node: ts.Node, what: string): void => {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(
+            node.getStart(),
+        );
+        sites.push(`${line + 1} → ${what}`);
+    };
+    const visit = (node: ts.Node): void => {
+        if (
+            ts.isCallExpression(node) &&
+            ts.isPropertyAccessExpression(node.expression) &&
+            ["on", "once"].includes(node.expression.name.text) &&
+            isEventBusReceiver(node.expression.expression)
+        ) {
+            record(node, `eventBus.${node.expression.name.text}`);
+        }
+        if (
+            ts.isHeritageClause(node) &&
+            node.token === ts.SyntaxKind.ExtendsKeyword &&
+            node.types.some(
+                (type) => type.expression.getText() === "CommandInterceptor",
+            )
+        ) {
+            record(node, "extends CommandInterceptor");
+        }
+        if (
+            ts.isImportDeclaration(node) &&
+            ts.isStringLiteral(node.moduleSpecifier) &&
+            node.moduleSpecifier.text === COMMAND_INTERCEPTOR
+        ) {
+            record(node, "imports CommandInterceptor");
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+    return sites;
+}
+
+/** Rule Y. The module that resolves the references of an element record. */
+const ELEMENT_REFERENCES = "src/story/domain/elementReferences";
+
+/**
+ * Rule Y. The story/domain files that name `parent` without deciding
+ * whether it resolves. Allowlists only shrink (ADR ARC-2).
+ */
+const PARENT_FIELD_ALLOWLIST: readonly string[] = [
+    `${ELEMENT_REFERENCES}.ts`, // resolves it
+    "src/story/domain/egnParser.ts", // validates it as a string
+    "src/story/domain/groupNesting.ts", // writes the resolved group onto copies
+    "src/story/domain/savedElementRecord.ts", // writes the group from the canvas
+    "src/story/domain/unknownFields.ts", // keeps its place in canonical order
+];
+
+/**
+ * Rule Y. Parsed, so a comment, a longer name or a template that only
+ * contains the word never counts. A field a type declares and a field an
+ * object literal writes do not count either: neither decides what the
+ * field names. The quoted name counts wherever it stands, because a list of
+ * reference fields read through `record[field]` is the shape a second set
+ * of rules took.
+ */
+function parentFieldSites(source: string): string[] {
+    const sourceFile = ts.createSourceFile(
+        "scanned.ts",
+        source,
+        ts.ScriptTarget.Latest,
+        true,
+    );
+    const sites: string[] = [];
+    const record = (node: ts.Node, what: string): void => {
+        const { line } = sourceFile.getLineAndCharacterOfPosition(
+            node.getStart(),
+        );
+        sites.push(`${line + 1} → ${what}`);
+    };
+    const visit = (node: ts.Node): void => {
+        if (ts.isStringLiteralLike(node) && node.text === "parent") {
+            record(node, "the quoted name");
+        }
+        if (
+            ts.isPropertyAccessExpression(node) &&
+            node.name.text === "parent"
+        ) {
+            record(node.name, "a read of .parent");
+        }
+        if (
+            ts.isBindingElement(node) &&
+            ts.isObjectBindingPattern(node.parent) &&
+            (node.propertyName ?? node.name).getText() === "parent"
+        ) {
+            record(node, "a destructured parent");
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+    return sites;
+}
+
+/**
+ * Rule AA. Spellings a rename retired, each with the name that replaced it.
+ * The list only grows, and only by a spelling that a rename has removed from
+ * the scanned files: an avoided word the code still uses waits for the
+ * refactor that renames it (ADR FND-4).
+ */
+const RETIRED_NAMES: readonly { pattern: RegExp; instead: string }[] = [
+    { pattern: /\bElementTypes\b/, instead: "ElementType" },
+    { pattern: /WORKOBJECT/, instead: "WORK_OBJECT" },
+    { pattern: /[Ww]orkobject/, instead: "workObject or 'work object'" },
+    { pattern: /TEXTANNOTATION/, instead: "ANNOTATION" },
+    { pattern: /TextAnnotation/, instead: "Annotation" },
+    { pattern: /(?<!domainStory:)\btextAnnotation/, instead: "annotation" },
+    { pattern: /\btextannotation\b/, instead: "annotation" },
+    { pattern: /dstElementType/, instead: "elementType" },
+    {
+        pattern: /unsupported element family/,
+        instead: "'unsupported element type'",
+    },
+];
+
+/**
+ * Rule AA. Every text file a contributor or a host reads for the code's
+ * names, the code beside the fixtures included. The ADRs are left out
+ * because their history quotes the old names, and story documents (`.egn`,
+ * `.json`) because the file format keeps its type strings for good
+ * (ADR DOC-1).
+ */
+function listRetiredNameScanFiles(): string[] {
+    return [
+        "README.md",
+        "docs/Client.md",
+        ...listFilesUnder(
+            ["src", "demo", "scripts"],
+            /\.(?:tsx?|mts|mjs|js|css|scss|html|md|snap)$/,
+        ).filter((file) => file !== "src/architecture.spec.ts"),
+    ];
+}
+
+function retiredNameSites(source: string): string[] {
+    return source.split("\n").flatMap((line, index) =>
+        RETIRED_NAMES.flatMap(({ pattern, instead }) => {
+            const found = pattern.exec(line);
+            return found ? [`${index + 1}: ${found[0]} → ${instead}`] : [];
+        }),
+    );
+}
+
+/**
+ * Rule Z (ADR ARC-11). One TypeScript Program over the production files of
+ * `tsconfig.lib.json`, built once, for the rules that need the checker.
+ */
+let builtProductionProgram: ts.Program | undefined;
+
+function productionProgram(): ts.Program {
+    if (!builtProductionProgram) {
+        const { config } = ts.readConfigFile(TSCONFIG, ts.sys.readFile);
+        const parsed = ts.parseJsonConfigFileContent(config, ts.sys, REPO_ROOT);
+        builtProductionProgram = ts.createProgram(
+            parsed.fileNames,
+            parsed.options,
+        );
+    }
+    return builtProductionProgram;
+}
+
+/** A recursive call cycle: the repo-relative files it runs through, and its functions. */
+interface RecursiveComponent {
+    readonly files: readonly string[];
+    readonly functions: readonly string[];
+}
+
+/**
+ * Rule Z. The methods of an array, and of a Map or a Set, that call the
+ * function they are handed before they return.
+ */
+const SYNCHRONOUS_ARRAY_METHODS: ReadonlySet<string> = new Set([
+    "map",
+    "flatMap",
+    "forEach",
+    "filter",
+    "reduce",
+    "reduceRight",
+    "some",
+    "every",
+    "find",
+    "findIndex",
+    "findLast",
+    "findLastIndex",
+    "sort",
+    "toSorted",
+]);
+
+/**
+ * Rule Z. The methods of a function that call it before they return; `bind`
+ * only makes a new function, which runs later if at all.
+ */
+const FORWARDING_CALLS: ReadonlySet<string> = new Set(["call", "apply"]);
+
+/** A function, method, constructor, arrow function or function expression with a body. */
+type FunctionNode =
+    | ts.FunctionDeclaration
+    | ts.MethodDeclaration
+    | ts.ConstructorDeclaration
+    | ts.ArrowFunction
+    | ts.FunctionExpression;
+
+function isFunctionNode(node: ts.Node): node is FunctionNode {
+    return (
+        (ts.isFunctionDeclaration(node) ||
+            ts.isMethodDeclaration(node) ||
+            ts.isConstructorDeclaration(node) ||
+            ts.isArrowFunction(node) ||
+            ts.isFunctionExpression(node)) &&
+        node.body !== undefined
+    );
+}
+
+/** The function a declaration declares: itself, its initializer, or a class's constructor. */
+function functionsDeclaredBy(declaration: ts.Declaration): FunctionNode[] {
+    if (isFunctionNode(declaration)) return [declaration];
+    if (
+        (ts.isVariableDeclaration(declaration) ||
+            ts.isPropertyAssignment(declaration) ||
+            ts.isPropertyDeclaration(declaration)) &&
+        declaration.initializer !== undefined &&
+        isFunctionNode(declaration.initializer)
+    ) {
+        return [declaration.initializer];
+    }
+    if (ts.isClassDeclaration(declaration)) {
+        return declaration.members.filter(
+            (member): member is ts.ConstructorDeclaration =>
+                ts.isConstructorDeclaration(member) && isFunctionNode(member),
+        );
+    }
+    return [];
+}
+
+/** What the checker resolves `expression` to, if it is a function. */
+function resolvedFunctions(
+    checker: ts.TypeChecker,
+    expression: ts.Expression,
+): FunctionNode[] {
+    let symbol = checker.getSymbolAtLocation(
+        ts.isPropertyAccessExpression(expression)
+            ? expression.name
+            : expression,
+    );
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) {
+        symbol = checker.getAliasedSymbol(symbol);
+    }
+    return (symbol?.declarations ?? []).flatMap(functionsDeclaredBy);
+}
+
+function enclosingFunction(node: ts.Node): FunctionNode | undefined {
+    for (let at = node.parent; at !== undefined; at = at.parent) {
+        if (isFunctionNode(at)) return at;
+    }
+    return undefined;
+}
+
+function functionName(node: FunctionNode): string {
+    const owner = node.parent;
+    const className = (at: ts.Node) =>
+        ts.isClassLike(at) && at.name ? at.name.text : "(class)";
+    if (ts.isConstructorDeclaration(node)) {
+        return `${className(owner)}.constructor`;
+    }
+    if (ts.isMethodDeclaration(node)) {
+        return ts.isClassLike(owner)
+            ? `${className(owner)}.${node.name.getText()}`
+            : node.name.getText();
+    }
+    if (ts.isFunctionDeclaration(node) && node.name) return node.name.text;
+    if (ts.isVariableDeclaration(owner) || ts.isPropertyAssignment(owner)) {
+        return owner.name.getText();
+    }
+    if (ts.isPropertyDeclaration(owner)) {
+        return `${className(owner.parent)}.${owner.name.getText()}`;
+    }
+    return "(callback)";
+}
+
+/**
+ * Rule Z. The call graph of the scanned files: an edge runs from the
+ * innermost function around a call to the function the checker resolves its
+ * callee to, or whose `call` or `apply` the callee is, and from the function
+ * around a synchronous array method's call
+ * to the function or inline callback handed to it. Tarjan's algorithm finds
+ * the strongly connected components; one with two functions or more, or
+ * with a function that calls itself, is recursive.
+ */
+function recursiveComponents(
+    program: ts.Program,
+    isScanned: (repoRelativePath: string) => boolean,
+): RecursiveComponent[] {
+    const checker = program.getTypeChecker();
+    const pathOf = (node: ts.Node): string =>
+        relative(REPO_ROOT, node.getSourceFile().fileName)
+            .split("\\")
+            .join("/");
+    const calls = new Map<FunctionNode, Set<FunctionNode>>();
+    const addCall = (from: FunctionNode | undefined, to: FunctionNode) => {
+        if (from === undefined || !isScanned(pathOf(to))) return;
+        const callees = calls.get(from) ?? new Set<FunctionNode>();
+        callees.add(to);
+        calls.set(from, callees);
+    };
+
+    const visit = (node: ts.Node): void => {
+        if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+            const caller = enclosingFunction(node);
+            const callees = resolvedFunctions(checker, node.expression);
+            // `visit.call(…)` and `visit.apply(…)` call `visit` at once;
+            // a method of that name with a body of its own resolves above.
+            if (
+                callees.length === 0 &&
+                ts.isPropertyAccessExpression(node.expression) &&
+                FORWARDING_CALLS.has(node.expression.name.text)
+            ) {
+                callees.push(
+                    ...resolvedFunctions(checker, node.expression.expression),
+                );
+            }
+            callees.forEach((callee) => addCall(caller, callee));
+            if (
+                ts.isCallExpression(node) &&
+                ts.isPropertyAccessExpression(node.expression) &&
+                SYNCHRONOUS_ARRAY_METHODS.has(node.expression.name.text)
+            ) {
+                node.arguments.forEach((argument) =>
+                    (isFunctionNode(argument)
+                        ? [argument]
+                        : resolvedFunctions(checker, argument)
+                    ).forEach((callee) => addCall(caller, callee)),
+                );
+            }
+        }
+        ts.forEachChild(node, visit);
+    };
+    program
+        .getSourceFiles()
+        .filter(
+            (sourceFile) =>
+                !sourceFile.isDeclarationFile && isScanned(pathOf(sourceFile)),
+        )
+        .forEach(visit);
+
+    const components: FunctionNode[][] = [];
+    const indexOf = new Map<FunctionNode, number>();
+    const lowLinkOf = new Map<FunctionNode, number>();
+    const stack: FunctionNode[] = [];
+    const onStack = new Set<FunctionNode>();
+    const connect = (node: FunctionNode): void => {
+        indexOf.set(node, indexOf.size);
+        lowLinkOf.set(node, indexOf.get(node)!);
+        stack.push(node);
+        onStack.add(node);
+        for (const callee of calls.get(node) ?? []) {
+            if (!indexOf.has(callee)) {
+                connect(callee);
+                lowLinkOf.set(
+                    node,
+                    Math.min(lowLinkOf.get(node)!, lowLinkOf.get(callee)!),
+                );
+            } else if (onStack.has(callee)) {
+                lowLinkOf.set(
+                    node,
+                    Math.min(lowLinkOf.get(node)!, indexOf.get(callee)!),
+                );
+            }
+        }
+        if (lowLinkOf.get(node) === indexOf.get(node)) {
+            const component: FunctionNode[] = [];
+            let member: FunctionNode;
+            do {
+                member = stack.pop()!;
+                onStack.delete(member);
+                component.push(member);
+            } while (member !== node);
+            components.push(component);
+        }
+    };
+    calls.forEach((_, node) => {
+        if (!indexOf.has(node)) connect(node);
+    });
+
+    const inSourceOrder = (left: FunctionNode, right: FunctionNode) =>
+        pathOf(left).localeCompare(pathOf(right)) || left.pos - right.pos;
+    return components
+        .filter(
+            (component) =>
+                component.length > 1 ||
+                calls.get(component[0])?.has(component[0]) === true,
+        )
+        .map((component) => component.sort(inSourceOrder))
+        .sort(([left], [right]) => inSourceOrder(left, right))
+        .map((component) => ({
+            files: [...new Set(component.map(pathOf))],
+            functions: component.map(functionName),
+        }));
+}
+
+/**
+ * Each file with the number of recursive components that run through it, a
+ * component counted once per file.
+ */
+function recursionPerFile(
+    components: readonly RecursiveComponent[],
+): Record<string, number> {
+    return tally(components.flatMap(({ files }) => files));
+}
+
+/**
+ * Rule Z. Recursion outside the domain that has a bound in the input it
+ * recurses over, each with its bound as ADR ARC-11 names it.
+ */
+const BOUNDED_RECURSION: Readonly<Record<string, string>> = {
+    "src/iconSet/infrastructure/DomPurifyIconSanitizer.ts":
+        "data URLs nested more than 3 deep are dropped",
+};
+
+/** Rule Z. The recursive components of their day, per file; only shrinks. */
+const RECURSION_RATCHET: FrozenSites = {
+    "src/story/domain/replay.ts": 1,
+    "src/story/domain/unknownFields.ts": 1,
+    "src/story/domain/groupTree.ts": 2,
+    "src/story/domain/placedStory.ts": 1,
+    "src/story/domain/storyDocumentText.ts": 1,
+    "src/story/domain/storyDocumentMerge.ts": 1,
+    "src/modeler/infrastructure/copy-paste/CutKeepingGroupMembers.ts": 1,
+};
+
+describe("architecture", () => {
+    let edges: Edge[] = [];
+
+    // archunit caches the graph per tsconfig; building it here gives the cold
+    // build a long timeout instead of the per-test default.
+    beforeAll(async () => {
+        edges = await extractGraph(TSCONFIG);
+    }, 60_000);
+
+    // ─── A. Graph sanity (ADR ARC-2) ────────────────────────────────────────
+    // A failing resolver yields an edge-less graph, and every graph rule below
+    // would then pass vacuously.
+    describe("graph sanity", () => {
+        it("resolves cross-file dependencies", () => {
+            const crossFileEdges = edges.filter(
+                (edge) => !edge.external && edge.source !== edge.target,
+            );
+            expect(crossFileEdges.length).toBeGreaterThan(0);
+        });
+    });
+
+    // ─── B. No import cycles (ADR ARC-1) ────────────────────────────────────
+    describe("no cycles", () => {
+        it("the source tree is free of import cycles", async () => {
+            const violations = await projectFiles(TSCONFIG)
+                .inFolder("src/**")
+                .should()
+                .haveNoCycles()
+                .check();
+            expect(violations).toEqual([]);
+        });
+    });
+
+    // ─── C. Domain purity (ADR ARC-1) ───────────────────────────────────────
+    // Framework access goes through ports in `domain/`, implemented outside.
+    describe("domain purity", () => {
+        it("domain layers import only relative modules", () => {
+            const offenders = listSourceFiles()
+                .filter(isDomainFile)
+                .flatMap((file) =>
+                    importedModules(readSource(file))
+                        .filter((specifier) => !specifier.startsWith("."))
+                        .map((specifier) => `${file} → ${specifier}`),
+                );
+            expect(
+                offenders,
+                `domain layers must not import packages or platform modules — ` +
+                    `define a port instead`,
+            ).toEqual([]);
+        });
+
+        it("domain layers depend only on domain files", () => {
+            const offenders = edges
+                .filter(
+                    (edge) =>
+                        !edge.external &&
+                        edge.source !== edge.target &&
+                        isDomainFile(edge.source) &&
+                        !isDomainFile(edge.target),
+                )
+                .map((edge) => `${edge.source} → ${edge.target}`);
+            expect(
+                offenders,
+                `domain layers must not reach outward into application, ` +
+                    `infrastructure, or feature code`,
+            ).toEqual([]);
+        });
+
+        // The story builder serves the node `domain` project too (ADR TST-1),
+        // so it is held to the same purity as the domain it builds for.
+        it("the story builder imports only domain files and itself", () => {
+            const builderRoot = "src/__tests__/builders";
+            const offenders = listFilesUnder([builderRoot], /\.ts$/)
+                .filter(
+                    (file) => !file.includes("/__tests__/builders/__tests__/"),
+                )
+                .flatMap((file) =>
+                    importedModules(readSource(file))
+                        .filter((specifier) => {
+                            const resolved = resolveSpecifier(file, specifier);
+                            return (
+                                resolved === null ||
+                                !(
+                                    isDomainFile(resolved) ||
+                                    resolved.startsWith(`${builderRoot}/`)
+                                )
+                            );
+                        })
+                        .map((specifier) => `${file} → ${specifier}`),
+                );
+            expect(
+                offenders,
+                `the story builder must stay usable without a DOM or canvas`,
+            ).toEqual([]);
+        });
+    });
+
+    // ─── D. Modeler service is framework-free (ADR ARC-1) ───────────────────
+    // Modeler's service is the pure use-case surface behind EgonClient; rule Q
+    // holds every other service layer to the same.
+    describe("modeler service is framework-free", () => {
+        it("service imports no framework module except didi types in the composition root", () => {
+            const offenders = listSourceFiles()
+                .filter((file) => file.startsWith("src/modeler/service/"))
+                .flatMap((file) => {
+                    const allowed = file.endsWith("/EgonClient.ts")
+                        ? ["didi"] // type-only DI surface of EgonClientConfig's additionalModules
+                        : [];
+                    return importedModules(readSource(file))
+                        .filter(
+                            (specifier) =>
+                                !specifier.startsWith(".") &&
+                                !allowed.includes(specifier),
+                        )
+                        .map((specifier) => `${file} → ${specifier}`);
+                });
+            expect(offenders).toEqual([]);
+        });
+    });
+
+    // ─── E. Generalized hexagon (ADR ARC-1) ─────────────────────────────────
+    // Services reach the outside only through `domain/ports`; only composition
+    // roots wire the adapters.
+    describe("generalized hexagon", () => {
+        it("no service layer statically depends on infrastructure outside its composition root", () => {
+            const offenders = edges
+                .filter(
+                    (edge) =>
+                        !edge.external &&
+                        edge.source !== edge.target &&
+                        isServiceFile(edge.source) &&
+                        edge.target.includes("/infrastructure/") &&
+                        !COMPOSITION_ROOT_ALLOWLIST.includes(edge.source),
+                )
+                .map((edge) => `${edge.source} → ${edge.target}`);
+            expect(offenders).toEqual([]);
+        });
+
+        // Raw scan: a dynamic `import()` produces no graph edge, so it would
+        // slip past the graph rule above.
+        it("no service file outside a composition root names an infrastructure specifier", () => {
+            const offenders = listSourceFiles()
+                .filter(
+                    (file) =>
+                        isServiceFile(file) &&
+                        !COMPOSITION_ROOT_ALLOWLIST.includes(file),
+                )
+                .flatMap((file) =>
+                    importedModules(readSource(file))
+                        .filter((specifier) =>
+                            specifier.includes("infrastructure"),
+                        )
+                        .map((specifier) => `${file} → ${specifier}`),
+                );
+            expect(offenders).toEqual([]);
+        });
+    });
+
+    // ─── F. Sibling isolation (ADR ARC-1) ───────────────────────────────────
+    // A feature's public surface is its `domain/**` plus its `service` barrel.
+    // A raw scan, so archunit's re-export edges can't hide a deep import.
+    describe("sibling isolation", () => {
+        it("features import siblings only via domain or the service barrel", () => {
+            const offenders = listSourceFiles()
+                .filter((file) => FEATURE_ROOTS.includes(featureOf(file)))
+                .flatMap((file) => {
+                    const owningFeature = featureOf(file);
+                    const fromInfrastructure =
+                        file.includes("/infrastructure/");
+                    return importedModules(readSource(file))
+                        .map((specifier) => ({
+                            specifier,
+                            target: resolveSpecifier(file, specifier),
+                        }))
+                        .filter(
+                            ({ target }) =>
+                                target !== null &&
+                                featureOf(target) !== owningFeature,
+                        )
+                        .filter(
+                            ({ target }) =>
+                                !isAllowedCrossFeatureTarget(
+                                    target as string,
+                                    fromInfrastructure,
+                                ),
+                        )
+                        .map(({ specifier }) => `${file} → ${specifier}`);
+                });
+            expect(offenders).toEqual([]);
+        });
+    });
+
+    // ─── G. Public surface freeze (ADRs API-1, API-4, ICO-5) ────────────────
+    // Widening `src/index.ts`, `src/icons.ts` or `src/collaborative.ts` must be
+    // a deliberate edit to the frozen lists.
+    describe("public surface freeze", () => {
+        // G1: an infrastructure path would pull a didi module into the package
+        // entry and defeat EgonClient's lazy adapter loading.
+        it("imports exactly the frozen specifiers with no infrastructure path", () => {
+            const specifiers = [
+                ...new Set(importedModules(readSource("src/index.ts"))),
+            ].sort();
+            expect(specifiers).toEqual([...FROZEN_INDEX_SPECIFIERS]);
+            expect(
+                specifiers.filter((specifier) =>
+                    specifier.includes("infrastructure"),
+                ),
+            ).toEqual([]);
+        });
+
+        // G2: every other export is a type, erased at build time.
+        it("re-exports exactly the frozen runtime values", async () => {
+            const module = await import("./index");
+            const runtimeExports = Object.keys(module)
+                .filter((name) => name !== "__esModule")
+                .sort();
+            expect(runtimeExports).toEqual([...FROZEN_INDEX_RUNTIME_EXPORTS]);
+        });
+
+        // G3: a type added on a specifier that is already frozen still widens
+        // what hosts can name, so it is a deliberate edit too.
+        it("re-exports exactly the frozen types", () => {
+            const typeExports = typeOnlyExports("src/index.ts").sort();
+            expect(typeExports).toEqual([...FROZEN_INDEX_TYPE_EXPORTS]);
+        });
+
+        // G3: a star re-export would add names that the list above cannot
+        // see, so every export of the main entry names what it exports.
+        it("re-exports no module wholesale", () => {
+            expect(starExports("src/index.ts")).toEqual([]);
+        });
+
+        it("keeps the icons entry data-only and exactly frozen", async () => {
+            const specifiers = [
+                ...new Set(importedModules(readSource("src/icons.ts"))),
+            ].sort();
+            expect(specifiers).toEqual([...FROZEN_ICONS_SPECIFIERS]);
+            expect(
+                specifiers.filter(
+                    (specifier) =>
+                        specifier.endsWith(".css") ||
+                        specifier.endsWith(".scss") ||
+                        !specifier.startsWith("."),
+                ),
+            ).toEqual([]);
+
+            const module = await import("./icons");
+            const runtimeExports = Object.keys(module)
+                .filter((name) => name !== "__esModule")
+                .sort();
+            expect(runtimeExports).toEqual([...FROZEN_ICONS_RUNTIME_EXPORTS]);
+
+            const iconFiles = [
+                "src/icons.ts",
+                "src/iconSet/domain/defaultIcons.ts",
+            ];
+            const forbiddenRuntimeReferences = iconFiles.flatMap((file) => {
+                const content = readSource(file);
+                return [
+                    ...importedModules(content)
+                        .filter(
+                            (specifier) =>
+                                !specifier.startsWith(".") ||
+                                /\.(?:css|scss)$/.test(specifier),
+                        )
+                        .map((specifier) => `${file} → ${specifier}`),
+                    ...(/\b(?:document|window|customElements|HTMLElement|SVGElement)\b/.test(
+                        content,
+                    )
+                        ? [`${file} → DOM global/type`]
+                        : []),
+                ];
+            });
+            expect(forbiddenRuntimeReferences).toEqual([]);
+        });
+
+        it("the main entry cannot reach the optional icon pack", () => {
+            const reachable = new Set(["src/index.ts"]);
+            let changed = true;
+            while (changed) {
+                changed = false;
+                for (const edge of edges) {
+                    if (
+                        edge.external ||
+                        !reachable.has(edge.source) ||
+                        reachable.has(edge.target)
+                    ) {
+                        continue;
+                    }
+                    reachable.add(edge.target);
+                    changed = true;
+                }
+            }
+
+            expect(
+                [...reachable].filter((file) =>
+                    file.endsWith("/defaultIcons.ts"),
+                ),
+            ).toEqual([]);
+        });
+
+        // G1–G3 for the collaborative entry: its specifiers, runtime values
+        // and type names are frozen like the main entry's. Importing the
+        // entry transforms the facade's whole module graph, which overran
+        // the per-test default under coverage on a loaded CI runner, so it
+        // gets the same timeout as the graph build.
+        it("keeps the collaborative entry exactly frozen", async () => {
+            const specifiers = [
+                ...new Set(importedModules(readSource("src/collaborative.ts"))),
+            ].sort();
+            expect(specifiers).toEqual([...FROZEN_COLLABORATIVE_SPECIFIERS]);
+
+            const module = await import("./collaborative");
+            const runtimeExports = Object.keys(module)
+                .filter((name) => name !== "__esModule")
+                .sort();
+            expect(runtimeExports).toEqual([
+                ...FROZEN_COLLABORATIVE_RUNTIME_EXPORTS,
+            ]);
+
+            expect(typeOnlyExports("src/collaborative.ts").sort()).toEqual([
+                ...FROZEN_COLLABORATIVE_TYPE_EXPORTS,
+            ]);
+            expect(starExports("src/collaborative.ts")).toEqual([]);
+        }, 60_000);
+
+        // Every EgonClient host would otherwise pull in the contract
+        // package (ADR API-4); the icons entry is data only anyway.
+        it("only the collaborative entry reaches the contract package", () => {
+            const fromMainEntry = reachableSourceFiles("src/index.ts");
+            // Guards against a vacuous pass: the walk must follow the
+            // dynamic import() of EgonClient's adapters.
+            expect(fromMainEntry).toContain(
+                "src/modeler/infrastructure/DiagramJsModelerAdapter.ts",
+            );
+            const offenders = [
+                ...fromMainEntry,
+                ...reachableSourceFiles("src/icons.ts"),
+            ].filter(importsContractPackage);
+            expect(offenders).toEqual([]);
+
+            expect(
+                [...reachableSourceFiles("src/collaborative.ts")].some(
+                    importsContractPackage,
+                ),
+            ).toBe(true);
+        });
+
+        it("package.json exports and files stay locked to public entries", () => {
+            const packageJson = JSON.parse(readSource("package.json"));
+            expect(Object.keys(packageJson.exports).sort()).toEqual([
+                ".",
+                "./collaborative",
+                "./icons",
+                "./package.json",
+                "./style.css",
+            ]);
+            expect(packageJson.files).toEqual(["dist"]);
+        });
+
+        // The contract package is a runtime dependency of the collaborative
+        // entry only, pinned exactly like every dependency (ADRs API-4, ENG-1).
+        it("declares the contract package as an exact runtime dependency", () => {
+            const packageJson = JSON.parse(readSource("package.json"));
+            expect(packageJson.dependencies[CONTRACT_PACKAGE]).toMatch(
+                /^\d+\.\d+\.\d+$/,
+            );
+            expect(packageJson.devDependencies[CONTRACT_PACKAGE]).toBe(
+                undefined,
+            );
+        });
+    });
+
+    // ─── H. No module-level mutable state (ADR ARC-5) ───────────────────────
+    // Module state would be shared by every EgonClient on a page. A raw line
+    // scan, because archunit's graph cannot see state.
+    describe("no module-level mutable state", () => {
+        it("declares no reassignable or stateful binding at module scope", () => {
+            const offenders = listSourceFiles()
+                .filter((file) => !MODULE_STATE_ALLOWLIST.includes(file))
+                .flatMap((file) =>
+                    readSource(file)
+                        .split("\n")
+                        .flatMap((line, index) =>
+                            MODULE_STATE_PATTERNS.some((pattern) =>
+                                pattern.test(line),
+                            )
+                                ? [`${file}:${index + 1} → ${line.trim()}`]
+                                : [],
+                        ),
+                );
+            expect(
+                offenders,
+                `module scope must hold only pure functions and frozen ` +
+                    `config — move mutable state onto a didi-instantiated class`,
+            ).toEqual([]);
+        });
+    });
+
+    // ─── I. Rendering is read-only (ADR ARC-4) ──────────────────────────────
+    // Repaints run unboundedly and share business objects with the file, so a
+    // draw-path write silently corrupts saved stories. A raw line scan, because
+    // archunit sees imports, not assignments. Syntactic, so an alias slips
+    // past: `RendererModelPurity.browser.spec.ts` is the real proof.
+    describe("rendering is read-only", () => {
+        it("no renderer file writes to a business object or an element", () => {
+            const offenders = listSourceFiles()
+                .filter(isRendererFile)
+                .flatMap((file) => {
+                    const lines = readSource(file).split("\n");
+                    const writes = (text: string): boolean =>
+                        RENDERER_WRITE_PATTERNS.some((pattern) =>
+                            pattern.test(text),
+                        );
+                    return lines.flatMap((line, index) => {
+                        const nextLine = lines[index + 1] ?? "";
+                        const offence = `${file}:${index + 1} → ${line.trim()}`;
+                        if (writes(line)) {
+                            return [offence];
+                        }
+                        // Join with the next line to catch Prettier-wrapped
+                        // writes, unless the next line offends on its own and
+                        // would be reported twice.
+                        return writes(`${line} ${nextLine}`) &&
+                            !writes(nextLine)
+                            ? [offence]
+                            : [];
+                    });
+                });
+            expect(
+                offenders,
+                `drawing is a read (ADR ARC-4) — move the write onto a command ` +
+                    `handler, an import repair, or the export pass`,
+            ).toEqual([]);
+        });
+    });
+
+    // ─── J. Infrastructure predicate-import ratchet (ADR ARC-3) ─────────────
+    // A predicate import marks an adapter that may make notation decisions.
+    // Two tests, so a new importer and a stale entry fail separately.
+    describe("infrastructure predicate-import ratchet", () => {
+        it("rejects infrastructure importers outside the frozen allowlist", () => {
+            const importers = infrastructurePredicateImporters();
+            const unlisted = importers.filter(
+                (file) =>
+                    !INFRASTRUCTURE_PREDICATE_IMPORT_ALLOWLIST.includes(file),
+            );
+
+            expect(
+                unlisted,
+                `infrastructure must not add direct elementPredicates imports ` +
+                    `(ADR ARC-3); move notation decisions into domain code`,
+            ).toEqual([]);
+        });
+
+        it("requires stale allowlist entries to be removed", () => {
+            const importers = infrastructurePredicateImporters();
+            const stale = INFRASTRUCTURE_PREDICATE_IMPORT_ALLOWLIST.filter(
+                (file) => !importers.includes(file),
+            );
+
+            expect(
+                stale,
+                `the predicate-import allowlist may only shrink through review; ` +
+                    `remove entries whose direct dependency disappeared`,
+            ).toEqual([]);
+        });
+    });
+
+    // ─── K. Comments carry no issue or PR references (ADR ENG-5) ────────────
+    // `#` plus up to five digits, so six-digit colours and `&#…;` entities pass.
+    describe("comments carry no issue or PR references", () => {
+        const ticketReference =
+            /(?<!&)#\d{1,5}\b|github\.com\/[^\s/]+\/[^\s/]+\/(?:issues|pull)\//;
+
+        // Parsing every source file is slow on a loaded CI runner, so this
+        // scan gets the same timeout as the graph build above.
+        it("no code comment cites an issue or pull request", () => {
+            const offenders = listCommentScanFiles().flatMap((file) =>
+                commentsIn(file)
+                    .filter((comment) => ticketReference.test(comment.text))
+                    .map((comment) => `${file}:${comment.line}`),
+            );
+            expect(
+                offenders,
+                `comments explain why, not which ticket; git history links ` +
+                    `the PR (ADR ENG-5)`,
+            ).toEqual([]);
+        }, 60_000);
+
+        it("no documentation file cites an issue or pull request", () => {
+            const offenders = listDocumentationFiles().flatMap((file) =>
+                readSource(file)
+                    .split("\n")
+                    .flatMap((line, index) =>
+                        ticketReference.test(line)
+                            ? [`${file}:${index + 1}`]
+                            : [],
+                    ),
+            );
+            expect(
+                offenders,
+                `state the substance instead of the ticket (ADR ENG-5)`,
+            ).toEqual([]);
+        });
+    });
+
+    // ─── L. Domain code disables a mutant per line, mutator and reason (ADR TST-4)
+    describe("domain code disables Stryker only per line, with mutators and a reason", () => {
+        const strykerDirective = /\bStryker\s+(?:disable|restore)\b/i;
+        const allowedDirective =
+            /^\/\/ Stryker disable next-line ([A-Z][A-Za-z]*(?:,[A-Z][A-Za-z]*)*): \S/;
+
+        // Stryker lowercases mutator names, so "All" disables every mutator.
+        function isAllowed(comment: string): boolean {
+            if (!strykerDirective.test(comment)) {
+                return true;
+            }
+            const mutators = allowedDirective.exec(comment)?.[1];
+            return (
+                mutators !== undefined &&
+                !mutators
+                    .split(",")
+                    .some((mutator) => mutator.toLowerCase() === "all")
+            );
+        }
+
+        it.each([
+            "// Stryker disable next-line EqualityOperator: <= and < agree at 0",
+            "// Stryker disable next-line ConditionalExpression,BlockStatement: the guard only skips work",
+            "// the gate counts every mutant Stryker reports",
+        ])("allows %j", (comment) => {
+            expect(isAllowed(comment)).toBe(true);
+        });
+
+        it.each([
+            "// Stryker disable all",
+            "// Stryker disable next-line all: too noisy",
+            "// Stryker disable EqualityOperator: until the restore below",
+            "// Stryker restore all",
+            "// Stryker disable next-line EqualityOperator",
+            "// Stryker disable next-line EqualityOperator:",
+            "// Stryker disable next-line EqualityOperator: ",
+            "/* Stryker disable next-line EqualityOperator: block comment */",
+            "// stryker disable next-line EqualityOperator: lower case",
+            "// Stryker disable next-line All: Stryker reads mutator names in any case",
+            "// Stryker disable next-line EqualityOperator,ALL: hidden in a list",
+        ])("rejects %j", (comment) => {
+            expect(isAllowed(comment)).toBe(false);
+        });
+
+        // Parses every domain file, so it gets the timeout of the scan above.
+        it("no domain file disables Stryker in another form", () => {
+            const offenders = listSourceFiles()
+                .filter(isDomainFile)
+                .flatMap((file) =>
+                    commentsIn(file)
+                        .filter((comment) => !isAllowed(comment.text))
+                        .map((comment) => `${file}:${comment.line}`),
+                );
+            expect(
+                offenders,
+                `write "// Stryker disable next-line <Mutator>[,<Mutator>]: <reason>"; ` +
+                    `block-wide, file-wide and "all" disables are not allowed (ADR TST-4)`,
+            ).toEqual([]);
+        }, 60_000);
+    });
+
+    // ─── M. "Numbered when it starts at an actor" is written once (ADR ARC-7)
+    // `ActivitySequence` asks `isNumberedActivity(sourceType)`; a second site
+    // that asks whether an activity's source is an actor restates the rule.
+    // A raw scan, so an alias slips past; it catches the form in which the
+    // rule used to be restated. A bare `isActor(source)`, as in the modeling
+    // rules, judges an element, not an activity, and passes.
+    describe("the numbered-activity rule is written once", () => {
+        const sourceIsActor =
+            /isActor\(\s*[^)]*(\.source\b|\[\s*["']source["']\s*\])/;
+
+        it.each([
+            "isActor(activity.source)",
+            "isActor(element.source as Shape)",
+            'isActor(activity["source"])',
+            "isActor( connection.source )",
+            "isActor(\n    activity.source,\n)",
+        ])("rejects %j", (code) => {
+            expect(sourceIsActor.test(code)).toBe(true);
+        });
+
+        it.each([
+            "isActor(source)",
+            "isActor({ type: sourceType })",
+            "isActor(activity.sourceRef)",
+            "isActor(target) && activity.source",
+        ])("allows %j", (code) => {
+            expect(sourceIsActor.test(code)).toBe(false);
+        });
+
+        // The whole file, not line by line, so a Prettier-wrapped call is
+        // caught too.
+        it("no source file asks whether an activity's source is an actor", () => {
+            const offenders = listSourceFiles().flatMap((file) => {
+                const source = readSource(file);
+                return [...source.matchAll(new RegExp(sourceIsActor, "g"))].map(
+                    (match) =>
+                        `${file}:${source.slice(0, match.index).split("\n").length} → ${match[0]}`,
+                );
+            });
+            expect(
+                offenders,
+                `ask isNumberedActivity(sourceType) or shownSequenceNumber ` +
+                    `from story/domain/activitySequence instead (ADR ARC-7)`,
+            ).toEqual([]);
+        });
+    });
+
+    // ─── N. No `any` in domain code (ADR ARC-9) ─────────────────────────────
+    // The domain is where invariants are typed; an `any` there switches the
+    // compiler off for exactly the code that is cheapest to type.
+    describe("no any in domain code", () => {
+        it.each([
+            "let host: any;",
+            "const icon = value as any;",
+            "function attach(attachers: any[]) {}",
+            "type Fields = Record<string, any>;",
+            "const element = <any>shape;",
+            "class Element { host: any }",
+            "function read(): Promise<any> { return load(); }",
+        ])("rejects %j", (code) => {
+            expect(anyTypeSites(code)).toBeGreaterThan(0);
+        });
+
+        it.each([
+            "// any value is accepted here",
+            "/** Keeps any recorded value. */ function keep() {}",
+            'const text = "cast it as any";',
+            "const anyValue: unknown = read();",
+            "type Option = { any: boolean };",
+            "const many: number[] = [];",
+        ])("allows %j", (code) => {
+            expect(anyTypeSites(code)).toBe(0);
+        });
+
+        it("counts every any in a file", () => {
+            expect(anyTypeSites("let a: any;\nlet b: any[];")).toBe(2);
+        });
+
+        // Parses every domain file, so it gets the timeout of rule K's scan.
+        it("no domain file adds an any", () => {
+            const found = sitesPerFile(
+                listSourceFiles().filter(isDomainFile),
+                anyTypeSites,
+            );
+            expect(
+                grownOffenders(found, ANY_IN_DOMAIN_RATCHET),
+                `type the value with a domain type, or with unknown and a ` +
+                    `narrowing guard (ADR ARC-9)`,
+            ).toEqual([]);
+        }, 60_000);
+
+        it("lowers the frozen sites once an any is gone", () => {
+            const found = sitesPerFile(
+                listSourceFiles().filter(isDomainFile),
+                anyTypeSites,
+            );
+            expect(
+                shrunkOffenders(found, ANY_IN_DOMAIN_RATCHET),
+                `lower or remove the entry, so the ratchet holds what is ` +
+                    `left (ADR ARC-9)`,
+            ).toEqual([]);
+        }, 60_000);
+    });
+
+    // ─── O. Element types are composed and parsed in story/domain (ADR ARC-9)
+    // An element type is the prefix plus an icon name; every site that builds
+    // or takes it apart by hand restates its form. `is()` compares the whole
+    // type, so it can never test an actor or a work object.
+    describe("no element type composed or parsed by hand outside story/domain", () => {
+        it.each([
+            "`${ElementType.ACTOR}${actorType}`",
+            "`${elementType}${name}`",
+            "ElementType.WORK_OBJECT + iconName",
+            "iconName + ElementType.ACTOR",
+            '"domainStory:" + iconName',
+            "`domainStory:${iconName}`",
+            'type.replace(/^domainStory:/, "")',
+            'actor.replace(ElementType.ACTOR, "")',
+            "type.startsWith(ElementType.WORK_OBJECT)",
+            'type.startsWith("domainStory:textAnnotation")',
+            "type.split(ElementType.ACTOR)",
+            "type.slice(ElementType.ACTOR.length)",
+            'type.slice("domainStory:actor".length)',
+            "/:activity$/.test(type)",
+            "/:actor/.test(element.type)",
+            "/^domainStory:group/.exec(type)",
+            "type.match(/^domainStory:workObject/)",
+            "type.search(/:textAnnotation/)",
+            "is(element, ElementType.ACTIVITY)",
+            "!is(event.element, ElementType.GROUP)",
+        ])("rejects %j", (code) => {
+            expect(handBuiltElementTypeSites(code)).toBeGreaterThan(0);
+        });
+
+        it.each([
+            "type === ElementType.ACTOR",
+            "iconNameOf(element.type)",
+            "isActor(element)",
+            "this.is(element)",
+            "export function is(element: Element, type: string)",
+            "`${prefix}${name}`",
+            "`domainStory-${group}${name}`",
+            'label.replace(/\\s+/g, " ")',
+            'source.startsWith("data:")',
+            "/^data:/.test(source)",
+            "label.match(/\\s+/g)",
+            "/:\\d+$/.test(position)",
+            "/actor/.test(description)",
+            "ElementType.ACTOR",
+            "count + 1",
+        ])("allows %j", (code) => {
+            expect(handBuiltElementTypeSites(code)).toBe(0);
+        });
+
+        it("derives its patterns from the enum name its declaring file states", () => {
+            expect(ELEMENT_TYPE_ENUM).toBe("ElementType");
+            expect(
+                handBuiltElementTypeSites("`${ElementType.ACTOR}${iconName}`"),
+            ).toBeGreaterThan(0);
+        });
+
+        it("reads the name of the exported enum", () => {
+            expect(
+                declaredEnumName(
+                    'const a = 1;\nexport enum Fruit {\n    APPLE = "apple",\n}',
+                ),
+            ).toBe("Fruit");
+            expect(() => declaredEnumName("enum Fruit {}")).toThrow();
+        });
+
+        it("counts every site in a file", () => {
+            expect(
+                handBuiltElementTypeSites(
+                    "is(a, ElementType.GROUP);\nis(b, ElementType.ACTIVITY);",
+                ),
+            ).toBe(2);
+        });
+
+        const outsideStoryDomain = (): string[] =>
+            listSourceFiles().filter(
+                (file) => !file.startsWith("src/story/domain/"),
+            );
+
+        it("no file outside story/domain adds a hand-built element type", () => {
+            const found = sitesPerFile(
+                outsideStoryDomain(),
+                handBuiltElementTypeSites,
+            );
+            expect(
+                grownOffenders(found, HAND_BUILT_ELEMENT_TYPE_RATCHET),
+                `compose or parse the element type in story/domain and ask ` +
+                    `it from here; test an element with ` +
+                    `story/domain/elementPredicates instead of is() (ADR ARC-9)`,
+            ).toEqual([]);
+        });
+
+        it("lowers the frozen sites once a hand-built element type is gone", () => {
+            const found = sitesPerFile(
+                outsideStoryDomain(),
+                handBuiltElementTypeSites,
+            );
+            expect(
+                shrunkOffenders(found, HAND_BUILT_ELEMENT_TYPE_RATCHET),
+                `lower or remove the entry, so the ratchet holds what is ` +
+                    `left (ADR ARC-9)`,
+            ).toEqual([]);
+        });
+    });
+
+    // ─── P. No lookup on the global document (ADR ARC-9) ────────────────────
+    // A page may hold several clients (ADR ARC-5); a lookup on the global
+    // document finds another client's element as readily as its own.
+    describe("no lookup on the global document in production code", () => {
+        it.each([
+            'document.getElementById("autocomplete-list")',
+            'document.getElementsByClassName("djs-direct-editing-parent")',
+            'document.getElementsByTagName("svg")',
+            'document.querySelector(".djs-container")',
+            'document.querySelectorAll("svg")',
+            "document.dispatchEvent(event)",
+            'document.body.querySelector(".djs-popup")',
+            'window.document.getElementById("list")',
+            'document\n    .getElementById("list")',
+        ])("rejects %j", (code) => {
+            expect(globalDocumentLookups(code)).toBeGreaterThan(0);
+        });
+
+        it.each([
+            'container.querySelector(".djs-popup")',
+            'canvas.getContainer().getElementsByClassName("djs-label")',
+            'this.document.querySelector("svg")',
+            'parsedDocument.querySelector("svg")',
+            'document.createElement("div")',
+            "document.body.appendChild(mount)",
+            'document.addEventListener("keydown", onKey)',
+        ])("allows %j", (code) => {
+            expect(globalDocumentLookups(code)).toBe(0);
+        });
+
+        it("no production file adds a lookup on the global document", () => {
+            const found = sitesPerFile(
+                listSourceFiles(),
+                globalDocumentLookups,
+            );
+            expect(
+                grownOffenders(found, GLOBAL_DOCUMENT_LOOKUP_RATCHET),
+                `look the element up under canvas.getContainer(), or keep ` +
+                    `the reference to the element you created (ADR ARC-9)`,
+            ).toEqual([]);
+        });
+
+        it("lowers the frozen sites once a lookup is gone", () => {
+            const found = sitesPerFile(
+                listSourceFiles(),
+                globalDocumentLookups,
+            );
+            expect(
+                shrunkOffenders(found, GLOBAL_DOCUMENT_LOOKUP_RATCHET),
+                `lower or remove the entry, so the ratchet holds what is ` +
+                    `left (ADR ARC-9)`,
+            ).toEqual([]);
+        });
+    });
+
+    // ─── Q. No package import in a service layer (ADRs ARC-1, ARC-9) ────────
+    // Rule D for every feature: a service that names diagram-js cannot be
+    // tested with its ports replaced (ADR TST-5).
+    describe("no package import in any feature's service layer", () => {
+        it.each([
+            'import CommandStack from "diagram-js/lib/command/CommandStack";',
+            'import type { Injector } from "didi";',
+            'const svg = await import("tiny-svg");',
+            'export { assign } from "min-dash";',
+        ])("rejects %j", (code) => {
+            expect(packageImports(code)).not.toEqual([]);
+        });
+
+        it.each([
+            'import { LabelDictionary } from "../domain/LabelDictionary";',
+            'import type { IconPort } from "./ports/IconPort";',
+            'export { EgonClient } from "./EgonClient";',
+        ])("allows %j", (code) => {
+            expect(packageImports(code)).toEqual([]);
+        });
+
+        const servicePackageImports = (): Record<string, number> =>
+            tally(
+                listSourceFiles()
+                    .filter(isServiceFile)
+                    .flatMap((file) =>
+                        packageImports(readSource(file)).map(
+                            (specifier) => `${file} → ${specifier}`,
+                        ),
+                    )
+                    .filter(
+                        (entry) =>
+                            !SERVICE_PACKAGE_IMPORT_EXCEPTIONS.includes(entry),
+                    ),
+            );
+
+        it("no service file adds a package import", () => {
+            expect(
+                grownOffenders(
+                    servicePackageImports(),
+                    tally(SERVICE_PACKAGE_IMPORT_RATCHET),
+                ),
+                `reach the framework through a port in the feature's ` +
+                    `domain/ports, implemented in infrastructure (ADR ARC-9)`,
+            ).toEqual([]);
+        });
+
+        it("removes the frozen entry once a package import is gone", () => {
+            expect(
+                shrunkOffenders(
+                    servicePackageImports(),
+                    tally(SERVICE_PACKAGE_IMPORT_RATCHET),
+                ),
+                `remove the entry, so the ratchet holds what is left ` +
+                    `(ADR ARC-9)`,
+            ).toEqual([]);
+        });
+    });
+
+    // ─── R. A long file may not grow (ADR ARC-9) ────────────────────────────
+    // A file over the limit holds more than one responsibility; it is split
+    // along one before anything is added to it.
+    describe("a file over the line limit may not grow", () => {
+        it.each([
+            ["", 0],
+            ["const a = 1;", 1],
+            ["const a = 1;\n", 1],
+            ["const a = 1;\nconst b = 2;", 2],
+            ["const a = 1;\n\nconst b = 2;\n", 3],
+        ])("counts %j as %i lines", (source, lines) => {
+            expect(lineCount(source)).toBe(lines);
+        });
+
+        const productionLineCounts = (): Record<string, number> =>
+            Object.fromEntries(
+                listSourceFiles().map((file) => [
+                    file,
+                    lineCount(readSource(file)),
+                ]),
+            );
+
+        it("no new production file exceeds the limit", () => {
+            const offenders = Object.entries(productionLineCounts())
+                .filter(
+                    ([file, lines]) =>
+                        !(file in LONG_FILE_RATCHET) && lines > LONG_FILE_LIMIT,
+                )
+                .map(([file, lines]) => `${file}: ${lines} lines`);
+            expect(
+                offenders,
+                `split the file along a responsibility to at most ` +
+                    `${LONG_FILE_LIMIT} lines (ADR ARC-9)`,
+            ).toEqual([]);
+        });
+
+        it("no long file grows", () => {
+            const lineCounts = productionLineCounts();
+            const offenders = Object.entries(LONG_FILE_RATCHET)
+                .filter(([file, frozen]) => (lineCounts[file] ?? 0) > frozen)
+                .map(
+                    ([file, frozen]) =>
+                        `${file}: ${lineCounts[file]} lines (frozen at ${frozen})`,
+                );
+            expect(
+                offenders,
+                `move a responsibility out of the file before adding to it ` +
+                    `(ADR ARC-9)`,
+            ).toEqual([]);
+        });
+
+        it("removes a long file from the list once it is within the limit", () => {
+            const lineCounts = productionLineCounts();
+            const offenders = Object.keys(LONG_FILE_RATCHET)
+                .filter((file) => (lineCounts[file] ?? 0) <= LONG_FILE_LIMIT)
+                .map((file) => `${file}: ${lineCounts[file] ?? 0} lines`);
+            expect(
+                offenders,
+                `remove the entry, so the file is held to the limit like ` +
+                    `every other (ADR ARC-9)`,
+            ).toEqual([]);
+        });
+    });
+
+    // ─── S. One order prepares a story document (ADR DOC-2) ─────────────────
+    // The parser, the repair rules and group nesting are the steps of
+    // `prepareStoryDocument`; a second caller would state their order again.
+    // Expecting exactly that one importer also proves the scan resolves.
+    describe("only prepareStoryDocument runs the steps of preparing a story document", () => {
+        const preparation = "src/story/domain/storyDocumentPreparation.ts";
+
+        it.each([
+            "src/story/domain/egnParser",
+            "src/story/domain/importRepair",
+            "src/story/domain/groupNesting",
+        ])("only storyDocumentPreparation.ts imports %s", (step) => {
+            const importers = listSourceFiles().filter((file) =>
+                importedModules(readSource(file)).some(
+                    (specifier) => resolveSpecifier(file, specifier) === step,
+                ),
+            );
+            expect(
+                importers,
+                `call prepareStoryDocument or assertImportable from ` +
+                    `story/domain/storyDocumentPreparation instead (ADR DOC-2)`,
+            ).toEqual([preparation]);
+        });
+    });
+
+    // ─── T. Only the import changes the document a session shows (ADR ARC-6)
+    // The swap and the apply in place are the import's own steps, not a
+    // strategy another service may run: a second caller would show a
+    // document past the rehearsal and the import's rules for a rejection.
+    // Holding a session still is the import's step before it draws in
+    // place, and only the import reopens the interaction it suspends
+    // (ADR EDT-7). Expecting exactly the import also proves the scan finds
+    // it.
+    describe("only the import holds still, draws in place, promotes or announces a session", () => {
+        const SESSION_CHANGE =
+            /\.\s*(?:holdStill|drawInPlace|promote|announce)\s*\(/;
+
+        it("only ImportTransaction.ts calls holdStill, drawInPlace, promote or announce on the session port", () => {
+            const callers = listSourceFiles().filter(
+                (file) =>
+                    isServiceFile(file) &&
+                    SESSION_CHANGE.test(readSource(file)),
+            );
+            expect(
+                callers,
+                `run an import through ImportTransaction instead (ADR ARC-6)`,
+            ).toEqual(["src/modeler/service/ImportTransaction.ts"]);
+        });
+    });
+
+    // ─── U. Group membership has one applier (ADR ARC-7) ────────────────────
+    // `DomainStoryUpdater` tells its own membership moves from a user action
+    // by a private guard. A second interceptor that moved elements between
+    // containers would be a user action to it, and the two would need hint
+    // flags on the command context again to tell each other apart.
+    describe("only DomainStoryUpdater moves an element between containers", () => {
+        const applier =
+            "src/modeler/infrastructure/updater/DomainStoryUpdater.ts";
+        // The modeling calls and the commands behind them: either path moves
+        // an element into another container.
+        const membershipMove =
+            /\.\s*(?:move(?:Shape|Connection|Elements)\s*\(|execute\s*\(\s*["'`](?:shape|connection|elements)\.move["'`])/;
+
+        it.each([
+            "this.modeling.moveShape(member, NO_MOVE, group)",
+            "modeling.moveConnection(link, delta, background)",
+            "this.modeling\n    .moveShape(member, NO_MOVE)",
+            "modeling.moveShape (shape, delta)",
+            "modeling.moveElements([shape], delta, group)",
+            "this.modeling\n    .moveElements(members, NO_MOVE, background)",
+            "commandStack.execute('shape.move', context)",
+            'this.commandStack.execute(\n    "elements.move",\n    context,\n)',
+            "commandStack.execute(`connection.move`, context)",
+        ])("rejects %j", (code) => {
+            expect(membershipMove.test(code)).toBe(true);
+        });
+
+        it.each([
+            "function moveShape(shape: Shape) {}",
+            "this.moveShapeBy(shape)",
+            'this.preExecute("elements.move", (event) => land(event))',
+            'eventBus.on("commandStack.shape.move.postExecute", fn)',
+            'commandStack.execute("shape.resize", context)',
+        ])("allows %j", (code) => {
+            expect(membershipMove.test(code)).toBe(false);
+        });
+
+        // The whole file, not line by line, so a Prettier-wrapped call is
+        // caught too.
+        it("no other infrastructure file moves an element", () => {
+            const offenders = listSourceFiles()
+                .filter((file) => file.includes("/infrastructure/"))
+                .filter((file) => file !== applier)
+                .flatMap((file) => {
+                    const source = readSource(file);
+                    return [
+                        ...source.matchAll(new RegExp(membershipMove, "g")),
+                    ].map(
+                        (match) =>
+                            `${file}:${source.slice(0, match.index).split("\n").length} → ${match[0]}`,
+                    );
+                });
+            expect(
+                offenders,
+                `group membership has one applier; a second path would ` +
+                    `need hint flags again (ADR ARC-7)`,
+            ).toEqual([]);
+        });
+
+        it("still finds the applier's own moves", () => {
+            expect(readSource(applier)).toMatch(membershipMove);
+        });
+    });
+
+    // ─── V. Domain types are not formed like diagram-js (ADR ARC-7) ─────────
+    // Domain code takes snapshots in which a connection names its ends by
+    // id. A domain type with diagram-js's links between elements invites
+    // passing diagram-js elements in, which the import-based purity rule
+    // cannot see: the type imports nothing.
+    describe("no domain type declares a field of diagram-js's element graph", () => {
+        it.each([
+            "interface Element { incoming: Connection[] }",
+            "interface Element { readonly outgoing?: readonly Connection[] }",
+            "type Shape = { host: Shape | undefined };",
+            "interface Shape { attachers: Shape[] }",
+            "interface Label { labelTarget?: Element }",
+            'interface Quoted { "incoming": string[] }',
+            "class Node { outgoing: Edge[] = []; }",
+            "class Holder { constructor(private readonly host: Shape) {} }",
+            "function walk(): { incoming: string[] } { return read(); }",
+        ])("rejects %j", (code) => {
+            expect(elementGraphFields(code)).toHaveLength(1);
+        });
+
+        it.each([
+            "interface Activity { readonly sourceId: string; readonly targetId: string }",
+            "interface Member { readonly parent?: string }",
+            "interface Placed { readonly contents: readonly Placed[] }",
+            "const host = readHost();",
+            "function attach(host: Shape) {}",
+            "class Holder { constructor(host: Shape) {} }",
+            "const element = { incoming: [] };",
+            "element.outgoing.forEach(visit);",
+            "// the host never sees incoming connections",
+            'const field = "labelTarget";',
+        ])("allows %j", (code) => {
+            expect(elementGraphFields(code)).toEqual([]);
+        });
+
+        it("names the line of each field", () => {
+            expect(
+                elementGraphFields(
+                    "interface Element {\n    incoming: string[];\n    outgoing: string[];\n}",
+                ),
+            ).toEqual(["2 → incoming", "3 → outgoing"]);
+        });
+
+        // Parses every domain file, so it gets the timeout of rule K's scan.
+        it("no domain type declares one", () => {
+            const offenders = listSourceFiles()
+                .filter(isDomainFile)
+                .flatMap((file) =>
+                    elementGraphFields(readSource(file)).map(
+                        (field) => `${file}:${field}`,
+                    ),
+                );
+            expect(
+                offenders,
+                `remove the field: name a connection's ends by id, such as ` +
+                    `sourceId and targetId, and let infrastructure build the ` +
+                    `snapshot from the element registry (ADR ARC-7)`,
+            ).toEqual([]);
+        }, 60_000);
+    });
+
+    // ─── W. No command mirrors the canvas into the record (ADR ARC-4) ───────
+    // The export projects position, size, group, ends and waypoints from the
+    // canvas. A command that wrote them into the live element record as
+    // well would keep a second copy that nothing reads, and a reader that
+    // trusted it would go stale with the next command that forgot it.
+    describe("no command writes a field the canvas holds into the live element record", () => {
+        it.each([
+            "businessObject.source = source.id;",
+            "semantic.target = swapSource?.id;",
+            "businessObject.waypoints = copyWaypoints(newWaypoints);",
+            'element.businessObject["parent"] = group.id;',
+            "businessObject.x ??= shape.x;",
+            "delete businessObject.parent;",
+            "delete shape.businessObject['width'];",
+            'assign(businessObject, pick(shape, ["x", "y"]));',
+            'assign(businessObject, pick(shape, ["height", "width"]));',
+            "assign(businessObject, {\n    parent: shape.parent.id,\n});",
+            "assign(businessObject, { waypoints: this.copyWaypoints(connection) });",
+            "Object.assign(element.businessObject, { name, x: 1 });",
+        ])("rejects %j", (code) => {
+            expect(canvasHeldWrites(code)).toHaveLength(1);
+        });
+
+        it.each([
+            "businessObject.name = context.newLabel;",
+            "elements[index].businessObject.number = change.after;",
+            "delete businessObject.number;",
+            "semantic.pickedColor = context.newColor;",
+            "assign(attrs.businessObject, { id: attrs.id });",
+            "assign(newShapeData, { name: oldShape.businessObject.name });",
+            "assign(businessObject, { name: shape.x });",
+            "const x = businessObject.x;",
+            "if (businessObject.parent === group.id) return;",
+            "businessObject.xOffset = 3;",
+            "connection.waypoints = cropped;",
+            "const shape = create({ businessObject: record, x: element.x });",
+        ])("allows %j", (code) => {
+            expect(canvasHeldWrites(code)).toEqual([]);
+        });
+
+        it("names the line of each write", () => {
+            expect(
+                canvasHeldWrites(
+                    "const a = 1;\nbusinessObject.x = 2;\ndelete businessObject.parent;",
+                ),
+            ).toEqual(["2 → an assignment", "3 → a delete"]);
+        });
+
+        it("no file outside the domain writes one", () => {
+            const offenders = listSourceFiles()
+                .filter((file) => !isDomainFile(file))
+                .flatMap((file) =>
+                    canvasHeldWrites(readSource(file)).map(
+                        (write) => `${file}:${write}`,
+                    ),
+                );
+            expect(
+                offenders,
+                `the export takes these fields from the canvas; write the ` +
+                    `canvas element through a diagram-js command instead ` +
+                    `(ADR ARC-4, ADR DOC-3)`,
+            ).toEqual([]);
+        });
+    });
+
+    // ─── X. One module listens on the event bus (ADR ARC-10) ─────────────────
+    // diagram-js reads a listener's return value as "stop this event", and
+    // `false` as "cancel it". The listener module discards the value, so a
+    // forwarding arrow such as `() => clipboard.clear()` cannot skip
+    // `Canvas._clear` or a host's listener. A registration past it would
+    // bring that back without a trace.
+    describe("no listener is registered on the event bus outside its module", () => {
+        it.each([
+            [
+                'eventBus.on("diagram.clear", () => clipboard.clear());',
+                "eventBus.on",
+            ],
+            [
+                'this.eventBus.on(\n    "selection.changed",\n    notify,\n);',
+                "eventBus.on",
+            ],
+            ['eventBus.once(["a", "b"], teardown);', "eventBus.once"],
+            ['eventBus.on<Payload>("a", 500, listener);', "eventBus.on"],
+            ['session.eventBus.on("diagram.destroy", destroy);', "eventBus.on"],
+            ['injector.get("eventBus").on("error", handle);', "eventBus.on"],
+            [
+                'diagram.get<EventBus>("eventBus").once("diagram.clear", reset);',
+                "eventBus.once",
+            ],
+            [
+                "class Numbering extends CommandInterceptor {}",
+                "extends CommandInterceptor",
+            ],
+            [
+                'import CommandInterceptor from "diagram-js/lib/command/CommandInterceptor";',
+                "imports CommandInterceptor",
+            ],
+        ])("rejects %j", (code, what) => {
+            expect(directBusRegistrations(code)).toEqual([`1 → ${what}`]);
+        });
+
+        it.each([
+            'listen(eventBus, "diagram.clear", () => clipboard.clear());',
+            'listenOnce(eventBus, ["a", "b"], teardown);',
+            "class Numbering extends QuietCommandInterceptor {}",
+            "keyboard.addListener(onKey);",
+            'this.addRule("connection.create", canConnect);',
+            'popupMenu.on("x");',
+            'element.addEventListener("input", onInput);',
+            'eventBus.fire("dst.config.changed", {});',
+            'eventBus.off("selection.changed", notify);',
+            'diagram.get<Canvas>("canvas").on("x");',
+            "// eventBus.on(",
+            'const name = "eventBus.on(";',
+        ])("allows %j", (code) => {
+            expect(directBusRegistrations(code)).toEqual([]);
+        });
+
+        it("names the line of each site", () => {
+            expect(
+                directBusRegistrations(
+                    'const a = 1;\neventBus.on("a", f);\neventBus.once("b", g);',
+                ),
+            ).toEqual(["2 → eventBus.on", "3 → eventBus.once"]);
+        });
+
+        // Parses every source file, so it gets the timeout of rule K's scan.
+        it("no file but the listener module registers on the event bus", () => {
+            const offenders = listSourceFiles()
+                .filter((file) => file !== EVENT_BUS_LISTENERS)
+                .flatMap((file) =>
+                    directBusRegistrations(readSource(file)).map(
+                        (site) => `${file}:${site}`,
+                    ),
+                );
+            expect(
+                offenders,
+                `register through listen() or listenOnce(), or extend ` +
+                    `QuietCommandInterceptor, from ` +
+                    `shared/infrastructure/eventBusListeners; stop or cancel ` +
+                    `an event with event.stopPropagation() or ` +
+                    `event.preventDefault() (ADR ARC-10)`,
+            ).toEqual([]);
+        }, 60_000);
+
+        it("still finds the listener module's own registrations", () => {
+            expect(
+                directBusRegistrations(readSource(EVENT_BUS_LISTENERS)),
+            ).not.toEqual([]);
+        });
+    });
+
+    // ─── Y. An element record's references are resolved in one module ───────
+    // (ADR DOC-2, DOC-7). The import's group nesting, its prune and the
+    // text merge had each decided on their own which fields name another
+    // element, what they must name and when they do not resolve; when two
+    // disagreed, the import dropped a membership it had to keep, or the
+    // merge conflicted on a text the import accepts unchanged. Every
+    // reference decision in story/domain now asks elementReferences.ts.
+    // `source` and `target` are not scanned: after the prune every end
+    // resolves, so the readers after it (the sequence-number repair in
+    // importRepair.ts, the drawing) decide nothing, and a scan by file could
+    // not tell the prune from them. A list of reference fields names
+    // `parent`, and the import check below holds the prune.
+    describe("an element record's references are resolved in one module", () => {
+        it.each([
+            ["if (isGroup(element.parent)) {}", "a read of .parent"],
+            ["const groupId = record?.parent;", "a read of .parent"],
+            ['const groupId = record["parent"];', "the quoted name"],
+            ["const groupId = record[`parent`];", "the quoted name"],
+            [
+                'const REFERENCE_FIELDS = ["source", "target", "parent"];',
+                "the quoted name",
+            ],
+            ['if ("parent" in record) {}', "the quoted name"],
+            ['type Field = "source" | "parent";', "the quoted name"],
+            ["const { parent } = record;", "a destructured parent"],
+            [
+                "const { id, parent: groupId } = record;",
+                "a destructured parent",
+            ],
+        ])("rejects %j", (code, what) => {
+            expect(parentFieldSites(code)).toEqual([`1 → ${what}`]);
+        });
+
+        it.each([
+            "const groupId = references.groupOf(record.id);",
+            "parentOf(record)",
+            "const parentIndex = 0;",
+            "const groupId = record.parentId;",
+            'const word = "parents";',
+            "// a member names its group in parent",
+            "/** The `parent` it names. */",
+            "const path = `${elementPath}.parent`;",
+            "interface Member { readonly parent?: string }",
+            "const copy = { ...record, parent: groupId };",
+        ])("allows %j", (code) => {
+            expect(parentFieldSites(code)).toEqual([]);
+        });
+
+        it("names the line of each site", () => {
+            expect(
+                parentFieldSites(
+                    'const a = 1;\nconst b = a.parent;\ndelete c["parent"];',
+                ),
+            ).toEqual(["2 → a read of .parent", "3 → the quoted name"]);
+        });
+
+        it("no other story/domain file names an element record's parent", () => {
+            const offenders = listSourceFiles()
+                .filter((file) => file.startsWith("src/story/domain/"))
+                .filter((file) => !PARENT_FIELD_ALLOWLIST.includes(file))
+                .flatMap((file) =>
+                    parentFieldSites(readSource(file)).map(
+                        (site) => `${file}:${site}`,
+                    ),
+                );
+            expect(
+                offenders,
+                `ask resolveElementReferences from ` +
+                    `story/domain/elementReferences instead: groupOf for the ` +
+                    `group an element lies in, unresolvedReferencesOf for ` +
+                    `the references that do not resolve (ADR DOC-2, DOC-7)`,
+            ).toEqual([]);
+        });
+
+        it.each(PARENT_FIELD_ALLOWLIST)(
+            "still finds the parent field in the allowlisted %s",
+            (file) => {
+                expect(
+                    parentFieldSites(readSource(file)),
+                    `${file} no longer names parent; remove it from the ` +
+                        `allowlist (ADR ARC-2)`,
+                ).not.toEqual([]);
+            },
+        );
+
+        // Expecting exactly these importers also proves the scan resolves.
+        it("the nesting, the prune and the merge import elementReferences", () => {
+            const importers = listSourceFiles().filter((file) =>
+                importedModules(readSource(file)).some(
+                    (specifier) =>
+                        resolveSpecifier(file, specifier) ===
+                        ELEMENT_REFERENCES,
+                ),
+            );
+            expect(
+                importers.sort(),
+                `resolve the references of element records through ` +
+                    `resolveElementReferences (ADR DOC-2, DOC-7)`,
+            ).toEqual([
+                "src/story/domain/groupNesting.ts",
+                "src/story/domain/importRepair.ts",
+                "src/story/domain/storyDocumentMerge.ts",
+            ]);
+        });
+    });
+
+    // ─── Z. No recursion in production code (ADR ARC-11) ────────────────────
+    // A pass over a story document recursed once per level of a nesting the
+    // story document chooses, and threw RangeError at a depth a crafted file
+    // reaches. The checker resolves each call to the function it reaches, and
+    // a function handed to a synchronous array method counts as called; a
+    // function handed anywhere else, such as to setTimeout or
+    // addEventListener, runs later on a fresh stack and does not. A cycle in
+    // that graph is recursion.
+    describe("no recursion in production code", () => {
+        /** Builds an in-memory Program, so canaries need no file on disk. */
+        function recursionIn(files: Record<string, string>): string[] {
+            const root = "/canary/";
+            const options: ts.CompilerOptions = {
+                noLib: true,
+                noResolve: false,
+                module: ts.ModuleKind.ESNext,
+                moduleResolution: ts.ModuleResolutionKind.Bundler,
+                target: ts.ScriptTarget.ES2022,
+            };
+            const host = ts.createCompilerHost(options);
+            const sourceOf = (fileName: string): string | undefined =>
+                fileName.startsWith(root)
+                    ? files[fileName.slice(root.length)]
+                    : undefined;
+            host.getSourceFile = (fileName, languageVersion) => {
+                const source = sourceOf(fileName);
+                return source === undefined
+                    ? undefined
+                    : ts.createSourceFile(fileName, source, languageVersion);
+            };
+            host.fileExists = (fileName) => sourceOf(fileName) !== undefined;
+            host.directoryExists = (directory) =>
+                `${directory}/`.startsWith(root);
+            host.realpath = (path) => path;
+            host.readFile = sourceOf;
+            host.getCurrentDirectory = () => root;
+            const program = ts.createProgram(
+                Object.keys(files).map((file) => root + file),
+                options,
+                host,
+            );
+            return recursiveComponents(program, () => true).map(
+                ({ functions }) => functions.join(" ↔ "),
+            );
+        }
+
+        it.each([
+            [
+                "direct recursion",
+                {
+                    "a.ts": "export function depth(n: number): number { return n ? depth(n - 1) : 0; }",
+                },
+                ["depth"],
+            ],
+            [
+                "mutual recursion",
+                {
+                    "a.ts": "function even(n: number): boolean { return n === 0 || odd(n - 1); }\nfunction odd(n: number): boolean { return n !== 0 && even(n - 1); }",
+                },
+                ["even ↔ odd"],
+            ],
+            [
+                "recursion across files",
+                {
+                    "a.ts": 'import { odd } from "./b";\nexport function even(n: number): boolean { return n === 0 || odd(n - 1); }',
+                    "b.ts": 'import { even } from "./a";\nexport function odd(n: number): boolean { return n !== 0 && even(n - 1); }',
+                },
+                ["even ↔ odd"],
+            ],
+            [
+                "recursion through .map(visit)",
+                {
+                    "a.ts": "interface Node { children: Node[] }\nfunction visit(node: Node): number[] { return node.children.map(visit).flat(); }",
+                },
+                ["visit"],
+            ],
+            [
+                "recursion through an inline forEach callback",
+                {
+                    "a.ts": "interface Node { children: Node[] }\nconst visit = (node: Node): void => { node.children.forEach((child) => visit(child)); };",
+                },
+                ["visit ↔ (callback)"],
+            ],
+            [
+                "recursion through this.visit()",
+                {
+                    "a.ts": "interface Node { children: Node[] }\nclass Tree { visit(node: Node): void { for (const child of node.children) this.visit(child); } }",
+                },
+                ["Tree.visit"],
+            ],
+            [
+                "recursion through a constructor",
+                {
+                    "a.ts": "class Chain { next?: Chain; constructor(length: number) { if (length > 0) this.next = new Chain(length - 1); } }",
+                },
+                ["Chain.constructor"],
+            ],
+            [
+                "recursion through this.visit.call()",
+                {
+                    "a.ts": "interface Node { children: Node[] }\nclass Tree { visit(node: Node): void { for (const child of node.children) this.visit.call(this, child); } }",
+                },
+                ["Tree.visit"],
+            ],
+            [
+                "recursion through visit.apply()",
+                {
+                    "a.ts": "interface Node { children: Node[] }\nfunction visit(node: Node): void { for (const child of node.children) visit.apply(undefined, [child]); }",
+                },
+                ["visit"],
+            ],
+        ])("rejects %s", (_, files, components) => {
+            expect(recursionIn(files)).toEqual(components);
+        });
+
+        it.each([
+            [
+                "a function passed to setTimeout",
+                "function poll(): void { setTimeout(poll, 100); }",
+            ],
+            [
+                "a function passed to addEventListener",
+                'declare const element: { addEventListener(name: string, listener: () => void): void; removeEventListener(name: string, listener: () => void): void };\nfunction close(): void { element.removeEventListener("click", onClick); }\nfunction onClick(): void { close(); element.addEventListener("click", onClick); }',
+            ],
+            [
+                "a callback passed to a method not in the list",
+                "declare const tasks: { then(callback: () => void): void };\nfunction loop(): void { tasks.then(loop); tasks.then(() => loop()); }",
+            ],
+            [
+                "a loop",
+                "function sum(values: number[]): number { let total = 0; for (const value of values) total += value; return total; }",
+            ],
+        ])("allows %s", (_, source) => {
+            expect(recursionIn({ "a.ts": source })).toEqual([]);
+        });
+
+        it("allows two functions of the same name in different files", () => {
+            expect(
+                recursionIn({
+                    "a.ts": 'import { visit as visitLeaf } from "./b";\nexport function visit(): void { visitLeaf(); }',
+                    "b.ts": "export function visit(): void {}",
+                }),
+            ).toEqual([]);
+        });
+
+        it("counts a component once per file it runs through", () => {
+            expect(
+                recursionPerFile([
+                    { files: ["src/a.ts"], functions: ["visit"] },
+                    {
+                        files: ["src/a.ts", "src/b.ts"],
+                        functions: ["even", "odd"],
+                    },
+                ]),
+            ).toEqual({ "src/a.ts": 2, "src/b.ts": 1 });
+        });
+
+        // Builds a Program over every production file, so it gets the
+        // timeout of rule K's scan.
+        const productionRecursion = (): Record<string, number> => {
+            const sourceFiles = new Set(listSourceFiles());
+            const found = recursionPerFile(
+                recursiveComponents(productionProgram(), (file) =>
+                    sourceFiles.has(file),
+                ),
+            );
+            return Object.fromEntries(
+                Object.entries(found).filter(
+                    ([file]) => !(file in BOUNDED_RECURSION),
+                ),
+            );
+        };
+
+        it("no production file recurses", () => {
+            expect(
+                grownOffenders(productionRecursion(), RECURSION_RATCHET),
+                `walk with a loop and an explicit stack, so the depth of ` +
+                    `the input never decides the depth of the call stack ` +
+                    `(ADR ARC-11)`,
+            ).toEqual([]);
+        }, 60_000);
+
+        it("removes a file from the list once it recurses less", () => {
+            expect(
+                shrunkOffenders(productionRecursion(), RECURSION_RATCHET),
+                `lower or remove the entry, so the file is held to what ` +
+                    `is left (ADR ARC-9)`,
+            ).toEqual([]);
+        }, 60_000);
+
+        it("bounds recursion only outside the domain", () => {
+            expect(
+                Object.keys(BOUNDED_RECURSION).filter(isDomainFile),
+                `a domain pass may not recurse at all (ADR ARC-11)`,
+            ).toEqual([]);
+        });
+
+        it("still finds recursion in every file with a bound", () => {
+            const sourceFiles = new Set(listSourceFiles());
+            const found = recursionPerFile(
+                recursiveComponents(productionProgram(), (file) =>
+                    sourceFiles.has(file),
+                ),
+            );
+            expect(
+                Object.keys(BOUNDED_RECURSION).filter(
+                    (file) => !(file in found),
+                ),
+                `remove the entry, together with its bound in ADR ARC-11`,
+            ).toEqual([]);
+        }, 60_000);
+    });
+
+    // ─── AA. Retired names stay retired (ADR FND-4) ─────────────────────────
+    // Review alone let a renamed spelling come back through copied code. Once
+    // a rename retires a spelling, the scan holds it out of the code, the
+    // specs, the demo, the scripts and the host documentation.
+    describe("retired names stay retired", () => {
+        // Assembled, so a codemod that rewrites the retired name everywhere
+        // cannot turn this canary into the name that replaced it.
+        const retiredEnumMember = "Element" + "Types.ACTOR";
+
+        it.each([
+            retiredEnumMember,
+            "const WORKOBJECT_TYPE = type;",
+            '"replace-with-workobject-folder"',
+            "this.addTextAnnotation()",
+            "unsupported element family",
+        ])("rejects %j", (code) => {
+            expect(retiredNameSites(code)).not.toEqual([]);
+        });
+
+        it.each([
+            '"domainStory:textAnnotation"',
+            '"domainStory:workObject"',
+            "ElementType.WORK_OBJECT",
+            '"append.text-annotation"',
+            '"bpmn-icon-text-annotation"',
+            "workObject",
+        ])("allows %j", (code) => {
+            expect(retiredNameSites(code)).toEqual([]);
+        });
+
+        it("names the line, the spelling and its replacement", () => {
+            expect(
+                retiredNameSites("const a = 1;\nshape.dstElementType = a;"),
+            ).toEqual(["2: dstElementType → elementType"]);
+        });
+
+        it("scans the specs, the demo, the scripts, the code beside the fixtures and the host documentation, never a story document", () => {
+            const files = listRetiredNameScanFiles();
+
+            expect(files).toEqual(
+                expect.arrayContaining([
+                    "README.md",
+                    "docs/Client.md",
+                    "src/story/domain/__tests__/egnParser.spec.ts",
+                    "demo/main.ts",
+                    "scripts/mutation-gate.mjs",
+                    "src/modeler/infrastructure/collaborative/__tests__/fixtures/mergeFixtures.ts",
+                ]),
+            );
+            expect(
+                files.filter((file) => /\.(?:egn|json)$/.test(file)),
+            ).toEqual([]);
+            expect(files).not.toContain("src/architecture.spec.ts");
+        });
+
+        it("no scanned file uses a retired name", () => {
+            const offenders = listRetiredNameScanFiles().flatMap((file) =>
+                retiredNameSites(readSource(file)).map(
+                    (site) => `${file}:${site}`,
+                ),
+            );
+            expect(
+                offenders,
+                `use the name that replaced the retired one (ADR FND-4)`,
+            ).toEqual([]);
+        });
+    });
+});
+
+/** Rule F targets. Shared infrastructure leaves are for infrastructure only. */
+function isAllowedCrossFeatureTarget(
+    target: string,
+    fromInfrastructure: boolean,
+): boolean {
+    if (target === "src/index") {
+        return false;
+    }
+    if (/^src\/[^/]+\/domain\//.test(target)) {
+        return true;
+    }
+    if (/^src\/[^/]+\/service$/.test(target)) {
+        return true;
+    }
+    if (/^src\/shared\/domain\//.test(target)) {
+        return true;
+    }
+    const isSharedInfraLeaf =
+        /^src\/shared\/infrastructure\//.test(target) ||
+        /^src\/assets\//.test(target) ||
+        /^src\/types\//.test(target);
+    return isSharedInfraLeaf && fromInfrastructure;
+}

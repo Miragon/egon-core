@@ -259,9 +259,7 @@ export class DiagramJsIconAdapter implements IconPort {
     }
 
     private fireIconsChangedEvent(diagram: Diagram): void {
-        fireEditorEvent(this.eventBus(diagram), "dst.config.changed", {
-            iconSet: this.getIconsFrom(diagram),
-        });
+        fireEditorEvent(this.eventBus(diagram), "dst.config.changed", {});
     }
 
     private diagram(): Diagram {
@@ -286,16 +284,5 @@ export class DiagramJsIconAdapter implements IconPort {
         return diagram.get<IconSetImportExportService>(
             "domainStoryIconSetImportExportService",
         );
-    }
-
-    private getIconsFrom(diagram: Diagram): IconSet {
-        const config =
-            this.iconSetImportExportService(
-                diagram,
-            ).getCurrentConfigurationForExport();
-        return {
-            actors: config?.actors ?? {},
-            workObjects: config?.workObjects ?? {},
-        };
     }
 }

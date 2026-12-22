@@ -114,7 +114,10 @@ Dependency rules:
   rule AA keeps every spelling a rename retired out of the code and the
   host documentation ([FND-4](foundations.md#fnd-4)); 2026-12-21 rule Z
   forbids recursion in production code outside a stated bound
-  ([ARC-11](#arc-11))
+  ([ARC-11](#arc-11)); 2026-12-21 rule AB keeps raw fires on the event bus
+  in the listener module and the installer of completing events, and a
+  diagram's creation, clear and teardown in `EditorSessionOwner`, because a
+  raw fire passes a name no type classified ([ARC-10](#arc-10))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -160,6 +163,7 @@ decision that owns it.
 | Y    | in `story/domain`, only `elementReferences.ts` decides whether an element record's `parent` resolves; four allowlisted files name it without deciding, and the import's nesting and prune and the text merge import it                         | [DOC-2](documents.md#doc-2), [DOC-7](documents.md#doc-7)   |
 | Z    | no recursive call cycle in production code; recursion outside the domain only with a bound listed in `BOUNDED_RECURSION`, a ratchet                                                                                                            | [ARC-11](#arc-11)                                          |
 | AA   | retired names stay retired: no spelling that a rename retired in `src`, `demo`, `scripts`, `README.md` or `docs/Client.md`, a list that only grows                                                                                             | [FND-4](foundations.md#fnd-4)                              |
+| AB   | no raw `.fire(` or `.createEvent(` on an event bus outside `eventBusListeners.ts` and `completingEvents.ts`, and no `new Diagram(` or `clear()`/`destroy()` on a diagram outside `EditorSessionOwner.ts`                                       | [ARC-10](#arc-10), [ARC-6](#arc-6)                         |
 
 **Rejected alternatives.**
 
@@ -1230,8 +1234,14 @@ any rule kept by discipline.
   `diagram.destroy` left the client's teardown half done, one that stopped
   `commandStack.changed`, a command hook or a `dst.*` event hid story
   changes from the host, and the check could only detect a stop of one
-  event, not finish it
-- Enforced by: architecture rule X ([ARC-2](#arc-2)),
+  event, not finish it; 2026-12-21 every name the core listens to or fires
+  is typed and classified at compile time, raw fires and a diagram's
+  lifecycle are confined to their owners, and `busEvents.ts` holds the
+  stoppable names too, because a listener on a name nobody classified, or
+  a fire whose payload drifted from `EditorEventMap`, compiled
+- Enforced by: architecture rules X and AB ([ARC-2](#arc-2)), the types of
+  `listen()`, `listenOnce()`, `fireBusEvent()` and `fireEditorEvent()`,
+  `busEvents.types.spec.ts`, `editorEvents.types.spec.ts`,
   `eventBusListeners.spec.ts`, `busEvents.spec.ts`,
   `completingEvents.spec.ts` (the diagram-js internals the installer relies
   on), `CompletingEvents.browser.spec.ts` (one case per event the core
@@ -1287,6 +1297,27 @@ because a value can stop the generic end event.
   `complete`, `cancel` and `deactivate`, `contextPad.close`); and every
   name that starts with `dst.`, a naming convention for the core's own
   signals. The catalogue imports no feature ([ARC-1](#arc-1)).
+- The catalogue is also the type of every name the core uses on the bus.
+  `busEvents.ts` lists, beside the completing names, the stoppable names
+  the core listens to, and derives `CompletingEventName` (the exact names,
+  `commandStack.<hook>`, `commandStack.<command>.<hook>` for every hook but
+  `canExecute`, and `dst.*`) and `StoppableEventName` (the exact names and
+  every `canExecute`). `listen()`, `listenOnce()` and `fireBusEvent()` take
+  only a `BusEventName`, the union of both, and check every element of an
+  array. Type-level assertions keep the two exact lists disjoint, keep
+  every name that ends in `.canExecute` out of the completing ones, and
+  keep every key of `EditorEventMap` completing, so `onEditorEvent()` and
+  the triggers of a host event name only events that reach every
+  listener. A new name compiles only once it is in one list, by the
+  criterion above.
+- The core fires only through `fireBusEvent()`, or `fireEditorEvent()`,
+  which checks the payload against `EditorEventMap` and stays with the
+  modeler feature. A raw `fire` or `createEvent` on a bus belongs to the
+  listener module and the installer; creating, clearing and destroying a
+  diagram belongs to `EditorSessionOwner` (rule AB). `dst.config.changed`
+  carries no payload: its listeners read the icon set from its service. A
+  draw into a session fires it after the story is on the canvas, from the
+  modeler feature, so the story feature fires nothing.
 - `shared/infrastructure/completingEvents.ts` installs on each event bus,
   in the first module of every editor session, before the core and every
   extension module. It overrides `createEvent` and `fire` on that bus
@@ -1346,6 +1377,13 @@ because a value can stop the generic end event.
   `error` listener and its copy of a label.
 - **Rejecting or throwing on a stop:** the core could not finish what the
   stop skipped, and a host's module would fail inside diagram-js's call.
+- **`EditorEventMap` in the shared catalogue:** it would move the payloads
+  of the modeler feature into the shared kernel without a decision of
+  [ARC-1](#arc-1). The assertion that its keys complete holds it to the
+  catalogue from where it is.
+- **Typing only the editor events:** the names diagram-js fires, the
+  command hooks and the arrays a listener takes would stay unchecked
+  strings.
 
 **Consequences.**
 
@@ -1362,7 +1400,14 @@ unwrap, that)`. An update of diagram-js that changes this fails
 - Rule X is syntactic: a bus held under another name than `eventBus`
   slips past, and so does a hook other than `canExecute` that a
   `RuleProvider` subclass registers, as [ARC-2](#arc-2) accepts for its
-  other scans. A rule provider registers through `addRule` alone.
+  other scans. A rule provider registers through `addRule` alone. Rule AB
+  is syntactic in the same way, for a bus or a diagram under another name.
+- The names are checked, the payloads of listeners are not: a listener
+  still states what it expects of its event, as with diagram-js's own
+  `on<T>`. Only the editor events carry a checked payload.
+- A hook of `QuietCommandInterceptor` names its command without the
+  `commandStack.` prefix, so its names are not typed; the hook decides
+  whether its event completes, and every hook but `canExecute` does.
 - A host's listener can no longer stop an event the core relies on: the
   stop is ignored and reported, so the host learns of the broken module and
   the core, diagram-js and every other module keep their state. On any

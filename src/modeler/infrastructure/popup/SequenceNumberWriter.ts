@@ -4,6 +4,7 @@ import EventBus from "diagram-js/lib/core/EventBus";
 import { Element } from "diagram-js/lib/model/Types";
 
 import { SequenceNumberChange } from "../../../story/domain/activitySequence";
+import { fireBusEvent } from "../../../shared/infrastructure/eventBusListeners";
 
 /** What `apply` leaves on the command context for `revert`. */
 interface SequenceNumberWrite {
@@ -82,7 +83,7 @@ export class SequenceNumberWriter {
     ): void {
         new Set(elements).forEach((element) => {
             if (element !== subject) {
-                this.eventBus.fire("element.changed", { element });
+                fireBusEvent(this.eventBus, "element.changed", { element });
             }
         });
     }

@@ -1,7 +1,6 @@
 import type Canvas from "diagram-js/lib/core/Canvas";
 import type ElementFactory from "diagram-js/lib/core/ElementFactory";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
-import type EventBus from "diagram-js/lib/core/EventBus";
 import type {
     Connection,
     Label,
@@ -21,15 +20,9 @@ import type {
 
 /** Puts a prepared story document on the diagram-js canvas. */
 export class CanvasStoryDrawer implements StoryDrawingPort {
-    static $inject: string[] = [
-        "eventBus",
-        "canvas",
-        "elementRegistry",
-        "elementFactory",
-    ];
+    static $inject: string[] = ["canvas", "elementRegistry", "elementFactory"];
 
     constructor(
-        private readonly eventBus: EventBus,
         private readonly canvas: Canvas,
         private readonly elementRegistry: ElementRegistry,
         // Typed as the base diagram-js factory so story does not depend on
@@ -42,12 +35,8 @@ export class CanvasStoryDrawer implements StoryDrawingPort {
         >,
     ) {}
 
-    draw({ iconSet, elements, connections }: StoryDrawing): void {
+    draw({ elements, connections }: StoryDrawing): void {
         const drawn = new Map<string, ShapeLike>();
-
-        // Untyped: rule F keeps the typed helper in modeler infrastructure out
-        // of this feature, so keep the payload in step with EditorEventMap.
-        this.eventBus.fire("dst.config.changed", { iconSet });
 
         // The draw order puts every group before what lies in it, so the
         // group a member names is always on the canvas already.

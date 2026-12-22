@@ -1,6 +1,8 @@
 import CommandInterceptor from "diagram-js/lib/command/CommandInterceptor";
 import type EventBus from "diagram-js/lib/core/EventBus";
 
+import type { BusEventName } from "./busEvents";
+
 /**
  * The one module through which egon-core listens on a diagram-js event bus
  * (ADR ARC-10). diagram-js reads anything a listener returns other than
@@ -35,7 +37,7 @@ export type Unsubscribe = () => void;
  */
 export function listen<E>(
     eventBus: EventBus,
-    names: string | readonly string[],
+    names: BusEventName | readonly BusEventName[],
     listener: BusListener<E>,
     priority?: number,
 ): Unsubscribe {
@@ -52,7 +54,7 @@ export function listen<E>(
 /** Like {@link listen}, for the first of the events only. */
 export function listenOnce<E>(
     eventBus: EventBus,
-    names: string | readonly string[],
+    names: BusEventName | readonly BusEventName[],
     listener: BusListener<E>,
     priority?: number,
 ): Unsubscribe {
@@ -66,7 +68,9 @@ export function listenOnce<E>(
     return () => eventBus.off(events, quiet);
 }
 
-function eventNames(names: string | readonly string[]): string | string[] {
+function eventNames(
+    names: BusEventName | readonly BusEventName[],
+): string | string[] {
     return typeof names === "string" ? names : [...names];
 }
 
@@ -96,5 +100,23 @@ export class QuietCommandInterceptor extends CommandInterceptor {
             };
         }
         (super.on as (...onArgs: unknown[]) => void).apply(this, args);
+    }
+}
+
+/**
+ * Fires an event the catalogue classifies (ADR ARC-10). The editor events
+ * go through `fireEditorEvent`, which also checks their payload.
+ */
+export function fireBusEvent(
+    eventBus: EventBus,
+    name: BusEventName,
+    payload?: object,
+): void {
+    // diagram-js hands every argument after the name on to each listener,
+    // so an event without a payload is fired with the name alone.
+    if (payload === undefined) {
+        eventBus.fire(name);
+    } else {
+        eventBus.fire(name, payload);
     }
 }

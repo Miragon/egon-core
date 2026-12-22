@@ -739,18 +739,20 @@ function canvasHeldWrites(source: string): string[] {
 const EVENT_BUS_LISTENERS = "src/shared/infrastructure/eventBusListeners.ts";
 const COMMAND_INTERCEPTOR = "diagram-js/lib/command/CommandInterceptor";
 /**
- * `eventBus`, `this.eventBus`, `session.eventBus`, and the bus fetched from
- * an injector, `get("eventBus")` or `get<EventBus>("eventBus")`.
+ * `eventBus`, `this.eventBus`, `session.eventBus`, the bus an accessor
+ * returns, `this.eventBus(diagram)`, and the bus fetched from an injector,
+ * `get("eventBus")` or `get<EventBus>("eventBus")`.
  */
 function isEventBusReceiver(receiver: ts.Expression): boolean {
     if (ts.isCallExpression(receiver)) {
         const [first] = receiver.arguments;
         return (
-            ts.isPropertyAccessExpression(receiver.expression) &&
-            receiver.expression.name.text === "get" &&
-            first !== undefined &&
-            ts.isStringLiteralLike(first) &&
-            first.text === "eventBus"
+            /eventBus$/i.test(receiver.expression.getText()) ||
+            (ts.isPropertyAccessExpression(receiver.expression) &&
+                receiver.expression.name.text === "get" &&
+                first !== undefined &&
+                ts.isStringLiteralLike(first) &&
+                first.text === "eventBus")
         );
     }
     return /eventBus$/i.test(receiver.getText());
@@ -1198,6 +1200,102 @@ const RECURSION_RATCHET: FrozenSites = {
     "src/story/domain/storyDocumentMerge.ts": 1,
     "src/modeler/infrastructure/copy-paste/CutKeepingGroupMembers.ts": 1,
 };
+
+/** Rule AB. The modules that fire on the event bus without the type check. */
+const RAW_BUS_FIRE_MODULES: readonly string[] = [
+    EVENT_BUS_LISTENERS,
+    "src/shared/infrastructure/completingEvents.ts",
+];
+
+/** Rule AB. The one module that owns a diagram's lifecycle (ADR ARC-6). */
+const DIAGRAM_LIFECYCLE_OWNER =
+    "src/modeler/infrastructure/EditorSessionOwner.ts";
+
+/** Rule AB. Every call site in the source that `found` names. */
+function callSites(
+    source: string,
+    found: (node: ts.Node) => string | undefined,
+): string[] {
+    const sourceFile = ts.createSourceFile(
+        "scanned.ts",
+        source,
+        ts.ScriptTarget.Latest,
+        true,
+    );
+    const sites: string[] = [];
+    const visit = (node: ts.Node): void => {
+        const what = found(node);
+        if (what !== undefined) {
+            const { line } = sourceFile.getLineAndCharacterOfPosition(
+                node.getStart(),
+            );
+            sites.push(`${line + 1} → ${what}`);
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+    return sites;
+}
+
+/** Rule AB. The method a call names on its receiver, `a?.b()` included. */
+function calledMethod(
+    node: ts.Node,
+): { receiver: ts.Expression; method: string } | undefined {
+    if (
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression)
+    ) {
+        return {
+            receiver: node.expression.expression,
+            method: node.expression.name.text,
+        };
+    }
+    return undefined;
+}
+
+/**
+ * Rule AB. Parsed, as rule X is, with its receivers: a bus held under
+ * another name slips past, as ADR ARC-2 accepts for its scans.
+ */
+function rawBusFires(source: string): string[] {
+    return callSites(source, (node) => {
+        const call = calledMethod(node);
+        return call !== undefined &&
+            ["fire", "createEvent"].includes(call.method) &&
+            isEventBusReceiver(call.receiver)
+            ? `eventBus.${call.method}`
+            : undefined;
+    });
+}
+
+/**
+ * Rule AB. `diagram`, `session.diagram`, and the diagram an accessor
+ * returns, `this.diagram()` or `this.getDiagram()`.
+ */
+function isDiagramReceiver(receiver: ts.Expression): boolean {
+    const named = ts.isCallExpression(receiver)
+        ? receiver.expression
+        : receiver;
+    return /diagram$/i.test(named.getText());
+}
+
+/** Rule AB. `new Diagram(`, and `clear()` or `destroy()` on a diagram. */
+function diagramLifecycleCalls(source: string): string[] {
+    return callSites(source, (node) => {
+        if (
+            ts.isNewExpression(node) &&
+            node.expression.getText() === "Diagram"
+        ) {
+            return "new Diagram";
+        }
+        const call = calledMethod(node);
+        return call !== undefined &&
+            ["clear", "destroy"].includes(call.method) &&
+            isDiagramReceiver(call.receiver)
+            ? `diagram.${call.method}`
+            : undefined;
+    });
+}
 
 describe("architecture", () => {
     let edges: Edge[] = [];
@@ -2414,6 +2512,7 @@ describe("architecture", () => {
             ['eventBus.on<Payload>("a", 500, listener);', "eventBus.on"],
             ['session.eventBus.on("diagram.destroy", destroy);', "eventBus.on"],
             ['injector.get("eventBus").on("error", handle);', "eventBus.on"],
+            ['this.eventBus(diagram).on("error", handle);', "eventBus.on"],
             [
                 'diagram.get<EventBus>("eventBus").once("diagram.clear", reset);',
                 "eventBus.once",
@@ -2477,6 +2576,126 @@ describe("architecture", () => {
         it("still finds the listener module's own registrations", () => {
             expect(
                 directBusRegistrations(readSource(EVENT_BUS_LISTENERS)),
+            ).not.toEqual([]);
+        });
+    });
+
+    // ─── AB. Raw fires and a diagram's lifecycle stay with their owners ─────
+    // (ADR ARC-10, ADR ARC-6). `fireBusEvent` and `fireEditorEvent` take only
+    // a name the catalogue classifies, and the editor events only with their
+    // payload; a raw `fire` or `createEvent` would pass any string. Creating,
+    // clearing and destroying a diagram belongs to the owner of the editor
+    // sessions: it installs the completing events before any module
+    // registers, and reports a stop during a teardown through the
+    // teardown's own reporter.
+    describe("raw fires and a diagram's lifecycle stay with their owners", () => {
+        it.each([
+            [
+                "this.eventBus.fire('element.changed', { element });",
+                "eventBus.fire",
+            ],
+            ["eventBus.createEvent({});", "eventBus.createEvent"],
+            ['creationEventBus?.fire("diagram.destroy");', "eventBus.fire"],
+            [
+                'session.eventBus\n    .fire("dst.config.changed", {});',
+                "eventBus.fire",
+            ],
+            [
+                'diagram.get<EventBus>("eventBus").fire("diagram.clear");',
+                "eventBus.fire",
+            ],
+            [
+                'this.eventBus(diagram).fire("dst.config.changed", {});',
+                "eventBus.fire",
+            ],
+        ])("rejects the raw fire %j", (code, what) => {
+            expect(rawBusFires(code)).toEqual([`1 → ${what}`]);
+        });
+
+        it.each([
+            ["new Diagram({", "new Diagram"],
+            ["session.diagram.clear();", "diagram.clear"],
+            ["diagram?.destroy();", "diagram.destroy"],
+            ["() => session.diagram.destroy(),", "diagram.destroy"],
+            ["this.getDiagram().destroy();", "diagram.destroy"],
+            ["this.diagram().clear();", "diagram.clear"],
+        ])("rejects the lifecycle call %j", (code, what) => {
+            expect(diagramLifecycleCalls(code)).toEqual([`1 → ${what}`]);
+        });
+
+        it.each([
+            "this.listeners.clear();",
+            "registry.clear();",
+            "this.controller.destroy();",
+            "this.hostEvents.destroy();",
+            "this.previewState.clear();",
+            "this.replay(diagram).destroy();",
+            "this.popupMenu(diagram).fire('x');",
+            "fireBusEvent(eventBus, 'element.changed', { element });",
+            "fireEditorEvent(eventBus, 'dst.import.committed', {});",
+            "popupMenu.fire('x');",
+            "const fire = eventBus.fire.bind(eventBus);",
+            "// eventBus.fire('element.changed');",
+            'const name = "session.diagram.clear()";',
+        ])("allows %j", (code) => {
+            expect(rawBusFires(code)).toEqual([]);
+            expect(diagramLifecycleCalls(code)).toEqual([]);
+        });
+
+        it("names the line of each site", () => {
+            expect(
+                rawBusFires(
+                    'const a = 1;\neventBus.fire("diagram.clear");\neventBus.createEvent({});',
+                ),
+            ).toEqual(["2 → eventBus.fire", "3 → eventBus.createEvent"]);
+            expect(
+                diagramLifecycleCalls(
+                    "const a = 1;\nnew Diagram({});\ndiagram.clear();",
+                ),
+            ).toEqual(["2 → new Diagram", "3 → diagram.clear"]);
+        });
+
+        // Parses every source file, so it gets the timeout of rule K's scan.
+        it("no file but the listener module and the installer fires raw on the event bus", () => {
+            const offenders = listSourceFiles()
+                .filter((file) => !RAW_BUS_FIRE_MODULES.includes(file))
+                .flatMap((file) =>
+                    rawBusFires(readSource(file)).map(
+                        (site) => `${file}:${site}`,
+                    ),
+                );
+            expect(
+                offenders,
+                `fire through fireBusEvent() from ` +
+                    `shared/infrastructure/eventBusListeners or through ` +
+                    `fireEditorEvent(); a new event name goes into ` +
+                    `shared/infrastructure/busEvents.ts by its criterion ` +
+                    `(ADR ARC-10)`,
+            ).toEqual([]);
+        }, 60_000);
+
+        it("no file but the session owner creates, clears or destroys a diagram", () => {
+            const offenders = listSourceFiles()
+                .filter((file) => file !== DIAGRAM_LIFECYCLE_OWNER)
+                .flatMap((file) =>
+                    diagramLifecycleCalls(readSource(file)).map(
+                        (site) => `${file}:${site}`,
+                    ),
+                );
+            expect(
+                offenders,
+                `create, clear and destroy a diagram through ` +
+                    `EditorSessionOwner, which owns the editor sessions ` +
+                    `(ADR ARC-6, ADR ARC-10)`,
+            ).toEqual([]);
+        }, 60_000);
+
+        it("still finds the owners' own sites", () => {
+            expect(rawBusFires(readSource(EVENT_BUS_LISTENERS))).not.toEqual(
+                [],
+            );
+            expect(
+                diagramLifecycleCalls(readSource(DIAGRAM_LIFECYCLE_OWNER)),
             ).not.toEqual([]);
         });
     });

@@ -3,6 +3,7 @@ import CommandHandler from "diagram-js/lib/command/CommandHandler";
 import { CommandContext } from "diagram-js/lib/command/CommandStack";
 import { Connection, Element, ElementLike } from "diagram-js/lib/model/Types";
 import { colorIncludesIncomingConnection } from "../../../../story/domain/color";
+import { fireBusEvent } from "../../../../shared/infrastructure/eventBusListeners";
 
 /** A connection the recolor reaches, with the color to bring back on undo. */
 interface RecoloredConnection {
@@ -39,12 +40,14 @@ export class ElementColorChangeHandler implements CommandHandler {
             connection,
         } of context.recoloredConnections as RecoloredConnection[]) {
             connection.businessObject.pickedColor = context.newColor;
-            this.eventBus.fire("element.changed", { element: connection });
+            fireBusEvent(this.eventBus, "element.changed", {
+                element: connection,
+            });
         }
 
         semantic.pickedColor = context.newColor;
 
-        this.eventBus.fire("element.changed", { element });
+        fireBusEvent(this.eventBus, "element.changed", { element });
 
         return [
             {
@@ -63,12 +66,14 @@ export class ElementColorChangeHandler implements CommandHandler {
             oldColor,
         } of context.recoloredConnections as RecoloredConnection[]) {
             connection.businessObject.pickedColor = oldColor;
-            this.eventBus.fire("element.changed", { element: connection });
+            fireBusEvent(this.eventBus, "element.changed", {
+                element: connection,
+            });
         }
 
         semantic.pickedColor = context.oldColor;
 
-        this.eventBus.fire("element.changed", { element });
+        fireBusEvent(this.eventBus, "element.changed", { element });
 
         return [
             {

@@ -272,6 +272,25 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
         expect(closed).toHaveLength(1);
     });
 
+    it("dst.config.changed fires once per draw, after the elements are on the canvas", () => {
+        const { port, live } = begin({ showStory: false });
+        const registry = live.diagram.get<ElementRegistry>("elementRegistry");
+        const drawnWhenFired: string[][] = [];
+        live.eventBus.on("dst.config.changed", () => {
+            drawnWhenFired.push(
+                ["actor_alice", "work_invoice", "activity_writes"].filter(
+                    (id) => registry.get(id) !== undefined,
+                ),
+            );
+        });
+
+        drawInPlace(port, live, STORY);
+
+        expect(drawnWhenFired).toEqual([
+            ["actor_alice", "work_invoice", "activity_writes"],
+        ]);
+    });
+
     it("keeps the canvas element, its container and the injector of the session it draws into in place", () => {
         const { port, live } = begin();
         const svg = container!.querySelector("svg");

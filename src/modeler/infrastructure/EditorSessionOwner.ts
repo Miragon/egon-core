@@ -10,6 +10,7 @@ import { FALLBACK_CANVAS_SIZE } from "../domain/model/ViewportKeeper";
 import { installCompletingEvents } from "../../shared/infrastructure/completingEvents";
 import { reportPostCommitError } from "../../shared/infrastructure/reportError";
 import {
+    fireBusEvent,
     listen,
     type CancelableEvent,
 } from "../../shared/infrastructure/eventBusListeners";
@@ -40,7 +41,7 @@ type SessionChangeListener = (change: SessionChange) => void;
  */
 function destroyEventBus(
     eventBus: EventBus,
-    destroy: () => void = () => eventBus.fire("diagram.destroy"),
+    destroy: () => void = () => fireBusEvent(eventBus, "diagram.destroy"),
     reportCleanupError: (error: unknown) => void = reportPostCommitError,
 ): void {
     const cleanupErrors: unknown[] = [];
@@ -407,10 +408,11 @@ export class EditorSessionOwner {
             };
         } catch (error) {
             try {
-                if (creationEventBus) {
+                const failedEventBus = creationEventBus;
+                if (failedEventBus) {
                     this.tearDown(
-                        creationEventBus,
-                        () => creationEventBus?.fire("diagram.destroy"),
+                        failedEventBus,
+                        () => fireBusEvent(failedEventBus, "diagram.destroy"),
                         ignoreCleanupError,
                     );
                 } else {

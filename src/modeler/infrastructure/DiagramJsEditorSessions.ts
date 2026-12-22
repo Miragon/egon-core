@@ -243,7 +243,8 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
      * Draws into a session that shows nothing: the host's registrations
      * first (ADR ICO-7), then a copy of the story, because the drawn
      * elements take their records as they are and diagram-js writes into
-     * them, then the view.
+     * them, then the view. The icon set changes with the story, so the
+     * palette draws it again once the story is on the canvas.
      */
     private draw(
         session: EditorSession,
@@ -259,6 +260,7 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
         session.diagram
             .get<DomainStoryImportService>("domainStoryImportService")
             .materialize(structuredClone(story));
+        fireEditorEvent(session.eventBus, "dst.config.changed", {});
         if (viewport) this.viewport(session).set(viewport);
     }
 }

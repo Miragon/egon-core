@@ -19,7 +19,10 @@ import {
 import { reportPostCommitError } from "../../../shared/infrastructure/reportError";
 import { ColorPickerPreviewState } from "./ColorPickerPreviewState";
 import { fireEditorEvent } from "../events/editorEvents";
-import { listen } from "../../../shared/infrastructure/eventBusListeners";
+import {
+    fireBusEvent,
+    listen,
+} from "../../../shared/infrastructure/eventBusListeners";
 
 interface ActiveColorPickerRequest {
     readonly id: string;
@@ -214,7 +217,7 @@ export class ColorPickerCoordinator {
     private repaint(elements: readonly Element[]): void {
         elements.forEach((element) => {
             try {
-                this.eventBus.fire("element.changed", { element });
+                fireBusEvent(this.eventBus, "element.changed", { element });
             } catch (error) {
                 reportPostCommitError(error);
             }
