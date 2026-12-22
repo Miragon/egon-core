@@ -131,7 +131,10 @@ Dependency rules:
   of an interaction kept a destroyed client reachable ([ARC-6](#arc-6));
   2026-12-22 rule AF keeps clocks and timeout budgets out of every spec but
   the growth harness, because budgets flaked under the mutation run and
-  passed what a growth case would have failed ([TST-6](testing.md#tst-6))
+  passed what a growth case would have failed ([TST-6](testing.md#tst-6));
+  2026-12-22 rule AG keeps diagram-js's markers to the files that mark one
+  element per user action, because the replay marked every element through
+  them and took time quadratic in the connections ([ARC-11](#arc-11))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -182,6 +185,7 @@ decision that owns it.
 | AD   | no fold of text (case, a replace by a fixed string, a split joined again) unless listed with its reason, no assertion to a `DerivedIdentifier` type outside `derivedIdentifier.ts`, the icon class prefix only in `iconCssClass.ts`            | [ARC-12](#arc-12)                                          |
 | AE   | no `addEventListener` on the document, the window, their body or root element, or an `ownerDocument` or `defaultView` without a `signal` in its options literal, and no min-dom `event.bind` or `on…` handler there                            | [ARC-6](#arc-6)                                            |
 | AF   | no spec outside `src/__tests__/growth/` reads a clock (`Date.now`, `performance.now`, `process` timers, `new Date()`) or sets a test, suite or hook timeout at or below the runner's default of 5,000 ms, literal, `const` or `vi.setConfig`   | [TST-6](testing.md#tst-6)                                  |
+| AG   | no `addMarker`, `removeMarker` or `toggleMarker` on a canvas outside the files in `ONE_ELEMENT_MARKERS`, each of which marks one element per user action                                                                                       | [ARC-11](#arc-11)                                          |
 
 **Rejected alternatives.**
 
@@ -1524,8 +1528,13 @@ unwrap, that)`. An update of diagram-js that changes this fails
   ratio between two sizes, because that ratio failed linear passes on a
   busy machine; resolving the references of a chain or a cycle of groups
   and renumbering sequence numbers that lie far apart get growth cases in
-  place of the timeout budgets their specs had
-- Enforced by: architecture rule Z ([ARC-2](#arc-2)); the growth specs
+  place of the timeout budgets their specs had; 2026-12-22 starting,
+  stepping and stopping a replay take linear time and their growth cases
+  run, because the replay writes its classes onto the elements' graphics
+  instead of through diagram-js's markers, and rule AG keeps those markers
+  to the files that mark one element per user action, because a replay of
+  8,000 sentences took 5.7 s to start
+- Enforced by: architecture rules Z and AG ([ARC-2](#arc-2)); the growth specs
   `storyPassGrowth.spec.ts` and `storyPassGrowth.browser.spec.ts`, which
   use `expectNearLinearGrowth` ([TST-6](testing.md#tst-6))
 
@@ -1551,7 +1560,8 @@ Chromium inside its nested delete.
   numbers, group tree and placed story. It also covers every
   infrastructure pass that runs once per import, draw, export or cut over
   the canvas or the icon set: the story graph, the icon stylesheet and the
-  cut.
+  cut; and every pass that presents a replay on the canvas: its start,
+  each of its steps and its stop.
 - Such a pass costs at most O(n log n) in the size of the story document,
   counted in elements, icons and JSON values.
 - Production code does not recurse. Outside the domain, a recursion is
@@ -1578,7 +1588,15 @@ Chromium inside its nested delete.
   grows as size^1, an n log n pass as about size^1.1, a quadratic pass as
   size^2. Every domain growth case runs. The browser growth spec lists a
   pass that is not near-linear yet as pending and skips it until the change
-  that fixes it; today that is starting a replay.
+  that fixes it; today none is pending.
+- A presentation over many elements, such as a replay, writes its classes
+  onto the elements' graphics and leaves a class that is already right
+  untouched. It never changes diagram-js's markers (`addMarker`,
+  `removeMarker`, `toggleMarker` on the canvas): diagram-js answers every
+  marker change on a connection by looking through the bendpoints of all
+  connections, so one marker change costs time in the connections. Rule AG
+  keeps those markers to the files listed in `ONE_ELEMENT_MARKERS`, each
+  with the one element it marks per user action.
 - Rule Z finds recursion with the TypeScript checker: an edge runs from a
   function to each function a call in it resolves to, directly or through
   that function's `call` or `apply`, and to each function or inline
@@ -1601,10 +1619,16 @@ Chromium inside its nested delete.
 
 **Consequences.**
 
-- A crafted story document can no longer make an import or a text merge
-  take quadratic time, or a pass of the core overflow the stack. Starting a
-  replay still takes time quadratic in the connections, and its pending
-  growth case names it until it is fixed.
+- A crafted story document can no longer make an import, a text merge or
+  a replay take quadratic time, or a pass of the core overflow the stack.
+  Starting a replay of 8,000 sentences takes about 0.1 s instead of 5.7 s.
+- The replay's classes are not diagram-js markers: `canvas.hasMarker` does
+  not report them, and diagram-js's overlays and bendpoints do not carry
+  them. Nothing in the core reads them there.
+- diagram-js marks a selection one element at a time through the same
+  markers, so selecting every element of a large story still takes time
+  quadratic in the connections. That code is diagram-js's own; rule AG
+  covers only the core's marker changes.
 - An iterative walk with an explicit stack is longer than the recursive one
   it replaces.
 - The growth specs cost one to two minutes per tier
