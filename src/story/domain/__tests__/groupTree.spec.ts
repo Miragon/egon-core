@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { ElementTypes } from "../elementTypes";
+import { ElementType } from "../elementTypes";
 import type { GroupBounds } from "../groupMembership";
 import { GroupTree, type PlacedElement } from "../groupTree";
 
 const BACKGROUND = "__implicitroot_1";
-const ACTOR = `${ElementTypes.ACTOR}Person`;
-const WORK_OBJECT = `${ElementTypes.WORKOBJECT}Document`;
-const GROUP: string = ElementTypes.GROUP;
+const ACTOR = `${ElementType.ACTOR}Person`;
+const WORK_OBJECT = `${ElementType.WORK_OBJECT}Document`;
+const GROUP: string = ElementType.GROUP;
 
 /** An outline by its top-left corner; actors and work objects are 75 square. */
 function at(x: number, y: number, width = 75, height = 75): GroupBounds {
@@ -40,11 +40,11 @@ function workObject(id: string, bounds: GroupBounds): PlacedElement {
 }
 
 function activity(id: string): PlacedElement {
-    return { id, type: ElementTypes.ACTIVITY, contents: [] };
+    return { id, type: ElementType.ACTIVITY, contents: [] };
 }
 
 function annotationLink(id: string): PlacedElement {
-    return { id, type: ElementTypes.CONNECTION, contents: [] };
+    return { id, type: ElementType.ANNOTATION_LINK, contents: [] };
 }
 
 function aGroup(id: string) {

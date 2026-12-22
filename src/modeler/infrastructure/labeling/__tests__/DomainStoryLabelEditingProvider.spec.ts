@@ -3,7 +3,7 @@ import { Shape } from "diagram-js/lib/model/Types";
 import { Rect } from "diagram-js/lib/util/Types";
 
 import { DomainStoryLabelEditingProvider } from "../DomainStoryLabelEditingProvider";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 
 /**
  * `update()` must hand the edited label to the model verbatim: SVG-safety is an
@@ -69,8 +69,8 @@ function makeElement(): Shape {
 /** A text annotation — the only element type `update()` re-bounds. */
 function makeAnnotation(): Shape {
     return {
-        type: ElementTypes.TEXTANNOTATION,
-        businessObject: { type: ElementTypes.TEXTANNOTATION },
+        type: ElementType.ANNOTATION,
+        businessObject: { type: ElementType.ANNOTATION },
         x: 10,
         y: 20,
         width: 50,
@@ -129,7 +129,7 @@ describe("DomainStoryLabelEditingProvider.activate", () => {
                 ...makeElement(),
                 type: "diagram:shape",
                 businessObject: {
-                    type: ElementTypes.WORKOBJECT + "Document",
+                    type: ElementType.WORK_OBJECT + "Document",
                     name: "Invoice",
                 },
             } as Shape),
@@ -144,7 +144,7 @@ describe("DomainStoryLabelEditingProvider.activate", () => {
                 ...makeElement(),
                 id: "__implicitroot_1",
                 businessObject: {
-                    type: ElementTypes.ACTOR + "Person",
+                    type: ElementType.ACTOR + "Person",
                     name: "Background actor",
                 },
             } as Shape),
@@ -158,8 +158,8 @@ describe("DomainStoryLabelEditingProvider.activate", () => {
         expect(
             provider.activate({
                 ...makeElement(),
-                type: ElementTypes.ACTIVITY,
-                businessObject: { type: ElementTypes.ACTIVITY, name: "orders" },
+                type: ElementType.ACTIVITY,
+                businessObject: { type: ElementType.ACTIVITY, name: "orders" },
             } as Shape),
         ).toBeUndefined();
         expect(canvas.getAbsoluteBBox).not.toHaveBeenCalled();
@@ -172,7 +172,7 @@ describe("DomainStoryLabelEditingProvider.activate", () => {
             provider.activate({
                 ...makeElement(),
                 businessObject: {
-                    type: ElementTypes.CONNECTION,
+                    type: ElementType.ANNOTATION_LINK,
                     name: "unsupported",
                 },
             } as Shape),

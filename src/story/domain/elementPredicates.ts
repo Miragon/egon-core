@@ -1,4 +1,4 @@
-import { elementTypeOf, ElementTypes } from "./elementTypes";
+import { elementTypeOf, ElementType } from "./elementTypes";
 
 /**
  * Element-type predicates. They match the type prefix because actor and
@@ -28,19 +28,19 @@ export function isDomainStoryElement(element: TypedElement): boolean {
 }
 
 export function isActor(element: TypedElement): boolean {
-    return elementTypeOf(element?.type) === ElementTypes.ACTOR;
+    return elementTypeOf(element?.type) === ElementType.ACTOR;
 }
 
 export function isWorkObject(element: TypedElement): boolean {
-    return elementTypeOf(element?.type) === ElementTypes.WORKOBJECT;
+    return elementTypeOf(element?.type) === ElementType.WORK_OBJECT;
 }
 
 export function isActivity(element: TypedElement): boolean {
-    return elementTypeOf(element?.type) === ElementTypes.ACTIVITY;
+    return elementTypeOf(element?.type) === ElementType.ACTIVITY;
 }
 
 export function isAnnotationLink(element: TypedElement): boolean {
-    return elementTypeOf(element?.type) === ElementTypes.CONNECTION;
+    return elementTypeOf(element?.type) === ElementType.ANNOTATION_LINK;
 }
 
 /** The glossary's connection: an activity or an annotation link. */
@@ -49,11 +49,11 @@ export function isConnectionElement(element: TypedElement): boolean {
 }
 
 export function isAnnotation(element: TypedElement): boolean {
-    return elementTypeOf(element?.type) === ElementTypes.TEXTANNOTATION;
+    return elementTypeOf(element?.type) === ElementType.ANNOTATION;
 }
 
 export function isGroup(element: TypedElement): boolean {
-    return elementTypeOf(element?.type) === ElementTypes.GROUP;
+    return elementTypeOf(element?.type) === ElementType.GROUP;
 }
 
 /**

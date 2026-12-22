@@ -25,7 +25,7 @@ import {
 import { reopenInput } from "../../modeler/domain/model/InteractionInput";
 import { Dictionary } from "../../story/domain/dictionary";
 import { compareElementIds } from "../../story/domain/elementId";
-import { ElementTypes, iconNameOf } from "../../story/domain/elementTypes";
+import { ElementType, iconNameOf } from "../../story/domain/elementTypes";
 import type {
     IconSet,
     IconSetExportConfiguration,
@@ -570,14 +570,14 @@ function reopenedOn(
 }
 
 function usedIconsOf(records: readonly StoryRecord[]): UsedIconList {
-    const iconNamesOf = (elementType: ElementTypes) =>
+    const iconNamesOf = (elementType: ElementType) =>
         records
             .map(({ type }) => String(type))
             .filter((type) => type.startsWith(elementType))
             .map(iconNameOf);
     return {
-        actors: iconNamesOf(ElementTypes.ACTOR),
-        workObjects: iconNamesOf(ElementTypes.WORKOBJECT),
+        actors: iconNamesOf(ElementType.ACTOR),
+        workObjects: iconNamesOf(ElementType.WORK_OBJECT),
     };
 }
 

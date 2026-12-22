@@ -11,7 +11,7 @@ import {
 import type { IconSetImportExportService } from "../../../iconSet/service";
 import type { DomainStoryPropertiesService } from "../../../modeler/service/DomainStoryPropertiesService";
 import type { DomainStoryDocument } from "../../domain/DomainStoryDocument";
-import { ElementTypes } from "../../domain/elementTypes";
+import { ElementType } from "../../domain/elementTypes";
 import { prepareStoryDocument } from "../../domain/storyDocumentPreparation";
 import type { DomainStoryImportService } from "../DomainStoryImportService";
 
@@ -53,7 +53,7 @@ function storyDocument(
 
 const actor = (id: string, extra: JsonRecord = {}): JsonRecord => ({
     id,
-    type: `${ElementTypes.ACTOR}Person`,
+    type: `${ElementType.ACTOR}Person`,
     name: id,
     x: 100,
     y: 100,
@@ -62,7 +62,7 @@ const actor = (id: string, extra: JsonRecord = {}): JsonRecord => ({
 
 const workObject = (id: string, extra: JsonRecord = {}): JsonRecord => ({
     id,
-    type: `${ElementTypes.WORKOBJECT}Document`,
+    type: `${ElementType.WORK_OBJECT}Document`,
     name: id,
     x: 400,
     y: 100,
@@ -71,7 +71,7 @@ const workObject = (id: string, extra: JsonRecord = {}): JsonRecord => ({
 
 const group = (id: string, extra: JsonRecord = {}): JsonRecord => ({
     id,
-    type: ElementTypes.GROUP,
+    type: ElementType.GROUP,
     name: id,
     x: 0,
     y: 0,
@@ -82,7 +82,7 @@ const group = (id: string, extra: JsonRecord = {}): JsonRecord => ({
 
 const activity = (id: string, source: string, target: string): JsonRecord => ({
     id,
-    type: ElementTypes.ACTIVITY,
+    type: ElementType.ACTIVITY,
     name: id,
     source,
     target,

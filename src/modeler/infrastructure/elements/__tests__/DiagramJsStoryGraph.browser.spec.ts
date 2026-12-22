@@ -13,7 +13,7 @@ import {
     connect,
 } from "../../../../__tests__/helpers/storyBuilder";
 import { TEST_ICON_NAMES } from "../../../../__tests__/helpers/testIconSet";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 import type { StoryGraphPort } from "../../../../story/domain/ports/StoryGraphPort";
 import type { StoryGraphElement } from "../../../../story/domain/storyGraph";
 
@@ -106,7 +106,7 @@ describe("story graph (browser)", () => {
 
         expect(elementOf(modeler, actor.id)).toEqual({
             id: actor.id,
-            type: ElementTypes.ACTOR + TEST_ICON_NAMES.person,
+            type: ElementType.ACTOR + TEST_ICON_NAMES.person,
             label: "Alice",
             containerId: modeler.root.id,
             stackIndex: 0,
@@ -159,7 +159,7 @@ describe("story graph (browser)", () => {
 
         expect(element).toEqual({
             id: activity.id,
-            type: ElementTypes.ACTIVITY,
+            type: ElementType.ACTIVITY,
             label: "fills in",
             containerId: modeler.root.id,
             stackIndex: 2,
@@ -204,11 +204,11 @@ describe("story graph (browser)", () => {
             modeler,
             annotation,
             actor,
-            ElementTypes.CONNECTION,
+            ElementType.ANNOTATION_LINK,
         ) as Connection;
 
         expect(elementOf(modeler, link.id)).toMatchObject({
-            type: ElementTypes.CONNECTION,
+            type: ElementType.ANNOTATION_LINK,
             sourceId: annotation.id,
             targetId: actor.id,
         });

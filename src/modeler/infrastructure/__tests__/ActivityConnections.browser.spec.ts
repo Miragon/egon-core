@@ -17,7 +17,7 @@ import {
     addWorkObject,
     connect,
 } from "../../../__tests__/helpers/storyBuilder";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import { isForbiddenAnnotationEdge } from "../../../story/domain/modelingRules";
 
 /**
@@ -60,12 +60,12 @@ describe("activity connections (browser)", () => {
                     target: workObject,
                 }),
             );
-            expect(verdict).toEqual({ type: ElementTypes.ACTIVITY });
+            expect(verdict).toEqual({ type: ElementType.ACTIVITY });
 
             const activity = connect(modeler, actor, workObject, verdict.type)!;
 
-            expect(activity["type"]).toBe(ElementTypes.ACTIVITY);
-            expect(activity.businessObject.type).toBe(ElementTypes.ACTIVITY);
+            expect(activity["type"]).toBe(ElementType.ACTIVITY);
+            expect(activity.businessObject.type).toBe(ElementType.ACTIVITY);
             // Ids, not element references, as a story document names them.
             expect(savedRecord(modeler, activity.id)).toMatchObject({
                 source: actor.id,
@@ -92,7 +92,7 @@ describe("activity connections (browser)", () => {
                     target: annotation,
                 }),
             );
-            expect(verdict).toEqual({ type: ElementTypes.CONNECTION });
+            expect(verdict).toEqual({ type: ElementType.ANNOTATION_LINK });
 
             const connection = connect(
                 modeler,
@@ -101,7 +101,7 @@ describe("activity connections (browser)", () => {
                 verdict.type,
             )!;
 
-            expect(connection["type"]).toBe(ElementTypes.CONNECTION);
+            expect(connection["type"]).toBe(ElementType.ANNOTATION_LINK);
             expect(savedRecord(modeler, connection.id)).toMatchObject({
                 source: workObject.id,
                 target: annotation.id,
@@ -128,7 +128,7 @@ describe("activity connections (browser)", () => {
                     .getAll()
                     .filter((element) =>
                         String(element["type"] ?? "").startsWith(
-                            ElementTypes.ACTIVITY,
+                            ElementType.ACTIVITY,
                         ),
                     ),
             ).toEqual([]);
@@ -232,14 +232,14 @@ describe("activity connections (browser)", () => {
                 modeler,
                 workObject,
                 annotation,
-                ElementTypes.CONNECTION,
+                ElementType.ANNOTATION_LINK,
             )!;
 
             dragEndpointOnto(modeler, annotationLink, "end", group);
 
             expect(annotationLink.source).toBe(workObject);
             expect(annotationLink.target).toBe(annotation);
-            expect(annotationLink["type"]).toBe(ElementTypes.CONNECTION);
+            expect(annotationLink["type"]).toBe(ElementType.ANNOTATION_LINK);
             expect(group.outgoing).toHaveLength(0);
         });
 
@@ -262,7 +262,7 @@ describe("activity connections (browser)", () => {
                 modeler,
                 workObject,
                 annotation,
-                ElementTypes.CONNECTION,
+                ElementType.ANNOTATION_LINK,
             )!;
 
             dragEndpointOnto(modeler, annotationLink, "start", group);
@@ -420,8 +420,8 @@ function dragEndpointOnto(
 }
 
 /** `Rules.allowed` is typed `boolean | null`; connection rules return a type. */
-function typedVerdict(verdict: unknown): { type: ElementTypes } {
-    return verdict as { type: ElementTypes };
+function typedVerdict(verdict: unknown): { type: ElementType } {
+    return verdict as { type: ElementType };
 }
 
 /** diagram-js' `Point` type omits the `original` anchor that docking adds. */

@@ -1,21 +1,24 @@
 /**
- * The prefix of an element's `type`. An actor's or a work object's type
- * continues with its icon name (`domainStory:actorPerson`); the import accepts
- * a suffix on the other element types as well, so a type is read by its
- * prefix. No prefix is the prefix of another, so each type names at most one.
+ * The six element types, each value the prefix of an element's `type`. An
+ * actor's or a work object's type continues with its icon name
+ * (`domainStory:actorPerson`); the import accepts a suffix on the other
+ * element types as well, so a type is read by its prefix. No prefix is the
+ * prefix of another, so each type names at most one. The members follow the
+ * glossary; the values are the file format's and never change (ADR DOC-1),
+ * which is why the annotation link is stored as `domainStory:connection`.
  */
-export enum ElementTypes {
+export enum ElementType {
     ACTIVITY = "domainStory:activity",
-    CONNECTION = "domainStory:connection",
+    ANNOTATION_LINK = "domainStory:connection",
     ACTOR = "domainStory:actor",
-    WORKOBJECT = "domainStory:workObject",
+    WORK_OBJECT = "domainStory:workObject",
     GROUP = "domainStory:group",
-    TEXTANNOTATION = "domainStory:textAnnotation",
+    ANNOTATION = "domainStory:textAnnotation",
 }
 
-export type ElementTypeWithIcon = ElementTypes.ACTOR | ElementTypes.WORKOBJECT;
+export type ElementTypeWithIcon = ElementType.ACTOR | ElementType.WORK_OBJECT;
 
-const ALL_ELEMENT_TYPES: readonly ElementTypes[] = Object.values(ElementTypes);
+const ALL_ELEMENT_TYPES: readonly ElementType[] = Object.values(ElementType);
 
 /** The type an actor or work object with this icon carries. */
 export function composeType<E extends ElementTypeWithIcon>(
@@ -28,7 +31,7 @@ export function composeType<E extends ElementTypeWithIcon>(
 /** Which of the six element types the prefix of `type` names; undefined for none. */
 export function elementTypeOf(
     type: string | undefined,
-): ElementTypes | undefined {
+): ElementType | undefined {
     return ALL_ELEMENT_TYPES.find((elementType) =>
         type?.startsWith(elementType),
     );
@@ -46,10 +49,10 @@ export function refersToIcon(type: string, iconName: string): boolean {
 }
 
 function carriesIcon(
-    elementType: ElementTypes | undefined,
+    elementType: ElementType | undefined,
 ): elementType is ElementTypeWithIcon {
     return (
-        elementType === ElementTypes.ACTOR ||
-        elementType === ElementTypes.WORKOBJECT
+        elementType === ElementType.ACTOR ||
+        elementType === ElementType.WORK_OBJECT
     );
 }

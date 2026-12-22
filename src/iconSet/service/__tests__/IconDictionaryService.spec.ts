@@ -5,7 +5,7 @@ import {
 } from "../IconDictionaryService";
 import { Dictionary } from "../../../story/domain/dictionary";
 import {
-    ElementTypes,
+    ElementType,
     type ElementTypeWithIcon,
 } from "../../../story/domain/elementTypes";
 import { IconStyleSheetPort } from "../../domain/ports/IconStyleSheetPort";
@@ -51,7 +51,7 @@ function selectedDictionary(
     service: IconDictionaryService,
     elementType: ElementTypeWithIcon,
 ): Dictionary<string> {
-    return elementType === ElementTypes.ACTOR
+    return elementType === ElementType.ACTOR
         ? service.getActorsDictionary()
         : service.getWorkObjectsDictionary();
 }
@@ -106,7 +106,7 @@ describe("IconDictionaryService CSS class generation", () => {
             );
 
             serviceA.upsertIconForType(
-                ElementTypes.WORKOBJECT,
+                ElementType.WORK_OBJECT,
                 "onlyInA",
                 "<svg/>",
             );
@@ -271,8 +271,8 @@ describe("IconDictionaryService CSS class generation", () => {
 
     describe("add-icon upsert", () => {
         it.each([
-            ["actor", ElementTypes.ACTOR],
-            ["work object", ElementTypes.WORKOBJECT],
+            ["actor", ElementType.ACTOR],
+            ["work object", ElementType.WORK_OBJECT],
         ] as const)(
             "refreshes the %s pool and selection through add, replace, remove, and re-add",
             (_category, type) => {
@@ -345,12 +345,12 @@ describe("IconDictionaryService CSS class generation", () => {
             );
 
             service.upsertIconForType(
-                ElementTypes.WORKOBJECT,
+                ElementType.WORK_OBJECT,
                 "Shared",
                 "<svg>latest</svg>",
             );
             service.upsertIconForType(
-                ElementTypes.ACTOR,
+                ElementType.ACTOR,
                 "ActorOnly",
                 "<svg>new actor</svg>",
             );
@@ -381,7 +381,7 @@ describe("IconDictionaryService CSS class generation", () => {
             );
 
             service.upsertIconForType(
-                ElementTypes.ACTOR,
+                ElementType.ACTOR,
                 "Shared",
                 "<svg>new</svg>",
             );
@@ -398,13 +398,13 @@ describe("IconDictionaryService CSS class generation", () => {
 
         it.each([
             [
-                ElementTypes.ACTIVITY,
+                ElementType.ACTIVITY,
                 "ValidName",
                 "Unsupported icon element type",
             ],
             [
-                ElementTypes.ACTOR,
-                `Invalid${ElementTypes.ACTOR}Name`,
+                ElementType.ACTOR,
+                `Invalid${ElementType.ACTOR}Name`,
                 "Name should not include type",
             ],
         ])(
@@ -451,14 +451,14 @@ describe("IconDictionaryService CSS class generation", () => {
                 sanitizer,
             );
             service.upsertIconForType(
-                ElementTypes.ACTOR,
+                ElementType.ACTOR,
                 "Existing",
                 "<svg>old</svg>",
             );
 
             expect(() =>
                 service.upsertIconForType(
-                    ElementTypes.ACTOR,
+                    ElementType.ACTOR,
                     "Existing",
                     "rejected",
                 ),
@@ -543,11 +543,11 @@ describe("IconDictionaryService CSS class generation", () => {
                 ),
             );
 
-            expect(service.iconOffers(ElementTypes.ACTOR)).toEqual([
+            expect(service.iconOffers(ElementType.ACTOR)).toEqual([
                 { iconName: "Person", type: "domainStory:actorPerson" },
                 { iconName: "System", type: "domainStory:actorSystem" },
             ]);
-            expect(service.iconOffers(ElementTypes.WORKOBJECT)).toEqual([
+            expect(service.iconOffers(ElementType.WORK_OBJECT)).toEqual([
                 {
                     iconName: "Document",
                     type: "domainStory:workObjectDocument",
@@ -558,11 +558,11 @@ describe("IconDictionaryService CSS class generation", () => {
             service.setIconOrder("actor", ["System", "Person"]);
             service.setIconOrder("workObject", ["Person", "Document"]);
 
-            expect(service.iconOffers(ElementTypes.ACTOR)).toEqual([
+            expect(service.iconOffers(ElementType.ACTOR)).toEqual([
                 { iconName: "System", type: "domainStory:actorSystem" },
                 { iconName: "Person", type: "domainStory:actorPerson" },
             ]);
-            expect(service.iconOffers(ElementTypes.WORKOBJECT)).toEqual([
+            expect(service.iconOffers(ElementType.WORK_OBJECT)).toEqual([
                 { iconName: "Person", type: "domainStory:workObjectPerson" },
                 {
                     iconName: "Document",
@@ -590,7 +590,7 @@ describe("IconDictionaryService CSS class generation", () => {
                 .toRecord();
 
             expect(() =>
-                service.unregisterIconForType(ElementTypes.ACTIVITY, "Person"),
+                service.unregisterIconForType(ElementType.ACTIVITY, "Person"),
             ).toThrow("Unsupported icon element type");
             expect(service.getActorsDictionary().toRecord()).toEqual(
                 actorsBefore,
@@ -654,7 +654,7 @@ describe("IconDictionaryService icon-content boundary", () => {
         );
 
         const safe = service.upsertIconForType(
-            ElementTypes.ACTOR,
+            ElementType.ACTOR,
             "Changing",
             unsafe,
         );
@@ -663,7 +663,7 @@ describe("IconDictionaryService icon-content boundary", () => {
         expect(service.getIconSource("Changing")).toBe(safe);
 
         const fallback = service.upsertIconForType(
-            ElementTypes.ACTOR,
+            ElementType.ACTOR,
             "Changing",
             "<svg><path></svg>",
         );
@@ -687,7 +687,7 @@ describe("IconDictionaryService host registrations and story documents (ADR ICO-
         service.updateIconRegistries(
             iconSet({ Person: "<person/>" }, { Document: "<doc/>" }, "host"),
         );
-        service.upsertIconForType(ElementTypes.ACTOR, "Added", "<added/>");
+        service.upsertIconForType(ElementType.ACTOR, "Added", "<added/>");
         service.importDocumentIconSet(
             iconSet({ Boss: "<boss/>" }, {}, "story A"),
         );

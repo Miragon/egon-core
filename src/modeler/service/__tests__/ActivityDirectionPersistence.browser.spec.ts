@@ -10,7 +10,7 @@ import {
     TEST_ICON_NAMES,
     TEST_ICON_SET,
 } from "../../../__tests__/helpers/testIconSet";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 
 type Waypoint = {
@@ -37,7 +37,7 @@ function directionStory(waypoints: Waypoint[]): DomainStoryDocument {
             businessObjects: [
                 {
                     id: "actor_direction",
-                    type: ElementTypes.ACTOR + TEST_ICON_NAMES.person,
+                    type: ElementType.ACTOR + TEST_ICON_NAMES.person,
                     name: "",
                     x: 100,
                     y: 150,
@@ -46,7 +46,7 @@ function directionStory(waypoints: Waypoint[]): DomainStoryDocument {
                 },
                 {
                     id: "work_object_direction",
-                    type: ElementTypes.WORKOBJECT + TEST_ICON_NAMES.document,
+                    type: ElementType.WORK_OBJECT + TEST_ICON_NAMES.document,
                     name: "",
                     x: 500,
                     y: 350,
@@ -55,7 +55,7 @@ function directionStory(waypoints: Waypoint[]): DomainStoryDocument {
                 },
                 {
                     id: "activity_direction",
-                    type: ElementTypes.ACTIVITY,
+                    type: ElementType.ACTIVITY,
                     name: "",
                     source: "actor_direction",
                     target: "work_object_direction",

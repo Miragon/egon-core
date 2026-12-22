@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ElementTypes } from "../elementTypes";
+import { ElementType } from "../elementTypes";
 import {
     Bounds,
     GROUP_MIN_SIZE,
@@ -18,26 +18,26 @@ import { ALLOWED, DENIED, RuleVerdict, allowedAs } from "../ruleVerdict";
  */
 
 const ELEMENTS = {
-    actor: { type: ElementTypes.ACTOR, id: "actor-1" },
-    secondActor: { type: ElementTypes.ACTOR + "Person", id: "actor-2" },
-    workObject: { type: ElementTypes.WORKOBJECT, id: "wo-1" },
+    actor: { type: ElementType.ACTOR, id: "actor-1" },
+    secondActor: { type: ElementType.ACTOR + "Person", id: "actor-2" },
+    workObject: { type: ElementType.WORK_OBJECT, id: "wo-1" },
     secondWorkObject: {
-        type: ElementTypes.WORKOBJECT + "Document",
+        type: ElementType.WORK_OBJECT + "Document",
         id: "wo-2",
     },
-    activity: { type: ElementTypes.ACTIVITY, id: "activity-1" },
-    connection: { type: ElementTypes.CONNECTION, id: "connection-1" },
-    annotation: { type: ElementTypes.TEXTANNOTATION, id: "annotation-1" },
-    secondAnnotation: { type: ElementTypes.TEXTANNOTATION, id: "annotation-2" },
-    group: { type: ElementTypes.GROUP, id: "group-1" },
-    secondGroup: { type: ElementTypes.GROUP, id: "group-2" },
+    activity: { type: ElementType.ACTIVITY, id: "activity-1" },
+    connection: { type: ElementType.ANNOTATION_LINK, id: "connection-1" },
+    annotation: { type: ElementType.ANNOTATION, id: "annotation-1" },
+    secondAnnotation: { type: ElementType.ANNOTATION, id: "annotation-2" },
+    group: { type: ElementType.GROUP, id: "group-1" },
+    secondGroup: { type: ElementType.GROUP, id: "group-2" },
     background: { id: "__implicitroot" },
 };
 
 describe("modelingRules", () => {
     describe("judgeConnection", () => {
-        const ACTIVITY = allowedAs(ElementTypes.ACTIVITY);
-        const ANNOTATION_LINK = allowedAs(ElementTypes.CONNECTION);
+        const ACTIVITY = allowedAs(ElementType.ACTIVITY);
+        const ANNOTATION_LINK = allowedAs(ElementType.ANNOTATION_LINK);
 
         // Every pair of shape element types, so a guard checked on one end only
         // (a group allowed as a source but not as a target) cannot pass.
@@ -198,8 +198,8 @@ describe("modelingRules", () => {
     });
 
     describe("judgeReconnect", () => {
-        const ACTIVITY = allowedAs(ElementTypes.ACTIVITY);
-        const ANNOTATION_LINK = allowedAs(ElementTypes.CONNECTION);
+        const ACTIVITY = allowedAs(ElementType.ACTIVITY);
+        const ANNOTATION_LINK = allowedAs(ElementType.ANNOTATION_LINK);
 
         // Must be `denied`, never `noOpinion`: a deferral reaches diagram-js as
         // allowed. A group is never the source of an activity or of an

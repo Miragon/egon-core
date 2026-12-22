@@ -27,7 +27,7 @@ import { expectUndoRedoSymmetry } from "../../../../__tests__/helpers/undoRedoSy
 import type { DomainStoryElementFactory } from "../../element-factory/DomainStoryElementFactory";
 import type { DomainStoryModeling } from "../../modeling/DomainStoryModeling";
 import type { DomainStoryDocument } from "../../../../story/domain/DomainStoryDocument";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 
 /**
  * Where a group lands, which elements it takes in and how undo and redo
@@ -192,7 +192,7 @@ describe("taking in an actor", () => {
             height: 200,
         });
 
-        expect(alice.parent?.["type"]).toBe(ElementTypes.GROUP);
+        expect(alice.parent?.["type"]).toBe(ElementType.GROUP);
         expect(writes.waypoints.map(({ x, y }) => ({ x, y }))).toEqual(before);
     });
 });
@@ -225,12 +225,12 @@ describe("a pasted group with members", () => {
 
         const pasted = resting.parent as Shape;
         expect(pasted).not.toBe(billing);
-        expect(pasted["type"]).toBe(ElementTypes.GROUP);
+        expect(pasted["type"]).toBe(ElementType.GROUP);
         expect(pasted.parent).toBe(backgroundOf(modeler));
         expect(pasted.children.map((member) => member["type"])).toEqual([
-            `${ElementTypes.ACTOR}${TEST_ICON_NAMES.person}`,
-            `${ElementTypes.ACTOR}${TEST_ICON_NAMES.person}`,
-            `${ElementTypes.WORKOBJECT}${TEST_ICON_NAMES.document}`,
+            `${ElementType.ACTOR}${TEST_ICON_NAMES.person}`,
+            `${ElementType.ACTOR}${TEST_ICON_NAMES.person}`,
+            `${ElementType.WORK_OBJECT}${TEST_ICON_NAMES.document}`,
         ]);
         expect(pasted.children[1]).toBe(resting);
         expect(pasted.children[2]).not.toBe(loose);
@@ -335,7 +335,7 @@ describe("a group created over a group and an element that group covers", () => 
 });
 
 describe("undo and redo replay group membership on the exported story", () => {
-    const GROUP_TYPE: string = ElementTypes.GROUP;
+    const GROUP_TYPE: string = ElementType.GROUP;
 
     /** alice and the invoice rest left of the empty group archive, carol right of it. */
     function restingStory() {

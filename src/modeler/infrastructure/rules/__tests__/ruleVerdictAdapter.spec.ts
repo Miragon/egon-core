@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 import {
     ALLOWED,
     DENIED,
@@ -20,11 +20,11 @@ describe("toRuleResult", () => {
     });
 
     it("maps a typed allowance to diagram-js connection attributes", () => {
-        expect(toRuleResult(allowedAs(ElementTypes.ACTIVITY))).toEqual({
-            type: ElementTypes.ACTIVITY,
+        expect(toRuleResult(allowedAs(ElementType.ACTIVITY))).toEqual({
+            type: ElementType.ACTIVITY,
         });
-        expect(toRuleResult(allowedAs(ElementTypes.CONNECTION))).toEqual({
-            type: ElementTypes.CONNECTION,
+        expect(toRuleResult(allowedAs(ElementType.ANNOTATION_LINK))).toEqual({
+            type: ElementType.ANNOTATION_LINK,
         });
     });
 

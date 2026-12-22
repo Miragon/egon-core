@@ -30,7 +30,7 @@ import {
 } from "../../../../__tests__/helpers/testIconSet";
 import { aStory } from "../../../../__tests__/builders/aStory";
 import { ELEMENT_ID_RANDOM_INDEX } from "../DomainStoryIdFactory";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 import type { DomainStoryDocument } from "../../../../story/domain/DomainStoryDocument";
 import type ElementFactory from "diagram-js/lib/core/ElementFactory";
 import type Modeling from "diagram-js/lib/features/modeling/Modeling";
@@ -119,7 +119,7 @@ describe("new element ids (browser)", () => {
 
         const [created] = elementsOfType(
             modeler,
-            `${ElementTypes.ACTOR}${TEST_ICON_NAMES.person}`,
+            `${ElementType.ACTOR}${TEST_ICON_NAMES.person}`,
         );
         expect(created.id).toMatch(NEW_SHAPE_ID);
         expect(created.businessObject.id).toBe(created.id);
@@ -143,9 +143,9 @@ describe("new element ids (browser)", () => {
 
         const [appended] = elementsOfType(
             modeler,
-            `${ElementTypes.WORKOBJECT}${TEST_ICON_NAMES.folder}`,
+            `${ElementType.WORK_OBJECT}${TEST_ICON_NAMES.folder}`,
         );
-        const [activity] = elementsOfType(modeler, ElementTypes.ACTIVITY);
+        const [activity] = elementsOfType(modeler, ElementType.ACTIVITY);
         expect(appended.id).toMatch(NEW_SHAPE_ID);
         expect(activity.id).toMatch(NEW_CONNECTION_ID);
     });
@@ -165,7 +165,7 @@ describe("new element ids (browser)", () => {
             modeler,
             annotation,
             workObject,
-            ElementTypes.CONNECTION,
+            ElementType.ANNOTATION_LINK,
         )!;
 
         for (const shape of [actor, workObject, annotation, group]) {
@@ -209,7 +209,7 @@ describe("new element ids (browser)", () => {
         expect(pasted).toHaveLength(3);
         for (const element of pasted) {
             expect(element.id).toMatch(
-                element["type"] === ElementTypes.ACTIVITY
+                element["type"] === ElementType.ACTIVITY
                     ? NEW_CONNECTION_ID
                     : NEW_SHAPE_ID,
             );
@@ -231,7 +231,7 @@ describe("new element ids (browser)", () => {
 
         const [replaced] = elementsOfType(
             modeler,
-            `${ElementTypes.ACTOR}${TEST_ICON_NAMES.group}`,
+            `${ElementType.ACTOR}${TEST_ICON_NAMES.group}`,
         );
         expect(replaced.id).toMatch(NEW_SHAPE_ID);
         expect(replaced.id).not.toBe(actor.id);
@@ -262,7 +262,7 @@ describe("new element ids (browser)", () => {
         );
         const actor = modeling.createShape(
             elementFactory.createShape({
-                type: `${ElementTypes.ACTOR}${TEST_ICON_NAMES.person}`,
+                type: `${ElementType.ACTOR}${TEST_ICON_NAMES.person}`,
             } as Partial<Shape>),
             { x: 900, y: 900 },
             canvas.getRootElement(),
@@ -307,7 +307,7 @@ describe("new element ids (browser)", () => {
         );
         const actor = modeling.createShape(
             elementFactory.createShape({
-                type: `${ElementTypes.ACTOR}${TEST_ICON_NAMES.person}`,
+                type: `${ElementType.ACTOR}${TEST_ICON_NAMES.person}`,
             } as Partial<Shape>),
             { x: 400, y: 400 },
             canvas.getRootElement(),

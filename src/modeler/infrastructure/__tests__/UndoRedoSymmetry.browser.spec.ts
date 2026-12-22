@@ -22,7 +22,7 @@ import {
 } from "../../../__tests__/helpers/testIconSet";
 import { expectUndoRedoSymmetry } from "../../../__tests__/helpers/undoRedoSymmetry";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import type { ColorPickerProvider } from "../../service/ColorPickerProvider";
 import type { DomainStoryModeling } from "../modeling/DomainStoryModeling";
 
@@ -47,7 +47,7 @@ import type { DomainStoryModeling } from "../modeling/DomainStoryModeling";
  */
 
 const PICKED = "#8844cc";
-const ACTIVITY: string = ElementTypes.ACTIVITY;
+const ACTIVITY: string = ElementType.ACTIVITY;
 
 function records(
     document: DomainStoryDocument,
@@ -266,7 +266,7 @@ describe("undo and redo replay a user action on the exported story", () => {
             {
                 what: "a work object with an incoming and an outgoing activity",
                 id: "invoice",
-                entryId: "replace-with-workobject-folder",
+                entryId: "replace-with-workObject-folder",
             },
         ])("of $what", async ({ id, entryId }) => {
             await showBillingStory();
@@ -326,7 +326,7 @@ describe("undo and redo replay a user action on the exported story", () => {
             {
                 what: "a change of type of the work object it starts at",
                 userAction: () =>
-                    changeType("invoice", "replace-with-workobject-folder"),
+                    changeType("invoice", "replace-with-workObject-folder"),
             },
             {
                 what: "a change of its direction, which numbers it",

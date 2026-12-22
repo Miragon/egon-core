@@ -110,7 +110,9 @@ Dependency rules:
   2026-12-21 rule Y keeps the resolving of an element record's references
   in `story/domain/elementReferences.ts`, because the import and the text
   merge had each restated its rules and disagreed
-  ([DOC-2](documents.md#doc-2), [DOC-7](documents.md#doc-7))
+  ([DOC-2](documents.md#doc-2), [DOC-7](documents.md#doc-7)); 2026-12-21
+  rule AA keeps every spelling a rename retired out of the code and the
+  host documentation ([FND-4](foundations.md#fnd-4))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -154,6 +156,7 @@ decision that owns it.
 | W    | no file outside the domain writes position, size, group, ends or waypoints into the live element record                                                                                                                                        | [ARC-4](#arc-4)                                            |
 | X    | no `eventBus.on` or `eventBus.once`, and no `CommandInterceptor` import or subclass, outside `shared/infrastructure/eventBusListeners.ts`                                                                                                      | [ARC-10](#arc-10)                                          |
 | Y    | in `story/domain`, only `elementReferences.ts` decides whether an element record's `parent` resolves; four allowlisted files name it without deciding, and the import's nesting and prune and the text merge import it                         | [DOC-2](documents.md#doc-2), [DOC-7](documents.md#doc-7)   |
+| AA   | retired names stay retired: no spelling that a rename retired in `src`, `demo`, `scripts`, `README.md` or `docs/Client.md`, a list that only grows                                                                                             | [FND-4](foundations.md#fnd-4)                              |
 
 **Rejected alternatives.**
 
@@ -716,7 +719,11 @@ change the public surface.
   group; architecture rule V keeps the fields of diagram-js's element graph
   out of domain types; 2026-12-12 `LiveElementRecord`, the type of the
   record a canvas element holds, leaves out the fields the canvas holds,
-  because no command writes them there any more ([ARC-4](#arc-4))
+  because no command writes them there any more ([ARC-4](#arc-4));
+  2026-12-21 `ElementType` exists: the element type enum is renamed after
+  it, its members name the annotation link, the work object and the
+  annotation in the glossary's terms, and the element record types take
+  their prefixes from it ([FND-4](foundations.md#fnd-4))
 - Enforced by: architecture rule M (the rule that an activity is numbered
   when it starts at an actor is written once); architecture rule U (only
   `DomainStoryUpdater` calls `moveShape`, `moveConnection` or
@@ -800,7 +807,12 @@ functions to objects that protect an invariant.
   each question and applies the answers through `modeling.moveShape` and
   `modeling.moveConnection`, inside the user action's command, so undo
   reverts them with it ([EDT-5](editor-features.md#edt-5)).
-- **Planned objects:** `ElementType` and the icon set inside `IconCatalog`.
+- **Element types.** `ElementType` in `story/domain/elementTypes.ts` names
+  the six element types in the project's terms, and the functions beside it
+  compose and take apart an element's `type`. Each element record type
+  takes its prefix from it, so the two cannot drift apart. Its values are
+  the file format's and never change ([DOC-1](documents.md#doc-1)).
+- **Planned objects:** the icon set inside `IconCatalog`.
 - **Classes only for invariants.** Pure functions that own no invariant stay
   functions.
 - **Names follow the domain language.** A domain object, and the logic that
@@ -1141,7 +1153,9 @@ listener with the elements it started on.
 - History: 2026-12-11 decided, with five ratchets: no `any` in domain code,
   no element type composed or parsed by hand outside `story/domain`, no
   lookup on the global document, no package import in a service layer, and
-  no growth of a file over 450 lines
+  no growth of a file over 450 lines; 2026-12-21 rule O reads the name of
+  the element type enum from the file that declares it, because the
+  renamed enum would otherwise have silently disarmed its patterns
 - Enforced by: architecture rules N–R in `src/architecture.spec.ts`
   ([ARC-2](#arc-2)); rule M is the first lock of a rule that is written once
   ([ARC-7](#arc-7))

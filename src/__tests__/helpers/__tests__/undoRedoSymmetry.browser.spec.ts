@@ -7,7 +7,7 @@ import type { Element, Shape } from "diagram-js/lib/model/Types";
 
 import type { DomainStoryModeling } from "../../../modeler/infrastructure/modeling/DomainStoryModeling";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import { aStory } from "../../builders/aStory";
 import { createTestDiagram, type TestDiagram } from "../createTestDiagram";
 import { TEST_ICON_NAMES, TEST_ICON_SET } from "../testIconSet";
@@ -56,7 +56,7 @@ describe("expectUndoRedoSymmetry", () => {
             .get<ElementFactory>("elementFactory")
             .create("shape", {
                 id: "bob",
-                type: `${ElementTypes.ACTOR}${TEST_ICON_NAMES.person}`,
+                type: `${ElementType.ACTOR}${TEST_ICON_NAMES.person}`,
             } as never);
         shape.businessObject.name = "Bob";
         const canvas = current.services.get<Canvas>("canvas");

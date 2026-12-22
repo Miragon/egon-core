@@ -9,7 +9,7 @@ import { TEST_ICON_SET } from "../../../__tests__/helpers/testIconSet";
 import { HOST_EVENT_DEBOUNCE_CONFIG } from "../../../shared/infrastructure/debounce";
 import { EgonClient } from "../../service/EgonClient";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 
 /**
  * The window both adapters debounce host callbacks by is an internal didi
@@ -33,7 +33,7 @@ function storyAwayFromOrigin(): DomainStoryDocument {
             businessObjects: [
                 {
                     id: "group_far",
-                    type: ElementTypes.GROUP,
+                    type: ElementType.GROUP,
                     name: "far",
                     x: -400,
                     y: -300,

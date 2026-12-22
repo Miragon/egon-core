@@ -15,7 +15,7 @@ import {
     type TestDiagram,
 } from "../../../../__tests__/helpers/createTestDiagram";
 import { aStory } from "../../../../__tests__/builders/aStory";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 import type { DomainStoryModeling } from "../DomainStoryModeling";
 
 /**
@@ -42,7 +42,7 @@ describe("clearing an annotation's text", () => {
             current.services.get<ElementFactory>("elementFactory");
         const canvas = current.services.get<Canvas>("canvas");
         const shape = elementFactory.create("shape", {
-            type: ElementTypes.TEXTANNOTATION,
+            type: ElementType.ANNOTATION,
         } as never);
         shape.businessObject.text = text;
         return modeling(current).createShape(
@@ -100,7 +100,7 @@ describe("clearing an annotation's text", () => {
         return current.services
             .get<ElementRegistry>("elementRegistry")
             .filter(
-                (element) => element["type"] === ElementTypes.TEXTANNOTATION,
+                (element) => element["type"] === ElementType.ANNOTATION,
             ) as Shape[];
     }
 

@@ -8,7 +8,7 @@ import {
     type TestDiagram,
 } from "../../../__tests__/helpers/createTestDiagram";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 
 function artwork(marker: string): string {
     return (
@@ -164,7 +164,7 @@ describe("icon references resolve from registered icons and the document only (A
             used.client.import(structuredClone(spacedReference));
 
             expect(elementType(used.client.export(), "actor_boss")).toBe(
-                `${ElementTypes.ACTOR}Big Boss`,
+                `${ElementType.ACTOR}Big Boss`,
             );
             expect(used.client.export()).toEqual(fresh.client.export());
         });

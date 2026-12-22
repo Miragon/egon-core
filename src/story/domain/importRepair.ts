@@ -5,7 +5,7 @@ import {
     type ConnectionRecord,
     type ElementRecord,
 } from "./elementRecord";
-import { composeType, ElementTypes, iconNameOf } from "./elementTypes";
+import { composeType, ElementType, iconNameOf } from "./elementTypes";
 import { isActivity, isActor, isAnnotation } from "./elementPredicates";
 import { resolveElementReferences } from "./elementReferences";
 import { ActivitySequence, type SequencedActivity } from "./activitySequence";
@@ -75,12 +75,12 @@ export function renameLegacyWorkObjectTypes(
     elements: ElementRecord[],
 ): ElementRecord[] {
     for (const element of elements) {
-        if (element.type === ElementTypes.WORKOBJECT) {
-            element.type = composeType(ElementTypes.WORKOBJECT, "Document");
+        if (element.type === ElementType.WORK_OBJECT) {
+            element.type = composeType(ElementType.WORK_OBJECT, "Document");
         } else if (
-            element.type === composeType(ElementTypes.WORKOBJECT, "Bubble")
+            element.type === composeType(ElementType.WORK_OBJECT, "Bubble")
         ) {
-            element.type = composeType(ElementTypes.WORKOBJECT, "Conversation");
+            element.type = composeType(ElementType.WORK_OBJECT, "Conversation");
         }
     }
     return elements;
@@ -108,8 +108,8 @@ export function normalizeIconNameWhitespace(
             // Only an actor or a work object gets here: any other type has the
             // icon name "", which the hyphenation leaves as it is.
             const typePrefix = isActor(element)
-                ? ElementTypes.ACTOR
-                : ElementTypes.WORKOBJECT;
+                ? ElementType.ACTOR
+                : ElementType.WORK_OBJECT;
             element.type = composeType(typePrefix, legacyName);
         }
     }

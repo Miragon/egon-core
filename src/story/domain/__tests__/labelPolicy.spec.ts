@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ElementTypes } from "../elementTypes";
+import { ElementType } from "../elementTypes";
 import {
     canAutocompleteLabel,
     labelSizesElement,
@@ -9,24 +9,24 @@ import {
 
 describe("semanticLabelField", () => {
     it.each([
-        ElementTypes.ACTOR,
-        ElementTypes.ACTOR + "Person",
-        ElementTypes.WORKOBJECT,
-        ElementTypes.WORKOBJECT + "Document",
-        ElementTypes.ACTIVITY,
-        ElementTypes.GROUP,
+        ElementType.ACTOR,
+        ElementType.ACTOR + "Person",
+        ElementType.WORK_OBJECT,
+        ElementType.WORK_OBJECT + "Document",
+        ElementType.ACTIVITY,
+        ElementType.GROUP,
     ])("uses name for %s", (type) => {
         expect(semanticLabelField({ type })).toBe("name");
     });
 
     it("uses text for annotations", () => {
-        expect(semanticLabelField({ type: ElementTypes.TEXTANNOTATION })).toBe(
+        expect(semanticLabelField({ type: ElementType.ANNOTATION })).toBe(
             "text",
         );
     });
 
     it.each([
-        ElementTypes.CONNECTION,
+        ElementType.ANNOTATION_LINK,
         "domainStory:unsupported",
         "bpmn:task",
         undefined,
@@ -43,17 +43,17 @@ describe("canAutocompleteLabel", () => {
     it("accepts work-object types, including icon suffixes", () => {
         expect(
             canAutocompleteLabel({
-                type: ElementTypes.WORKOBJECT + "Document",
+                type: ElementType.WORK_OBJECT + "Document",
             }),
         ).toBe(true);
     });
 
     it.each([
-        ElementTypes.ACTOR + "Person",
-        ElementTypes.ACTIVITY,
-        ElementTypes.GROUP,
-        ElementTypes.TEXTANNOTATION,
-        ElementTypes.CONNECTION,
+        ElementType.ACTOR + "Person",
+        ElementType.ACTIVITY,
+        ElementType.GROUP,
+        ElementType.ANNOTATION,
+        ElementType.ANNOTATION_LINK,
         undefined,
     ])("rejects non-work-object or missing type %s", (type) => {
         expect(canAutocompleteLabel({ type })).toBe(false);

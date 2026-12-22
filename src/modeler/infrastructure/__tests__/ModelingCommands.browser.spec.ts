@@ -13,7 +13,7 @@ import {
     connect,
 } from "../../../__tests__/helpers/storyBuilder";
 import { savedRecord } from "../../../__tests__/helpers/savedRecord";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 
 /**
  * Create/move/delete/resize through a real commandStack, proving the
@@ -407,7 +407,7 @@ describe("modeling commands (browser)", () => {
             modeler = createTestModeler();
             const actor = addActor(modeler, { point: { x: 400, y: 300 } });
             const groupShape = modeler.elementFactory.create("shape", {
-                type: ElementTypes.GROUP,
+                type: ElementType.GROUP,
                 width: 300,
                 height: 250,
             });
@@ -428,7 +428,7 @@ describe("modeling commands (browser)", () => {
             expect(group.children).toContain(actor);
 
             const selfTargetedShape = modeler.elementFactory.create("shape", {
-                type: ElementTypes.GROUP,
+                type: ElementType.GROUP,
                 width: 125,
                 height: 125,
             });
@@ -448,7 +448,7 @@ describe("modeling commands (browser)", () => {
             });
             const activity = connect(modeler, actor, workObject)!;
             const groupShape = modeler.elementFactory.create("shape", {
-                type: ElementTypes.GROUP,
+                type: ElementType.GROUP,
                 width: 300,
                 height: 250,
             });
@@ -541,9 +541,9 @@ describe("modeling commands (browser)", () => {
                     .getAll()
                     .filter((element) =>
                         [
-                            ElementTypes.ACTOR,
-                            ElementTypes.WORKOBJECT,
-                            ElementTypes.ACTIVITY,
+                            ElementType.ACTOR,
+                            ElementType.WORK_OBJECT,
+                            ElementType.ACTIVITY,
                         ].some((type) => element["type"]?.startsWith(type)),
                     ),
             ).toEqual([]);

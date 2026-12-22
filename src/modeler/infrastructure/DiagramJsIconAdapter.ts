@@ -6,7 +6,7 @@ import {
     IconDictionaryService,
     IconSetImportExportService,
 } from "../../iconSet/service";
-import { ElementTypes, refersToIcon } from "../../story/domain/elementTypes";
+import { ElementType, refersToIcon } from "../../story/domain/elementTypes";
 import { Dictionary, hasRecordEntry } from "../../story/domain/dictionary";
 import { hostEventDebounceMs } from "../../shared/infrastructure/debounce";
 import type { EditorSessionOwner } from "./EditorSessionOwner";
@@ -139,7 +139,7 @@ export class DiagramJsIconAdapter implements IconPort {
         const elementType = this.toElementType(category);
         const icons = this.getIcons();
         const iconMap =
-            elementType === ElementTypes.ACTOR
+            elementType === ElementType.ACTOR
                 ? icons.actors
                 : icons.workObjects;
         return hasRecordEntry(iconMap, name);
@@ -197,9 +197,9 @@ export class DiagramJsIconAdapter implements IconPort {
      * JavaScript hosts can pass any string, and a misspelled category must
      * not fall through to work objects (ADR API-3).
      */
-    private toElementType(category: IconCategory): ElementTypes {
-        if (category === "actor") return ElementTypes.ACTOR;
-        if (category === "workObject") return ElementTypes.WORKOBJECT;
+    private toElementType(category: IconCategory): ElementType {
+        if (category === "actor") return ElementType.ACTOR;
+        if (category === "workObject") return ElementType.WORK_OBJECT;
         throw new TypeError(`Unknown icon category: ${String(category)}`);
     }
 

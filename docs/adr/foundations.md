@@ -157,20 +157,29 @@ the public API. Neither depends on matching source.
 ## <a id="fnd-4"></a>FND-4 — One glossary is the project's language; code and prose follow it
 
 - Status: accepted
-- History: 2026-12-01 decided
-- Enforced by: nothing enforces the vocabulary; review does. Rule K in
-  `src/architecture.spec.ts` scans `GLOSSARY.md` only for issue and PR
-  references ([ENG-5](engineering-practices.md#eng-5)).
+- History: 2026-12-01 decided; 2026-12-21 the element type enum is renamed
+  `ElementType`, with the members `ANNOTATION_LINK`, `WORK_OBJECT` and
+  `ANNOTATION`; rule AA locks the spellings a rename retires, because review
+  alone let renamed spellings come back through copied code
+- Enforced by: rule AA in `src/architecture.spec.ts` (retired names stay
+  retired) holds every spelling a rename retired out of `src` (specs
+  included), `demo`, `scripts`, `README.md` and `docs/Client.md`, and names
+  its replacement. It skips `docs/adr`, whose history quotes old names,
+  `CHANGELOG.md`, `GLOSSARY.md` and story document fixtures, whose type
+  strings the file format keeps ([DOC-1](documents.md#doc-1)). Any other
+  avoided word is caught in review. Rule K scans `GLOSSARY.md` only for issue
+  and PR references ([ENG-5](engineering-practices.md#eng-5)).
 
 **Context.** Before the glossary, the project had no written vocabulary. The
 code had several words for one concept and one word for several concepts.
 Found in `src` on 2026-12-01:
 
 - Work object is written at least five ways: `workObject`, `workobject`,
-  `WORKOBJECT`, "work-object" and "work object".
+  `WORKOBJECT` (the enum member, since renamed `WORK_OBJECT`), "work-object"
+  and "work object".
 - `type` holds three things: the full type string of an element, which for an
   actor or a work object ends in the icon name (`domainStory:actorPerson`);
-  the prefix of that string (`ElementTypes.ACTOR`); and, in `actorType` and
+  the prefix of that string (`ElementType.ACTOR`); and, in `actorType` and
   `workObjectType`, the icon name alone.
 - Two predicates are named `isConnection`. The one from diagram-js tests for
   waypoints, so it is true for every line. The one in
@@ -265,5 +274,7 @@ These rules govern the glossary:
 - The glossary is loaded into every agent session, so each entry costs
   context on every task ([ENG-6](engineering-practices.md#eng-6)). The scope
   rule limits that cost.
-- An avoided word in a new identifier or a new paragraph is caught in review or
-  not at all.
+- A spelling that a rename retired fails rule AA wherever it comes back. Any
+  other avoided word in a new identifier or a new paragraph is caught in
+  review or not at all. Rule AA's list only grows, and only by spellings a
+  rename has already removed, so it never stands in for the rename itself.

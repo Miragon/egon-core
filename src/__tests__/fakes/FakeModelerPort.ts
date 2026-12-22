@@ -15,7 +15,7 @@ import type {
     ModelerPort,
 } from "../../modeler/domain/ports/ModelerPort";
 import type { DomainStoryDocument } from "../../story/domain/DomainStoryDocument";
-import { ElementTypes } from "../../story/domain/elementTypes";
+import { ElementType } from "../../story/domain/elementTypes";
 import type {
     StoryGraph,
     StoryGraphElement,
@@ -91,8 +91,8 @@ function emptyStory(): DomainStoryDocument {
 
 function isConnection(record: MutableRecord): boolean {
     return (
-        record.type === ElementTypes.ACTIVITY ||
-        record.type === ElementTypes.CONNECTION
+        record.type === ElementType.ACTIVITY ||
+        record.type === ElementType.ANNOTATION_LINK
     );
 }
 
@@ -283,9 +283,9 @@ export class FakeModelerPort implements ModelerPort {
         const renamed: string[] = [];
         for (const record of this.records()) {
             const category =
-                record.type === ElementTypes.ACTIVITY
+                record.type === ElementType.ACTIVITY
                     ? "activity"
-                    : record.type.startsWith(ElementTypes.WORKOBJECT)
+                    : record.type.startsWith(ElementType.WORK_OBJECT)
                       ? "workObject"
                       : undefined;
             const change = changes.find(
@@ -527,10 +527,10 @@ export class FakeModelerPort implements ModelerPort {
                 .map((name): LabelEntry => ({ name, originalName: name }));
         return {
             activities: distinct(
-                (record) => record.type === ElementTypes.ACTIVITY,
+                (record) => record.type === ElementType.ACTIVITY,
             ),
             workObjects: distinct((record) =>
-                record.type.startsWith(ElementTypes.WORKOBJECT),
+                record.type.startsWith(ElementType.WORK_OBJECT),
             ),
         };
     }

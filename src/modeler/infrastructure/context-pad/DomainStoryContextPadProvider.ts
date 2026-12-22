@@ -21,7 +21,7 @@ import { DomainStoryModeling } from "../modeling/DomainStoryModeling";
 import { DomainStoryReplaceMenuProvider } from "../replace/DomainStoryReplaceMenuProvider";
 import { IconDictionaryService } from "../../../iconSet/service";
 import {
-    ElementTypes,
+    ElementType,
     type ElementTypeWithIcon,
 } from "../../../story/domain/elementTypes";
 import {
@@ -151,7 +151,7 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
             this.addDelete(entries, [element]);
             this.addColorChange(entries);
             entries.set(...this.addConnectWithActivity());
-            entries.set(...this.addTextAnnotation());
+            entries.set(...this.addAnnotation());
             entries = new Map([...entries, ...this.addActors()]);
             entries = new Map([...entries, ...this.addWorkObjects()]);
             entries.set(...this.addChangeIconMenu());
@@ -159,7 +159,7 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
             this.addDelete(entries, [element]);
             this.addColorChange(entries);
             entries.set(...this.addConnectWithActivity());
-            entries.set(...this.addTextAnnotation());
+            entries.set(...this.addAnnotation());
             entries = new Map([...entries, ...this.addWorkObjects()]);
             entries.set(...this.addChangeIconMenu());
         } else if (isGroup(element)) {
@@ -169,7 +169,7 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
                 "deleteGroup",
                 "Remove Group without Child-Elements",
             );
-            entries.set(...this.addTextAnnotation());
+            entries.set(...this.addAnnotation());
             this.addColorChange(entries);
         } else if (isActivity(element)) {
             this.addDelete(entries, [element]);
@@ -311,13 +311,13 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
         });
     }
 
-    private addTextAnnotation(): [string, ContextPadEntry<any>] {
+    private addAnnotation(): [string, ContextPadEntry<any>] {
         return [
             "append.text-annotation",
             this.appendAction(
-                ElementTypes.TEXTANNOTATION,
+                ElementType.ANNOTATION,
                 "bpmn-icon-text-annotation",
-                "textannotation",
+                "annotation",
                 "connect",
             ),
         ];
@@ -340,14 +340,14 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
 
     private addWorkObjects(): Map<string, ContextPadEntry> {
         return this.appendOffers(
-            ElementTypes.WORKOBJECT,
+            ElementType.WORK_OBJECT,
             "append.workObject",
             "workObjects",
         );
     }
 
     private addActors(): Map<string, ContextPadEntry> {
-        return this.appendOffers(ElementTypes.ACTOR, "append.actor", "actors");
+        return this.appendOffers(ElementType.ACTOR, "append.actor", "actors");
     }
 
     private appendOffers(

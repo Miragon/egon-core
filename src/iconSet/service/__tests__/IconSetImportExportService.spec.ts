@@ -6,7 +6,7 @@ import {
 } from "../IconSetImportExportService";
 import { IconStyleSheetPort } from "../../domain/ports/IconStyleSheetPort";
 import { passThroughIconSanitizer } from "../../../__tests__/helpers/passThroughIconSanitizer";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import { Dictionary } from "../../../story/domain/dictionary";
 import type { UsedIconList } from "../../../story/domain/UsedIconList";
 
@@ -206,9 +206,9 @@ describe("IconSetImportExportService story export", () => {
                 "retained-assets",
             ),
         );
-        dictionaryService.unregisterIconForType(ElementTypes.ACTOR, "Person");
+        dictionaryService.unregisterIconForType(ElementType.ACTOR, "Person");
         dictionaryService.unregisterIconForType(
-            ElementTypes.WORKOBJECT,
+            ElementType.WORK_OBJECT,
             "Document",
         );
 
@@ -414,7 +414,7 @@ describe("IconSetImportExportService icon-set edits", () => {
         expect(
             edit(() =>
                 dictionaryService.upsertIconForType(
-                    ElementTypes.ACTOR,
+                    ElementType.ACTOR,
                     "Person",
                     "<person/>",
                 ),
@@ -426,7 +426,7 @@ describe("IconSetImportExportService icon-set edits", () => {
         expect(
             edit(() =>
                 dictionaryService.upsertIconForType(
-                    ElementTypes.ACTOR,
+                    ElementType.ACTOR,
                     "Person",
                     "<new person/>",
                 ),
@@ -438,7 +438,7 @@ describe("IconSetImportExportService icon-set edits", () => {
         expect(
             edit(() =>
                 dictionaryService.upsertIconForType(
-                    ElementTypes.WORKOBJECT,
+                    ElementType.WORK_OBJECT,
                     "Ticket",
                     "<ticket/>",
                 ),
@@ -450,7 +450,7 @@ describe("IconSetImportExportService icon-set edits", () => {
         expect(
             edit(() =>
                 dictionaryService.unregisterIconForType(
-                    ElementTypes.WORKOBJECT,
+                    ElementType.WORK_OBJECT,
                     "Person",
                 ),
             ),
@@ -461,7 +461,7 @@ describe("IconSetImportExportService icon-set edits", () => {
         expect(
             edit(() =>
                 dictionaryService.unregisterIconForType(
-                    ElementTypes.ACTOR,
+                    ElementType.ACTOR,
                     "Robot",
                 ),
             ),
@@ -473,7 +473,7 @@ describe("IconSetImportExportService icon-set edits", () => {
             edit(
                 () =>
                     dictionaryService.unregisterIconForType(
-                        ElementTypes.ACTOR,
+                        ElementType.ACTOR,
                         "Robot",
                     ),
                 { actors: ["Robot"], workObjects: [] },

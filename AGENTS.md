@@ -101,6 +101,8 @@ The project's terms are defined in the root `GLOSSARY.md`.
   any other meaning and as part of another term.
 - An existing identifier that disagrees with the glossary is renamed when a
   domain-object refactor touches it, not in a sweep (ADR FND-3).
+- A rename that retires a spelling adds it to `RETIRED_NAMES` (rule AA in
+  `src/architecture.spec.ts`), which keeps it out from then on (ADR FND-4).
 - Change the glossary through the `domain-modeling` skill
   (`.agents/skills/domain-modeling/`).
 

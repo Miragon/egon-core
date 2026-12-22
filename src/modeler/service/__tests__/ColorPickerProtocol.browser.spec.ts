@@ -12,7 +12,7 @@ import {
     createTestDiagram,
     type TestDiagram,
 } from "../../../__tests__/helpers/createTestDiagram";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type {
     ColorPickerHandle,
@@ -27,7 +27,7 @@ function groupStory(title = "picker story"): DomainStoryDocument {
             businessObjects: [
                 {
                     id: "Group_same_id",
-                    type: ElementTypes.GROUP,
+                    type: ElementType.GROUP,
                     name: "Scope",
                     x: 100,
                     y: 100,

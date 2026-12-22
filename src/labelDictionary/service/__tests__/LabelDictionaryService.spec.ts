@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LabelDictionaryService } from "../LabelDictionaryService";
 import { IconDictionaryService } from "../../../iconSet/service";
 import { IconStyleSheetPort } from "../../../iconSet/domain/ports/IconStyleSheetPort";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import type { StoryGraphPort } from "../../../story/domain/ports/StoryGraphPort";
 import type {
     StoryGraph,
@@ -110,7 +110,7 @@ function makeSut(elements: readonly StoryGraphElement[]) {
     );
     const artwork = (iconName: string, source: string) =>
         iconDictionaryService.upsertIconForType(
-            ElementTypes.WORKOBJECT,
+            ElementType.WORK_OBJECT,
             iconName,
             source,
         );

@@ -7,7 +7,7 @@ import type DirectEditing from "diagram-js-direct-editing/lib/DirectEditing";
 import type Selection from "diagram-js/lib/features/selection/Selection";
 import type { Element, Shape } from "diagram-js/lib/model/Types";
 
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 import {
     createTestModeler,
     type TestModeler,
@@ -239,7 +239,7 @@ describe("Ctrl+A", () => {
             modeler,
             annotation,
             workObject,
-            ElementTypes.CONNECTION,
+            ElementType.ANNOTATION_LINK,
         )!;
 
         await press("{Control>}a{/Control}");

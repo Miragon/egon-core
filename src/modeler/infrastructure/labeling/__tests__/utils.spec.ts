@@ -8,7 +8,7 @@ import {
     getLabel,
     setLabel,
 } from "../utils";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 
 /** Unit tier: jsdom supplies the DOM these handlers manipulate; no canvas needed. */
 
@@ -89,8 +89,8 @@ function activeIndex(): number {
     );
 }
 
-const WORKOBJECT_TYPE = ElementTypes.WORKOBJECT + "Document";
-const ACTOR_TYPE = ElementTypes.ACTOR + "Person";
+const WORK_OBJECT_TYPE = ElementType.WORK_OBJECT + "Document";
+const ACTOR_TYPE = ElementType.ACTOR + "Person";
 const IMAGE_EVENT_HANDLER_LABEL =
     '<img src=x onerror="window.__egonImagePayload=1">';
 const ATTRIBUTE_BREAKOUT_LABEL =
@@ -162,7 +162,7 @@ describe("label field translation", () => {
             getLabel({
                 type: "diagram:shape",
                 businessObject: {
-                    type: ElementTypes.ACTOR + "Person",
+                    type: ElementType.ACTOR + "Person",
                     name: "Buyer",
                 },
             } as unknown as Element),
@@ -172,7 +172,7 @@ describe("label field translation", () => {
     it("falls back to the element itself as the semantic object", () => {
         expect(
             getLabel({
-                type: ElementTypes.TEXTANNOTATION,
+                type: ElementType.ANNOTATION,
                 text: "Remember this",
             } as unknown as Element),
         ).toBe("Remember this");
@@ -181,7 +181,7 @@ describe("label field translation", () => {
     it("preserves the empty-value fallback for a supported field", () => {
         expect(
             getLabel({
-                type: ElementTypes.GROUP,
+                type: ElementType.GROUP,
                 name: undefined,
             } as unknown as Element),
         ).toBe("");
@@ -190,7 +190,7 @@ describe("label field translation", () => {
     it("returns undefined for unsupported semantics", () => {
         expect(
             getLabel({
-                type: ElementTypes.CONNECTION,
+                type: ElementType.ANNOTATION_LINK,
                 name: "not a label",
             } as unknown as Element),
         ).toBeUndefined();
@@ -199,7 +199,7 @@ describe("label field translation", () => {
     it("writes the selected semantic field through a business object", () => {
         const element = {
             businessObject: {
-                type: ElementTypes.TEXTANNOTATION,
+                type: ElementType.ANNOTATION,
                 text: "old",
             },
         } as unknown as Element;
@@ -210,7 +210,7 @@ describe("label field translation", () => {
 
     it("does not write any field for unsupported semantics", () => {
         const semantic = {
-            type: ElementTypes.CONNECTION,
+            type: ElementType.ANNOTATION_LINK,
             name: "unchanged",
             text: "also unchanged",
         };
@@ -218,7 +218,7 @@ describe("label field translation", () => {
 
         expect(setLabel(element, "new")).toBe(element);
         expect(semantic).toEqual({
-            type: ElementTypes.CONNECTION,
+            type: ElementType.ANNOTATION_LINK,
             name: "unchanged",
             text: "also unchanged",
         });
@@ -246,7 +246,7 @@ describe("createAutocompleteForEdit", () => {
 
     describe("search filtering", () => {
         it("lists all names for an empty search term", () => {
-            const { editingBox, element, eventBus } = setup(WORKOBJECT_TYPE);
+            const { editingBox, element, eventBus } = setup(WORK_OBJECT_TYPE);
             createAutocompleteForEdit(
                 editingBox,
                 ["Apple", "Banana", "Cherry"],
@@ -263,7 +263,7 @@ describe("createAutocompleteForEdit", () => {
         });
 
         it("filters case-insensitively by prefix and de-duplicates", () => {
-            const { editingBox, element, eventBus } = setup(WORKOBJECT_TYPE);
+            const { editingBox, element, eventBus } = setup(WORK_OBJECT_TYPE);
             createAutocompleteForEdit(
                 editingBox,
                 ["Apple", "Apricot", "Apple", "Banana"],
@@ -288,7 +288,7 @@ describe("createAutocompleteForEdit", () => {
             ["<img", IMAGE_EVENT_HANDLER_LABEL],
             ["'><img", ATTRIBUTE_BREAKOUT_LABEL],
         ])("matches the special-character prefix %s", (prefix, label) => {
-            const { editingBox, element, eventBus } = setup(WORKOBJECT_TYPE);
+            const { editingBox, element, eventBus } = setup(WORK_OBJECT_TYPE);
             createAutocompleteForEdit(
                 editingBox,
                 SPECIAL_CHARACTER_LABELS,
@@ -304,7 +304,7 @@ describe("createAutocompleteForEdit", () => {
         });
 
         it("preserves line breaks while filtering the editor text", () => {
-            const { editingBox, element, eventBus } = setup(WORKOBJECT_TYPE);
+            const { editingBox, element, eventBus } = setup(WORK_OBJECT_TYPE);
             createAutocompleteForEdit(
                 editingBox,
                 ["first line\nsecond line", "first line only"],
@@ -320,7 +320,7 @@ describe("createAutocompleteForEdit", () => {
         });
 
         it("renders every label as text without injected elements or attributes", () => {
-            const { editingBox, element, eventBus } = setup(WORKOBJECT_TYPE);
+            const { editingBox, element, eventBus } = setup(WORK_OBJECT_TYPE);
             createAutocompleteForEdit(
                 editingBox,
                 SPECIAL_CHARACTER_LABELS,
@@ -348,7 +348,7 @@ describe("createAutocompleteForEdit", () => {
 
     describe("keyboard navigation", () => {
         it("moves and wraps the active highlight with the arrow keys", () => {
-            const { editingBox, element, eventBus } = setup(WORKOBJECT_TYPE);
+            const { editingBox, element, eventBus } = setup(WORK_OBJECT_TYPE);
             createAutocompleteForEdit(
                 editingBox,
                 ["Alpha", "Beta", "Gamma"],
@@ -381,7 +381,7 @@ describe("createAutocompleteForEdit", () => {
     describe("selection", () => {
         it("puts a focused suggestion into the editor before normal Enter completion", () => {
             const { editingBox, element, eventBus, fire } =
-                setup(WORKOBJECT_TYPE);
+                setup(WORK_OBJECT_TYPE);
             const committedValues: string[] = [];
 
             // DirectEditing's bubbling keydown handler registers first, as in production.
@@ -412,7 +412,7 @@ describe("createAutocompleteForEdit", () => {
 
         it("inserts a linebreak on Shift+Enter instead of selecting", () => {
             const { editingBox, element, eventBus, fire } =
-                setup(WORKOBJECT_TYPE);
+                setup(WORK_OBJECT_TYPE);
             createAutocompleteForEdit(
                 editingBox,
                 ["Apple", "Banana"],
@@ -431,7 +431,7 @@ describe("createAutocompleteForEdit", () => {
 
         it("selects nothing on Enter without a focused suggestion", () => {
             const { editingBox, element, eventBus, fire } =
-                setup(WORKOBJECT_TYPE);
+                setup(WORK_OBJECT_TYPE);
             createAutocompleteForEdit(
                 editingBox,
                 ["Apple", "Banana"],
@@ -447,7 +447,7 @@ describe("createAutocompleteForEdit", () => {
         });
 
         it("activates and refocuses the box when a suggestion is clicked", () => {
-            const { editingBox, element, eventBus } = setup(WORKOBJECT_TYPE);
+            const { editingBox, element, eventBus } = setup(WORK_OBJECT_TYPE);
             const focusSpy = vi.spyOn(editingBox, "focus");
             createAutocompleteForEdit(
                 editingBox,
@@ -469,7 +469,7 @@ describe("createAutocompleteForEdit", () => {
             "places the original label into the editor verbatim: %s",
             (label) => {
                 const { editingBox, element, eventBus } =
-                    setup(WORKOBJECT_TYPE);
+                    setup(WORK_OBJECT_TYPE);
                 createAutocompleteForEdit(
                     editingBox,
                     [label],
@@ -488,7 +488,7 @@ describe("createAutocompleteForEdit", () => {
 
     describe("listener cleanup", () => {
         it("stops rebuilding the list after Enter-selection", () => {
-            const { editingBox, element, eventBus } = setup(WORKOBJECT_TYPE);
+            const { editingBox, element, eventBus } = setup(WORK_OBJECT_TYPE);
             createAutocompleteForEdit(
                 editingBox,
                 ["Apple", "Banana"],
@@ -508,7 +508,7 @@ describe("createAutocompleteForEdit", () => {
         });
 
         it("removes the list and its listener on an outside click", () => {
-            const { editingBox, element, eventBus } = setup(WORKOBJECT_TYPE);
+            const { editingBox, element, eventBus } = setup(WORK_OBJECT_TYPE);
             createAutocompleteForEdit(
                 editingBox,
                 ["Apple", "Banana"],
@@ -531,7 +531,7 @@ describe("createAutocompleteForEdit", () => {
         });
 
         it("keeps the list open when clicking the editing box or a suggestion", () => {
-            const { editingBox, element, eventBus } = setup(WORKOBJECT_TYPE);
+            const { editingBox, element, eventBus } = setup(WORK_OBJECT_TYPE);
             createAutocompleteForEdit(
                 editingBox,
                 ["Apple", "Banana"],
@@ -575,7 +575,7 @@ describe("createAutocompleteForEdit", () => {
         }
 
         function twoBoxesWithSuggestions() {
-            const first = setup(WORKOBJECT_TYPE);
+            const first = setup(WORK_OBJECT_TYPE);
             createAutocompleteForEdit(
                 first.editingBox,
                 ["Apple", "Apricot"],
@@ -584,7 +584,7 @@ describe("createAutocompleteForEdit", () => {
             );
             typeInto(first.editingBox, "");
 
-            const second = setup(WORKOBJECT_TYPE);
+            const second = setup(WORK_OBJECT_TYPE);
             createAutocompleteForEdit(
                 second.editingBox,
                 ["Banana", "Blueberry"],
@@ -625,7 +625,7 @@ describe("createAutocompleteForEdit", () => {
         it("does not let a previous work object's keydown handler survive into an actor session", () => {
             // One recycled box, two consecutive editing sessions.
             const editingBox = makeEditingBox();
-            const workObject = setup(WORKOBJECT_TYPE, editingBox);
+            const workObject = setup(WORK_OBJECT_TYPE, editingBox);
             createAutocompleteForEdit(
                 editingBox,
                 ["Apple", "Banana"],
@@ -650,7 +650,7 @@ describe("createAutocompleteForEdit", () => {
         });
 
         it("detaches its listeners when the editing session is cancelled", () => {
-            const { editingBox, element, eventBus } = setup(WORKOBJECT_TYPE);
+            const { editingBox, element, eventBus } = setup(WORK_OBJECT_TYPE);
             createAutocompleteForEdit(
                 editingBox,
                 ["Apple", "Banana"],

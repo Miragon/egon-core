@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { Dictionary } from "../dictionary";
-import { ElementTypes } from "../elementTypes";
+import { ElementType } from "../elementTypes";
 import { iconOffers } from "../iconOffers";
 
 function iconSet(actors: string[], workObjects: string[]) {
@@ -22,7 +22,7 @@ describe("iconOffers", () => {
         expect(
             iconOffers(
                 iconSet(["Person", "System", "Group"], ["Document"]),
-                ElementTypes.ACTOR,
+                ElementType.ACTOR,
             ),
         ).toEqual([
             { iconName: "Person", type: "domainStory:actorPerson" },
@@ -35,7 +35,7 @@ describe("iconOffers", () => {
         expect(
             iconOffers(
                 iconSet(["Person"], ["Document", "Email"]),
-                ElementTypes.WORKOBJECT,
+                ElementType.WORK_OBJECT,
             ),
         ).toEqual([
             { iconName: "Document", type: "domainStory:workObjectDocument" },
@@ -43,7 +43,7 @@ describe("iconOffers", () => {
         ]);
     });
 
-    it.each([ElementTypes.ACTOR, ElementTypes.WORKOBJECT] as const)(
+    it.each([ElementType.ACTOR, ElementType.WORK_OBJECT] as const)(
         "offers nothing for an empty category (%s)",
         (elementType) => {
             expect(iconOffers(iconSet([], []), elementType)).toEqual([]);
@@ -53,10 +53,10 @@ describe("iconOffers", () => {
     it("offers an icon in both categories once in each", () => {
         const both = iconSet(["Person"], ["Person"]);
 
-        expect(iconOffers(both, ElementTypes.ACTOR)).toEqual([
+        expect(iconOffers(both, ElementType.ACTOR)).toEqual([
             { iconName: "Person", type: "domainStory:actorPerson" },
         ]);
-        expect(iconOffers(both, ElementTypes.WORKOBJECT)).toEqual([
+        expect(iconOffers(both, ElementType.WORK_OBJECT)).toEqual([
             { iconName: "Person", type: "domainStory:workObjectPerson" },
         ]);
     });
@@ -68,7 +68,7 @@ describe("iconOffers", () => {
                     [],
                     ["my.icon.v2", "Sales Person", "domainStory:actor"],
                 ),
-                ElementTypes.WORKOBJECT,
+                ElementType.WORK_OBJECT,
             ),
         ).toEqual([
             {

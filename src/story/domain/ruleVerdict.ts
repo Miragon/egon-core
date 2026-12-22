@@ -1,4 +1,4 @@
-import { ElementTypes } from "./elementTypes";
+import { ElementType } from "./elementTypes";
 
 /**
  * The grammar's answer to a modeling action. diagram-js has four rule answers,
@@ -18,7 +18,7 @@ export type NoOpinionReason = "noHoverTarget" | "noShapesSelected";
 export type IgnoredReason = "missingElement" | "labelOwnedByAnotherElement";
 
 export type RuleVerdict =
-    | { readonly kind: "allowed"; readonly connectionType?: ElementTypes }
+    | { readonly kind: "allowed"; readonly connectionType?: ElementType }
     | { readonly kind: "denied" }
     | { readonly kind: "noOpinion"; readonly reason: NoOpinionReason }
     | { readonly kind: "ignored"; readonly reason: IgnoredReason };
@@ -31,7 +31,7 @@ export const DENIED: RuleVerdict = { kind: "denied" };
  * diagram-js carries the attributes straight into the created connection, so
  * the type travels with the verdict.
  */
-export function allowedAs(connectionType: ElementTypes): RuleVerdict {
+export function allowedAs(connectionType: ElementType): RuleVerdict {
     return { kind: "allowed", connectionType };
 }
 

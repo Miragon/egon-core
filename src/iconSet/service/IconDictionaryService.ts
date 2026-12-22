@@ -1,7 +1,7 @@
 import { Dictionary } from "../../story/domain/dictionary";
 import { IconSet } from "../../story/domain/iconSet";
 import {
-    ElementTypes,
+    ElementType,
     type ElementTypeWithIcon,
 } from "../../story/domain/elementTypes";
 import { iconOffers, type IconOffer } from "../../story/domain/iconOffers";
@@ -46,14 +46,14 @@ export class IconDictionaryService {
      * refreshed too, but never added. Sanitizing finishes before the first
      * mutation, so a rejected update changes nothing.
      */
-    upsertIconForType(type: ElementTypes, name: string, src: string): string {
+    upsertIconForType(type: ElementType, name: string, src: string): string {
         const selected = this.getSelectedDictionary(type);
         if (name.includes(type)) {
             throw new Error("Name should not include type!");
         }
         const sanitized = this.iconSanitizer.sanitize(src);
         const otherSelected =
-            type === ElementTypes.ACTOR
+            type === ElementType.ACTOR
                 ? this.selectedWorkObjectsDictionary
                 : this.selectedActorsDictionary;
 
@@ -67,7 +67,7 @@ export class IconDictionaryService {
         return sanitized;
     }
 
-    unregisterIconForType(type: ElementTypes, name: string): void {
+    unregisterIconForType(type: ElementType, name: string): void {
         if (name.includes(type)) {
             throw new Error("Name should not include type!");
         }
@@ -200,9 +200,9 @@ export class IconDictionaryService {
     setIconOrder(category: IconCategory, names: readonly string[]): boolean {
         const type =
             category === "actor"
-                ? ElementTypes.ACTOR
+                ? ElementType.ACTOR
                 : category === "workObject"
-                  ? ElementTypes.WORKOBJECT
+                  ? ElementType.WORK_OBJECT
                   : undefined;
         if (!type) {
             throw new TypeError(`Unknown icon category: ${String(category)}`);
@@ -227,7 +227,7 @@ export class IconDictionaryService {
 
         const reordered = new Dictionary<string>();
         names.forEach((name) => reordered.set(name, current.get(name)));
-        if (type === ElementTypes.ACTOR) {
+        if (type === ElementType.ACTOR) {
             this.selectedActorsDictionary = reordered;
         } else {
             this.selectedWorkObjectsDictionary = reordered;
@@ -258,11 +258,11 @@ export class IconDictionaryService {
         return sanitized;
     }
 
-    private getSelectedDictionary(type: ElementTypes): Dictionary<string> {
-        if (type === ElementTypes.ACTOR) {
+    private getSelectedDictionary(type: ElementType): Dictionary<string> {
+        if (type === ElementType.ACTOR) {
             return this.selectedActorsDictionary;
         }
-        if (type === ElementTypes.WORKOBJECT) {
+        if (type === ElementType.WORK_OBJECT) {
             return this.selectedWorkObjectsDictionary;
         }
         throw new Error(`Unsupported icon element type: ${type}`);

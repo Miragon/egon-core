@@ -12,7 +12,7 @@ import {
 } from "../../../__tests__/helpers/createTestDiagram";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import { aStory } from "../../../__tests__/builders/aStory";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import type { IconDictionaryService } from "../../../iconSet/service";
 import type { IconSanitizerPort } from "../../../iconSet/domain/ports/IconSanitizerPort";
 import type { DomainStoryModeling } from "../../infrastructure/modeling/DomainStoryModeling";
@@ -219,7 +219,7 @@ describe("atomic document import", () => {
         // injected materialization failure. The caller's document and every
         // live object in the active session nevertheless remain untouched.
         expect(failing.domainStory.businessObjects[1]).toMatchObject({
-            type: `${ElementTypes.WORKOBJECT}Repairable Icon`,
+            type: `${ElementType.WORK_OBJECT}Repairable Icon`,
         });
         expect(storyChanged).toHaveBeenCalledTimes(1);
         expect(iconsChanged).not.toHaveBeenCalled();

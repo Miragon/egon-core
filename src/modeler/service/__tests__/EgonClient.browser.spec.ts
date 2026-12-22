@@ -12,7 +12,7 @@ import {
     TEST_ICON_NAMES,
     TEST_ICON_SET,
 } from "../../../__tests__/helpers/testIconSet";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import { EgonClient } from "../EgonClient";
 import type { ViewportData } from "../../domain";
@@ -58,7 +58,7 @@ function storyAt(topLeft: { x: number; y: number }): DomainStoryDocument {
             businessObjects: [
                 {
                     id: "shape_actor",
-                    type: ElementTypes.ACTOR + TEST_ICON_NAMES.person,
+                    type: ElementType.ACTOR + TEST_ICON_NAMES.person,
                     name: "Alice",
                     x: topLeft.x,
                     y: topLeft.y,
@@ -66,8 +66,8 @@ function storyAt(topLeft: { x: number; y: number }): DomainStoryDocument {
                     height: 75,
                 },
                 {
-                    id: "shape_workobject",
-                    type: ElementTypes.WORKOBJECT + TEST_ICON_NAMES.document,
+                    id: "shape_work_object",
+                    type: ElementType.WORK_OBJECT + TEST_ICON_NAMES.document,
                     name: "Report",
                     x: topLeft.x + 320,
                     y: topLeft.y + 240,
@@ -100,7 +100,7 @@ function storyWithDanglingActivity(topLeft: {
                 ...story.domainStory.businessObjects,
                 {
                     id: "connection_dangling",
-                    type: ElementTypes.ACTIVITY,
+                    type: ElementType.ACTIVITY,
                     name: "reports",
                     source: "shape_actor",
                     target: "shape_gone",
@@ -151,7 +151,7 @@ function nestedIconStory(): DomainStoryDocument {
             businessObjects: [
                 {
                     id: "group_outer",
-                    type: ElementTypes.GROUP,
+                    type: ElementType.GROUP,
                     name: "Outer",
                     x: 40,
                     y: 40,
@@ -160,7 +160,7 @@ function nestedIconStory(): DomainStoryDocument {
                 },
                 {
                     id: "group_inner",
-                    type: ElementTypes.GROUP,
+                    type: ElementType.GROUP,
                     name: "Inner",
                     x: 90,
                     y: 90,
@@ -170,7 +170,7 @@ function nestedIconStory(): DomainStoryDocument {
                 },
                 {
                     id: "nested_actor",
-                    type: ElementTypes.ACTOR + "Person",
+                    type: ElementType.ACTOR + "Person",
                     name: "Alice",
                     x: 140,
                     y: 140,
@@ -180,7 +180,7 @@ function nestedIconStory(): DomainStoryDocument {
                 },
                 {
                     id: "nested_work_object",
-                    type: ElementTypes.WORKOBJECT + "Document",
+                    type: ElementType.WORK_OBJECT + "Document",
                     name: "Report",
                     x: 280,
                     y: 140,
@@ -215,13 +215,13 @@ function sharedNestedIconStory(): DomainStoryDocument {
                     if (element["id"] === "nested_actor") {
                         return {
                             ...element,
-                            type: ElementTypes.ACTOR + "Shared",
+                            type: ElementType.ACTOR + "Shared",
                         };
                     }
                     if (element["id"] === "nested_work_object") {
                         return {
                             ...element,
-                            type: ElementTypes.WORKOBJECT + "Shared",
+                            type: ElementType.WORK_OBJECT + "Shared",
                         };
                     }
                     return element;
@@ -317,7 +317,7 @@ function iconShapeFactory(
         const modeling = diagram.services.get<DomainStoryModeling>("modeling");
         const canvas = diagram.services.get<Canvas>("canvas");
         const type =
-            category === "actor" ? ElementTypes.ACTOR : ElementTypes.WORKOBJECT;
+            category === "actor" ? ElementType.ACTOR : ElementType.WORK_OBJECT;
         const shape = elementFactory.create("shape", { type: type + icon });
         created += 1;
         return modeling.createShape(
@@ -929,7 +929,7 @@ describe("EgonClient on real adapters (browser)", () => {
                 "A",
             );
             expect(
-                renderedIconVersion(diagram.container, "shape_workobject"),
+                renderedIconVersion(diagram.container, "shape_work_object"),
             ).toBe("A");
             expect(
                 svgPublishedFor(diagram.container, TEST_ICON_NAMES.person),
@@ -944,7 +944,7 @@ describe("EgonClient on real adapters (browser)", () => {
                 "B",
             );
             expect(
-                renderedIconVersion(diagram.container, "shape_workobject"),
+                renderedIconVersion(diagram.container, "shape_work_object"),
             ).toBe("B");
             expect(
                 svgPublishedFor(diagram.container, TEST_ICON_NAMES.person),
@@ -1073,8 +1073,8 @@ describe("EgonClient on real adapters (browser)", () => {
                         imported.map((element) => [element.id, element.type]),
                     ),
                 ).toMatchObject({
-                    nested_actor: ElementTypes.ACTOR + "Person",
-                    nested_work_object: ElementTypes.WORKOBJECT + "Document",
+                    nested_actor: ElementType.ACTOR + "Person",
+                    nested_work_object: ElementType.WORK_OBJECT + "Document",
                 });
                 expect(
                     Object.fromEntries(

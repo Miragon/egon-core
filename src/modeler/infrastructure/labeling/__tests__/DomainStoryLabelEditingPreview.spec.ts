@@ -6,7 +6,7 @@ import { Shape } from "diagram-js/lib/model/Types";
 import { Rect } from "diagram-js/lib/util/Types";
 
 import { DomainStoryLabelEditingPreview } from "../DomainStoryLabelEditingPreview";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 
 // jsdom lacks SVGSVGElement.createSVGTransform, so translate() throws. It never
 // touches the path's `d`, so stubbing it keeps the test on jsdom.
@@ -51,8 +51,8 @@ function makeCanvas(defaultLayer: SVGElement, bbox: Rect): Canvas {
 /** A text-annotation shape at height 30; `is()` only reads businessObject.type. */
 function makeAnnotation(): Shape {
     return {
-        type: ElementTypes.TEXTANNOTATION,
-        businessObject: { type: ElementTypes.TEXTANNOTATION },
+        type: ElementType.ANNOTATION,
+        businessObject: { type: ElementType.ANNOTATION },
         width: 100,
         height: 30,
         x: 10,
@@ -63,8 +63,8 @@ function makeAnnotation(): Shape {
 /** A work object — an element whose label lives in its own SVG, not a bracket. */
 function makeWorkObject(): Shape {
     return {
-        type: ElementTypes.WORKOBJECT + "Document",
-        businessObject: { type: ElementTypes.WORKOBJECT + "Document" },
+        type: ElementType.WORK_OBJECT + "Document",
+        businessObject: { type: ElementType.WORK_OBJECT + "Document" },
         width: 75,
         height: 75,
         x: 10,

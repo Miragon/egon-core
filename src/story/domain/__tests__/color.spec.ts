@@ -7,7 +7,7 @@ import {
     isDefaultColor,
     isSameColor,
 } from "../color";
-import { ElementTypes } from "../elementTypes";
+import { ElementType } from "../elementTypes";
 import { toRgbaHex } from "../../../shared/domain/colorConverter";
 
 describe("DEFAULT_COLOR", () => {
@@ -107,7 +107,7 @@ describe("colorToStore", () => {
 });
 
 describe("decideRecoloring", () => {
-    const ACTOR = `${ElementTypes.ACTOR}Person`;
+    const ACTOR = `${ElementType.ACTOR}Person`;
 
     it("recolors every target whose color changes, in target order", () => {
         expect(
@@ -181,7 +181,7 @@ describe("decideRecoloring", () => {
                 [
                     {
                         id: "note",
-                        type: ElementTypes.TEXTANNOTATION,
+                        type: ElementType.ANNOTATION,
                         color: "#8844cc",
                         incomingConnections: [{ color: "#112233" }],
                     },
@@ -197,7 +197,7 @@ describe("decideRecoloring", () => {
                 [
                     {
                         id: "note",
-                        type: ElementTypes.TEXTANNOTATION,
+                        type: ElementType.ANNOTATION,
                         color: "#8844cc",
                         incomingConnections: [
                             { color: "#8844cc" },
@@ -216,7 +216,7 @@ describe("decideRecoloring", () => {
                 [
                     {
                         id: "note",
-                        type: ElementTypes.TEXTANNOTATION,
+                        type: ElementType.ANNOTATION,
                         color: "#8844cc",
                         incomingConnections: [
                             { color: "#8844cc" },
@@ -235,13 +235,13 @@ describe("decideRecoloring", () => {
                 [
                     {
                         id: "note",
-                        type: ElementTypes.TEXTANNOTATION,
+                        type: ElementType.ANNOTATION,
                         color: "#8844cc",
                         incomingConnections: [{ color: "#8844cc" }],
                     },
                     {
                         id: "loose note",
-                        type: ElementTypes.TEXTANNOTATION,
+                        type: ElementType.ANNOTATION,
                         color: "#8844cc",
                     },
                 ],
@@ -256,7 +256,7 @@ describe("decideRecoloring", () => {
                 [
                     {
                         id: "invoice",
-                        type: `${ElementTypes.WORKOBJECT}Document`,
+                        type: `${ElementType.WORK_OBJECT}Document`,
                         color: "#8844cc",
                         incomingConnections: [{ color: "#112233" }],
                     },

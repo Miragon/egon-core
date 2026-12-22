@@ -9,7 +9,7 @@ import {
 } from "../id-factory/DomainStoryIdFactory";
 import { IconDictionaryService } from "../../../iconSet/service";
 import { Dictionary } from "../../../story/domain/dictionary";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 
 /**
  * Two injectors must not share mutable state (ADR ARC-5): the id factory's ids
@@ -46,7 +46,7 @@ function mutateAll(injector: Injector): void {
         .registerId("actor_a00000000000");
     injector
         .get<IconDictionaryService>("domainStoryIconDictionaryService")
-        .upsertIconForType(ElementTypes.WORKOBJECT, "onlyInA", "<svg/>");
+        .upsertIconForType(ElementType.WORK_OBJECT, "onlyInA", "<svg/>");
 }
 
 /**

@@ -1,4 +1,4 @@
-import { composeType, ElementTypes } from "./elementTypes";
+import { composeType, ElementType } from "./elementTypes";
 import type { ElementTypeWithIcon } from "./elementTypes";
 import type { IconSet } from "./iconSet";
 
@@ -15,7 +15,7 @@ export function iconOffers(
     elementType: ElementTypeWithIcon,
 ): IconOffer[] {
     const category =
-        elementType === ElementTypes.ACTOR
+        elementType === ElementType.ACTOR
             ? iconSet.actors
             : iconSet.workObjects;
     return category.keysArray().map((iconName) => ({

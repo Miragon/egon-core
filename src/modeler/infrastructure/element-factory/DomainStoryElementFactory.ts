@@ -1,7 +1,7 @@
 import ElementFactory from "diagram-js/lib/core/ElementFactory";
 import { DomainStoryIdFactory } from "../id-factory/DomainStoryIdFactory";
 import { Connection, Label, Root, Shape } from "diagram-js/lib/model/Types";
-import { ElementTypes } from "../../../story/domain/elementTypes";
+import { ElementType } from "../../../story/domain/elementTypes";
 import { assign } from "min-dash";
 
 type ElementFactoryType = "shape" | "label" | "connection" | "root";
@@ -91,13 +91,13 @@ export class DomainStoryElementFactory extends ElementFactory<
         return super.create(type, attrs);
     }
 
-    private getShapeSize(dstElementType: string) {
+    private getShapeSize(elementType: string) {
         const shapes: { [index: string]: { width: number; height: number } } = {
             __default: { width: 75, height: 75 },
-            [ElementTypes.TEXTANNOTATION]: { width: 100, height: 30 },
-            [ElementTypes.GROUP]: { width: 300, height: 200 },
+            [ElementType.ANNOTATION]: { width: 100, height: 30 },
+            [ElementType.GROUP]: { width: 300, height: 200 },
         };
 
-        return shapes[dstElementType] || shapes["__default"];
+        return shapes[elementType] || shapes["__default"];
     }
 }

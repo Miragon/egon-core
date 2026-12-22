@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import EventBus from "diagram-js/lib/core/EventBus";
 
 import { DomainStoryCopyPaste } from "../DomainStoryCopyPaste";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 
 /**
  * A pasted element must carry its `type` before anything paints it (ADR ARC-4).
@@ -30,7 +30,7 @@ describe("DomainStoryCopyPaste", () => {
     }
 
     it("carries the copied type onto the pasted business object", () => {
-        const type = ElementTypes.ACTOR + "Person";
+        const type = ElementType.ACTOR + "Person";
 
         const descriptor = copyThenPaste({
             type,
@@ -43,11 +43,11 @@ describe("DomainStoryCopyPaste", () => {
 
     it("carries an activity's type, the case the renderer used to patch", () => {
         const descriptor = copyThenPaste({
-            type: ElementTypes.ACTIVITY,
-            businessObject: { id: "connection_1", type: ElementTypes.ACTIVITY },
+            type: ElementType.ACTIVITY,
+            businessObject: { id: "connection_1", type: ElementType.ACTIVITY },
         });
 
-        expect(descriptor.businessObject.type).toBe(ElementTypes.ACTIVITY);
+        expect(descriptor.businessObject.type).toBe(ElementType.ACTIVITY);
     });
 
     describe("the listeners after it on copyPaste.copyElement", () => {
@@ -58,7 +58,7 @@ describe("DomainStoryCopyPaste", () => {
             });
             eventBus.fire("copyPaste.copyElement", {
                 descriptor,
-                element: { type: ElementTypes.ACTOR + "Person" },
+                element: { type: ElementType.ACTOR + "Person" },
             });
             return ran;
         }
@@ -74,7 +74,7 @@ describe("DomainStoryCopyPaste", () => {
 
     it("copies type, label and color, and nothing else", () => {
         // A pasted element is new and must not inherit id, number or geometry.
-        const type = ElementTypes.ACTIVITY;
+        const type = ElementType.ACTIVITY;
 
         const descriptor = copyThenPaste({
             type,
@@ -95,7 +95,7 @@ describe("DomainStoryCopyPaste", () => {
     });
 
     it("leaves no copy bookkeeping on the descriptor the shape is made from", () => {
-        const type = ElementTypes.ACTIVITY;
+        const type = ElementType.ACTIVITY;
 
         const descriptor = copyThenPaste({
             type,

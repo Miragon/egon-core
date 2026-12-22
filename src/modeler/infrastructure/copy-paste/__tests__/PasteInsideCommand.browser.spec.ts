@@ -14,7 +14,7 @@ import {
 } from "../../../../__tests__/helpers/createTestDiagram";
 import { canvasEvent } from "../../../../__tests__/helpers/canvasEvent";
 import { TEST_ICON_NAMES } from "../../../../__tests__/helpers/testIconSet";
-import { ElementTypes } from "../../../../story/domain/elementTypes";
+import { ElementType } from "../../../../story/domain/elementTypes";
 import type { DomainStoryDocument } from "../../../../story/domain/DomainStoryDocument";
 
 /**
@@ -59,7 +59,7 @@ describe("a paste writes color and annotation text inside its command", () => {
     function addColoredActor(current: TestDiagram): Shape {
         return addShape(
             current,
-            `${ElementTypes.ACTOR}${TEST_ICON_NAMES.person}`,
+            `${ElementType.ACTOR}${TEST_ICON_NAMES.person}`,
             { x: 150, y: 150 },
             { name: "Alice", pickedColor: "#ff0000" },
         );
@@ -68,7 +68,7 @@ describe("a paste writes color and annotation text inside its command", () => {
     function addAnnotationWithText(current: TestDiagram): Shape {
         return addShape(
             current,
-            ElementTypes.TEXTANNOTATION,
+            ElementType.ANNOTATION,
             { x: 150, y: 350 },
             { text: "a note", pickedColor: "#00aa00" },
         );
@@ -131,12 +131,12 @@ describe("a paste writes color and annotation text inside its command", () => {
 
         expect(exportsInListener.length).toBeGreaterThan(0);
         const first = exportsInListener[0]!;
-        expect(pastedRecord(first, actor, ElementTypes.ACTOR)).toMatchObject({
+        expect(pastedRecord(first, actor, ElementType.ACTOR)).toMatchObject({
             name: "Alice",
             pickedColor: "#ff0000",
         });
         expect(
-            pastedRecord(first, annotation, ElementTypes.TEXTANNOTATION),
+            pastedRecord(first, annotation, ElementType.ANNOTATION),
         ).toMatchObject({ text: "a note", pickedColor: "#00aa00" });
     });
 
@@ -171,11 +171,11 @@ describe("a paste writes color and annotation text inside its command", () => {
         } as never);
 
         const exported = current.client.export();
-        expect(pastedRecord(exported, actor, ElementTypes.ACTOR)).toMatchObject(
-            { pickedColor: "#ff0000" },
-        );
+        expect(pastedRecord(exported, actor, ElementType.ACTOR)).toMatchObject({
+            pickedColor: "#ff0000",
+        });
         expect(
-            pastedRecord(exported, annotation, ElementTypes.TEXTANNOTATION),
+            pastedRecord(exported, annotation, ElementType.ANNOTATION),
         ).toMatchObject({ text: "a note", pickedColor: "#00aa00" });
     });
 
@@ -190,11 +190,11 @@ describe("a paste writes color and annotation text inside its command", () => {
         pasteByDrag(current, { x: 500, y: 300 });
 
         const exported = current.client.export();
-        expect(pastedRecord(exported, actor, ElementTypes.ACTOR)).toMatchObject(
-            { pickedColor: "#ff0000" },
-        );
+        expect(pastedRecord(exported, actor, ElementType.ACTOR)).toMatchObject({
+            pickedColor: "#ff0000",
+        });
         expect(
-            pastedRecord(exported, annotation, ElementTypes.TEXTANNOTATION),
+            pastedRecord(exported, annotation, ElementType.ANNOTATION),
         ).toMatchObject({ text: "a note" });
     });
 
@@ -209,11 +209,11 @@ describe("a paste writes color and annotation text inside its command", () => {
         pasteByDrag(current, { x: 500, y: 300 });
 
         const exported = current.client.export();
-        expect(pastedRecord(exported, actor, ElementTypes.ACTOR)).toMatchObject(
-            { pickedColor: "#ff0000" },
-        );
+        expect(pastedRecord(exported, actor, ElementType.ACTOR)).toMatchObject({
+            pickedColor: "#ff0000",
+        });
         expect(
-            pastedRecord(exported, annotation, ElementTypes.TEXTANNOTATION),
+            pastedRecord(exported, annotation, ElementType.ANNOTATION),
         ).toMatchObject({ text: "a note" });
     });
 });

@@ -1,14 +1,14 @@
 import type { Connection, Shape } from "diagram-js/lib/model/Types";
 import type { Point } from "diagram-js/lib/util/Types";
 
-import { ElementTypes } from "../../story/domain/elementTypes";
+import { ElementType } from "../../story/domain/elementTypes";
 import { TEST_ICON_NAMES } from "./testIconSet";
 import type { TestModeler } from "./createTestModeler";
 
 /**
  * Keeps two easy mistakes out of canvas specs:
  * - actor and work-object types carry the icon name as a suffix
- *   (`domainStory:actorPerson`); a bare `ElementTypes.ACTOR` resolves no icon.
+ *   (`domainStory:actorPerson`); a bare `ElementType.ACTOR` resolves no icon.
  * - `modeling.createShape` takes the centre: `x - Math.round(width / 2)`, so a
  *   75-wide shape at `x: 200` lands at 162.
  */
@@ -58,7 +58,7 @@ export function addActor(
 ): Shape {
     return createShape(
         modeler,
-        ElementTypes.ACTOR + (options.icon ?? TEST_ICON_NAMES.person),
+        ElementType.ACTOR + (options.icon ?? TEST_ICON_NAMES.person),
         options,
     );
 }
@@ -69,7 +69,7 @@ export function addWorkObject(
 ): Shape {
     return createShape(
         modeler,
-        ElementTypes.WORKOBJECT + (options.icon ?? TEST_ICON_NAMES.document),
+        ElementType.WORK_OBJECT + (options.icon ?? TEST_ICON_NAMES.document),
         options,
     );
 }
@@ -78,14 +78,14 @@ export function addAnnotation(
     modeler: TestModeler,
     options: ShapeOptions = {},
 ): Shape {
-    return createShape(modeler, ElementTypes.TEXTANNOTATION, options);
+    return createShape(modeler, ElementType.ANNOTATION, options);
 }
 
 export function addGroup(
     modeler: TestModeler,
     options: ShapeOptions = {},
 ): Shape {
-    return createShape(modeler, ElementTypes.GROUP, options);
+    return createShape(modeler, ElementType.GROUP, options);
 }
 
 /**
@@ -97,7 +97,7 @@ export function connect(
     modeler: TestModeler,
     source: Shape,
     target: Shape,
-    type: ElementTypes = ElementTypes.ACTIVITY,
+    type: ElementType = ElementType.ACTIVITY,
 ): Connection | undefined {
     return modeler.modeling.connect(source, target, {
         type,
