@@ -1156,6 +1156,7 @@ const CANARY_ROOT = "/canary/";
 function canaryProgram(
     files: Record<string, string>,
     options: ts.CompilerOptions,
+    ambient: readonly string[] = [],
 ): ts.Program {
     const compilerOptions: ts.CompilerOptions = {
         noResolve: false,
@@ -1202,7 +1203,7 @@ function canaryProgram(
             : defaultLibrary.readFile(fileName);
     host.getCurrentDirectory = () => CANARY_ROOT;
     return ts.createProgram(
-        Object.keys(files).map((file) => CANARY_ROOT + file),
+        [...ambient, ...Object.keys(files).map((file) => CANARY_ROOT + file)],
         compilerOptions,
         host,
     );
@@ -1890,9 +1891,11 @@ const PAGE_LISTENERS_MODULE = "src/shared/infrastructure/pageListeners.ts";
 /**
  * Rule AE, its type-aware half. What the page keeps alive, found by what it
  * is rather than by what it is called: a listener without a signal on a
- * document, a window, the global object, a media query list or the body or
- * root element of a document, under any name; an observer constructed
- * outside `pageListeners.ts`; and a timer that repeats until it is cleared.
+ * document, a window, the global object, a media query list, another target
+ * that lives as long as the window, or the body, head or root element of a
+ * document, under any name; on a target typed too widely to rule the page
+ * out; an observer constructed outside `pageListeners.ts`; and a timer that
+ * repeats until it is cleared or schedules itself again.
  */
 function pageLifetimeSites(
     program: ts.Program,
@@ -1900,30 +1903,36 @@ function pageLifetimeSites(
     isScanned: (repoRelativePath: string) => boolean,
 ): string[] {
     const checker = program.getTypeChecker();
-    const fromTheLibrary = (node: ts.Node): boolean => {
-        const declarations = checker.getSymbolAtLocation(node)?.declarations;
-        return (
-            declarations !== undefined &&
-            declarations.length > 0 &&
-            declarations.every((declaration) =>
+    // Not every declaration: Node's types declare the platform's timers
+    // once more.
+    const fromTheLibrary = (node: ts.Node): boolean =>
+        checker
+            .getSymbolAtLocation(node)
+            ?.declarations?.some((declaration) =>
                 program.isSourceFileDefaultLibrary(declaration.getSourceFile()),
-            )
-        );
-    };
+            ) ?? false;
+    const repoRelative = (sourceFile: ts.SourceFile): string =>
+        relative(root, sourceFile.fileName).split("\\").join("/");
+    const declaredInScanned = (declaration: ts.Declaration): boolean =>
+        isScanned(repoRelative(declaration.getSourceFile()));
     const sites: string[] = [];
     for (const sourceFile of program.getSourceFiles()) {
-        const file = relative(root, sourceFile.fileName).split("\\").join("/");
+        const file = repoRelative(sourceFile);
         if (!isScanned(file)) continue;
         const found = (node: ts.Node): string | undefined => {
             if (ts.isNewExpression(node)) {
-                const observer = observerName(checker.getTypeAtLocation(node));
+                const observer = observerName(
+                    checker,
+                    checker.getTypeAtLocation(node),
+                    declaredInScanned,
+                );
                 return observer !== undefined && file !== PAGE_LISTENERS_MODULE
                     ? `new ${observer}`
                     : undefined;
             }
             if (
                 ts.isBinaryExpression(node) &&
-                node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+                ASSIGNMENTS.has(node.operatorToken.kind)
             ) {
                 const { left } = node;
                 if (
@@ -1953,6 +1962,13 @@ function pageLifetimeSites(
             if (name.text === "setInterval" && fromTheLibrary(name)) {
                 return "setInterval";
             }
+            if (
+                ONE_SHOT_TIMERS.has(name.text) &&
+                fromTheLibrary(name) &&
+                runsItsCaller(checker, node)
+            ) {
+                return "a timer that schedules itself again";
+            }
             if (ts.isIdentifier(callee)) {
                 return callee.text === "addEventListener" &&
                     fromTheLibrary(callee) &&
@@ -1974,14 +1990,15 @@ function pageLifetimeSites(
                     : undefined;
             }
             if (name.text === "bind") {
-                const [target, type] = node.arguments;
-                return target !== undefined &&
+                const [bound, type] = node.arguments;
+                const target =
+                    bound !== undefined &&
                     type !== undefined &&
                     (ts.isStringLiteral(type) ||
-                        ts.isNoSubstitutionTemplateLiteral(type)) &&
-                    pageTarget(checker, target) === "the page"
-                    ? "event.bind on the page"
-                    : undefined;
+                        ts.isNoSubstitutionTemplateLiteral(type))
+                        ? pageTarget(checker, bound)
+                        : undefined;
+                return target && `event.bind on ${target}`;
             }
             return undefined;
         };
@@ -2006,10 +2023,46 @@ const PAGE_TYPES: Readonly<Record<string, string>> = {
     Window: "the page",
     globalThis: "the page",
     MediaQueryList: "a media query list",
+    VisualViewport: "the page",
+    FontFaceSet: "the page",
+    ScreenOrientation: "the page",
+    MediaDevices: "the page",
+    ServiceWorkerContainer: "the page",
 };
 
+/**
+ * Rule AE. Types a document or a window passes as, so a listener on a target
+ * declared as one of them may be one on the page. Only the type itself: every
+ * element is an `EventTarget` by its base types too.
+ */
+const MAYBE_PAGE_TYPES: ReadonlySet<string> = new Set(["EventTarget", "Node"]);
+
 /** Rule AE. The elements of a document that live as long as it does. */
-const PAGE_ELEMENTS: ReadonlySet<string> = new Set(["body", "documentElement"]);
+const PAGE_ELEMENTS: ReadonlySet<string> = new Set([
+    "body",
+    "head",
+    "documentElement",
+    "scrollingElement",
+]);
+
+/** Rule AE. The operators that can put a handler into an `on…` property. */
+const ASSIGNMENTS: ReadonlySet<ts.SyntaxKind> = new Set([
+    ts.SyntaxKind.EqualsToken,
+    ts.SyntaxKind.QuestionQuestionEqualsToken,
+    ts.SyntaxKind.BarBarEqualsToken,
+    ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+]);
+
+/**
+ * Rule AE. The timers that run once, and so repeat only when what they run
+ * schedules them again.
+ */
+const ONE_SHOT_TIMERS: ReadonlySet<string> = new Set([
+    "setTimeout",
+    "requestAnimationFrame",
+    "requestIdleCallback",
+    "queueMicrotask",
+]);
 
 /** Rule AE. What a type is to the page, through its unions and bases. */
 function pageTypeOf(
@@ -2018,6 +2071,10 @@ function pageTypeOf(
 ): string | undefined {
     if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) {
         return undefined;
+    }
+    if (type.flags & ts.TypeFlags.TypeParameter) {
+        const constraint = checker.getBaseConstraintOfType(type);
+        return constraint && pageTypeOf(checker, constraint);
     }
     if (type.isUnionOrIntersection()) {
         for (const part of type.types) {
@@ -2039,10 +2096,10 @@ function pageTypeOf(
 }
 
 /**
- * Rule AE. What an expression is to the page: by its type, or, for the body
- * and the root element, which are typed as any element, by where it came
- * from, also under another name. An element handed in as a parameter, or
- * kept in a field assigned later, slips past.
+ * Rule AE. What an expression is to the page: by its type, or, for the body,
+ * the head and the root element, which are typed as any element, by where it
+ * came from, also under another name. One of them handed in as a parameter,
+ * or kept in a field assigned later, slips past.
  */
 function pageTarget(
     checker: ts.TypeChecker,
@@ -2088,27 +2145,86 @@ function pageTarget(
                 (declaration.propertyName ?? declaration.name).getText(),
             )
         ) {
-            const source = declaration.parent.parent;
-            if (
-                (ts.isVariableDeclaration(source) || ts.isParameter(source)) &&
-                source.initializer !== undefined &&
-                pageTarget(checker, source.initializer, seen) === "the page"
-            ) {
-                return "the page";
-            }
+            // The pattern's type, whether it takes apart an initializer, a
+            // parameter or a property of an outer pattern.
+            const source = checker.getTypeAtLocation(declaration.parent);
+            if (pageTypeOf(checker, source) === "the page") return "the page";
+        }
+    }
+    const type = checker.getTypeAtLocation(node);
+    return (type.isUnion() ? type.types : [type]).some((part) =>
+        MAYBE_PAGE_TYPES.has(part.getSymbol()?.escapedName.toString() ?? ""),
+    )
+        ? "a target that may be the page"
+        : undefined;
+}
+
+/**
+ * Rule AE. The platform observer a type is or extends: one whose name ends in
+ * `Observer`, with a `disconnect`, declared outside the scanned source. A
+ * class of the core's own with such a name observes nothing by itself.
+ */
+function observerName(
+    checker: ts.TypeChecker,
+    type: ts.Type,
+    declaredInScanned: (declaration: ts.Declaration) => boolean,
+): string | undefined {
+    const symbol = type.getSymbol();
+    const name = symbol?.escapedName.toString();
+    if (
+        name?.endsWith("Observer") &&
+        type.getProperty("disconnect") !== undefined &&
+        !symbol?.declarations?.every(declaredInScanned)
+    ) {
+        return name;
+    }
+    if (type.isClassOrInterface()) {
+        for (const base of checker.getBaseTypes(type)) {
+            const observer = observerName(checker, base, declaredInScanned);
+            if (observer !== undefined) return observer;
         }
     }
     return undefined;
 }
 
-/** Rule AE. The name of an observer type: one that ends with `disconnect`. */
-function observerName(type: ts.Type): string | undefined {
-    const name = type.getSymbol()?.escapedName.toString();
-    return name !== undefined &&
-        name.endsWith("Observer") &&
-        type.getProperty("disconnect") !== undefined
-        ? name
-        : undefined;
+/**
+ * Rule AE. Whether what a timer runs names a function the timer is started
+ * in: `setTimeout(poll, …)` inside `poll`. A cycle through a second function
+ * slips past.
+ */
+function runsItsCaller(
+    checker: ts.TypeChecker,
+    timer: ts.CallExpression,
+): boolean {
+    const callers = new Set<ts.Node>();
+    for (let node: ts.Node = timer; !ts.isSourceFile(node);) {
+        const { parent }: { parent: ts.Node } = node;
+        if (ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) {
+            callers.add(node);
+        }
+        if (ts.isFunctionExpression(node) || ts.isArrowFunction(node)) {
+            callers.add(node);
+            if (
+                ts.isVariableDeclaration(parent) ||
+                ts.isPropertyDeclaration(parent) ||
+                ts.isPropertyAssignment(parent)
+            ) {
+                callers.add(parent);
+            }
+        }
+        node = parent;
+    }
+    const namesACaller = (node: ts.Node): boolean =>
+        (ts.isIdentifier(node) &&
+            (checker
+                .getSymbolAtLocation(node)
+                ?.declarations?.some((declaration) =>
+                    callers.has(declaration),
+                ) ??
+                false)) ||
+        (ts.forEachChild(node, namesACaller) ?? false);
+    const [callback] = timer.arguments;
+    return callback !== undefined && namesACaller(callback);
 }
 
 /**
@@ -4037,6 +4153,86 @@ describe("architecture", () => {
                     "window.setInterval(() => {}, 1000);",
                     "setInterval",
                 ],
+                "a repeating timer on the global object": [
+                    "globalThis.setInterval(() => {}, 1000);",
+                    "setInterval",
+                ],
+                "a listener on the visual viewport": [
+                    'window.visualViewport?.addEventListener("resize", () => {});',
+                    "addEventListener on the page",
+                ],
+                "a listener on the fonts of a document": [
+                    'document.fonts.addEventListener("loadingdone", () => {});',
+                    "addEventListener on the page",
+                ],
+                "a listener on the screen's orientation": [
+                    'screen.orientation.addEventListener("change", () => {});',
+                    "addEventListener on the page",
+                ],
+                "a listener on the service worker container": [
+                    'navigator.serviceWorker.addEventListener("message", () => {});',
+                    "addEventListener on the page",
+                ],
+                "a listener on the media devices": [
+                    'navigator.mediaDevices.addEventListener("devicechange", () => {});',
+                    "addEventListener on the page",
+                ],
+                "a head destructured from a document": [
+                    'const { head } = document;\nhead.addEventListener("load", () => {});',
+                    "addEventListener on the page",
+                ],
+                "the scrolling element of a document": [
+                    'document.scrollingElement?.addEventListener("scroll", () => {});',
+                    "addEventListener on the page",
+                ],
+                "a body destructured in a parameter list": [
+                    'export const attach = ({ body }: Document): void =>\n    body.addEventListener("click", () => {});',
+                    "addEventListener on the page",
+                ],
+                "a body destructured through a window": [
+                    'const {\n    document: { body },\n} = window;\nbody.addEventListener("click", () => {});',
+                    "addEventListener on the page",
+                ],
+                "a generic window": [
+                    'export const attach = <T extends Window>(view: T): void =>\n    view.addEventListener("resize", () => {});',
+                    "addEventListener on the page",
+                ],
+                "a target handed in that may be the page": [
+                    'export const attach = (target: EventTarget): void =>\n    target.addEventListener("keydown", () => {});',
+                    "addEventListener on a target that may be the page",
+                ],
+                "the root node of an element": [
+                    'declare const element: Element;\nelement.getRootNode().addEventListener("click", () => {});',
+                    "addEventListener on a target that may be the page",
+                ],
+                "event.bind on a media query list": [
+                    'declare const domEvent: {\n    bind(target: EventTarget, type: string, listener: () => void): void;\n};\ndomEvent.bind(matchMedia("print"), "change", () => {});',
+                    "event.bind on a media query list",
+                ],
+                "an on… handler set only while there is none": [
+                    "window.onresize ??= () => {};",
+                    "on… handler on the page",
+                ],
+                "a subclass of an observer": [
+                    "class Sizes extends ResizeObserver {}\nexport const sizes = new Sizes(() => {});",
+                    "new ResizeObserver",
+                ],
+                "a timeout that schedules itself again": [
+                    "const poll = (): void => {\n    setTimeout(poll, 1000); };",
+                    "a timer that schedules itself again",
+                ],
+                "a method that a timeout calls again": [
+                    "export class Poller {\n    poll(): void {\n        setTimeout(() => this.poll(), 100); } }",
+                    "a timer that schedules itself again",
+                ],
+                "an animation frame loop": [
+                    "function loop(): void {\n    window.requestAnimationFrame(loop); }",
+                    "a timer that schedules itself again",
+                ],
+                "an idle callback that asks for the next one": [
+                    "export function work(): void {\n    requestIdleCallback(() => work()); }",
+                    "a timer that schedules itself again",
+                ],
             };
             const ALLOWED: Record<string, string> = {
                 "a listener on a document under another name with a signal":
@@ -4061,6 +4257,18 @@ describe("architecture", () => {
                     'function addEventListener(type: string, listener: () => void): void {\n    void type;\n    void listener;\n}\naddEventListener("resize", () => {});',
                 "a function bound to the window":
                     "export const bound = function () {}.bind(window);",
+                "a listener on a target handed in with a signal":
+                    'export const attach = (target: EventTarget): void =>\n    target.addEventListener("keydown", () => {}, { signal: AbortSignal.abort() });',
+                "a listener on an element's parent":
+                    'declare const element: Element;\nelement.parentElement?.addEventListener("click", () => {});',
+                "a function that hands a timer another function":
+                    "function save(): void {}\nexport function saveLater(): void {\n    setTimeout(save, 0);\n}",
+                "a function that calls itself outside its timer":
+                    "export function walk(depth: number): void {\n    setTimeout(() => {}, 0);\n    if (depth > 0) walk(depth - 1);\n}",
+                "a setInterval of its own":
+                    "declare const clock: { setInterval(milliseconds: number): void };\nclock.setInterval(1000);",
+                "an observer of its own":
+                    "class StoryObserver {\n    disconnect(): void {}\n}\nexport const observer = new StoryObserver();",
                 "an observer named in a type only":
                     "export let observer: ResizeObserver | MutationObserver | undefined;",
             };
@@ -4081,10 +4289,17 @@ describe("architecture", () => {
                 for (const [name, code] of Object.entries(ALLOWED)) {
                     files[canaryFile(name)] = `${code}\nexport {};`;
                 }
+                // Node's types, which the production Program loads, declare
+                // the timers once more beside the DOM's. The canary host
+                // resolves no `types`, so they are root files here.
+                const { lib } = productionProgram().getCompilerOptions();
                 canarySites = pageLifetimeSites(
-                    canaryProgram(files, {
-                        lib: ["lib.es2022.d.ts", "lib.dom.d.ts"],
-                    }),
+                    canaryProgram(files, { lib, skipLibCheck: true }, [
+                        resolve(
+                            REPO_ROOT,
+                            "node_modules/@types/node/index.d.ts",
+                        ),
+                    ]),
                     CANARY_ROOT,
                     (file) => file.startsWith("src/"),
                 );
@@ -4130,7 +4345,7 @@ describe("architecture", () => {
                         `observeSize() or observeMutations() from ` +
                         `shared/infrastructure/pageListeners, or pass the ` +
                         `signal of an owner the session's teardown releases; ` +
-                        `a timer that repeats is a timer that runs once ` +
+                        `start no timer that repeats or schedules itself ` +
                         `again (ADR ARC-6)`,
                 ).toEqual([]);
             }, 60_000);
