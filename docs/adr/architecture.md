@@ -1576,9 +1576,9 @@ Chromium inside its nested delete.
   exponent `k` of `time ∝ size^k` over four sizes and fails above
   size^1.5, measured as [TST-6](testing.md#tst-6) decides. A linear pass
   grows as size^1, an n log n pass as about size^1.1, a quadratic pass as
-  size^2. Every domain growth case runs. The browser growth spec lists a pass that is not near-linear
-  yet as pending and skips it until the change that fixes it; today that is
-  starting a replay.
+  size^2. Every domain growth case runs. The browser growth spec lists a
+  pass that is not near-linear yet as pending and skips it until the change
+  that fixes it; today that is starting a replay.
 - Rule Z finds recursion with the TypeScript checker: an edge runs from a
   function to each function a call in it resolves to, directly or through
   that function's `call` or `apply`, and to each function or inline
