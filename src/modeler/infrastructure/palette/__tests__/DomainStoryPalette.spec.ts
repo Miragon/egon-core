@@ -20,7 +20,7 @@ function iconDictionaryService(iconsByType: {
     workObjects: string[];
 }): IconDictionaryService {
     const service = new IconDictionaryService(
-        { addIconStyle() {}, clearIconStyles() {} },
+        { addIconStyles() {}, clearIconStyles() {} },
         passThroughIconSanitizer,
     );
     service.updateIconRegistries({

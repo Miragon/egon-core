@@ -33,7 +33,6 @@ import type { ElementRecord } from "../story/domain/elementRecord";
  * change that fixes its pass removes it here.
  */
 const PENDING: readonly string[] = [
-    "restoring host registrations into the icon stylesheet",
     "the story graph of a flat canvas",
     "starting a replay",
 ];

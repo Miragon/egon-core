@@ -2,59 +2,54 @@
  * Ordered, uniquely-keyed store. The first write for a key wins: {@link set}
  * and {@link putEntry} never overwrite, so importing an icon set cannot clobber
  * an existing entry. Only {@link replace} overwrites.
+ *
+ * A Map, because it keeps insertion order and a lookup by key costs O(1), so
+ * building an icon set of n icons stays linear (ADR ARC-11).
  */
 export class Dictionary<T> {
-    private entries: Entry<T>[];
-
-    constructor() {
-        this.entries = [];
-    }
+    private readonly entries = new Map<string, Entry<T>>();
 
     get length(): number {
-        return this.entries.length;
+        return this.entries.size;
     }
 
+    /** A fresh array: a later write does not change it. */
     all(): Entry<T>[] {
-        return this.entries;
+        return Array.from(this.entries.values());
     }
 
     isEmpty(): boolean {
-        return this.entries.length <= 0;
+        return this.entries.size === 0;
     }
 
     has(key: string): boolean {
-        return this.keysArray().includes(key);
+        return this.entries.has(key);
     }
 
     set(key: string, value: T): void {
         if (!this.has(key)) {
-            this.entries.push(new Entry(value, key));
+            this.entries.set(key, new Entry(value, key));
         }
     }
 
     /**
-     * The one write that overwrites: a present key keeps its place, an absent
-     * one is appended. A new entry, because {@link appendDict} shares entries
-     * between dictionaries.
+     * The one write that overwrites: a present key keeps its place, as
+     * `Map.set` keeps it, and an absent one is appended. A new entry, because
+     * {@link appendDict} shares entries between dictionaries.
      */
     replace(key: string, value: T): void {
-        if (this.has(key)) {
-            this.entries = this.entries.map((entry) =>
-                entry.key === key ? new Entry(value, key) : entry,
-            );
-        } else {
-            this.entries.push(new Entry(value, key));
-        }
+        this.entries.set(key, new Entry(value, key));
     }
 
     putEntry(entry: Entry<T>): void {
         if (!this.has(entry.key)) {
-            this.entries.push(entry);
+            this.entries.set(entry.key, entry);
         }
     }
 
+    /** A fresh array: a later write does not change it. */
     keysArray(): string[] {
-        return this.entries.map((entry) => entry.key);
+        return Array.from(this.entries.keys());
     }
 
     appendDict(dict: Dictionary<T>): void {
@@ -62,11 +57,11 @@ export class Dictionary<T> {
     }
 
     clear(): void {
-        this.entries = [];
+        this.entries.clear();
     }
 
     delete(key: string): void {
-        this.entries = this.entries.filter((entry) => entry.key !== key);
+        this.entries.delete(key);
     }
 
     /**
@@ -82,7 +77,7 @@ export class Dictionary<T> {
     }
 
     find(key: string): T | undefined {
-        return this.entries.find((entry) => entry.key === key)?.value;
+        return this.entries.get(key)?.value;
     }
 
     toRecord(): Record<string, T> {

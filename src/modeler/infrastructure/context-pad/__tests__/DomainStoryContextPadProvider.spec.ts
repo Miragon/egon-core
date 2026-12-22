@@ -110,7 +110,7 @@ function element(id: string, type: ElementType, pickedColor?: string): any {
 
 function emptyIconService(): IconDictionaryService {
     const service = new IconDictionaryService(
-        { addIconStyle() {}, clearIconStyles() {} },
+        { addIconStyles() {}, clearIconStyles() {} },
         passThroughIconSanitizer,
     );
     service.updateIconRegistries({
