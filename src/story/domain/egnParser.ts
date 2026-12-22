@@ -3,6 +3,7 @@ import { ElementRecord } from "./elementRecord";
 import { IconSetExportConfiguration } from "./iconSet";
 import { isConnectionElement } from "./elementPredicates";
 import { elementTypeOf } from "./elementTypes";
+import { assertNestedWithinBound } from "./jsonValue";
 import {
     copyImportedElementRecord,
     copyWaypointRecord,
@@ -529,10 +530,14 @@ function asOptionalRecord(value: unknown): ImportRecord | undefined {
     return (value ?? undefined) as ImportRecord | undefined;
 }
 
+/** Older files wrote a level of the envelope, at level 2, as JSON text. */
 function parseJson(value: string, path: string): unknown {
+    let decoded: unknown;
     try {
-        return JSON.parse(value);
+        decoded = JSON.parse(value);
     } catch {
         throw new Error(`${path}: invalid JSON`);
     }
+    assertNestedWithinBound(decoded, { path, level: 2 });
+    return decoded;
 }

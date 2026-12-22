@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { aNestedValue } from "../../../__tests__/builders/largeStories";
 import {
     NO_UNKNOWN_FIELDS,
     copyImportedElementRecord,
@@ -254,6 +255,29 @@ describe("copyImportedElementRecord", () => {
         input["x-vendor"].tags.push("b");
 
         expect(copy).toEqual({ id: "shape_1", "x-vendor": { tags: ["a"] } });
+    });
+
+    // The import bounds the nesting it accepts (ADR DOC-4), but the copy
+    // itself holds any depth, so its own stack never decides.
+    it("keeps a 20,000-deep unknown field from import to export", () => {
+        const notes = aNestedValue(20_000);
+
+        const exported = exportedElementRecord(
+            copyImportedElementRecord({ id: "shape_1", notes }),
+        );
+
+        let levels = 0;
+        let shared = 0;
+        let original: Record<string, unknown> | undefined = notes;
+        let copied = exported["notes"] as Record<string, unknown> | undefined;
+        for (; copied; levels++) {
+            if (copied === original) shared++;
+            copied = copied["a"] as Record<string, unknown> | undefined;
+            original = original?.["a"] as Record<string, unknown> | undefined;
+        }
+        expect(Object.keys(exported)).toEqual(["id", "notes"]);
+        expect(levels).toBe(20_000);
+        expect(shared).toBe(0);
     });
 
     it("keeps a field named __proto__ as data, without changing the prototype", () => {

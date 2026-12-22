@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseEgn, validateRetainedGeometry } from "../egnParser";
 import { importFixture } from "../../../__tests__/helpers/importFixture";
 import { aStory } from "../../../__tests__/builders/aStory";
+import { aNestedValue } from "../../../__tests__/builders/largeStories";
 import { PointInTime } from "../scope";
 
 /**
@@ -842,6 +843,58 @@ const ICON_SET = {
  * diagram-js keeps its elements in a plain object, so an id that every
  * JavaScript object already has as a property cannot be added there.
  */
+/**
+ * The import bounds the nesting of a story document at 1,000 levels, the
+ * document itself being level 1 (ADR DOC-4). The preparation checks the
+ * document as read; a level written as JSON text is decoded here, so the
+ * parser checks what it decodes, at the level the text stands at.
+ */
+describe("values nested in a level written as JSON text", () => {
+    const legacyDocument = (envelope: Record<string, unknown>): unknown => ({
+        domain: { name: "", actors: {}, workObjects: {} },
+        dst: [],
+        ...envelope,
+    });
+    const iconSetText = (extra: unknown): string =>
+        JSON.stringify({ name: "", actors: {}, workObjects: {}, extra });
+    const storyText = (notes: unknown): string =>
+        JSON.stringify([
+            { id: "alice", type: "domainStory:actorPerson", x: 0, y: 0, notes },
+        ]);
+
+    it("reads a legacy icon set text with a value nested 1,000 levels deep", () => {
+        // The text stands at level 2 and `extra` at level 3, so 998 levels
+        // of it reach level 1,000.
+        const { unknownFields } = parseEgn(
+            legacyDocument({ domain: iconSetText(aNestedValue(998)) }),
+        );
+
+        expect(Object.keys(unknownFields.iconSet)).toEqual(["extra"]);
+    });
+
+    it("rejects a legacy icon set text with a value nested 1,001 levels deep", () => {
+        expect(() =>
+            parseEgn(
+                legacyDocument({ domain: iconSetText(aNestedValue(999)) }),
+            ),
+        ).toThrow(
+            new Error(
+                "iconSet.extra.a.a: a value nested more than 1000 levels deep",
+            ),
+        );
+    });
+
+    it("rejects a legacy story text with a value nested 1,001 levels deep", () => {
+        expect(() =>
+            parseEgn(legacyDocument({ dst: storyText(aNestedValue(998)) })),
+        ).toThrow(
+            new Error(
+                "domainStory[0].notes.a: a value nested more than 1000 levels deep",
+            ),
+        );
+    });
+});
+
 describe("element ids that name a property of every object", () => {
     it.each([
         "toString",

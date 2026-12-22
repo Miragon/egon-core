@@ -1192,11 +1192,8 @@ const BOUNDED_RECURSION: Readonly<Record<string, string>> = {
 
 /** Rule Z. The recursive components of their day, per file; only shrinks. */
 const RECURSION_RATCHET: FrozenSites = {
-    "src/story/domain/unknownFields.ts": 1,
     "src/story/domain/groupTree.ts": 2,
     "src/story/domain/placedStory.ts": 1,
-    "src/story/domain/storyDocumentText.ts": 1,
-    "src/story/domain/storyDocumentMerge.ts": 1,
     "src/modeler/infrastructure/copy-paste/CutKeepingGroupMembers.ts": 1,
 };
 

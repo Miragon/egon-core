@@ -107,6 +107,19 @@ export function aStoryDocument(
 }
 
 /**
+ * A JSON value nested `levels` deep: `levels` objects, each the field `a` of
+ * the one before, the innermost empty. Built from the inside out, so no
+ * builder call recurses.
+ */
+export function aNestedValue(levels: number): Record<string, unknown> {
+    let value: Record<string, unknown> = {};
+    for (let level = 1; level < levels; level++) {
+        value = { a: value };
+    }
+    return value;
+}
+
+/**
  * The story graph a canvas would show for `elements`: each element in the
  * group its `parent` names, or on the background, and stacked in each
  * container in document order.

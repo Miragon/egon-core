@@ -13,6 +13,7 @@ import {
     type FixtureName,
     importFixture,
 } from "../../../__tests__/helpers/importFixture";
+import { aNestedValue } from "../../../__tests__/builders/largeStories";
 
 // Vitest injects __dirname even though this file is ESM.
 const FIXTURE_FOLDER = resolve(__dirname, "../../../__tests__/fixtures");
@@ -431,6 +432,19 @@ const REJECTED_DOCUMENTS: readonly {
         ]),
         message: 'element "sends".waypoints[0].x: expected a finite number',
     },
+    {
+        // The document, domainStory, businessObjects and the element record
+        // are levels 1 to 4, so 997 levels of notes reach level 1,001.
+        what: "a story document with a value nested 1,001 levels deep",
+        document: storyDocument([actor("alice", { notes: aNestedValue(997) })]),
+        message:
+            "domainStory.businessObjects[0].notes: a value nested more than 1000 levels deep",
+    },
+    {
+        what: "a value nested 1,001 levels deep before what the parser rejects",
+        document: { stories: [aNestedValue(999)] },
+        message: "stories[0].a.a: a value nested more than 1000 levels deep",
+    },
     ...[0, -1].map((legacyHeight) => ({
         what: `an annotation without a height whose legacy height is ${legacyHeight}`,
         document: storyDocument([
@@ -443,6 +457,24 @@ const REJECTED_DOCUMENTS: readonly {
 describe("prepareStoryDocument rejections", () => {
     it("rejects JSON text that does not parse", () => {
         expect(() => prepare("{ not json")).toThrow(SyntaxError);
+    });
+
+    it("prepares a story document with a value nested 1,000 levels deep", () => {
+        const prepared = prepare(
+            storyDocument([actor("alice", { notes: aNestedValue(996) })]),
+        );
+
+        expect(Object.keys(prepared.elements[0].record)).toContain("notes");
+    });
+
+    it("checks the nesting of a story document given as JSON text", () => {
+        expect(() =>
+            prepare(JSON.stringify({ stories: [aNestedValue(999)] })),
+        ).toThrow(
+            new Error(
+                "stories[0].a.a: a value nested more than 1000 levels deep",
+            ),
+        );
     });
 
     it.each(REJECTED_DOCUMENTS)("rejects $what", ({ document, message }) => {

@@ -1432,7 +1432,12 @@ unwrap, that)`. An update of diagram-js that changes this fails
 - History: 2026-12-21 decided, because an import of a chain of groups listed
   innermost first took time quadratic in its depth, other passes were
   quadratic as well, and passes that recursed once per level of a nesting
-  threw RangeError at depths a story document can carry
+  threw RangeError at depths a story document can carry; 2026-12-21 the
+  JSON nesting limit is named: `MAX_JSON_DEPTH`, 1,000 levels, in
+  `story/domain/jsonValue.ts` ([DOC-4](documents.md#doc-4)), because the
+  engines' own `structuredClone` and `JSON.stringify` recurse once per level
+  of a JSON value, and the copy, the comparison and the canonical writer of
+  unknown fields walk with loops now
 - Enforced by: architecture rule Z ([ARC-2](#arc-2)); the growth specs
   `storyPassGrowth.spec.ts` and `storyPassGrowth.browser.spec.ts`, which
   use `expectNearLinearGrowth`
@@ -1471,7 +1476,12 @@ Chromium inside its nested delete.
   bounds that nesting where a story enters or changes, so that no pass of
   the core's own has to overflow in its place. Group nesting and JSON
   nesting get such limits, each recorded in the decision on the part of the
-  story document it bounds.
+  story document it bounds. The engines recurse the same way:
+  `structuredClone`, with which an import clones the story it draws, and
+  `JSON.stringify` recurse once per level of a JSON value. JSON nesting is
+  bounded at `MAX_JSON_DEPTH`, 1,000 levels, in `story/domain/jsonValue.ts`
+  ([DOC-4](documents.md#doc-4)), which copies, compares and checks JSON
+  values with loops.
 - Every covered pass has a growth case: `expectNearLinearGrowth` times the
   pass at a calibrated size and at eight times that size, the fastest of 3
   runs each, and fails above 20 times the time. A linear pass grows about

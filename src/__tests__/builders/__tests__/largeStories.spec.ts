@@ -4,6 +4,7 @@ import {
     aFlatStory,
     aGroupChain,
     anIconSet,
+    aNestedValue,
     aStoryDocument,
     aStoryGraphOf,
     aStoryWithoutSequenceNumbers,
@@ -12,6 +13,11 @@ import {
 
 /** Runs in the `domain` project (node), like the spec of `aStory`. */
 describe("largeStories", () => {
+    it("nests a value, each object the field a of the one before", () => {
+        expect(aNestedValue(1)).toEqual({});
+        expect(aNestedValue(3)).toEqual({ a: { a: {} } });
+    });
+
     it("chains groups, each inside the one before", () => {
         expect(aGroupChain(2, "outermost-first")).toEqual([
             {

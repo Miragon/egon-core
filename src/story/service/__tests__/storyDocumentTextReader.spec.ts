@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { readStoryDocumentText } from "../storyDocumentTextReader";
 import { aStory } from "../../../__tests__/builders/aStory";
+import { aNestedValue } from "../../../__tests__/builders/largeStories";
 import { formatStoryDocumentText } from "../../domain/storyDocumentText";
 import type { DomainStoryDocument } from "../../domain/DomainStoryDocument";
 
@@ -128,6 +129,12 @@ describe("reading a story document text for a merge", () => {
             ]),
             'element "files".waypoints: retained connections require at least two waypoints',
         ],
+        [
+            // The text is level 1, so 1,000 levels of `origin` reach 1,001.
+            "a side nested more than 1,000 levels deep",
+            { ...STORY, origin: aNestedValue(1000) },
+            "origin.a.a.a: a value nested more than 1000 levels deep",
+        ],
         ...[0, -1].map((legacyHeight) => [
             `an annotation without a height whose legacy height is ${legacyHeight}`,
             withElements([
@@ -145,6 +152,11 @@ describe("reading a story document text for a merge", () => {
         ]),
     ])("rejects %s, as the import does", (_label, value, message) => {
         expect(() => readStoryDocumentText(textOf(value))).toThrow(message);
+    });
+
+    it("reads a side nested 1,000 levels deep", () => {
+        const deep = { ...STORY, origin: aNestedValue(999) };
+        expect(readStoryDocumentText(textOf(deep))).toEqual(deep);
     });
 
     it("reads a scope value the core does not know and a null title as the text holds them, as the import accepts them", () => {

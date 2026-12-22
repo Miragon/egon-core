@@ -195,10 +195,16 @@ and retained connections with fewer than two valid waypoints are rejected.
 Reserved ids are those starting with `__implicitroot` and those that name a
 property every JavaScript object has, such as `toString`, `constructor` or
 `__proto__`: the editor cannot hold them, and the error names the id.
+A story document with an object or a list nested more than 1,000 levels deep,
+counting the document itself as level 1, is rejected too, with the error
+`<path>: a value nested more than 1000 levels deep`; the path names the
+element record or field that holds the value, such as
+`domainStory.businessObjects[3].notes`.
 
 Fields the core does not read are kept: on the envelope, on `domainStory`, on
 `scope`, on `iconSet`, on elements and on waypoints. An unknown field never
-makes an import fail, and `export` writes it back unchanged. On the envelope,
+makes an import fail by its value, only by its nesting, and `export` writes
+it back unchanged. On the envelope,
 `domainStory`, `scope` and `iconSet` it comes after the known fields; elements
 and untouched waypoints keep the field order of the imported document.
 Icon-set edits keep the unknown `iconSet` fields; only the next import

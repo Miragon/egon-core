@@ -177,7 +177,12 @@ A written file follows these element-level rules:
   a story document in time linear in the number of its elements, because it
   had walked the groups around an element anew for every question, and a
   file whose groups nest 20,000 deep then blocked the import for 23 s and
-  the text merge for 86 s
+  the text merge for 86 s; 2026-12-21 an import rejects a story document
+  with a value nested more than 1,000 levels deep ([DOC-4](#doc-4)),
+  before the parser runs, and the parser checks a level written as JSON
+  text when it decodes it, because the import's own clone of the story it
+  draws threw RangeError from 2,000 levels in Node and from between 4,000
+  and 8,000 in Chromium
 - Enforced by: rule S in `src/architecture.spec.ts` (only
   `storyDocumentPreparation.ts` imports `egnParser`, `importRepair` and
   `groupNesting`), rule Y (in `story/domain`, only `elementReferences.ts`
@@ -250,6 +255,13 @@ save.
       (`repairStoryMetadata`). The parser accepts these and hands them on
       as the file states them, because the text merge validates through the
       same parser and never repairs ([DOC-7](#doc-7))
+- Reject a story document with an object or a list nested more than
+  `MAX_JSON_DEPTH` (1,000) levels deep ([DOC-4](#doc-4)), with the error
+  `<path>: a value nested more than 1000 levels deep`. The path names the
+  first such value in document order down to the element record field that
+  holds it, such as `domainStory.businessObjects[3].notes`. The preparation
+  checks the story document as read, before the parser copies anything;
+  the parser checks a level written as JSON text when it decodes it.
 - Reject an element id that names a property every JavaScript object has,
   inherited from `Object.prototype` (`toString`, `constructor`,
   `__proto__`, `hasOwnProperty`, …), with an error that names the id, as
@@ -463,8 +475,17 @@ must work with negative coordinates.
   the editor created gets its position, size, group, ends and waypoints
   after its other fields, and a group its size as `width`, `height`, because
   no command writes them into the live record any more
-  ([ARC-4](architecture.md#arc-4))
-- Enforced by: `unknownFields.spec.ts`, `storyDocument.spec.ts`,
+  ([ARC-4](architecture.md#arc-4)); 2026-12-21 unknown fields are kept up
+  to `MAX_JSON_DEPTH`, 1,000 levels of nesting, and an import rejects a
+  story document nested deeper, because no engine kept them at every depth:
+  the import clones the story it draws with `structuredClone`, which throws
+  RangeError from 2,000 levels in Node and between 4,000 and 8,000 in
+  Chromium, `JSON.stringify` throws from 20,000 levels in Node, and the
+  core's own copy, comparison and canonical writer recursed once per level
+  and overflowed from 2,000 levels; they now walk with loops
+  ([ARC-11](architecture.md#arc-11))
+- Enforced by: `unknownFields.spec.ts`, `jsonValue.spec.ts`,
+  `storyDocument.spec.ts`,
   `savedElementRecord.spec.ts`, `importRepair.spec.ts`, `egnParser.spec.ts`
   and `scope.spec.ts` (domain), `UnknownFieldsRoundTrip.browser.spec.ts`,
   `ImportAcceptance.browser.spec.ts`,
@@ -487,8 +508,16 @@ ignores the rest.
   back unchanged. The collaborative client's text keeps their JSON values
   but sorts the keys of the objects inside them ([DOC-5](#doc-5)).
 - Known fields are still validated as [DOC-2](#doc-2) describes. An unknown
-  field never makes an import fail, and a known field with an invalid value
-  still does.
+  field never makes an import fail by its value, and a known field with an
+  invalid value still does.
+- Nesting is bounded at `MAX_JSON_DEPTH` in `story/domain/jsonValue.ts`:
+  1,000 levels, the story document being level 1 and an object or a list
+  inside one of level n lying at level n + 1; strings and numbers add no
+  level. An import, and with it the text merge ([DOC-7](#doc-7)), rejects
+  a story document with an object or a list deeper than that, unknown
+  fields included ([DOC-2](#doc-2)). So every story document the core holds
+  is within the bound, and every one it exports imports again. Within the
+  bound, unknown fields are kept at every depth.
 - The values of `granularity`, `pointInTime` and `domainPurity` are the one
   exception: the core carries the scope from import to export and never
   reads it, so a string that no `Scope` member names is kept as it stands,
@@ -565,6 +594,11 @@ ignores the rest.
   exhaustive switch (minor bump under 0.x, [API-1](public-api.md#api-1)).
 - An unknown field cannot be edited here, and nothing checks that it stays
   consistent with the rest of the document.
+- A story document whose unknown fields nest deeper than 1,000 levels no
+  longer imports. Before, Chromium imported one up to between 4,000 and
+  8,000 levels and threw RangeError beyond, and Node threw from 2,000. No
+  egon.io file nests so deep, and the host gets an error that names the
+  element record or field that holds the value.
 
 ## <a id="doc-5"></a>DOC-5 — The contract's document text has canonical bytes
 
@@ -575,7 +609,13 @@ ignores the rest.
   between runtimes; this decision no longer changes DOC-1; 2026-12-04
   accepted: one domain function writes the text, the fixed orders of the
   element and waypoint fields are named, and the keys inside an unknown
-  field's value are sorted too; [DOC-4](#doc-4) edited in place
+  field's value are sorted too; [DOC-4](#doc-4) edited in place;
+  2026-12-21 the writer collects the parts of the text with a loop over an
+  explicit stack and joins them once, instead of recursing once per level
+  of a value, which overflowed from 2,000 levels
+  ([ARC-11](architecture.md#arc-11)); the bytes are unchanged, checked
+  against digests of every fixture's text recorded from the recursive
+  writer and against every canonical text of the conformance kit
 - Enforced by: `storyDocumentText.spec.ts` and `codePointOrder.spec.ts`
   (domain), `CanonicalStoryDocumentText.browser.spec.ts`, and law L2 of the
   conformance kit in `CollaborativeConformance.browser.spec.ts`
@@ -615,8 +655,10 @@ reads surrounding whitespace without complaint.
 
 The text therefore depends only on the JSON value of the story document,
 not on the key order of the text it was imported from. One pure domain
-function, `formatStoryDocumentText`, writes it from the story document. The
-fixed orders are the order in which `unknownFields.ts` lists the known
+function, `formatStoryDocumentText`, writes it from the story document. It
+walks the value with a loop over an explicit stack, so the depth of a value
+never decides the depth of the call stack
+([ARC-11](architecture.md#arc-11)). The fixed orders are the order in which `unknownFields.ts` lists the known
 fields of each level, so a field cannot be known to the import and missing
 from the text's order. Field names are sorted by this decision's own
 code-point order, not by the element-id order of [DOC-1](#doc-1), so a change
@@ -753,7 +795,11 @@ new id must not start with an existing short id.
   resolved, whose connection the import then kept and rejected for its
   geometry. The merge asks `story/domain/elementReferences.ts`, as the
   import does ([DOC-2](#doc-2)), instead of restating its rules;
-  2026-12-21 architecture rule Y keeps it asking that module
+  2026-12-21 architecture rule Y keeps it asking that module;
+  2026-12-21 a side nested more than 1,000 levels deep is a
+  `MergeConflictError` without ids, because the import rejects it
+  ([DOC-4](#doc-4)); values compare with a loop instead of recursing once
+  per level
 - Enforced by: rule Y in `src/architecture.spec.ts`
   ([ARC-2](architecture.md#arc-2)), `storyDocumentMerge.spec.ts` and
   `elementReferences.spec.ts` (domain),
@@ -857,7 +903,8 @@ dropping the connection or moving the member to the background
 - **Reading.** The merge reads each text as the collaborative client's import
   accepts it, connections the import drops apart, and only in the EGN 4.0.0
   shape its export writes. A text that is not JSON, that the import rejects,
-  or that has another shape is a `MergeConflictError` without ids; its
+  one nested more than 1,000 levels deep ([DOC-4](#doc-4)) included, or
+  that has another shape is a `MergeConflictError` without ids; its
   message says why. Whether the import rejects a text is asked of
   `assertImportable` in `story/domain/storyDocumentPreparation.ts`, which
   throws where preparing the story document for the import throws; the
