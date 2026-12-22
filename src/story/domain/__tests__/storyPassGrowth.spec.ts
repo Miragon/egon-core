@@ -37,7 +37,6 @@ import { formatStoryDocumentText } from "../storyDocumentText";
  * change that fixes its pass removes it here.
  */
 const PENDING: readonly string[] = [
-    "the sequence repair of an import",
     "the merge of two large story documents",
     "the merge of the order of icons",
     "placing a chain of nested groups",
@@ -55,6 +54,10 @@ const CASES: readonly GrowthCase<never>[] = [
         name: "the sequence repair of an import",
         build: (size) => aStoryWithoutSequenceNumbers(size),
         pass: (elements) => repairSequenceNumbers(elements),
+        // The repair keeps getting faster after the warm-up run, so a size
+        // calibrated at 10 ms is timed at about 5 ms, where noise decides
+        // the ratio.
+        minimumTime: 25,
     }),
     growthCase({
         name: "a dictionary built from a record and read by key",
