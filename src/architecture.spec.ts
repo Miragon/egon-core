@@ -580,6 +580,209 @@ function handBuiltElementTypeSites(source: string): number {
 }
 
 /**
+ * Rule O, type-aware half. The files that say what an element is; they
+ * alone may hold an element type against a whole string.
+ */
+const ELEMENT_TYPE_MODULE: readonly string[] = [
+    ELEMENT_TYPE_ENUM_FILE,
+    "src/story/domain/elementPredicates.ts",
+];
+
+/** The namespace of the file format's element types. */
+const ELEMENT_TYPE_NAMESPACE = "domainStory:";
+
+const EQUALITY_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
+    ts.SyntaxKind.EqualsEqualsEqualsToken,
+    ts.SyntaxKind.ExclamationEqualsEqualsToken,
+    ts.SyntaxKind.EqualsEqualsToken,
+    ts.SyntaxKind.ExclamationEqualsToken,
+]);
+
+/** Methods that find a value among a collection's members. */
+const LOOKUP_METHODS: ReadonlySet<string> = new Set([
+    "includes",
+    "indexOf",
+    "lastIndexOf",
+    "has",
+    "get",
+]);
+
+/** Methods that find one string inside another. */
+const SUBSTRING_METHODS: ReadonlySet<string> = new Set([
+    "includes",
+    "startsWith",
+    "endsWith",
+    "indexOf",
+    "lastIndexOf",
+]);
+
+/**
+ * Rule O, type-aware half. Each site at which a whole element type meets a
+ * plain string, as `file:line form`. Such a test misses a type that carries
+ * a suffix, which every actor and work object does and the import accepts
+ * on the other element types too. An element type value is a member of the
+ * enum declared in the element type file, found by its declaration so a
+ * rename cannot disarm the rule, or a string literal type in the file
+ * format's namespace. A plain string is `string` or a template literal type,
+ * an element record's `domainStory:actor${string}` included, since either
+ * may carry a suffix. Only a template whose head is an element type left
+ * open, as in `composeType`'s `${E}${string}`, is none.
+ */
+function wholeElementTypeComparisons(
+    program: ts.Program,
+    root: string,
+    isScanned: (repoRelativePath: string) => boolean,
+): string[] {
+    const checker = program.getTypeChecker();
+    const pathOf = (sourceFile: ts.SourceFile): string =>
+        relative(root, sourceFile.fileName).split("\\").join("/");
+    const declaresElementType = (declaration: ts.Declaration): boolean =>
+        (ts.isEnumDeclaration(declaration) || ts.isEnumMember(declaration)) &&
+        pathOf(declaration.getSourceFile()) === ELEMENT_TYPE_ENUM_FILE;
+
+    const isElementTypeValue = (type: ts.Type): boolean => {
+        const present = checker.getNonNullableType(type);
+        if (present.isUnion()) return present.types.every(isElementTypeValue);
+        if (present.getSymbol()?.declarations?.some(declaresElementType)) {
+            return true;
+        }
+        return (
+            present.isStringLiteral() &&
+            present.value.startsWith(ELEMENT_TYPE_NAMESPACE)
+        );
+    };
+    const startsWithElementType = (type: ts.Type): boolean => {
+        if (!(type.flags & ts.TypeFlags.TemplateLiteral)) return false;
+        const { texts, types } = type as ts.TemplateLiteralType;
+        if (texts[0] !== "") return false;
+        const head = types[0];
+        const constraint =
+            head && head.flags & ts.TypeFlags.TypeParameter
+                ? checker.getBaseConstraintOfType(head)
+                : head;
+        return constraint !== undefined && isElementTypeValue(constraint);
+    };
+    const isPlainString = (type: ts.Type): boolean => {
+        if (type.isUnion()) return type.types.some(isPlainString);
+        if (type.flags & ts.TypeFlags.String) return true;
+        return (
+            (type.flags & ts.TypeFlags.TemplateLiteral) !== 0 &&
+            !startsWithElementType(type)
+        );
+    };
+    const typeOf = (node: ts.Node): ts.Type => checker.getTypeAtLocation(node);
+    const holdsElementTypes = (collection: ts.Type): boolean => {
+        const present = checker.getNonNullableType(collection);
+        if (checker.isTupleType(present)) {
+            return checker
+                .getTypeArguments(present as ts.TypeReference)
+                .every(isElementTypeValue);
+        }
+        const reference =
+            present.flags & ts.TypeFlags.Object &&
+            (present as ts.ObjectType).objectFlags & ts.ObjectFlags.Reference
+                ? checker.getTypeArguments(present as ts.TypeReference)[0]
+                : undefined;
+        return reference !== undefined && isElementTypeValue(reference);
+    };
+    const hasElementTypeProperty = (type: ts.Type): boolean =>
+        checker
+            .getPropertiesOfType(
+                checker.getApparentType(checker.getNonNullableType(type)),
+            )
+            .some((property) =>
+                property.name.startsWith(ELEMENT_TYPE_NAMESPACE),
+            );
+    const keyedByAnyString = (table: ts.ObjectLiteralExpression): boolean => {
+        const contextual = checker.getContextualType(table);
+        return (
+            contextual === undefined ||
+            checker.getIndexInfoOfType(
+                checker.getNonNullableType(contextual),
+                ts.IndexKind.String,
+            ) !== undefined
+        );
+    };
+
+    const formAt = (node: ts.Node): string | undefined => {
+        if (
+            ts.isBinaryExpression(node) &&
+            EQUALITY_OPERATORS.has(node.operatorToken.kind)
+        ) {
+            const left = typeOf(node.left);
+            const right = typeOf(node.right);
+            return (isElementTypeValue(left) && isPlainString(right)) ||
+                (isElementTypeValue(right) && isPlainString(left))
+                ? "compare"
+                : undefined;
+        }
+        if (ts.isCaseClause(node)) {
+            const switched = node.parent.parent.expression;
+            return isPlainString(typeOf(switched)) &&
+                isElementTypeValue(typeOf(node.expression))
+                ? "case"
+                : undefined;
+        }
+        if (
+            ts.isCallExpression(node) &&
+            ts.isPropertyAccessExpression(node.expression) &&
+            node.arguments[0] !== undefined
+        ) {
+            const method = node.expression.name.text;
+            const receiver = typeOf(node.expression.expression);
+            const argument = typeOf(node.arguments[0]);
+            if (
+                LOOKUP_METHODS.has(method) &&
+                holdsElementTypes(receiver) &&
+                isPlainString(argument)
+            ) {
+                return "lookup";
+            }
+            return SUBSTRING_METHODS.has(method) &&
+                isPlainString(checker.getNonNullableType(receiver)) &&
+                isElementTypeValue(argument)
+                ? "substring"
+                : undefined;
+        }
+        if (ts.isElementAccessExpression(node)) {
+            return hasElementTypeProperty(typeOf(node.expression)) &&
+                isPlainString(typeOf(node.argumentExpression))
+                ? "index"
+                : undefined;
+        }
+        if (ts.isObjectLiteralExpression(node)) {
+            return node.properties.some(
+                (property) =>
+                    property.name !== undefined &&
+                    ts.isComputedPropertyName(property.name) &&
+                    isElementTypeValue(typeOf(property.name.expression)),
+            ) && keyedByAnyString(node)
+                ? "table"
+                : undefined;
+        }
+        return undefined;
+    };
+
+    const sites: string[] = [];
+    for (const sourceFile of program.getSourceFiles()) {
+        const path = pathOf(sourceFile);
+        if (!isScanned(path) || ELEMENT_TYPE_MODULE.includes(path)) continue;
+        const visit = (node: ts.Node): void => {
+            const form = formAt(node);
+            if (form !== undefined) {
+                const { line } = sourceFile.getLineAndCharacterOfPosition(
+                    node.getStart(sourceFile),
+                );
+                sites.push(`${path}:${line + 1} ${form}`);
+            }
+            ts.forEachChild(node, visit);
+        };
+        visit(sourceFile);
+    }
+    return sites;
+}
+
+/**
  * Rule P. A raw scan of the global `document` (not a property of the same
  * name) and its `body`. Creating or listening is no lookup and passes.
  */
@@ -934,6 +1137,68 @@ function productionProgram(): ts.Program {
         );
     }
     return builtProductionProgram;
+}
+
+/** Where a canary Program serves its files from. */
+const CANARY_ROOT = "/canary/";
+
+/**
+ * Builds an in-memory Program, so canaries need no file on disk. Only the
+ * default library, if `options` asks for it, is read from disk.
+ */
+function canaryProgram(
+    files: Record<string, string>,
+    options: ts.CompilerOptions,
+): ts.Program {
+    const compilerOptions: ts.CompilerOptions = {
+        noResolve: false,
+        module: ts.ModuleKind.ESNext,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        target: ts.ScriptTarget.ES2022,
+        ...options,
+    };
+    const host = ts.createCompilerHost(compilerOptions);
+    const defaultLibrary = {
+        getSourceFile: host.getSourceFile.bind(host),
+        fileExists: host.fileExists.bind(host),
+        readFile: host.readFile.bind(host),
+    };
+    const isCanary = (fileName: string): boolean =>
+        fileName.startsWith(CANARY_ROOT);
+    const sourceOf = (fileName: string): string | undefined =>
+        isCanary(fileName)
+            ? files[fileName.slice(CANARY_ROOT.length)]
+            : undefined;
+    host.getSourceFile = (fileName, languageVersion, ...rest) => {
+        if (!isCanary(fileName)) {
+            return defaultLibrary.getSourceFile(
+                fileName,
+                languageVersion,
+                ...rest,
+            );
+        }
+        const source = sourceOf(fileName);
+        return source === undefined
+            ? undefined
+            : ts.createSourceFile(fileName, source, languageVersion);
+    };
+    host.fileExists = (fileName) =>
+        isCanary(fileName)
+            ? sourceOf(fileName) !== undefined
+            : defaultLibrary.fileExists(fileName);
+    host.directoryExists = (directory) =>
+        `${directory}/`.startsWith(CANARY_ROOT);
+    host.realpath = (path) => path;
+    host.readFile = (fileName) =>
+        isCanary(fileName)
+            ? sourceOf(fileName)
+            : defaultLibrary.readFile(fileName);
+    host.getCurrentDirectory = () => CANARY_ROOT;
+    return ts.createProgram(
+        Object.keys(files).map((file) => CANARY_ROOT + file),
+        compilerOptions,
+        host,
+    );
 }
 
 /** A recursive call cycle: the repo-relative files it runs through, and its functions. */
@@ -2073,6 +2338,152 @@ describe("architecture", () => {
         });
     });
 
+    // ─── O, type-aware half. No element type is compared whole (ADR ARC-9) ──
+    // The raw half sees only the source, so a whole element type held against
+    // a string passed it in every form but `is()`. Such a test misses an
+    // element whose type carries a suffix; the checker sees both sides.
+    describe("no element type compared whole outside the element type module", () => {
+        const ELEMENT_TYPE_HINT =
+            `ask elementTypeOf, iconNameOf or refersToIcon from ` +
+            `story/domain/elementTypes, or a predicate (ADR ARC-9)`;
+
+        const CANARY_ELEMENT_TYPES = [
+            "export enum ElementType {",
+            '    ACTIVITY = "domainStory:activity",',
+            '    ACTOR = "domainStory:actor",',
+            '    WORK_OBJECT = "domainStory:workObject",',
+            '    GROUP = "domainStory:group",',
+            "}",
+            "export type ElementTypeWithIcon = ElementType.ACTOR | ElementType.WORK_OBJECT;",
+            "export declare function composeType<E extends ElementTypeWithIcon>(elementType: E, iconName: string): `${E}${string}`;",
+            "export declare function elementTypeOf(type: string | undefined): ElementType | undefined;",
+        ].join("\n");
+
+        const CANARY_IMPORT =
+            'import { ElementType, composeType, elementTypeOf } from "../story/domain/elementTypes";\n';
+
+        const REJECTED: Record<string, readonly [string, string]> = {
+            "an element type compared with a string": [
+                "compare",
+                "export const isActor = (type: string): boolean => type === ElementType.ACTOR;",
+            ],
+            "a string compared with a literal in the namespace": [
+                "compare",
+                'export const isGroup = (type: string | undefined): boolean => "domainStory:group" !== type;',
+            ],
+            "an element type compared with an element record's type": [
+                "compare",
+                "declare const record: { type: `${ElementType.WORK_OBJECT}${string}` };\nexport const isBare = (): boolean => record.type === ElementType.WORK_OBJECT;",
+            ],
+            "a switch on a string with an element type case": [
+                "case",
+                "export function sizeOf(type: string): number { switch (type) { case ElementType.ACTOR: return 75; default: return 0; } }",
+            ],
+            "a string looked up among element types": [
+                "lookup",
+                "const WITH_ICON: ReadonlySet<ElementType> = new Set([ElementType.ACTOR, ElementType.WORK_OBJECT]);\nexport const hasIcon = (type: string): boolean => WITH_ICON.has(type);",
+            ],
+            "an element type searched in a string": [
+                "substring",
+                "export const namesType = (name: string, type: ElementType): boolean => name.includes(type);",
+            ],
+            "a table keyed by element types read with a string": [
+                "index",
+                "declare const SIZE: Record<ElementType, number>;\nexport const sizeOf = (type: string): number => SIZE[type];",
+            ],
+            "a table that any string may key built from element types": [
+                "table",
+                "export const SIZE: Record<string, number> = { [ElementType.ACTOR]: 75 };",
+            ],
+            "an untyped table built from element types": [
+                "table",
+                "export const SIZE = { [ElementType.GROUP]: 300 };",
+            ],
+        };
+
+        const ALLOWED: Record<string, string> = {
+            "the element type of a type compared with an element type":
+                "export const isActor = (type: string): boolean => elementTypeOf(type) === ElementType.ACTOR;",
+            "a switch on the element type of a type":
+                "export function sizeOf(type: string): number { switch (elementTypeOf(type)) { case ElementType.ACTOR: return 75; default: return 0; } }",
+            "a string compared with a composed type":
+                "export const showsIcon = (type: string, iconName: string): boolean => type === composeType(ElementType.ACTOR, iconName);",
+            "a string compared with a string outside the namespace":
+                'export const forActors = (category: string): boolean => category === "actor";',
+            "a string compared with a string":
+                "export const differs = (offered: string, current: string | undefined): boolean => offered !== current;",
+            "an element type compared with an element type":
+                "export const isActor = (elementType: ElementType): boolean => elementType === ElementType.ACTOR;",
+            "a table keyed by element types read with an element type":
+                "export const SIZE: Record<ElementType, number> = { [ElementType.ACTIVITY]: 0, [ElementType.ACTOR]: 75, [ElementType.WORK_OBJECT]: 75, [ElementType.GROUP]: 300 };\nexport const sizeOf = (type: string): number => SIZE[elementTypeOf(type) ?? ElementType.GROUP];",
+            "an icon name searched in a string":
+                "export const namesIcon = (name: string, iconName: string): boolean => name.includes(iconName);",
+        };
+
+        const canaryFile = (name: string): string =>
+            `src/canary/${name.replaceAll(" ", "-")}.ts`;
+
+        let canarySites: readonly string[] = [];
+
+        beforeAll(() => {
+            const files: Record<string, string> = {
+                [ELEMENT_TYPE_ENUM_FILE]: CANARY_ELEMENT_TYPES,
+            };
+            for (const [name, [, code]] of Object.entries(REJECTED)) {
+                files[canaryFile(name)] = CANARY_IMPORT + code;
+            }
+            for (const [name, code] of Object.entries(ALLOWED)) {
+                files[canaryFile(name)] = CANARY_IMPORT + code;
+            }
+            canarySites = wholeElementTypeComparisons(
+                canaryProgram(files, { lib: ["lib.es2021.d.ts"] }),
+                CANARY_ROOT,
+                (file) => file.startsWith("src/canary/"),
+            );
+        });
+
+        const formsIn = (file: string): string[] =>
+            canarySites
+                .filter((site) => site.startsWith(`${file}:`))
+                .map((site) => site.slice(site.lastIndexOf(" ") + 1));
+
+        it.each(Object.entries(REJECTED))("rejects %s", (name, [form]) => {
+            expect(formsIn(canaryFile(name))).toEqual([form]);
+        });
+
+        it.each(Object.keys(ALLOWED))("allows %s", (name) => {
+            expect(formsIn(canaryFile(name))).toEqual([]);
+        });
+
+        it("names the file and line of each site", () => {
+            expect(canarySites).toContain(
+                `${canaryFile("an element type compared with a string")}:2 compare`,
+            );
+        });
+
+        it("leaves the element type module out", () => {
+            expect(
+                canarySites.filter((site) =>
+                    site.startsWith(ELEMENT_TYPE_ENUM_FILE),
+                ),
+            ).toEqual([]);
+        });
+
+        // Builds a Program over every production file, so it gets the
+        // timeout of rule K's scan.
+        it("no production file compares a whole element type with a string", () => {
+            const sourceFiles = new Set(listSourceFiles());
+            expect(
+                wholeElementTypeComparisons(
+                    productionProgram(),
+                    REPO_ROOT,
+                    (file) => sourceFiles.has(file),
+                ),
+                ELEMENT_TYPE_HINT,
+            ).toEqual([]);
+        }, 60_000);
+    });
+
     // ─── P. No lookup on the global document (ADR ARC-9) ────────────────────
     // A page may hold several clients (ADR ARC-5); a lookup on the global
     // document finds another client's element as readily as its own.
@@ -2814,38 +3225,8 @@ describe("architecture", () => {
     // addEventListener, runs later on a fresh stack and does not. A cycle in
     // that graph is recursion.
     describe("no recursion in production code", () => {
-        /** Builds an in-memory Program, so canaries need no file on disk. */
         function recursionIn(files: Record<string, string>): string[] {
-            const root = "/canary/";
-            const options: ts.CompilerOptions = {
-                noLib: true,
-                noResolve: false,
-                module: ts.ModuleKind.ESNext,
-                moduleResolution: ts.ModuleResolutionKind.Bundler,
-                target: ts.ScriptTarget.ES2022,
-            };
-            const host = ts.createCompilerHost(options);
-            const sourceOf = (fileName: string): string | undefined =>
-                fileName.startsWith(root)
-                    ? files[fileName.slice(root.length)]
-                    : undefined;
-            host.getSourceFile = (fileName, languageVersion) => {
-                const source = sourceOf(fileName);
-                return source === undefined
-                    ? undefined
-                    : ts.createSourceFile(fileName, source, languageVersion);
-            };
-            host.fileExists = (fileName) => sourceOf(fileName) !== undefined;
-            host.directoryExists = (directory) =>
-                `${directory}/`.startsWith(root);
-            host.realpath = (path) => path;
-            host.readFile = sourceOf;
-            host.getCurrentDirectory = () => root;
-            const program = ts.createProgram(
-                Object.keys(files).map((file) => root + file),
-                options,
-                host,
-            );
+            const program = canaryProgram(files, { noLib: true });
             return recursiveComponents(program, () => true).map(
                 ({ functions }) => functions.join(" ↔ "),
             );

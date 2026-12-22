@@ -14,6 +14,8 @@ import type { EgonClient } from "../EgonClient";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type { IconSetData } from "../../../iconSet/domain/IconTypes";
 import { clickOn, clientPointOf } from "../../../__tests__/helpers/pointer";
+import { isActor } from "../../../story/domain/elementPredicates";
+import { iconNameOf } from "../../../story/domain/elementTypes";
 
 function artwork(marker: string): string {
     return (
@@ -333,13 +335,13 @@ describe("icon-set edits are story changes (ADR ICO-6)", () => {
         );
         placement.release();
 
-        const [boss] = elementRegistry.filter(
-            (element) =>
-                element.type === "domainStory:actordomainStory:actorBoss",
-        );
+        const actors = elementRegistry.filter(isActor);
+        expect(actors.map((actor) => iconNameOf(actor["type"]))).toEqual([
+            "domainStory:actorBoss",
+        ]);
         expect(
             elementRegistry
-                .getGraphics(boss!)
+                .getGraphics(actors[0]!)
                 .querySelector('[data-artwork="boss"]'),
         ).not.toBeNull();
     });

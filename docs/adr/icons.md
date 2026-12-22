@@ -6,7 +6,10 @@ handled.
 ## <a id="ico-1"></a>ICO-1 — Icon names are verbatim data; sanitize only for CSS
 
 - Status: accepted
-- History: 2026-07-22 decided (ADR 0008)
+- History: 2026-07-22 decided (ADR 0008); 2026-12-21 icon names that
+  contain an element type are accepted, because `addIcon` and `removeIcon`
+  rejected a name such as `domainStory:actorBoss`, although the core reads
+  an icon name only after the element type's prefix
 
 **Context.** Custom icon names containing `.` or other CSS-special characters
 broke, here and upstream. `sanitizeIconName` treated everything
@@ -17,7 +20,8 @@ Sanitization was spread over three layers, and each one changed the name in a
 different way.
 
 **Decision.** Icon names stay verbatim wherever they are stored or exchanged:
-dictionary keys, export files, and the `addIcon` API.
+dictionary keys, export files, and the `addIcon` API. A name may hold any
+text, an element type such as `domainStory:actor` included.
 
 - Names are sanitized exactly once, at the CSS boundary, by `sanitizeForCss`
   (ported from upstream). It replaces every character outside
