@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { expectNearLinearGrowth } from "../expectNearLinearGrowth";
 
@@ -45,6 +45,10 @@ function stall(milliseconds: number): void {
 }
 
 describe("expectNearLinearGrowth", () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
     it("accepts a linear pass", async () => {
         await expect(
             expectNearLinearGrowth({
@@ -168,5 +172,35 @@ describe("expectNearLinearGrowth", () => {
 
         expect(built).toHaveLength(runs);
         expect(built[0]).toBe(1_000);
+    }, 60_000);
+
+    it("collects garbage between building an input and timing its run, where the engine allows it", async () => {
+        const steps: string[] = [];
+        vi.stubGlobal("gc", () => steps.push("collect"));
+
+        await expectNearLinearGrowth({
+            name: "a traced pass",
+            build: (size) => {
+                steps.push("build");
+                return { size };
+            },
+            pass: ({ size }) => {
+                steps.push("pass");
+                return work(size * 500);
+            },
+            from: 1_000,
+        });
+
+        // The untimed warm-up needs no collection; every timed run does.
+        const [warmUpBuild, warmUpPass, ...timed] = steps;
+        expect([warmUpBuild, warmUpPass]).toEqual(["build", "pass"]);
+        expect(timed.length % 3).toBe(0);
+        for (let index = 0; index < timed.length; index += 3) {
+            expect(timed.slice(index, index + 3)).toEqual([
+                "build",
+                "collect",
+                "pass",
+            ]);
+        }
     }, 60_000);
 });

@@ -179,6 +179,9 @@ export default defineConfig({
                     // domain files, and its spec proves that it runs here.
                     environment: "node",
                     include: DOMAIN_SPECS,
+                    // Lets the growth harness collect garbage outside its
+                    // timed runs (ADR ARC-11).
+                    execArgv: ["--expose-gc"],
                     // A browser spec under a domain folder runs in chromium only.
                     exclude: [
                         ...configDefaults.exclude,

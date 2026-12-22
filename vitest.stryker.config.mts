@@ -27,6 +27,10 @@ const unitTierProjects = (projects ?? []).flatMap((project) => {
             ...inline,
             test: {
                 ...inline.test,
+                // Stryker runs its tests in worker threads, which refuse
+                // engine flags such as --expose-gc; only the growth specs
+                // excluded below use the collector.
+                execArgv: [],
                 exclude: [
                     ...(inline.test?.exclude ?? []),
                     // It scans raw sources, which Stryker has instrumented.

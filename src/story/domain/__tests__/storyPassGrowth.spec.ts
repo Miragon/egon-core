@@ -129,6 +129,10 @@ describe("a domain pass over a story document grows near-linearly", () => {
         expect(PENDING.filter((name) => !names.includes(name))).toEqual([]);
     });
 
+    it("runs where the harness can collect garbage between its runs", () => {
+        expect(typeof (globalThis as { gc?: unknown }).gc).toBe("function");
+    });
+
     it.for(CASES.map((growth) => [growth.name, growth] as const))(
         "%s",
         { timeout: 120_000 },
