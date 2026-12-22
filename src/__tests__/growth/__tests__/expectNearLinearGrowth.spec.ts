@@ -194,6 +194,9 @@ describe("expectNearLinearGrowth", () => {
         // The untimed warm-up needs no collection; every timed run does.
         const [warmUpBuild, warmUpPass, ...timed] = steps;
         expect([warmUpBuild, warmUpPass]).toEqual(["build", "pass"]);
+        // At least one calibration size, the small and the large size,
+        // each timed 3 times.
+        expect(timed.length).toBeGreaterThanOrEqual(3 * 3 * 3);
         expect(timed.length % 3).toBe(0);
         for (let index = 0; index < timed.length; index += 3) {
             expect(timed.slice(index, index + 3)).toEqual([

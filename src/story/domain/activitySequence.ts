@@ -124,9 +124,10 @@ export class ActivitySequence {
         }
 
         const changes: SequenceNumberChange[] = [];
-        // Only this loop adds to `reserved`, and only the candidate itself,
-        // so no free sequence number ever lies below the candidate: it never
-        // moves back, and the repair stays linear (ADR ARC-11).
+        // From here on only this loop adds to `reserved`, and only the
+        // candidate itself, so no free sequence number ever lies below the
+        // candidate: it never moves back, and the repair stays linear
+        // (ADR ARC-11).
         let candidate = 1;
         for (const activity of this.activities) {
             if (!isNumberedActivity(activity.sourceType)) {
