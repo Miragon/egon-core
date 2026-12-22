@@ -4,7 +4,6 @@ import MoveCanvasModule from "diagram-js/lib/navigation/movecanvas";
 import KeyboardMoveModule from "diagram-js/lib/navigation/keyboard-move";
 import ZoomScrollModule from "diagram-js/lib/navigation/zoomscroll";
 import MoveModule from "diagram-js/lib/features/move";
-import BendpointsModule from "diagram-js/lib/features/bendpoints";
 import ConnectionPreviewModule from "diagram-js/lib/features/connection-preview";
 import SnappingModule from "diagram-js/lib/features/snapping";
 import AlignToOrigin from "@bpmn-io/align-to-origin";
@@ -25,6 +24,7 @@ import DomainStoryCanvasViewport from "./viewport";
 import DomainStoryInteractions from "./interaction";
 import GestureTracking from "./gesture";
 import DomainStoryElementSnapshots from "./elements";
+import DomainStoryBendpoints from "./bendpoints";
 import { StoryExportModule, StoryImportModule } from "../../story/service";
 
 const buildInModules = [
@@ -34,7 +34,9 @@ const buildInModules = [
     KeyboardMoveModule,
     ZoomScrollModule,
     MoveModule,
-    BendpointsModule,
+    // diagram-js's bendpoints with an owned service, in their place, so
+    // their listeners keep their order beside the move's.
+    DomainStoryBendpoints,
     ConnectionPreviewModule,
     SnappingModule,
     AlignToOrigin,

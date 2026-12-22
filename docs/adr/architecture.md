@@ -1321,7 +1321,11 @@ any rule kept by discipline.
   is typed and classified at compile time, raw fires and a diagram's
   lifecycle are confined to their owners, and `busEvents.ts` holds the
   stoppable names too, because a listener on a name nobody classified, or
-  a fire whose payload drifted from `EditorEventMap`, compiled
+  a fire whose payload drifted from `EditorEventMap`, compiled;
+  2026-12-22 `element.marker.update` and `element.updateId` complete, and
+  `element.hover`, `element.out` and `element.mousemove` are classified as
+  stoppable, because the core's own `bendpoints` service listens to them
+  ([ARC-13](#arc-13))
 - Enforced by: architecture rules X and AB ([ARC-2](#arc-2)), the types of
   `listen()`, `listenOnce()`, `fireBusEvent()` and `fireEditorEvent()`,
   `busEvents.types.spec.ts`, `editorEvents.types.spec.ts`,
@@ -1370,8 +1374,9 @@ because a value can stop the generic end event.
   core keeps state from, and `shared/infrastructure/busEvents.ts` names
   them: `diagram.clear` and `diagram.destroy`; the changes to elements and
   their graphics (`elements.changed`, `element.changed`, `shape.changed`,
-  `connection.changed`, `root.changed` and the `shape.*` and
-  `connection.*` additions and removals); `commandStack.changed` and every
+  `connection.changed`, `root.changed`, the `shape.*` and `connection.*`
+  additions and removals, `element.marker.update` and
+  `element.updateId`); `commandStack.changed` and every
   command hook but `canExecute`, generic and per command; the changes to
   the view and the selection (`canvas.viewbox.changed`, `canvas.resized`,
   `selection.changed`); the end of a gesture, a pan, the label editor or
@@ -1541,10 +1546,15 @@ unwrap, that)`. An update of diagram-js that changes this fails
   run, because the replay writes its classes onto the elements' graphics
   instead of through diagram-js's markers, and rule AG keeps those markers
   to the files that mark one element per user action, because a replay of
-  8,000 sentences took 5.7 s to start
+  8,000 sentences took 5.7 s to start; 2026-12-22 selecting every element
+  and clearing that selection are covered and take near-linear time,
+  because the core's own `bendpoints` service finds a connection's handles
+  by id ([ARC-13](#arc-13)); rule AG stays, because every marker change
+  still runs every listener of `element.marker.update`
 - Enforced by: architecture rules Z and AG ([ARC-2](#arc-2)); the growth specs
-  `storyPassGrowth.spec.ts` and `storyPassGrowth.browser.spec.ts`, which
-  use `expectNearLinearGrowth` ([TST-6](testing.md#tst-6))
+  `storyPassGrowth.spec.ts`, `storyPassGrowth.browser.spec.ts` and
+  `selectionGrowth.browser.spec.ts`, which use `expectNearLinearGrowth`
+  ([TST-6](testing.md#tst-6))
 
 **Context.** A story document is untrusted input: a host hands the core
 whatever a file holds. Nothing stated how a pass over a story document may
@@ -1568,8 +1578,9 @@ Chromium inside its nested delete.
   numbers, group tree and placed story. It also covers every
   infrastructure pass that runs once per import, draw, export or cut over
   the canvas or the icon set: the story graph, the icon stylesheet and the
-  cut; and every pass that presents a replay on the canvas: its start,
-  each of its steps and its stop.
+  cut; every pass that presents a replay on the canvas: its start,
+  each of its steps and its stop; and selecting every element and
+  clearing that selection.
 - Such a pass costs at most O(n log n) in the size of the story document,
   counted in elements, icons and JSON values.
 - Production code does not recurse. Outside the domain, a recursion is
@@ -1600,11 +1611,13 @@ Chromium inside its nested delete.
 - A presentation over many elements, such as a replay, writes its classes
   onto the elements' graphics and leaves a class that is already right
   untouched. It never changes diagram-js's markers (`addMarker`,
-  `removeMarker`, `toggleMarker` on the canvas): diagram-js answers every
-  marker change on a connection by looking through the bendpoints of all
-  connections, so one marker change costs time in the connections. Rule AG
-  keeps those markers to the files listed in `ONE_ELEMENT_MARKERS`, each
-  with the one element it marks per user action.
+  `removeMarker`, `toggleMarker` on the canvas): each marker change runs
+  every listener of `element.marker.update`, diagram-js's overlays and
+  context pad among them, and diagram-js's own bendpoints looked through
+  the handles of all connections on each one until the core replaced
+  them ([ARC-13](#arc-13)). Rule AG keeps those markers to the files
+  listed in `ONE_ELEMENT_MARKERS`, each with the one element it marks per
+  user action.
 - Rule Z finds recursion with the TypeScript checker: an edge runs from a
   function to each function a call in it resolves to, directly or through
   that function's `call` or `apply`, and to each function or inline
@@ -1634,9 +1647,9 @@ Chromium inside its nested delete.
   not report them, and diagram-js's overlays and bendpoints do not carry
   them. Nothing in the core reads them there.
 - diagram-js marks a selection one element at a time through the same
-  markers, so selecting every element of a large story still takes time
-  quadratic in the connections. That code is diagram-js's own; rule AG
-  covers only the core's marker changes.
+  markers. That code is diagram-js's own, and rule AG covers only the
+  core's marker changes; the selection is near-linear because the core
+  owns the `bendpoints` service ([ARC-13](#arc-13)).
 - An iterative walk with an explicit stack is longer than the recursive one
   it replaces.
 - The growth specs cost one to two minutes per tier
@@ -1782,3 +1795,79 @@ parts)` in `shared/domain/derivedIdentifier.ts`. In each part a letter or
   reads an `html` template as markup, not as a join. The brand catches the
   derivations that reach a typed place, and the browser spec of icon names
   that derive alike catches the rest for icons.
+
+## <a id="arc-13"></a>ARC-13 — The core owns the `bendpoints` service and finds a connection's handles by id
+
+- Status: accepted
+- History: 2026-12-22 decided, because diagram-js's `Bendpoints` looked up
+  the handles of a connection with a query over the handles of all
+  connections on every marker change, so selecting every element of a
+  long domain story, and clearing that selection, took time quadratic in
+  its connections
+- Enforced by: architecture rule AH ([ARC-2](#arc-2)); the growth spec
+  `selectionGrowth.browser.spec.ts` ([ARC-11](#arc-11)); the behaviour
+  spec `BendpointHandles.browser.spec.ts`
+
+**Context.** diagram-js's `SelectionVisuals` marks each selected element
+through `canvas.addMarker(element, "selected")`. Its `Bendpoints` answers
+every marker change on a connection by drawing that connection's handles
+and finding their container with
+`domQuery('.djs-bendpoints[data-element-id="…"]')` over the overlays
+layer. That query walks the containers of every connection marked so far,
+so one selection of k connections costs O(k²), and so does clearing it.
+Selecting all, pasting many elements and a lasso over many elements all
+select this way. The handles stay drawn until their connection is
+removed. The selection is diagram-js's code, so rule AG
+([ARC-11](#arc-11)) cannot reach it. diagram-js is MIT-licensed, which
+GPL-3.0-or-later code may include ([FND-2](foundations.md#fnd-2)).
+
+**Decision.**
+
+- `modeler/infrastructure/bendpoints` loads diagram-js's bendpoints module
+  and registers `BendpointHandles` as its `bendpoints` service in its
+  place. `plugin.ts` loads that module where it loaded diagram-js's, so
+  the listeners keep their order. Only that module imports diagram-js's
+  bendpoints module or its `Bendpoints` (rule AH); `BendpointMove`,
+  `ConnectionSegmentMove`, `BendpointMovePreview`, `BendpointSnapping` and
+  `BendpointUtil` stay diagram-js's.
+- `BendpointHandles` keeps diagram-js's interface (`addHandles`,
+  `updateHandles`, `getBendpointsContainer`, `getSegmentDragger`) and its
+  behaviour: a handle per waypoint, a floating bendpoint, segment draggers
+  on aligned segments, the start of a bendpoint or segment move on a
+  press, and the pointer events it forwards to `InteractionEvents`.
+- It holds each connection's container in a map by element id, which
+  `element.updateId` re-keys and `connection.remove` empties.
+- It draws a connection's handles only where the user can reach them: on
+  hover, on a pointer move over the connection, and when the connection
+  becomes the first element of the selection. Until then it keeps the
+  connection's markers, and the container starts with them. diagram-js
+  hides the handles of a multi-selection anyway.
+- `element.marker.update` and `element.updateId` complete
+  ([ARC-10](#arc-10)), because the service keeps state from them.
+  `element.hover`, `element.out` and `element.mousemove` stay stoppable:
+  a stopped one only leaves handles undrawn, as with diagram-js's own
+  service.
+
+**Rejected alternatives.**
+
+- **An upstream change to diagram-js alone:** the fix belongs there too,
+  but the core cannot wait for a release, and an owned service can be
+  dropped once one ships.
+- **Selecting through classes on the graphics, as the replay does
+  ([ARC-11](#arc-11)):** it would have to rebuild diagram-js's hover,
+  outline, context pad and bendpoint behaviour around the selection, and
+  `canvas.hasMarker(element, "selected")`, which diagram-js and hosts
+  read, would no longer report it.
+- **A patch of diagram-js's file in `node_modules`:** it would not reach a
+  host that installs the package, and it breaks silently on an update.
+
+**Consequences.**
+
+- Selecting every element and clearing that selection take near-linear
+  time, and a selection of many connections draws no handles.
+- The core carries about 380 lines ported from diagram-js. An update of
+  diagram-js that changes `Bendpoints` does not reach the core by itself:
+  whoever bumps diagram-js compares the two, and the behaviour spec holds
+  what the core relies on.
+- A host that reads the `.djs-bendpoints` of a connection that was only
+  marked, never hovered or selected alone, finds none.

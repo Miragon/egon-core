@@ -4398,10 +4398,10 @@ describe("rule AF: no spec times the code under test (ADR TST-6)", () => {
 
 /**
  * Rule AG (ADR ARC-11). The files that change one of diagram-js's markers,
- * each with the one element it marks per user action. diagram-js answers
- * every marker change on a connection by looking through the bendpoints of
- * all connections, so a presentation over many elements, such as a replay,
- * writes classes onto the elements' graphics instead.
+ * each with the one element it marks per user action. Every marker change
+ * runs every listener of `element.marker.update`, so a presentation over
+ * many elements, such as a replay, writes classes onto the elements'
+ * graphics instead.
  */
 const ONE_ELEMENT_MARKERS: Readonly<Record<string, string>> = {
     "src/modeler/infrastructure/labeling/DomainStoryLabelEditingPreview.ts":
@@ -4489,6 +4489,64 @@ describe("rule AG: only a file that marks one element changes diagram-js's marke
         for (const file of Object.keys(ONE_ELEMENT_MARKERS)) {
             expect(canvasMarkerChanges(readSource(file)), file).not.toEqual([]);
         }
+    });
+});
+
+/**
+ * Rule AH (ADR ARC-13). The one file that loads diagram-js's bendpoints
+ * module, and replaces its `bendpoints` service with the core's own.
+ */
+const BENDPOINTS_MODULE_OWNER =
+    "src/modeler/infrastructure/bendpoints/index.ts";
+
+/** Rule AH. diagram-js's bendpoints module and its `Bendpoints` service. */
+function diagramJsBendpointsImports(source: string): string[] {
+    return importedModules(source).filter((specifier) =>
+        /^diagram-js\/lib\/features\/bendpoints(?:\/index(?:\.js)?|\/Bendpoints(?:\.js)?)?$/.test(
+            specifier,
+        ),
+    );
+}
+
+// diagram-js's bendpoints looked up the handles of a connection with a query
+// over the handles of all connections, once per marker change: selecting
+// every element of 8,000 sentences took seconds, growing with the square of
+// the connections.
+describe("rule AH: only the core's bendpoints module loads diagram-js's bendpoints (ADR ARC-13)", () => {
+    it.each([
+        'import BendpointsModule from "diagram-js/lib/features/bendpoints";',
+        'import Bendpoints from "diagram-js/lib/features/bendpoints/Bendpoints";',
+        'import B from "diagram-js/lib/features/bendpoints/Bendpoints.js";',
+        'import M from "diagram-js/lib/features/bendpoints/index.js";',
+    ])("rejects %j", (code) => {
+        expect(diagramJsBendpointsImports(code)).toHaveLength(1);
+    });
+
+    it.each([
+        'import type BendpointMove from "diagram-js/lib/features/bendpoints/BendpointMove";',
+        'import { addBendpoint } from "diagram-js/lib/features/bendpoints/BendpointUtil";',
+        'import DomainStoryBendpoints from "./bendpoints";',
+    ])("allows %j", (code) => {
+        expect(diagramJsBendpointsImports(code)).toEqual([]);
+    });
+
+    it("no other production file loads them", () => {
+        const offenders = listSourceFiles()
+            .filter((file) => file !== BENDPOINTS_MODULE_OWNER)
+            .filter(
+                (file) => diagramJsBendpointsImports(readSource(file)).length,
+            );
+        expect(
+            offenders,
+            `load the bendpoints through ${BENDPOINTS_MODULE_OWNER}, whose ` +
+                `service finds a connection's handles by id (ADR ARC-13)`,
+        ).toEqual([]);
+    });
+
+    it("still finds the import in the owning module", () => {
+        expect(
+            diagramJsBendpointsImports(readSource(BENDPOINTS_MODULE_OWNER)),
+        ).toHaveLength(1);
     });
 });
 
