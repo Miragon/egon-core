@@ -1,8 +1,8 @@
 # Editor features
 
 Decisions behind specific editor features: alignment, color picking, label
-renames, replay, undo steps, group removal, and the interaction the user has
-open.
+renames, replay, undo steps, group removal, the interaction the user has
+open, and how deep groups nest.
 
 ## <a id="edt-1"></a>EDT-1 — Bundle align-to-origin; alignment is an explicit host action
 
@@ -551,3 +551,69 @@ activity could change the sequence numbers of others.
 - Turning the allowance for parallel activities off on a shared sequence
   number still moves the other activities that share it to the next
   sequence number, and the activities after them along.
+
+## <a id="edt-9"></a>EDT-9 — Groups nest at most 1,000 deep
+
+- Status: accepted
+- History: 2026-12-21 decided and accepted, because group nesting had no
+  bound while diagram-js recurses once per level of it, so editing could
+  build a chain of groups that the editor could no longer remove
+- Enforced by: `groupDepth.spec.ts`, `groupTree.spec.ts`,
+  `GroupNestingLimit.browser.spec.ts`
+
+**Context.** diagram-js removes a group by recursing once per level of
+nesting: `DeleteShapeHandler.preExecute` removes each member through
+`Modeling.removeShape`, which runs the next `DeleteShapeHandler.preExecute`
+inside the same command. Measured in Chromium on chains of groups, in ms:
+
+| Depth | Import | Copy and paste | Remove all groups | Reimport and export |
+| ----- | ------ | -------------- | ----------------- | ------------------- |
+| 250   | 147    | 105            | 9                 | 87                  |
+| 1,000 | 412    | 591            | 63                | 309                 |
+| 1,500 | 623    | 996            | 128               | 633                 |
+| 2,000 | 1,297  | 2,052          | RangeError        | 1,899               |
+
+Laying out the graphics of nested groups takes 38, 149 and 614 ms at 1,000,
+2,000 and 4,000 levels, and crashes the page at 8,000. Nothing stopped the
+user from dropping, pasting or resizing a group so that the nesting grew
+past the depth at which removal overflows.
+
+**Decision.**
+
+- Groups nest at most `GROUP_NESTING_LIMIT`, 1,000 levels deep
+  (`story/domain/groupDepth.ts`): half the depth at which diagram-js's
+  removal overflows, and well inside fast layout.
+- The depth of a group is the number of groups it lies in, plus one: a
+  group on the background lies at depth 1, and the background at depth 0.
+  The height of an element is 0 when it is no group; a group's height is 1
+  plus the largest height among its members. An element of height `h` may
+  lie in a container at depth `d` only when `d + h` is at most the limit.
+- `GroupTree` decides both cases of editing ([ARC-7](architecture.md#arc-7)):
+    - A dropped, created or pasted group lands in the nearest container, at
+      or above the one the drop chose, that its tallest dropped group fits
+      in. A pasted group is measured with the members pasted inside it.
+      Elements that are no group add no height. The background takes every
+      drop.
+    - A moved, resized or shifted group takes in only a candidate it fits:
+      its own depth plus the candidate's height is at most the limit. Depths
+      and heights follow the elements the same user action already took in.
+- `DomainStoryUpdater` applies both decisions in the command that runs
+  them, as for every group decision ([EDT-6](#edt-6)), so each user action
+  stays one undo step ([EDT-5](#edt-5)).
+
+**Rejected alternatives.**
+
+- **Refuse the drop:** the user would get no feedback on the canvas for why
+  a group does not move; landing in the nearest container that fits keeps
+  the drop and the group's position.
+- **The depth of the overflow, about 2,000:** the overflow depends on the
+  engine and on what else is on the stack, and layout is already slow
+  there.
+
+**Consequences.**
+
+- Editing never creates a nesting the editor cannot remove. A story
+  document can still carry a deeper one until an import bounds it as well;
+  in such a story a drop climbs past the groups that are too deep.
+- A group dropped deep inside a chain can land a few levels higher than
+  the target the user pointed at.

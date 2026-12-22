@@ -7,6 +7,7 @@ import { Connection, Element, Shape } from "diagram-js/lib/model/Types";
 import { isConnection } from "diagram-js/lib/util/ModelUtil";
 import {
     GroupTree,
+    type DroppedElement,
     type MembershipChange,
 } from "../../../story/domain/groupTree";
 import { placedStoryOf } from "../../../story/domain/placedStory";
@@ -57,19 +58,28 @@ export class DomainStoryUpdater extends QuietCommandInterceptor {
     ) {
         super(eventBus);
 
-        // Where a dropped group lands (ADR EDT-6). Written before diagram-js
-        // snapshots the old parent, so its handlers still record the inverse.
+        // Where a dropped group lands (ADR EDT-6, ADR EDT-9). Written before
+        // diagram-js snapshots the old parent, so its handlers still record
+        // the inverse.
         this.preExecute("shape.create", (event: any) => {
-            this.land(event.context, "parent", [event.context.shape]);
+            this.land(event.context, "parent", [
+                createdElementOf(event.context.shape),
+            ]);
         });
         this.preExecute("shape.move", (event: any) => {
             if (event.context.newParent) {
-                this.land(event.context, "newParent", [event.context.shape]);
+                this.land(event.context, "newParent", [
+                    movedElementOf(event.context.shape),
+                ]);
             }
         });
         this.preExecute("elements.move", (event: any) => {
             if (event.context.newParent) {
-                this.land(event.context, "newParent", event.context.shapes);
+                this.land(
+                    event.context,
+                    "newParent",
+                    event.context.shapes.map(movedElementOf),
+                );
             }
         });
 
@@ -132,11 +142,11 @@ export class DomainStoryUpdater extends QuietCommandInterceptor {
     private land(
         context: Record<LandingKey, Shape | undefined>,
         key: LandingKey,
-        shapes: Shape[],
+        elements: DroppedElement[],
     ): void {
         if (this.applying) return;
         const id = this.tree().landingContainer({
-            elements: shapes.map(({ id, type }) => ({ id, type })),
+            elements,
             targetId: context[key]?.id,
         });
         if (id !== undefined) {
@@ -205,4 +215,44 @@ export class DomainStoryUpdater extends QuietCommandInterceptor {
             }
         };
     }
+}
+
+/** A moved element lies in the tree, which knows what lies in it. */
+function movedElementOf({ id, type }: Shape): DroppedElement {
+    return { id, type };
+}
+
+interface CreatedElement extends DroppedElement {
+    readonly contents: CreatedElement[];
+}
+
+/**
+ * A created shape with what is created inside it: a paste links each
+ * member to the copy of its group before it creates any of them, so a
+ * pasted group is measured with its members (ADR EDT-9). Walked with a
+ * stack, because the copy of a chain of groups is as deep as the chain
+ * (ADR ARC-11).
+ */
+function createdElementOf(shape: Shape): DroppedElement {
+    const created: CreatedElement = {
+        id: shape.id,
+        type: shape["type"],
+        contents: [],
+    };
+    const pending = [{ shape, created }];
+    for (let next = pending.pop(); next; next = pending.pop()) {
+        for (const child of next.shape.children) {
+            const member: CreatedElement = {
+                id: child.id,
+                type: child["type"],
+                contents: [],
+            };
+            next.created.contents.push(member);
+            // diagram-js gives a connection no children.
+            if (!isConnection(child)) {
+                pending.push({ shape: child as Shape, created: member });
+            }
+        }
+    }
+    return created;
 }

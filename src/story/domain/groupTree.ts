@@ -1,4 +1,9 @@
 import { isGroup } from "./elementPredicates";
+import {
+    groupLevelsOf,
+    nestsWithinLimit,
+    type GroupLevels,
+} from "./groupDepth";
 import { isTopLeftInsideGroup, type GroupBounds } from "./groupMembership";
 
 /** One element of a domain story, where it lies and what lies inside it. */
@@ -17,13 +22,22 @@ export interface MembershipChange {
     readonly containerId: string;
 }
 
+/** One element the user drops. A created element is not in the tree yet. */
+export interface DroppedElement {
+    readonly id: string;
+    readonly type: string;
+    /**
+     * What is created inside a created element, such as the members of a
+     * pasted group. An element in the tree is measured by what lies in it
+     * there.
+     */
+    readonly contents?: readonly DroppedElement[];
+}
+
 /** Elements the user drops together on one target. */
 export interface Drop {
-    /** In selection order. A created element is not in the tree yet. */
-    readonly elements: readonly {
-        readonly id: string;
-        readonly type: string;
-    }[];
+    /** In selection order. */
+    readonly elements: readonly DroppedElement[];
     readonly targetId: string | undefined;
 }
 
@@ -38,40 +52,51 @@ export interface Reshaping {
 /**
  * Group nesting over a snapshot of a domain story: where a dropped group
  * lands without lying inside itself, which elements a group takes in, and
- * which members a removal keeps (ADR EDT-6). A container is the background
- * or a group. The snapshot is nested, so every walk up ends at the
- * background.
+ * which members a removal keeps (ADR EDT-6). Neither a landing nor a
+ * taking in nests groups deeper than the limit (ADR EDT-9). A container is
+ * the background or a group. The snapshot is nested, so every walk up ends
+ * at the background.
  */
 export class GroupTree {
     private readonly nodes = new Map<string, PlacedElement>();
     private readonly containers = new Map<string, PlacedElement>();
+    private readonly levels: GroupLevels;
 
     constructor(private readonly background: PlacedElement) {
         this.index(background);
+        this.levels = levelsBelow(background);
     }
 
     /**
      * The container a drop with a group lands in, or `undefined` for a drop
      * without one, which the rules alone judge. A group dropped on itself or
-     * on one of its members stays in the nearest container it lies in.
+     * on one of its members stays in the nearest container it lies in. From
+     * there the drop climbs to the nearest container that its tallest group
+     * fits in; the background takes every drop.
      */
     landingContainer(drop: Drop): string | undefined {
         const groups = drop.elements.filter((element) => isGroup(element));
         if (!groups.length) return undefined;
 
+        const height = groups.reduce(
+            (tallest, group) => Math.max(tallest, this.heightOf(group)),
+            0,
+        );
         const { targetId } = drop;
         if (targetId === undefined) {
-            return this.nearestContainerAtOrAbove(
+            return this.fittingContainerAtOrAbove(
                 this.containers.get(groups[0].id),
+                height,
             );
         }
         const blocking = groups.find((group) =>
             this.liesAtOrBelow(targetId, group.id),
         );
-        return this.nearestContainerAtOrAbove(
+        return this.fittingContainerAtOrAbove(
             blocking
                 ? this.containers.get(blocking.id)
                 : this.nodes.get(targetId),
+            height,
         );
     }
 
@@ -79,7 +104,9 @@ export class GroupTree {
      * The elements the reshaped groups, and the groups a shifted element
      * entered, take in from their own container. Each group judges the
      * contents its container has when its turn comes, so later groups see
-     * earlier moves; no member is ever released.
+     * earlier moves, and the depths and heights those moves left; no member
+     * is ever released. A group takes in only a candidate whose groups then
+     * stay within the limit.
      */
     membersTakenIn(reshaping: Reshaping): readonly MembershipChange[] {
         const queue = this.groupsToJudge(reshaping);
@@ -90,19 +117,41 @@ export class GroupTree {
             contents.set(node.id, list);
             return list;
         };
+        const heights = new Map<string, number>();
+        const heightOf = (node: PlacedElement): number =>
+            heights.get(node.id) ?? this.levels.heightOf(node.id);
+        // A member makes its group, and every group above it, at least one
+        // level taller than itself.
+        const raise = (group: PlacedElement, height: number): void => {
+            for (
+                let node: PlacedElement | undefined = group;
+                node;
+                node = containers.get(node.id)
+            ) {
+                if (!isGroup(node)) continue;
+                height = Math.max(heightOf(node), height);
+                heights.set(node.id, height++);
+            }
+        };
         const changes: MembershipChange[] = [];
 
         queue.forEach((group) => {
             const container = containers.get(group.id)!;
             if (!this.isContainer(container)) return;
 
+            const depth = depthIn(containers, group);
             const into = contentsOf(group);
             const left = contentsOf(container).filter((candidate) => {
-                if (candidate === group || !liesInside(candidate, group)) {
+                if (
+                    candidate === group ||
+                    !liesInside(candidate, group) ||
+                    !nestsWithinLimit(depth, heightOf(candidate))
+                ) {
                     return true;
                 }
                 into.push(candidate);
                 containers.set(candidate.id, group);
+                raise(group, heightOf(candidate) + 1);
                 changes.push({
                     elementId: candidate.id,
                     containerId: group.id,
@@ -210,13 +259,38 @@ export class GroupTree {
         return false;
     }
 
+    /** The nearest container at or above `node` that `height` fits in. */
+    private fittingContainerAtOrAbove(
+        node: PlacedElement | undefined,
+        height: number,
+    ): string {
+        let container = this.nearestContainerAtOrAbove(node);
+        while (
+            container !== this.background &&
+            !nestsWithinLimit(this.levels.depthOf(container.id), height)
+        ) {
+            container = this.nearestContainerAtOrAbove(
+                this.containers.get(container.id),
+            );
+        }
+        return container.id;
+    }
+
     /** An element that is not in the tree yet lies on the background. */
-    private nearestContainerAtOrAbove(node: PlacedElement | undefined): string {
+    private nearestContainerAtOrAbove(
+        node: PlacedElement | undefined,
+    ): PlacedElement {
         let current = node;
         while (current && !this.isContainer(current)) {
             current = this.containers.get(current.id);
         }
-        return (current ?? this.background).id;
+        return current ?? this.background;
+    }
+
+    private heightOf(element: DroppedElement): number {
+        return this.nodes.has(element.id)
+            ? this.levels.heightOf(element.id)
+            : levelsBelow(element).heightOf(element.id);
     }
 
     private isContainer(node: PlacedElement): boolean {
@@ -232,6 +306,44 @@ interface Lift {
     readonly member: PlacedElement;
     readonly container: PlacedElement;
     readonly liftTo: string;
+}
+
+/**
+ * The levels of the groups in and below `root`, walked with a stack. An
+ * element that is no group but holds others, as in a damaged story, passes
+ * the group it lies in on to them.
+ */
+function levelsBelow(root: DroppedElement): GroupLevels {
+    const elements: DroppedElement[] = [];
+    const enclosingGroups = new Map<string, string | undefined>();
+    const pending = [root];
+    for (let node = pending.pop(); node; node = pending.pop()) {
+        elements.push(node);
+        for (const member of node.contents ?? []) {
+            enclosingGroups.set(
+                member.id,
+                isGroup(node) ? node.id : enclosingGroups.get(node.id),
+            );
+            pending.push(member);
+        }
+    }
+    return groupLevelsOf(elements, (id) => enclosingGroups.get(id));
+}
+
+/** Counted afresh: a group taken in earlier lies one level deeper now. */
+function depthIn(
+    containers: ReadonlyMap<string, PlacedElement>,
+    group: PlacedElement,
+): number {
+    let depth = 0;
+    for (
+        let node: PlacedElement | undefined = group;
+        node;
+        node = containers.get(node.id)
+    ) {
+        if (isGroup(node)) depth++;
+    }
+    return depth;
 }
 
 /** Only a connection lacks an outline, and a group is no connection. */
