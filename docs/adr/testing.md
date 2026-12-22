@@ -550,8 +550,10 @@ to 5,000 ms, which a fast machine would also meet for a quadratic walk.
 
 **Decision.**
 
-- No spec asserts how long code takes. A spec reads no clock and sets no
-  test timeout at or below the runner's default of 5,000 ms. A longer
+- No spec asserts how long code takes. A spec reads no clock, not even
+  through a reference or `new Date()`, and sets no timeout at or below the
+  runner's default of 5,000 ms on a test, a suite or a hook, neither as a
+  literal, nor through a `const`, nor through `vi.setConfig`. A longer
   timeout is an allowance for a slow spec, not a claim about the code.
   Only the growth harness `src/__tests__/growth/expectNearLinearGrowth.ts`
   reads a clock.

@@ -181,7 +181,7 @@ decision that owns it.
 | AC   | no file a conflicted merge or a rejected patch leaves (`*.orig`, `*.rej`) is tracked                                                                                                                                                           | ARC-2                                                      |
 | AD   | no fold of text (case, a replace by a fixed string, a split joined again) unless listed with its reason, no assertion to a `DerivedIdentifier` type outside `derivedIdentifier.ts`, the icon class prefix only in `iconCssClass.ts`            | [ARC-12](#arc-12)                                          |
 | AE   | no `addEventListener` on the document, the window, their body or root element, or an `ownerDocument` or `defaultView` without a `signal` in its options literal, and no min-dom `event.bind` or `on…` handler there                            | [ARC-6](#arc-6)                                            |
-| AF   | no spec outside `src/__tests__/growth/` reads a clock or sets a test timeout at or below the runner's default of 5,000 ms                                                                                                                      | [TST-6](testing.md#tst-6)                                  |
+| AF   | no spec outside `src/__tests__/growth/` reads a clock (`Date.now`, `performance.now`, `process` timers, `new Date()`) or sets a test, suite or hook timeout at or below the runner's default of 5,000 ms, literal, `const` or `vi.setConfig`   | [TST-6](testing.md#tst-6)                                  |
 
 **Rejected alternatives.**
 

@@ -1780,11 +1780,24 @@ const CLOCK_READS: ReadonlySet<string> = new Set([
     "process.threadCpuUsage",
 ]);
 
-/** Rule AF. The functions of the test runner that take a timeout. */
+/**
+ * Rule AF. The functions of the test runner that take a timeout, its hooks
+ * included: a hook's timeout bounds the code it sets up as well.
+ */
 const TIMED_TEST_FUNCTIONS: ReadonlySet<string> = new Set([
     "describe",
     "it",
     "test",
+    "beforeAll",
+    "beforeEach",
+    "afterAll",
+    "afterEach",
+]);
+
+/** Rule AF. The options of `vi.setConfig` that set the timeouts of a file. */
+const CONFIGURED_TIMEOUTS: ReadonlySet<string> = new Set([
+    "testTimeout",
+    "hookTimeout",
 ]);
 
 /**
@@ -1807,27 +1820,78 @@ function testFunctionOf(callee: ts.Expression): string {
     return named.getText();
 }
 
-/** Rule AF. A numeric literal as written, `5_000` included. */
+/**
+ * Rule AF. The milliseconds an expression spells: a numeric literal as
+ * written, `5_000` included, a sum or product of such, or a `const` of the
+ * same file that holds one, so a budget under a name still counts. Anything
+ * else, such as a test's function, spells none.
+ */
 function millisecondsOf(node: ts.Node | undefined): number | undefined {
-    return node !== undefined && ts.isNumericLiteral(node)
-        ? Number(node.text.replaceAll("_", ""))
-        : undefined;
+    if (node === undefined) return undefined;
+    if (ts.isNumericLiteral(node)) return Number(node.text.replaceAll("_", ""));
+    if (ts.isParenthesizedExpression(node)) {
+        return millisecondsOf(node.expression);
+    }
+    if (ts.isBinaryExpression(node)) {
+        const left = millisecondsOf(node.left);
+        const right = millisecondsOf(node.right);
+        if (left === undefined || right === undefined) return undefined;
+        if (node.operatorToken.kind === ts.SyntaxKind.AsteriskToken) {
+            return left * right;
+        }
+        return node.operatorToken.kind === ts.SyntaxKind.PlusToken
+            ? left + right
+            : undefined;
+    }
+    if (!ts.isIdentifier(node)) return undefined;
+    let value: number | undefined;
+    const find = (candidate: ts.Node): void => {
+        if (
+            value === undefined &&
+            ts.isVariableDeclaration(candidate) &&
+            ts.isIdentifier(candidate.name) &&
+            candidate.name.text === node.text &&
+            (candidate.parent.flags & ts.NodeFlags.Const) !== 0
+        ) {
+            value = millisecondsOf(candidate.initializer);
+        }
+        ts.forEachChild(candidate, find);
+    };
+    find(node.getSourceFile());
+    return value;
 }
+
+/** Rule AF. The value of the option `names` in an object literal. */
+function optionOf(
+    argument: ts.Expression,
+    names: ReadonlySet<string>,
+): number | undefined {
+    if (!ts.isObjectLiteralExpression(argument)) return undefined;
+    for (const property of argument.properties) {
+        if (ts.isPropertyAssignment(property)) {
+            if (names.has(property.name.getText())) {
+                return millisecondsOf(property.initializer);
+            }
+        } else if (
+            ts.isShorthandPropertyAssignment(property) &&
+            names.has(property.name.text)
+        ) {
+            return millisecondsOf(property.name);
+        }
+    }
+    return undefined;
+}
+
+/** Rule AF. The option of a test or a suite that sets its timeout. */
+const TIMEOUT_OPTION: ReadonlySet<string> = new Set(["timeout"]);
 
 /** Rule AF. The timeout a test call sets, as an argument or an option. */
 function timeoutOf(call: ts.CallExpression): number | undefined {
+    // A test takes its name first, a hook its function.
     for (const argument of call.arguments.slice(1)) {
-        const direct = millisecondsOf(argument);
-        if (direct !== undefined) return direct;
-        if (!ts.isObjectLiteralExpression(argument)) continue;
-        for (const property of argument.properties) {
-            if (
-                ts.isPropertyAssignment(property) &&
-                property.name.getText() === "timeout"
-            ) {
-                return millisecondsOf(property.initializer);
-            }
-        }
+        const timeout =
+            millisecondsOf(argument) ?? optionOf(argument, TIMEOUT_OPTION);
+        if (timeout !== undefined) return timeout;
     }
     return undefined;
 }
@@ -1837,17 +1901,37 @@ function timeoutOf(call: ts.CallExpression): number | undefined {
  * handed to `vi.waitFor`, and a number in a test's data never count.
  */
 function timingBudgetSites(source: string): string[] {
-    return callSites(source, (node) => {
-        if (!ts.isCallExpression(node)) return undefined;
-        const callee = node.expression
+    const clockOf = (node: ts.Node): string | undefined => {
+        if (!ts.isPropertyAccessExpression(node)) return undefined;
+        const name = node
             .getText()
             .replace(/^globalThis\./, "")
             .replace(/\s/g, "");
-        if (CLOCK_READS.has(callee)) return `${callee}()`;
-        if (!TIMED_TEST_FUNCTIONS.has(testFunctionOf(node.expression))) {
-            return undefined;
+        return CLOCK_READS.has(name) ? name : undefined;
+    };
+    return callSites(source, (node) => {
+        const clock = clockOf(node);
+        // `process.hrtime` inside `process.hrtime.bigint` is one read.
+        if (clock !== undefined && clockOf(node.parent) === undefined) {
+            return ts.isCallExpression(node.parent) &&
+                node.parent.expression === node
+                ? `${clock}()`
+                : clock;
         }
-        const timeout = timeoutOf(node);
+        if (
+            ts.isNewExpression(node) &&
+            node.expression.getText() === "Date" &&
+            (node.arguments ?? []).length === 0
+        ) {
+            return "new Date()";
+        }
+        if (!ts.isCallExpression(node)) return undefined;
+        const timeout =
+            node.expression.getText() === "vi.setConfig"
+                ? optionOf(node.arguments[0], CONFIGURED_TIMEOUTS)
+                : TIMED_TEST_FUNCTIONS.has(testFunctionOf(node.expression))
+                  ? timeoutOf(node)
+                  : undefined;
         return timeout !== undefined && timeout <= DEFAULT_TEST_TIMEOUT
             ? `timeout ${timeout} ms`
             : undefined;
@@ -4066,89 +4150,92 @@ describe("rule AC: no file a conflicted merge leaves behind is tracked", () => {
             "delete the copy a conflicted merge left (ADR ARC-2)",
         ).toEqual([]);
     });
+});
 
-    // ─── AF. Timing specs judge growth, never a budget (ADR TST-6) ──────────
-    // A wall-clock budget passes or fails with the machine: it flaked under
-    // the mutation run on CI, and a fast machine lets a quadratic pass
-    // through. Only the growth harness reads a clock.
-    describe("no spec times the code under test", () => {
-        it.each([
-            ['it("a", () => {}, 1000);', "timeout 1000 ms"],
-            ['it.each([1])("a %s", () => {}, 5_000);', "timeout 5000 ms"],
-            ['it("a", { timeout: 2000 }, () => {});', "timeout 2000 ms"],
-            ['describe("a", { timeout: 1000 }, () => {});', "timeout 1000 ms"],
-            ['test.skip("a", () => {}, 500);', "timeout 500 ms"],
-            ["const start = performance.now();", "performance.now()"],
-            [
-                "const start = globalThis.performance.now();",
-                "performance.now()",
-            ],
-            ["expect(Date.now()).toBeLessThan(limit);", "Date.now()"],
-            [
-                "const start = process.hrtime.bigint();",
-                "process.hrtime.bigint()",
-            ],
-            [
-                "const { user } = process.threadCpuUsage();",
-                "process.threadCpuUsage()",
-            ],
-        ])("rejects %j", (code, what) => {
-            expect(timingBudgetSites(code)).toEqual([`1 → ${what}`]);
-        });
-
-        it.each([
-            'it("a", () => {}, 60_000);',
-            'it.for(cases)("%s", { timeout: 120_000 }, () => {});',
-            "beforeAll(() => {}, 60_000);",
-            "await vi.waitFor(() => expect(a).toBe(1), { timeout: 1000 });",
-            "await page.viewport(1000, 800);",
-            'it("a", () => { expect(f(1000)).toBe(2); });',
-            'const label = "performance.now()";',
-            "const when = new Date(0);",
-        ])("allows %j", (code) => {
-            expect(timingBudgetSites(code)).toEqual([]);
-        });
-
-        it("names the line of each site", () => {
-            expect(
-                timingBudgetSites(
-                    'it("a", () => {\n    const t = Date.now();\n}, 1000);',
-                ),
-            ).toEqual(["1 → timeout 1000 ms", "2 → Date.now()"]);
-        });
-
-        it("scans the specs of src, the demo, the scripts and the hooks, never the growth harness", () => {
-            const files = listTimingScanFiles();
-
-            expect(files).toEqual(
-                expect.arrayContaining([
-                    "src/architecture.spec.ts",
-                    "src/story/domain/__tests__/activitySequence.spec.ts",
-                    "src/story/domain/__tests__/storyPassGrowth.spec.ts",
-                    "src/__tests__/storyPassGrowth.browser.spec.ts",
-                    "scripts/__tests__/mutation-gate.spec.mjs",
-                    ".claude/hooks/__tests__/stop-gate.spec.mjs",
-                ]),
-            );
-            expect(
-                files.filter((file) =>
-                    file.startsWith("src/__tests__/growth/"),
-                ),
-            ).toEqual([]);
-        });
-
-        it("no spec reads a clock or sets a timeout at or below the runner's default", () => {
-            const offenders = listTimingScanFiles().flatMap((file) =>
-                timingBudgetSites(readSource(file)).map(
-                    (site) => `${file}:${site}`,
-                ),
-            );
-            expect(
-                offenders,
-                `time growth with a growth case, never a budget (ADR TST-6)`,
-            ).toEqual([]);
-        }, 60_000);
+// A wall-clock budget passes or fails with the machine: it flaked under the
+// mutation run on CI, and a fast machine lets a quadratic pass through. Only
+// the growth harness reads a clock.
+describe("rule AF: no spec times the code under test (ADR TST-6)", () => {
+    it.each([
+        ['it("a", () => {}, 1000);', "timeout 1000 ms"],
+        ['it.each([1])("a %s", () => {}, 5_000);', "timeout 5000 ms"],
+        ['it("a", { timeout: 2000 }, () => {});', "timeout 2000 ms"],
+        ['describe("a", { timeout: 1000 }, () => {});', "timeout 1000 ms"],
+        ['test.skip("a", () => {}, 500);', "timeout 500 ms"],
+        ["const start = performance.now();", "performance.now()"],
+        ["const start = globalThis.performance.now();", "performance.now()"],
+        ["expect(Date.now()).toBeLessThan(limit);", "Date.now()"],
+        ["const start = process.hrtime.bigint();", "process.hrtime.bigint()"],
+        [
+            "const { user } = process.threadCpuUsage();",
+            "process.threadCpuUsage()",
+        ],
+        ['const BUDGET = 1_000; it("a", () => {}, BUDGET);', "timeout 1000 ms"],
+        [
+            'const timeout = 2 * 1000; it("a", { timeout }, () => {});',
+            "timeout 2000 ms",
+        ],
+        ["beforeAll(() => {}, 1000);", "timeout 1000 ms"],
+        ["vi.setConfig({ testTimeout: 1000 });", "timeout 1000 ms"],
+        ["const now = performance.now.bind(performance);", "performance.now"],
+        ["const started = new Date();", "new Date()"],
+    ])("rejects %j", (code, what) => {
+        expect(timingBudgetSites(code)).toEqual([`1 → ${what}`]);
     });
+
+    it.each([
+        'it("a", () => {}, 60_000);',
+        'it.for(cases)("%s", { timeout: 120_000 }, () => {});',
+        "beforeAll(() => {}, 60_000);",
+        "await vi.waitFor(() => expect(a).toBe(1), { timeout: 1000 });",
+        "await page.viewport(1000, 800);",
+        'it("a", () => { expect(f(1000)).toBe(2); });',
+        'const label = "performance.now()";',
+        "const when = new Date(0);",
+        'const runCase = () => {}; it("a", runCase);',
+        'const LONG = 60_000; it("a", () => {}, LONG);',
+        "vi.setConfig({ testTimeout: 60_000 });",
+    ])("allows %j", (code) => {
+        expect(timingBudgetSites(code)).toEqual([]);
+    });
+
+    it("names the line of each site", () => {
+        expect(
+            timingBudgetSites(
+                'it("a", () => {\n    const t = Date.now();\n}, 1000);',
+            ),
+        ).toEqual(["1 → timeout 1000 ms", "2 → Date.now()"]);
+    });
+
+    it("scans the specs of src, the demo, the scripts and the hooks, never the growth harness", () => {
+        const files = listTimingScanFiles();
+
+        expect(files).toEqual(
+            expect.arrayContaining([
+                "src/architecture.spec.ts",
+                "src/story/domain/__tests__/activitySequence.spec.ts",
+                "src/story/domain/__tests__/storyPassGrowth.spec.ts",
+                "src/__tests__/storyPassGrowth.browser.spec.ts",
+                "scripts/__tests__/mutation-gate.spec.mjs",
+                ".claude/hooks/__tests__/stop-gate.spec.mjs",
+            ]),
+        );
+        expect(
+            files.filter((file) => file.startsWith("src/__tests__/growth/")),
+        ).toEqual([]);
+    });
+
+    it("no spec reads a clock or sets a timeout at or below the runner's default", () => {
+        const offenders = listTimingScanFiles().flatMap((file) =>
+            timingBudgetSites(readSource(file)).map(
+                (site) => `${file}:${site}`,
+            ),
+        );
+        expect(
+            offenders,
+            `time growth with a growth case, never a budget (ADR TST-6)`,
+        ).toEqual([]);
+    }, 60_000);
 });
 
 /** Rule F targets. Shared infrastructure leaves are for infrastructure only. */
