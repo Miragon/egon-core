@@ -96,19 +96,20 @@ export class GroupTree {
             const container = containers.get(group.id)!;
             if (!this.isContainer(container)) return;
 
-            const from = contentsOf(container);
-            [...from].forEach((candidate) => {
+            const into = contentsOf(group);
+            const left = contentsOf(container).filter((candidate) => {
                 if (candidate === group || !liesInside(candidate, group)) {
-                    return;
+                    return true;
                 }
-                from.splice(from.indexOf(candidate), 1);
-                contentsOf(group).push(candidate);
+                into.push(candidate);
                 containers.set(candidate.id, group);
                 changes.push({
                     elementId: candidate.id,
                     containerId: group.id,
                 });
+                return false;
             });
+            contents.set(container.id, left);
         });
 
         return changes;
@@ -124,47 +125,64 @@ export class GroupTree {
         removedIds: readonly string[],
     ): readonly MembershipChange[] {
         const removed = new Set(removedIds);
-        removed.delete(this.background.id);
         const changes: MembershipChange[] = [];
 
-        const visit = (node: PlacedElement): void => {
-            node.contents.forEach((member) => {
-                if (
-                    isGroup(node) &&
-                    removed.has(node.id) &&
-                    !removed.has(member.id)
-                ) {
-                    changes.push({
-                        elementId: member.id,
-                        containerId: this.nearestKeptAncestor(node, removed),
-                    });
-                }
-                visit(member);
-            });
+        // A preorder walk with a stack: each member carries where a kept
+        // member of its container lifts to, so no member walks up the tree.
+        // The background is no group and lifts to itself, so listing it
+        // removes nothing.
+        const pending: Lift[] = [];
+        const visitContentsOf = (container: PlacedElement, liftTo: string) => {
+            for (
+                let index = container.contents.length - 1;
+                index >= 0;
+                index--
+            ) {
+                pending.push({
+                    member: container.contents[index],
+                    container,
+                    liftTo,
+                });
+            }
         };
-        visit(this.background);
+        visitContentsOf(this.background, this.background.id);
+        for (let lift = pending.pop(); lift; lift = pending.pop()) {
+            const { member, container, liftTo } = lift;
+            const containerRemoved = removed.has(container.id);
+            if (
+                containerRemoved &&
+                isGroup(container) &&
+                !removed.has(member.id)
+            ) {
+                changes.push({ elementId: member.id, containerId: liftTo });
+            }
+            visitContentsOf(member, containerRemoved ? liftTo : container.id);
+        }
 
         return changes;
     }
 
-    private index(node: PlacedElement): void {
-        this.nodes.set(node.id, node);
-        node.contents.forEach((member) => {
-            this.containers.set(member.id, node);
-            this.index(member);
-        });
+    /** A stack instead of recursion, so a deep chain of groups costs no stack. */
+    private index(background: PlacedElement): void {
+        const pending = [background];
+        for (let node = pending.pop(); node; node = pending.pop()) {
+            this.nodes.set(node.id, node);
+            for (const member of node.contents) {
+                this.containers.set(member.id, node);
+                pending.push(member);
+            }
+        }
     }
 
     /** Changed groups first, then the groups shifted elements entered. */
     private groupsToJudge(reshaping: Reshaping): PlacedElement[] {
-        const queue: PlacedElement[] = [];
-        const enqueue = (group: PlacedElement): void => {
-            if (!queue.includes(group)) queue.push(group);
-        };
+        // A set keeps its insertion order, so each group is judged once, at
+        // its first place.
+        const queue = new Set<PlacedElement>();
 
         reshaping.changedIds.forEach((id) => {
             const node = this.nodes.get(id);
-            if (isGroup(node)) enqueue(node!);
+            if (isGroup(node)) queue.add(node!);
         });
         reshaping.shiftedIds.forEach((id) => {
             const container = this.containers.get(id);
@@ -175,10 +193,10 @@ export class GroupTree {
                     (sibling) =>
                         isGroup(sibling) && liesInside(shifted, sibling),
                 )
-                .forEach(enqueue);
+                .forEach((group) => queue.add(group));
         });
 
-        return queue;
+        return [...queue];
     }
 
     private liesAtOrBelow(id: string, groupId: string): boolean {
@@ -201,20 +219,19 @@ export class GroupTree {
         return (current ?? this.background).id;
     }
 
-    private nearestKeptAncestor(
-        group: PlacedElement,
-        removed: ReadonlySet<string>,
-    ): string {
-        let ancestor = this.containers.get(group.id)!;
-        while (removed.has(ancestor.id)) {
-            ancestor = this.containers.get(ancestor.id)!;
-        }
-        return ancestor.id;
-    }
-
     private isContainer(node: PlacedElement): boolean {
         return node === this.background || isGroup(node);
     }
+}
+
+/**
+ * A member met by the walk over a removal, with where it lifts to if its
+ * container goes: the nearest ancestor of that container that stays.
+ */
+interface Lift {
+    readonly member: PlacedElement;
+    readonly container: PlacedElement;
+    readonly liftTo: string;
 }
 
 /** Only a connection lacks an outline, and a group is no connection. */

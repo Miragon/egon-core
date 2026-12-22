@@ -46,9 +46,9 @@ const RUNS_PER_SIZE = 3;
 
 /**
  * Collects the garbage of the inputs built so far, where the engine exposes
- * a collector, as the domain project does. Without it a timed run at the
- * large size pays for collecting the earlier large inputs, a cost the small
- * size never meets, and that alone takes a linear pass near the bound.
+ * a collector, as the domain and browser projects do. Without it a timed run
+ * at the large size pays for collecting the earlier large inputs, a cost the
+ * small size never meets, and that alone takes a linear pass near the bound.
  */
 function collectGarbage(): void {
     (globalThis as { gc?: () => void }).gc?.();

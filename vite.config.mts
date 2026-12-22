@@ -219,7 +219,14 @@ export default defineConfig({
                     browser: {
                         enabled: true,
                         headless: true,
-                        provider: playwright(),
+                        // Lets the growth harness collect garbage outside
+                        // its timed runs, as in the domain project (ADR
+                        // ARC-11).
+                        provider: playwright({
+                            launchOptions: {
+                                args: ["--js-flags=--expose-gc"],
+                            },
+                        }),
                         instances: [{ browser: "chromium" }],
                     },
                 },

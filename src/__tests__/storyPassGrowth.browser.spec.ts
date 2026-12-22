@@ -32,10 +32,7 @@ import type { ElementRecord } from "../story/domain/elementRecord";
  * The cases whose pass is not near-linear yet. Each is skipped until the
  * change that fixes its pass removes it here.
  */
-const PENDING: readonly string[] = [
-    "the story graph of a flat canvas",
-    "starting a replay",
-];
+const PENDING: readonly string[] = ["starting a replay"];
 
 /**
  * One client per spec showing a story document of the size asked for. The
@@ -103,6 +100,8 @@ const CASES: readonly GrowthCase<never>[] = [
             ).services.get<DiagramJsStoryGraph>("domainStoryGraph"),
         pass: (storyGraph) => storyGraph.storyGraph(),
         // One read of a canvas the browser can hold is too quick to time.
+        // Twenty reads time the largest canvases it holds, where a read
+        // that looks up each element's drawing order grows quadratically.
         repeat: 20,
         pure: true,
         snapshot: (storyGraph) => JSON.stringify(storyGraph.storyGraph()),
@@ -130,6 +129,10 @@ describe("a pass over the canvas or the icon set grows near-linearly", () => {
     it("lists only cases that exist as pending", () => {
         const names = CASES.map(({ name }) => name);
         expect(PENDING.filter((name) => !names.includes(name))).toEqual([]);
+    });
+
+    it("runs where the harness can collect garbage between its runs", () => {
+        expect(typeof (globalThis as { gc?: unknown }).gc).toBe("function");
     });
 
     it.for(CASES.map((growth) => [growth.name, growth] as const))(
