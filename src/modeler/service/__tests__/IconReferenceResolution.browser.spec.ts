@@ -171,7 +171,7 @@ describe("icon references resolve from registered icons and the document only (A
     });
 
     describe("a story document without an icon set", () => {
-        it("gets the default icons the host configured", async () => {
+        it("gets the initial icon set the host configured", async () => {
             const { client } = await aClient({ initialIconSet: HOST_ICONS });
 
             client.import(storyWithoutIconSet());

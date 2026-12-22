@@ -80,13 +80,14 @@ const client = await EgonClient.create({
 `starterIcons` is an explicitly imported icon set containing the `Person`
 actor and `Document` work object, passed here as the `initialIconSet`.
 Omitting the option or setting it to `false` keeps the initial palette empty;
-a host may pass its own `IconSetData` through the same option. Initialization uses the normal icon sanitization and loading
-pipeline before `create()` resolves. If it fails, creation disposes the new
-client and rejects. Later `loadIcons()` calls and imports of a document with
-an icon set replace this initial selection. A document without an icon set
-gets the icon set the host chose last again: `initialIconSet`, or the icon set of
-the last `loadIcons()` call, including icons the host removed from it in an
-earlier story.
+a host may pass its own `IconSetData` through the same option.
+Initialization uses the normal icon sanitization and loading pipeline before
+`create()` resolves. If it fails, creation disposes the new client and
+rejects. Later `loadIcons()` calls and imports of a document with an icon set
+replace this initial selection. A document without an icon set gets the icon
+set the host chose last again: `initialIconSet`, or the icon set of the last
+`loadIcons()` call, including icons the host removed from it in an earlier
+story.
 
 ### Test doubles through `ports`
 
