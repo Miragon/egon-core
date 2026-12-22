@@ -1212,10 +1212,12 @@ any rule kept by discipline.
   file outside `story/domain`: no element type composed or taken apart by
   hand, and no call of `is()`. The type-aware half asks the TypeScript
   checker, over every production file except `elementTypes.ts` and
-  `elementPredicates.ts`, where a whole element type meets a plain string:
-  an equality, a `case` of a `switch`, a lookup among element types, a
-  search for one inside a string, an index into a table keyed by them, or
-  a table built from them that any string may key. An element type is the
+  `elementPredicates.ts`, where a whole element type meets a plain string,
+  which includes a value typed `any` or `unknown`, as diagram-js types an
+  element's `type` and `businessObject`: an equality, a `case` of a
+  `switch`, a lookup among element types, a search for one inside a
+  string, an index into a table keyed by them, or a table built from them
+  that any string may key. An element type is the
   enum declared in `elementTypes.ts`, found by its declaring file, or a
   string literal type in the `domainStory:` namespace. It landed with no
   site left, so it has no list; a site found fails at once.

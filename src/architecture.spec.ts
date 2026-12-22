@@ -598,6 +598,10 @@ const EQUALITY_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
     ts.SyntaxKind.ExclamationEqualsToken,
 ]);
 
+/** Types that may hold any string, a suffixed element type included. */
+const UNTYPED_OR_STRING =
+    ts.TypeFlags.String | ts.TypeFlags.Any | ts.TypeFlags.Unknown;
+
 /** Methods that find a value among a collection's members. */
 const LOOKUP_METHODS: ReadonlySet<string> = new Set([
     "includes",
@@ -626,7 +630,9 @@ const SUBSTRING_METHODS: ReadonlySet<string> = new Set([
  * format's namespace. A plain string is `string` or a template literal type,
  * an element record's `domainStory:actor${string}` included, since either
  * may carry a suffix. Only a template whose head is an element type left
- * open, as in `composeType`'s `${E}${string}`, is none.
+ * open, as in `composeType`'s `${E}${string}`, is none. `any` and `unknown`
+ * count as plain strings too: a diagram-js element types its `type` and its
+ * `businessObject` as `any`, and the infrastructure reads both.
  */
 function wholeElementTypeComparisons(
     program: ts.Program,
@@ -664,7 +670,7 @@ function wholeElementTypeComparisons(
     };
     const isPlainString = (type: ts.Type): boolean => {
         if (type.isUnion()) return type.types.some(isPlainString);
-        if (type.flags & ts.TypeFlags.String) return true;
+        if (type.flags & UNTYPED_OR_STRING) return true;
         return (
             (type.flags & ts.TypeFlags.TemplateLiteral) !== 0 &&
             !startsWithElementType(type)
@@ -2374,6 +2380,14 @@ describe("architecture", () => {
             "an element type compared with an element record's type": [
                 "compare",
                 "declare const record: { type: `${ElementType.WORK_OBJECT}${string}` };\nexport const isBare = (): boolean => record.type === ElementType.WORK_OBJECT;",
+            ],
+            "an element type compared with an untyped diagram-js property": [
+                "compare",
+                "declare const shape: { id: string } & Record<string, any>;\nexport const isGroup = (): boolean => shape.type === ElementType.GROUP;",
+            ],
+            "an element type compared with an unknown value": [
+                "compare",
+                "export const isActor = (type: unknown): boolean => ElementType.ACTOR === type;",
             ],
             "a switch on a string with an element type case": [
                 "case",
