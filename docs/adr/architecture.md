@@ -128,7 +128,10 @@ Dependency rules:
   because folded icon names and colors shared one identifier
   ([ARC-12](#arc-12)); 2026-12-22 rule AE makes every listener on the page
   name the signal that ends it, because a listener that waited for the end
-  of an interaction kept a destroyed client reachable ([ARC-6](#arc-6))
+  of an interaction kept a destroyed client reachable ([ARC-6](#arc-6));
+  2026-12-22 rule AF keeps clocks and timeout budgets out of every spec but
+  the growth harness, because budgets flaked under the mutation run and
+  passed what a growth case would have failed ([TST-6](testing.md#tst-6))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -178,6 +181,7 @@ decision that owns it.
 | AC   | no file a conflicted merge or a rejected patch leaves (`*.orig`, `*.rej`) is tracked                                                                                                                                                           | ARC-2                                                      |
 | AD   | no fold of text (case, a replace by a fixed string, a split joined again) unless listed with its reason, no assertion to a `DerivedIdentifier` type outside `derivedIdentifier.ts`, the icon class prefix only in `iconCssClass.ts`            | [ARC-12](#arc-12)                                          |
 | AE   | no `addEventListener` on the document, the window, their body or root element, or an `ownerDocument` or `defaultView` without a `signal` in its options literal, and no min-dom `event.bind` or `on…` handler there                            | [ARC-6](#arc-6)                                            |
+| AF   | no spec outside `src/__tests__/growth/` reads a clock or sets a test timeout at or below the runner's default of 5,000 ms                                                                                                                      | [TST-6](testing.md#tst-6)                                  |
 
 **Rejected alternatives.**
 
@@ -1514,10 +1518,16 @@ unwrap, that)`. An update of diagram-js that changes this fails
   among them, and rule Z has no ratchet left, because no production file
   recurses outside `BOUNDED_RECURSION`; starting a replay stays pending in
   the browser growth spec, because diagram-js answers every marker change on
-  a connection with a lookup over the bendpoints of all connections
+  a connection with a lookup over the bendpoints of all connections;
+  2026-12-22 a growth case judges the exponent of the pass's growth, fitted
+  over four sizes as [TST-6](testing.md#tst-6) decides, instead of the
+  ratio between two sizes, because that ratio failed linear passes on a
+  busy machine; resolving the references of a chain or a cycle of groups
+  and renumbering sequence numbers that lie far apart get growth cases in
+  place of the timeout budgets their specs had
 - Enforced by: architecture rule Z ([ARC-2](#arc-2)); the growth specs
   `storyPassGrowth.spec.ts` and `storyPassGrowth.browser.spec.ts`, which
-  use `expectNearLinearGrowth`
+  use `expectNearLinearGrowth` ([TST-6](testing.md#tst-6))
 
 **Context.** A story document is untrusted input: a host hands the core
 whatever a file holds. Nothing stated how a pass over a story document may
@@ -1562,11 +1572,11 @@ Chromium inside its nested delete.
   1,000 levels, in `story/domain/groupDepth.ts`
   ([EDT-9](editor-features.md#edt-9)); editing, the import and the text
   merge keep it.
-- Every covered pass has a growth case: `expectNearLinearGrowth` times the
-  pass at a calibrated size and at eight times that size, the fastest of 3
-  runs each, and fails above 20 times the time. A linear pass grows about
-  8×, an n log n pass about 10×, a quadratic pass 64×. Every domain growth
-  case runs. The browser growth spec lists a pass that is not near-linear
+- Every covered pass has a growth case: `expectNearLinearGrowth` fits the
+  exponent `k` of `time ∝ size^k` over four sizes and fails above
+  size^1.5, measured as [TST-6](testing.md#tst-6) decides. A linear pass
+  grows as size^1, an n log n pass as about size^1.1, a quadratic pass as
+  size^2. Every domain growth case runs. The browser growth spec lists a pass that is not near-linear
   yet as pending and skips it until the change that fixes it; today that is
   starting a replay.
 - Rule Z finds recursion with the TypeScript checker: an edge runs from a
@@ -1584,7 +1594,8 @@ Chromium inside its nested delete.
   depth of the input would still decide whether a pass completes.
 - **Wall-clock budgets in specs:** they depend on the machine and on what
   else runs, so they flake on a slow runner and pass a quadratic pass on a
-  fast one. The ratio between two sizes on one machine does not.
+  fast one. How the time grows across sizes measured together does not
+  ([TST-6](testing.md#tst-6)).
 - **Review only:** each of the quadratic passes and recursions passed
   review.
 
@@ -1596,8 +1607,9 @@ Chromium inside its nested delete.
   growth case names it until it is fixed.
 - An iterative walk with an explicit stack is longer than the recursive one
   it replaces.
-- The growth specs cost a few seconds per tier, and rule Z adds the build
-  of one TypeScript Program, about a second, to the architecture spec.
+- The growth specs cost one to two minutes per tier
+  ([TST-6](testing.md#tst-6)), and rule Z adds the build of one TypeScript
+  Program, about a second, to the architecture spec.
 - Rule Z does not follow a function through a parameter: a production
   function that calls a callback it was handed, and is handed itself,
   slips past, as [ARC-2](#arc-2) accepts for its other scans. The growth

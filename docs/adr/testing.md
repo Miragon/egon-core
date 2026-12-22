@@ -1,7 +1,7 @@
 # Testing
 
-Test tiers, coverage, the domain mutation gate, test-first, and how the
-published package is validated.
+Test tiers, coverage, the domain mutation gate, test-first, timing specs,
+and how the published package is validated.
 
 ## <a id="tst-1"></a>TST-1 — Two test tiers with merged, per-layer coverage gates
 
@@ -513,3 +513,100 @@ rejected: unit-only coverage "rewarded mocking diagram-js over driving it".
 - The `tdd` skill carries the procedure, and the path rules repeat the
   per-layer constraints ([ENG-6](engineering-practices.md#eng-6)). Both
   change in the same PR as this decision.
+
+## <a id="tst-6"></a>TST-6 — A timing spec judges how the time grows, never how long it takes
+
+- Status: accepted
+- History: 2026-12-22 decided, because the growth cases of
+  [ARC-11](architecture.md#arc-11) failed linear passes on a busy machine:
+  "building a replay" measured 20.0× to 28.4× for 8× the size against a
+  limit of 20× in four changes of one series, although it performs the
+  same number of operations per element at every size; and a 1,000 ms test
+  timeout that stood for linear time failed under the mutation run on CI
+- Enforced by: architecture rule AF ([ARC-2](architecture.md#arc-2));
+  `src/__tests__/growth/__tests__/expectNearLinearGrowth.spec.ts`, whose
+  quadratic canaries must fail and whose simulated machine pins each
+  verdict
+
+**Context.** The growth harness compared the fastest of 3 wall-clock runs
+at a calibrated size and at 8 times it, and failed above 20 times the time.
+Two effects moved that ratio that the pass does not decide:
+
+- **Caches.** A larger input outgrows the CPU caches, so a linear pass takes
+  longer per element. `createReplayStory` performs 12.67 map, set and array
+  operations per element at 1,000, 8,000 and 64,000 sentences, yet its
+  time per element rises from 1.4 µs to 2.9 µs, as a bare `Map` over the
+  same ids does. On a quiet machine that alone takes linear passes to 11×
+  to 14×.
+- **The scheduler.** On an oversubscribed machine the wall clock counts
+  the time in which other processes run. A short run can end within one
+  time slice, a long run never does, so the ratio rises with the load.
+  With 12 busy loops and 8 cache-thrashing processes beside it, the merge
+  of two story documents measured 25×.
+
+Specs that stood for linear time with a test timeout had the same flaw: a
+1,000 ms timeout failed under the instrumented mutation run and was raised
+to 5,000 ms, which a fast machine would also meet for a quadratic walk.
+
+**Decision.**
+
+- No spec asserts how long code takes. A spec reads no clock and sets no
+  test timeout at or below the runner's default of 5,000 ms. A longer
+  timeout is an allowance for a slow spec, not a claim about the code.
+  Only the growth harness `src/__tests__/growth/expectNearLinearGrowth.ts`
+  reads a clock.
+- A claim about cost is a growth case ([ARC-11](architecture.md#arc-11)),
+  which judges how the time grows with the size of the input:
+    - **Clock:** the calling thread's processor time where the engine
+      reports it, as Node does; the wall clock in a browser, which does not.
+    - **Sizes:** calibration doubles the size until the fastest of 3 runs
+      takes at least 10 ms. The pass is then timed at that size n and at
+      2n, 4n and 8n, in 3 rounds that alternate their direction, each run
+      on a freshly built input after a garbage collection. The fastest run
+      of each size counts.
+    - **Exponent:** the slope of the least-squares line through
+      `(log size, log time)`.
+    - **Reference:** a loop that is linear by construction runs right after
+      each run of the pass, sized to take 10 ms at n. Where its exponent
+      lies above 1, the machine stretched the longer runs, and the pass is
+      judged by its exponent less that excess. Where it strays more than
+      0.25 from 1, the measurement is disturbed and taken again, up to 3
+      times; then the case fails as too busy to measure. A verdict is never
+      retried.
+    - **Limit:** the corrected exponent may not exceed 1.5, which lies
+      between a linear pass with its cache effects, up to about 1.35, and a
+      quadratic pass at 2. A case cannot change the limit.
+
+**Rejected alternatives.**
+
+- **Raise the limit:** 20× already sat close to linear passes. More room
+  fails fewer of them but lets cheap quadratic terms through: the story
+  graph's former `indexOf` read grew only 32× to 37× for 8× the size.
+- **Retry a failed case:** repeating until the noise agrees lets a
+  quadratic pass through as well.
+- **Count operations instead of time:** each pass would need its own
+  instrumentation, and the cost of the engine's built-ins stays invisible.
+- **Wall clock with a reference only:** under oversubscription the
+  reference's own runs were as disturbed as the pass's; its exponent
+  ranged from 0.4 to 1.3, too noisy to correct by.
+- **A reference that touches memory as the passes do:** its cache effects
+  follow its own footprint, not the pass's. It grew as size^1.3 to size^1.5
+  and left a quadratic canary only 0.6 above it.
+
+**Consequences.**
+
+- A linear pass passes beside 12 busy loops and 8 cache-thrashing
+  processes, and beside a Stryker run. The quadratic canaries fail at
+  size^1.95 and above.
+- The growth specs take about three times as long: the domain spec about a
+  minute instead of 20 s, the browser spec about two minutes instead of
+  40 s, on a quiet machine. The browser spec keeps one client per size
+  during a case, so the rounds do not redraw a canvas at every run.
+- Thread processor time resolves to about 1 ms, which the 10 ms minimum
+  covers. The browser tier has only the wall clock, so there the reference
+  carries the load.
+- Cache effects are real time and stay in the exponent. A case whose sizes
+  lie where its input leaves the caches times many runs of smaller inputs
+  with `repeat`.
+- Waiting for an asynchronous condition with a timeout, such as
+  `vi.waitFor`, is no timing claim and stays outside this decision.
