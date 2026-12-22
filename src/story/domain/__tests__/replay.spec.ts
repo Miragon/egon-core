@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ElementType } from "../elementTypes";
-import { createReplayStory } from "../replay";
+import { createReplayStory, replayStepAt, type ReplayStep } from "../replay";
 import type { StoryGraph, StoryGraphElement } from "../storyGraph";
 
 const BACKGROUND = "__implicitroot_1";
@@ -83,6 +83,12 @@ function annotationLink(
     return connection(id, ElementType.ANNOTATION_LINK, sourceId, targetId);
 }
 
+/** Every replay step of the graph, in order, as a replay presents it. */
+function replayStepsOf(graph: StoryGraph): ReplayStep[] {
+    const replay = createReplayStory(graph);
+    return replay.steps.map((_, index) => replayStepAt(replay, index));
+}
+
 describe("createReplayStory", () => {
     it("follows an unnumbered activity to the next actor and keeps the annotations of the work object between", () => {
         const graph = story(
@@ -95,7 +101,7 @@ describe("createReplayStory", () => {
             annotation("note"),
         );
 
-        expect(createReplayStory(graph).steps[0].visibleElementIds).toEqual([
+        expect(replayStepsOf(graph)[0].visibleElementIds).toEqual([
             "actor",
             "root",
             "work",
@@ -107,10 +113,8 @@ describe("createReplayStory", () => {
     });
 
     it("returns no steps without finite numbered activities", () => {
-        expect(createReplayStory(story())).toEqual({
-            steps: [],
-            groupElementIds: [],
-        });
+        expect(replayStepsOf(story())).toEqual([]);
+        expect(createReplayStory(story()).groupElementIds).toEqual([]);
 
         const graph = story(
             actor("actor"),
@@ -121,7 +125,7 @@ describe("createReplayStory", () => {
             activity("from-work", "work", "actor", 1),
         );
 
-        expect(createReplayStory(graph).steps).toEqual([]);
+        expect(replayStepsOf(graph)).toEqual([]);
     });
 
     it("starts no replay step at an activity whose source is missing", () => {
@@ -130,7 +134,7 @@ describe("createReplayStory", () => {
             workObject("work"),
         );
 
-        expect(createReplayStory(graph).steps).toEqual([]);
+        expect(replayStepsOf(graph)).toEqual([]);
     });
 
     it("sorts roots numerically, groups equal numbers, and accumulates", () => {
@@ -144,19 +148,17 @@ describe("createReplayStory", () => {
             activity("first-a", "actor", "work-a", 1),
         );
 
-        const replay = createReplayStory(graph);
+        const steps = replayStepsOf(graph);
 
-        expect(replay.steps.map((step) => step.activityNumber)).toEqual([
-            1, 9, 10,
-        ]);
-        expect(replay.steps[0].highlightedElementIds).toEqual([
+        expect(steps.map((step) => step.sequenceNumber)).toEqual([1, 9, 10]);
+        expect(steps[0].highlightedElementIds).toEqual([
             "actor",
             "first-a",
             "work-a",
             "first-b",
             "work-b",
         ]);
-        expect(replay.steps[1].visibleElementIds).toEqual([
+        expect(steps[1].visibleElementIds).toEqual([
             "actor",
             "first-a",
             "work-a",
@@ -176,9 +178,13 @@ describe("createReplayStory", () => {
             activity("activity_B", "actor", "work-b", 1),
         );
 
-        expect(createReplayStory(graph).steps[0].highlightedElementIds).toEqual(
-            ["actor", "activity_B", "work-b", "activity_a", "work-a"],
-        );
+        expect(replayStepsOf(graph)[0].highlightedElementIds).toEqual([
+            "actor",
+            "activity_B",
+            "work-b",
+            "activity_a",
+            "work-a",
+        ]);
     });
 
     it("traces downstream work objects, includes annotations, and terminates cycles", () => {
@@ -191,11 +197,11 @@ describe("createReplayStory", () => {
             activity("cycle", "work", "work"),
         );
 
-        const replay = createReplayStory(graph);
+        const steps = replayStepsOf(graph);
 
-        expect(replay.steps).toEqual([
+        expect(steps).toEqual([
             {
-                activityNumber: 3,
+                sequenceNumber: 3,
                 visibleElementIds: [
                     "actor",
                     "annotation_link_1",
@@ -224,10 +230,10 @@ describe("createReplayStory", () => {
             group("group"),
         );
 
-        const replay = createReplayStory(graph);
-
-        expect(replay.groupElementIds).toEqual(["group"]);
-        expect(replay.steps[0].visibleElementIds).not.toContain("group");
+        expect(createReplayStory(graph).groupElementIds).toEqual(["group"]);
+        expect(replayStepsOf(graph)[0].visibleElementIds).not.toContain(
+            "group",
+        );
     });
 
     it("stops at an actor until that actor's own numbered step", () => {
@@ -239,19 +245,19 @@ describe("createReplayStory", () => {
             activity("second", "second-actor", "work", 2),
         );
 
-        const replay = createReplayStory(graph);
+        const steps = replayStepsOf(graph);
 
-        expect(replay.steps[0].visibleElementIds).toEqual([
+        expect(steps[0].visibleElementIds).toEqual([
             "first-actor",
             "first",
             "second-actor",
         ]);
-        expect(replay.steps[1].highlightedElementIds).toEqual([
+        expect(steps[1].highlightedElementIds).toEqual([
             "second-actor",
             "second",
             "work",
         ]);
-        expect(replay.steps[1].visibleElementIds).toEqual([
+        expect(steps[1].visibleElementIds).toEqual([
             "first-actor",
             "first",
             "second-actor",
@@ -270,8 +276,8 @@ describe("createReplayStory", () => {
         );
         const before = structuredClone(graph);
 
-        expect(createReplayStory(graph).steps[0]).toEqual({
-            activityNumber: 1,
+        expect(replayStepsOf(graph)[0]).toEqual({
+            sequenceNumber: 1,
             visibleElementIds: ["actor", "root", "work", "note-link", "note"],
             highlightedElementIds: [
                 "actor",
@@ -290,8 +296,8 @@ describe("createReplayStory", () => {
             activity("root", "actor", "gone", 1),
         );
 
-        expect(createReplayStory(graph).steps[0]).toEqual({
-            activityNumber: 1,
+        expect(replayStepsOf(graph)[0]).toEqual({
+            sequenceNumber: 1,
             visibleElementIds: ["actor", "root"],
             highlightedElementIds: ["actor", "root"],
         });
@@ -310,10 +316,8 @@ describe("createReplayStory", () => {
             annotation("note"),
         );
 
-        expect(createReplayStory(graph)).toEqual({
-            steps: [],
-            groupElementIds: [],
-        });
+        expect(replayStepsOf(graph)).toEqual([]);
+        expect(createReplayStory(graph).groupElementIds).toEqual([]);
     });
 
     // The grammar denies both connections, but a story document can hold them.
@@ -326,9 +330,9 @@ describe("createReplayStory", () => {
             actor("receiver"),
         );
 
-        expect(createReplayStory(graph).steps).toEqual([
+        expect(replayStepsOf(graph)).toEqual([
             {
-                activityNumber: 1,
+                sequenceNumber: 1,
                 visibleElementIds: ["actor", "root", "work"],
                 highlightedElementIds: ["actor", "root", "work"],
             },
@@ -344,14 +348,14 @@ describe("createReplayStory", () => {
             annotation("note"),
         );
 
-        expect(createReplayStory(graph).steps).toEqual([
+        expect(replayStepsOf(graph)).toEqual([
             {
-                activityNumber: 1,
+                sequenceNumber: 1,
                 visibleElementIds: ["actor", "first", "work"],
                 highlightedElementIds: ["actor", "first", "work"],
             },
             {
-                activityNumber: 2,
+                sequenceNumber: 2,
                 visibleElementIds: ["actor", "first", "work", "second", "note"],
                 highlightedElementIds: ["actor", "second", "note"],
             },
@@ -368,9 +372,125 @@ describe("createReplayStory", () => {
             annotationLink("link-2", "group", "gone"),
         );
 
-        expect(createReplayStory(graph)).toEqual({
-            steps: [],
-            groupElementIds: ["group", "link-0", "note"],
-        });
+        expect(replayStepsOf(graph)).toEqual([]);
+        expect(createReplayStory(graph).groupElementIds).toEqual([
+            "group",
+            "link-0",
+            "note",
+        ]);
+    });
+
+    it("reveals a worked story one replay step at a time, parallel activities in one step", () => {
+        const graph = story(
+            actor("alice"),
+            actor("bob"),
+            workObject("order"),
+            workObject("invoice"),
+            workObject("archive"),
+            workObject("copy"),
+            annotation("order-note"),
+            annotationLink("order-note-link", "order", "order-note"),
+            annotation("bob-note"),
+            annotationLink("bob-note-link", "bob", "bob-note"),
+            group("team"),
+            annotation("team-note"),
+            annotationLink("team-note-link", "team", "team-note"),
+            activity("a1", "alice", "order", 1),
+            activity("order-forward", "order", "bob"),
+            activity("b1", "bob", "invoice", 1),
+            activity("a2", "alice", "invoice", 2),
+            activity("invoice-forward", "invoice", "archive"),
+            activity("invoice-copy", "invoice", "copy"),
+            activity("archive-return", "archive", "bob"),
+            activity("b3", "bob", "order", 3),
+        );
+        const firstStep = [
+            "alice",
+            "a1",
+            "order",
+            "order-note-link",
+            "order-note",
+            "order-forward",
+            "bob",
+            "bob-note-link",
+            "bob-note",
+            "b1",
+            "invoice",
+            "invoice-forward",
+            "archive",
+            "archive-return",
+            "invoice-copy",
+            "copy",
+        ];
+
+        expect(replayStepsOf(graph)).toEqual([
+            {
+                sequenceNumber: 1,
+                visibleElementIds: firstStep,
+                highlightedElementIds: firstStep,
+            },
+            {
+                sequenceNumber: 2,
+                visibleElementIds: [...firstStep, "a2"],
+                highlightedElementIds: [
+                    "alice",
+                    "a2",
+                    "invoice",
+                    "invoice-forward",
+                    "archive",
+                    "archive-return",
+                    "bob",
+                    "bob-note-link",
+                    "bob-note",
+                    "invoice-copy",
+                    "copy",
+                ],
+            },
+            {
+                sequenceNumber: 3,
+                visibleElementIds: [...firstStep, "a2", "b3"],
+                highlightedElementIds: [
+                    "bob",
+                    "bob-note-link",
+                    "bob-note",
+                    "b3",
+                    "order",
+                    "order-note-link",
+                    "order-note",
+                    "order-forward",
+                ],
+            },
+        ]);
+        expect(createReplayStory(graph).groupElementIds).toEqual([
+            "team",
+            "team-note-link",
+            "team-note",
+        ]);
+    });
+
+    it("a chain of 20,000 activities is replayed without a RangeError", () => {
+        const length = 20_000;
+        const elements = [actor("actor")];
+        for (let index = 0; index < length; index++) {
+            elements.push(
+                activity(
+                    `activity_${index}`,
+                    index === 0 ? "actor" : `work_${index - 1}`,
+                    `work_${index}`,
+                    index === 0 ? 1 : undefined,
+                ),
+                workObject(`work_${index}`),
+            );
+        }
+
+        const [step] = replayStepsOf(story(...elements));
+
+        expect(step.highlightedElementIds).toHaveLength(2 * length + 1);
+        expect(step.highlightedElementIds.slice(0, 3)).toEqual([
+            "actor",
+            "activity_0",
+            "work_0",
+        ]);
+        expect(step.highlightedElementIds.at(-1)).toBe("work_19999");
     });
 });

@@ -39,7 +39,6 @@ const PENDING: readonly string[] = [
     "a dictionary built from a record and read by key",
     "the merge of two large story documents",
     "the merge of the order of icons",
-    "building a replay",
     "placing a chain of nested groups",
     "keeping the members of a chain of removed groups",
 ];

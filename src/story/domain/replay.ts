@@ -8,14 +8,29 @@ import {
 } from "./elementPredicates";
 import type { StoryGraph, StoryGraphElement } from "./storyGraph";
 
-export interface ReplayStep {
-    readonly activityNumber: number;
+/** One replay step as a replay presents it. */
+export interface ReplayStep extends ToldReplayStep {
+    /** Every id told up to this replay step, in the order they appeared. */
     readonly visibleElementIds: readonly string[];
+}
+
+/** What one replay step tells: the ids of its sentences. */
+export interface ToldReplayStep {
+    readonly sequenceNumber: number;
     readonly highlightedElementIds: readonly string[];
 }
 
+/**
+ * The visible ids of a replay step are derived, not stored: storing them per
+ * step would cost the number of replay steps times the number of elements.
+ */
 export interface ReplayStory {
-    readonly steps: readonly ReplayStep[];
+    readonly steps: readonly ToldReplayStep[];
+    /**
+     * The index of the replay step that first tells each id, in the order
+     * the ids appear, so the indexes never decrease.
+     */
+    readonly firstStepOf: ReadonlyMap<string, number>;
     readonly groupElementIds: readonly string[];
 }
 
@@ -54,20 +69,18 @@ export function createReplayStory(graph: StoryGraph): ReplayStory {
         rootsBySequenceNumber.set(root.sequenceNumber, parallel);
     }
 
-    const cumulative = new Set<string>();
-    const steps: ReplayStep[] = [];
-    for (const [activityNumber, parallelRoots] of rootsBySequenceNumber) {
+    const firstStepOf = new Map<string, number>();
+    const steps: ToldReplayStep[] = [];
+    for (const [sequenceNumber, parallelRoots] of rootsBySequenceNumber) {
         const current = new Set<string>();
         for (const { activity, actor } of parallelRoots) {
             addElementAndAnnotations(actor, current, links);
-            traceActivity(activity, current, links);
+            traceSentence(activity, current, links);
         }
-        current.forEach((id) => cumulative.add(id));
-        steps.push({
-            activityNumber,
-            visibleElementIds: [...cumulative],
-            highlightedElementIds: [...current],
-        });
+        for (const id of current) {
+            if (!firstStepOf.has(id)) firstStepOf.set(id, steps.length);
+        }
+        steps.push({ sequenceNumber, highlightedElementIds: [...current] });
     }
 
     const groupIds = new Set<string>();
@@ -77,7 +90,17 @@ export function createReplayStory(graph: StoryGraph): ReplayStory {
         }
     }
 
-    return { steps, groupElementIds: [...groupIds] };
+    return { steps, firstStepOf, groupElementIds: [...groupIds] };
+}
+
+/** The replay step at `index`, which must be one of the story's steps. */
+export function replayStepAt(story: ReplayStory, index: number): ReplayStep {
+    const visibleElementIds: string[] = [];
+    for (const [id, firstStep] of story.firstStepOf) {
+        if (firstStep > index) break;
+        visibleElementIds.push(id);
+    }
+    return { ...story.steps[index], visibleElementIds };
 }
 
 /** How the elements of a story graph reach each other by id. */
@@ -91,23 +114,20 @@ interface StoryLinks {
 }
 
 function linksOf(graph: StoryGraph): StoryLinks {
+    const elementsById = new Map<string, StoryGraphElement>();
     const outgoingBySourceId = new Map<
         string | undefined,
         StoryGraphElement[]
     >();
     for (const element of graph.elements) {
+        elementsById.set(element.id, element);
         // A shape has no source, so all shapes share the key `undefined`,
         // which no element id looks up.
         const outgoing = outgoingBySourceId.get(element.sourceId) ?? [];
         outgoing.push(element);
         outgoingBySourceId.set(element.sourceId, outgoing);
     }
-    return {
-        elementsById: new Map(
-            graph.elements.map((element) => [element.id, element]),
-        ),
-        outgoingBySourceId,
-    };
+    return { elementsById, outgoingBySourceId };
 }
 
 function outgoingOf(
@@ -141,24 +161,29 @@ function replayRoots(graph: StoryGraph, links: StoryLinks): ReplayRoot[] {
     return roots;
 }
 
-/** Its source is already visited: the actor of a root, or the target before. */
-function traceActivity(
-    activity: StoryGraphElement,
+/**
+ * Follows a numbered activity through work objects, depth first in story
+ * graph order, and stops at actors. A loop with an explicit stack, so a long
+ * chain of activities cannot overflow the call stack.
+ */
+function traceSentence(
+    numberedActivity: StoryGraphElement,
     visited: Set<string>,
     links: StoryLinks,
 ): void {
-    if (visited.has(activity.id)) return;
+    const pending = [numberedActivity];
+    for (let activity = pending.pop(); activity; activity = pending.pop()) {
+        if (visited.has(activity.id)) continue;
 
-    visited.add(activity.id);
-    const target = links.elementsById.get(activity.targetId);
-    if (target === undefined) return;
-    addElementAndAnnotations(target, visited, links);
+        visited.add(activity.id);
+        const target = links.elementsById.get(activity.targetId);
+        if (target === undefined) continue;
+        addElementAndAnnotations(target, visited, links);
 
-    if (isActor(target)) return;
-    for (const outgoing of outgoingOf(target, links)) {
-        if (isActivity(outgoing)) {
-            traceActivity(outgoing, visited, links);
-        }
+        if (isActor(target)) continue;
+        // Reversed, so the first outgoing activity is traced first.
+        const next = outgoingOf(target, links).filter(isActivity).reverse();
+        for (const outgoing of next) pending.push(outgoing);
     }
 }
 
