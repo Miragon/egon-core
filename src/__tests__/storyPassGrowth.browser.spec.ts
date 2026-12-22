@@ -99,10 +99,10 @@ const CASES: readonly GrowthCase<never>[] = [
                 await clients.showing(size, aFlatStory)
             ).services.get<DiagramJsStoryGraph>("domainStoryGraph"),
         pass: (storyGraph) => storyGraph.storyGraph(),
-        // At the sizes one read takes long enough to time, garbage
-        // collection in the page's large heap decides the ratio, not the
-        // read; many reads of a small canvas keep it out.
-        repeat: 200,
+        // One read of a canvas the browser can hold is too quick to time.
+        // Twenty reads time the largest canvases it holds, where a read
+        // that looks up each element's drawing order grows quadratically.
+        repeat: 20,
         pure: true,
         snapshot: (storyGraph) => JSON.stringify(storyGraph.storyGraph()),
     }),
@@ -129,6 +129,10 @@ describe("a pass over the canvas or the icon set grows near-linearly", () => {
     it("lists only cases that exist as pending", () => {
         const names = CASES.map(({ name }) => name);
         expect(PENDING.filter((name) => !names.includes(name))).toEqual([]);
+    });
+
+    it("runs where the harness can collect garbage between its runs", () => {
+        expect(typeof (globalThis as { gc?: unknown }).gc).toBe("function");
     });
 
     it.for(CASES.map((growth) => [growth.name, growth] as const))(
