@@ -522,8 +522,9 @@ describe("ActivitySequence, when the activity popup was confirmed", () => {
     });
 
     // Visiting every sequence number up to the largest one froze the editor
-    // for minutes on one this large.
-    it("visits only the occupied sequence numbers, however far apart they are", () => {
+    // for minutes on one this large; the growth case "renumbering activities
+    // whose sequence numbers lie far apart" times the gaps.
+    it("moves the occupied sequence numbers, however far apart they are", () => {
         const sequence = new ActivitySequence([
             fromActor("a", 1),
             fromActor("b", 4294967294),
@@ -535,7 +536,7 @@ describe("ActivitySequence, when the activity popup was confirmed", () => {
             { activityId: "a", before: 1, after: 2 },
             { activityId: "b", before: 4294967294, after: 3 },
         ]);
-    }, 1000);
+    });
 
     it("moves no other activity when parallel activities may share the sequence number", () => {
         const sequence = new ActivitySequence([

@@ -422,11 +422,9 @@ describe("resolveElementReferences connection ends (ADR DOC-2)", () => {
     });
 });
 
-// Walking the enclosing groups anew for every element took about 23 s on an
-// untrusted story document whose groups nest 20,000 deep. The linear walk takes
-// well under 100 ms; the 5 s budget leaves room for the mutation run, which
-// instruments every statement on a slower CI runner, and still fails the walk.
-describe("resolveElementReferences resolves a deep nesting in linear time", () => {
+// An untrusted story document may nest its groups 20,000 deep. The growth
+// cases time how the walk grows with the depth (ADR ARC-11, ADR TST-6).
+describe("resolveElementReferences resolves a deep nesting", () => {
     const depth = 20000;
     const chain = Array.from({ length: depth }, (_, level) =>
         level === 0 ? group("g0") : group(`g${level}`, `g${level - 1}`),
@@ -435,23 +433,19 @@ describe("resolveElementReferences resolves a deep nesting in linear time", () =
     it.each([
         { order: "outermost first", records: chain },
         { order: "innermost first", records: [...chain].reverse() },
-    ])(
-        "nests a chain of 20,000 groups listed $order",
-        ({ records }) => {
-            const references = resolveElementReferences(records);
+    ])("nests a chain of 20,000 groups listed $order", ({ records }) => {
+        const references = resolveElementReferences(records);
 
-            const groups = chain.map(({ id }) => references.groupOf(id));
-            expect(groups.slice(0, 3)).toEqual([undefined, "g0", "g1"]);
-            expect(groups[depth - 1]).toBe("g19998");
-            expect(groups.filter((id) => id === undefined)).toHaveLength(1);
-            expect(
-                chain.flatMap((record) =>
-                    references.unresolvedReferencesOf(record),
-                ),
-            ).toEqual([]);
-        },
-        5000,
-    );
+        const groups = chain.map(({ id }) => references.groupOf(id));
+        expect(groups.slice(0, 3)).toEqual([undefined, "g0", "g1"]);
+        expect(groups[depth - 1]).toBe("g19998");
+        expect(groups.filter((id) => id === undefined)).toHaveLength(1);
+        expect(
+            chain.flatMap((record) =>
+                references.unresolvedReferencesOf(record),
+            ),
+        ).toEqual([]);
+    });
 
     it("puts every group of a cycle of 20,000 groups at the root", () => {
         const cycle = Array.from({ length: depth }, (_, level) =>
@@ -471,7 +465,7 @@ describe("resolveElementReferences resolves a deep nesting in linear time", () =
             field: "parent",
             referencedId: "g0",
         });
-    }, 5000);
+    });
 
     it("checks 20,000 records that are not in the story document against a chain of 20,000 groups", () => {
         const references = resolveElementReferences(chain);
@@ -487,5 +481,5 @@ describe("resolveElementReferences resolves a deep nesting in linear time", () =
         expect(
             references.unresolvedReferencesOf(group("g0", "g19999")),
         ).toEqual([{ field: "parent", referencedId: "g19999" }]);
-    }, 5000);
+    });
 });

@@ -1764,6 +1764,96 @@ function pageListenersWithoutSignal(source: string): string[] {
     });
 }
 
+/**
+ * Rule AF (ADR TST-6). The runner's own timeout per test. A spec that sets
+ * one at or below it can only mean it as a budget for the code under test.
+ */
+const DEFAULT_TEST_TIMEOUT = 5_000;
+
+/** Rule AF. The clocks a spec could time the code under test with. */
+const CLOCK_READS: ReadonlySet<string> = new Set([
+    "Date.now",
+    "performance.now",
+    "process.cpuUsage",
+    "process.hrtime",
+    "process.hrtime.bigint",
+    "process.threadCpuUsage",
+]);
+
+/** Rule AF. The functions of the test runner that take a timeout. */
+const TIMED_TEST_FUNCTIONS: ReadonlySet<string> = new Set([
+    "describe",
+    "it",
+    "test",
+]);
+
+/**
+ * Rule AF. Every spec outside the growth harness, which alone reads a clock
+ * and judges how a pass's time grows (ADR ARC-11).
+ */
+function listTimingScanFiles(): string[] {
+    return listFilesUnder(
+        ["src", "demo", "scripts", ".claude/hooks"],
+        /\.(?:spec|test)\.(?:tsx?|mts|mjs)$/,
+    ).filter((file) => !file.startsWith("src/__tests__/growth/"));
+}
+
+/** Rule AF. `it.each(table)` and `it.skip` name `it`. */
+function testFunctionOf(callee: ts.Expression): string {
+    let named = callee;
+    while (ts.isCallExpression(named) || ts.isPropertyAccessExpression(named)) {
+        named = named.expression;
+    }
+    return named.getText();
+}
+
+/** Rule AF. A numeric literal as written, `5_000` included. */
+function millisecondsOf(node: ts.Node | undefined): number | undefined {
+    return node !== undefined && ts.isNumericLiteral(node)
+        ? Number(node.text.replaceAll("_", ""))
+        : undefined;
+}
+
+/** Rule AF. The timeout a test call sets, as an argument or an option. */
+function timeoutOf(call: ts.CallExpression): number | undefined {
+    for (const argument of call.arguments.slice(1)) {
+        const direct = millisecondsOf(argument);
+        if (direct !== undefined) return direct;
+        if (!ts.isObjectLiteralExpression(argument)) continue;
+        for (const property of argument.properties) {
+            if (
+                ts.isPropertyAssignment(property) &&
+                property.name.getText() === "timeout"
+            ) {
+                return millisecondsOf(property.initializer);
+            }
+        }
+    }
+    return undefined;
+}
+
+/**
+ * Rule AF. Parsed, so a clock named in a string or a comment, a timeout
+ * handed to `vi.waitFor`, and a number in a test's data never count.
+ */
+function timingBudgetSites(source: string): string[] {
+    return callSites(source, (node) => {
+        if (!ts.isCallExpression(node)) return undefined;
+        const callee = node.expression
+            .getText()
+            .replace(/^globalThis\./, "")
+            .replace(/\s/g, "");
+        if (CLOCK_READS.has(callee)) return `${callee}()`;
+        if (!TIMED_TEST_FUNCTIONS.has(testFunctionOf(node.expression))) {
+            return undefined;
+        }
+        const timeout = timeoutOf(node);
+        return timeout !== undefined && timeout <= DEFAULT_TEST_TIMEOUT
+            ? `timeout ${timeout} ms`
+            : undefined;
+    });
+}
+
 describe("architecture", () => {
     let edges: Edge[] = [];
 
@@ -3975,6 +4065,89 @@ describe("rule AC: no file a conflicted merge leaves behind is tracked", () => {
             files.filter((file) => MERGE_LEFTOVER.test(file)),
             "delete the copy a conflicted merge left (ADR ARC-2)",
         ).toEqual([]);
+    });
+
+    // ─── AF. Timing specs judge growth, never a budget (ADR TST-6) ──────────
+    // A wall-clock budget passes or fails with the machine: it flaked under
+    // the mutation run on CI, and a fast machine lets a quadratic pass
+    // through. Only the growth harness reads a clock.
+    describe("no spec times the code under test", () => {
+        it.each([
+            ['it("a", () => {}, 1000);', "timeout 1000 ms"],
+            ['it.each([1])("a %s", () => {}, 5_000);', "timeout 5000 ms"],
+            ['it("a", { timeout: 2000 }, () => {});', "timeout 2000 ms"],
+            ['describe("a", { timeout: 1000 }, () => {});', "timeout 1000 ms"],
+            ['test.skip("a", () => {}, 500);', "timeout 500 ms"],
+            ["const start = performance.now();", "performance.now()"],
+            [
+                "const start = globalThis.performance.now();",
+                "performance.now()",
+            ],
+            ["expect(Date.now()).toBeLessThan(limit);", "Date.now()"],
+            [
+                "const start = process.hrtime.bigint();",
+                "process.hrtime.bigint()",
+            ],
+            [
+                "const { user } = process.threadCpuUsage();",
+                "process.threadCpuUsage()",
+            ],
+        ])("rejects %j", (code, what) => {
+            expect(timingBudgetSites(code)).toEqual([`1 → ${what}`]);
+        });
+
+        it.each([
+            'it("a", () => {}, 60_000);',
+            'it.for(cases)("%s", { timeout: 120_000 }, () => {});',
+            "beforeAll(() => {}, 60_000);",
+            "await vi.waitFor(() => expect(a).toBe(1), { timeout: 1000 });",
+            "await page.viewport(1000, 800);",
+            'it("a", () => { expect(f(1000)).toBe(2); });',
+            'const label = "performance.now()";',
+            "const when = new Date(0);",
+        ])("allows %j", (code) => {
+            expect(timingBudgetSites(code)).toEqual([]);
+        });
+
+        it("names the line of each site", () => {
+            expect(
+                timingBudgetSites(
+                    'it("a", () => {\n    const t = Date.now();\n}, 1000);',
+                ),
+            ).toEqual(["1 → timeout 1000 ms", "2 → Date.now()"]);
+        });
+
+        it("scans the specs of src, the demo, the scripts and the hooks, never the growth harness", () => {
+            const files = listTimingScanFiles();
+
+            expect(files).toEqual(
+                expect.arrayContaining([
+                    "src/architecture.spec.ts",
+                    "src/story/domain/__tests__/activitySequence.spec.ts",
+                    "src/story/domain/__tests__/storyPassGrowth.spec.ts",
+                    "src/__tests__/storyPassGrowth.browser.spec.ts",
+                    "scripts/__tests__/mutation-gate.spec.mjs",
+                    ".claude/hooks/__tests__/stop-gate.spec.mjs",
+                ]),
+            );
+            expect(
+                files.filter((file) =>
+                    file.startsWith("src/__tests__/growth/"),
+                ),
+            ).toEqual([]);
+        });
+
+        it("no spec reads a clock or sets a timeout at or below the runner's default", () => {
+            const offenders = listTimingScanFiles().flatMap((file) =>
+                timingBudgetSites(readSource(file)).map(
+                    (site) => `${file}:${site}`,
+                ),
+            );
+            expect(
+                offenders,
+                `time growth with a growth case, never a budget (ADR TST-6)`,
+            ).toEqual([]);
+        }, 60_000);
     });
 });
 
