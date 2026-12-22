@@ -1,12 +1,12 @@
 export interface LabelEntry {
-    readonly name: string;
-    readonly originalName: string;
+    readonly label: string;
+    readonly originalLabel: string;
 }
 
 export type LabelCategory = "activity" | "workObject";
 
 export interface LabelRename {
     readonly category: LabelCategory;
-    readonly originalName: string;
-    readonly name: string;
+    readonly originalLabel: string;
+    readonly label: string;
 }

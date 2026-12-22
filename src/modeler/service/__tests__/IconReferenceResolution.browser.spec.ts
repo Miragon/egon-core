@@ -171,8 +171,8 @@ describe("icon references resolve from registered icons and the document only (A
     });
 
     describe("a story document without an icon set", () => {
-        it("gets the default icons the host configured", async () => {
-            const { client } = await aClient({ defaultIcons: HOST_ICONS });
+        it("gets the initial icon set the host configured", async () => {
+            const { client } = await aClient({ initialIconSet: HOST_ICONS });
 
             client.import(storyWithoutIconSet());
 
@@ -184,7 +184,7 @@ describe("icon references resolve from registered icons and the document only (A
         });
 
         it("gets the icon set of the host's last loadIcons call", async () => {
-            const { client } = await aClient({ defaultIcons: HOST_ICONS });
+            const { client } = await aClient({ initialIconSet: HOST_ICONS });
             client.loadIcons({
                 name: "loaded by the host",
                 actors: { Boss: BOSS_OF_HOST },
@@ -200,7 +200,7 @@ describe("icon references resolve from registered icons and the document only (A
         });
 
         it("gets the host's icon set in the legacy dst envelope as well", async () => {
-            const { client } = await aClient({ defaultIcons: HOST_ICONS });
+            const { client } = await aClient({ initialIconSet: HOST_ICONS });
 
             client.import(dstEnvelopeWithoutIconSet());
 
@@ -211,7 +211,7 @@ describe("icon references resolve from registered icons and the document only (A
         });
 
         it("keeps the name the host chose when a later loadIcons call gives none, not the name an earlier story brought", async () => {
-            const { client } = await aClient({ defaultIcons: HOST_ICONS });
+            const { client } = await aClient({ initialIconSet: HOST_ICONS });
             client.import(storyA());
             client.loadIcons({ actors: { Person: PERSON } });
             expect(client.export().iconSet.name).toBe("icons of story A");
@@ -226,7 +226,7 @@ describe("icon references resolve from registered icons and the document only (A
         });
 
         it("does not get the icon set an earlier story document brought", async () => {
-            const { client } = await aClient({ defaultIcons: HOST_ICONS });
+            const { client } = await aClient({ initialIconSet: HOST_ICONS });
             client.import(storyA());
 
             client.import(storyWithoutIconSet());
@@ -241,7 +241,7 @@ describe("icon references resolve from registered icons and the document only (A
         });
 
         it("does not keep the icon-set edits made in an earlier story", async () => {
-            const { client } = await aClient({ defaultIcons: HOST_ICONS });
+            const { client } = await aClient({ initialIconSet: HOST_ICONS });
             client.import(storyA());
             client.addIcon("actor", "Extra", artwork("extra"));
             client.setIconOrder("actor", ["Extra", "Person", "Boss"]);

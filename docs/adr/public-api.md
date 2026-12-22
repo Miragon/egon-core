@@ -16,7 +16,11 @@ and how its operations treat the model.
   join the edits that `story.changed` reports ([ICO-6](icons.md#ico-6));
   2026-12-07 `egon-core/collaborative` entry with its own frozen lists,
   because the collaborative-modeler facade is published
-  ([API-4](#api-4))
+  ([API-4](#api-4)); 2026-12-21 four public names follow the glossary
+  ([FND-4](foundations.md#fnd-4)) in a release that was breaking already:
+  `ReplayState.sequenceNumber`, the `starterIcons` export,
+  `EgonClientConfig.initialIconSet`, and `label` and `originalLabel` on
+  `LabelEntry` and `LabelRename`
 - Enforced by: architecture rule G (specifiers, runtime values, type names,
   no star re-exports, for each entry; only the collaborative entry reaches
   `@miragon/modeler-api`); the demo's ESLint import restrictions and the package
@@ -42,7 +46,7 @@ bridge.
   `Granularity_Goal`, `Granularity_Grain`, and `PointInTime`. It exports
   nothing else: no `EgonPlugin` and no services.
 - `egon-core/icons` (`src/icons.ts`) is a secondary, data-only entry that
-  exports only `defaultIcons` ([ICO-5](icons.md#ico-5)). The main entry must
+  exports only `starterIcons` ([ICO-5](icons.md#ico-5)). The main entry must
   not reach it.
 - `egon-core/collaborative` (`src/collaborative.ts`) is a secondary entry for
   the collaborative-modeler facade ([API-4](#api-4)). Its specifiers, runtime
@@ -138,6 +142,15 @@ bridge.
   ([ICO-3](icons.md#ico-3)), and the color-picker protocol
   ([EDT-2](editor-features.md#edt-2)). Release Please bumps the minor version
   for these ([REL-2](release-and-distribution.md#rel-2)).
+- Public names follow the glossary ([FND-4](foundations.md#fnd-4)). A public
+  name that departs from it is renamed in the next release that is breaking
+  for another reason, so that hosts migrate once, and without an alias,
+  which would keep the old name public. The release after 0.5.0 renamed
+  `ReplayState.activityNumber` to `sequenceNumber`, the `defaultIcons` export
+  of `egon-core/icons` to `starterIcons`, `EgonClientConfig.defaultIcons` to
+  `initialIconSet`, and `name` and `originalName` on `LabelEntry` and
+  `LabelRename` to `label` and `originalLabel`. Migration: rename the field,
+  the import and the option; the values and the file format are unchanged.
 
 ## <a id="api-2"></a>API-2 — Host events are a closed, typed set with idempotent subscriptions
 

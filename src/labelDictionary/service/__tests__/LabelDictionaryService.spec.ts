@@ -137,14 +137,14 @@ describe("LabelDictionaryService", () => {
 
             expect(service.getLabelDictionary()).toStrictEqual({
                 activities: [
-                    { name: "apple", originalName: "apple" },
-                    { name: "Banana", originalName: "Banana" },
-                    { name: "send", originalName: "send" },
+                    { label: "apple", originalLabel: "apple" },
+                    { label: "Banana", originalLabel: "Banana" },
+                    { label: "send", originalLabel: "send" },
                 ],
                 workObjects: [
                     {
-                        name: "send",
-                        originalName: "send",
+                        label: "send",
+                        originalLabel: "send",
                         icon: "data:image/svg+xml,%3Csvg%2F%3E",
                     },
                 ],
@@ -157,7 +157,7 @@ describe("LabelDictionaryService", () => {
             ]);
 
             expect(service.getLabelDictionary().workObjects).toStrictEqual([
-                { name: "invoice", originalName: "invoice" },
+                { label: "invoice", originalLabel: "invoice" },
             ]);
         });
 
@@ -172,7 +172,7 @@ describe("LabelDictionaryService", () => {
             const icons = Object.fromEntries(
                 service
                     .getLabelDictionary()
-                    .workObjects.map((entry) => [entry.name, entry.icon]),
+                    .workObjects.map((entry) => [entry.label, entry.icon]),
             );
             expect(icons).toEqual({
                 raw: "data:image/svg+xml,%3Csvg%2F%3E",
@@ -201,8 +201,8 @@ describe("LabelDictionaryService", () => {
 
             expect(service.getLabelDictionary().workObjects).toStrictEqual([
                 {
-                    name: "invoice",
-                    originalName: "invoice",
+                    label: "invoice",
+                    originalLabel: "invoice",
                     icon: "data:first",
                 },
             ]);
@@ -237,8 +237,8 @@ describe("LabelDictionaryService", () => {
             ]);
 
             expect(service.getLabelDictionary()).toStrictEqual({
-                activities: [{ name: "receive", originalName: "receive" }],
-                workObjects: [{ name: "receipt", originalName: "receipt" }],
+                activities: [{ label: "receive", originalLabel: "receive" }],
+                workObjects: [{ label: "receipt", originalLabel: "receipt" }],
             });
         });
 
@@ -250,15 +250,15 @@ describe("LabelDictionaryService", () => {
             const dictionary = service.getLabelDictionary();
             (
                 dictionary.activities as Array<{
-                    name: string;
-                    originalName: string;
+                    label: string;
+                    originalLabel: string;
                 }>
-            ).push({ name: "x", originalName: "x" });
-            (dictionary.workObjects[0] as { name: string }).name = "changed";
+            ).push({ label: "x", originalLabel: "x" });
+            (dictionary.workObjects[0] as { label: string }).label = "changed";
 
             expect(service.getLabelDictionary()).toStrictEqual({
-                activities: [{ name: "send", originalName: "send" }],
-                workObjects: [{ name: "invoice", originalName: "invoice" }],
+                activities: [{ label: "send", originalLabel: "send" }],
+                workObjects: [{ label: "invoice", originalLabel: "invoice" }],
             });
         });
     });
@@ -297,17 +297,17 @@ describe("LabelDictionaryService", () => {
             ]);
 
             service.renameLabels([
-                { category: "activity", originalName: "send", name: "post" },
+                { category: "activity", originalLabel: "send", label: "post" },
                 {
                     category: "workObject",
-                    originalName: "invoice",
-                    name: "bill",
+                    originalLabel: "invoice",
+                    label: "bill",
                 },
             ]);
 
             expect(service.getLabelDictionary()).toStrictEqual({
-                activities: [{ name: "post", originalName: "post" }],
-                workObjects: [{ name: "bill", originalName: "bill" }],
+                activities: [{ label: "post", originalLabel: "post" }],
+                workObjects: [{ label: "bill", originalLabel: "bill" }],
             });
             expect(story.renames).toHaveLength(1);
         });
@@ -322,8 +322,8 @@ describe("LabelDictionaryService", () => {
                 service.renameLabels([
                     {
                         category: "activity",
-                        originalName: "send",
-                        name: "post",
+                        originalLabel: "send",
+                        label: "post",
                     },
                 ]),
             ).toEqual(["b"]);
@@ -343,18 +343,18 @@ describe("LabelDictionaryService", () => {
                 service.renameLabels([
                     {
                         category: "activity",
-                        originalName: "send",
-                        name: "receive",
+                        originalLabel: "send",
+                        label: "receive",
                     },
                     {
                         category: "activity",
-                        originalName: "receive",
-                        name: "send",
+                        originalLabel: "receive",
+                        label: "send",
                     },
                     {
                         category: "workObject",
-                        originalName: "send",
-                        name: "stored",
+                        originalLabel: "send",
+                        label: "stored",
                     },
                 ]),
             ).toEqual(["a", "b", "w"]);
@@ -376,13 +376,13 @@ describe("LabelDictionaryService", () => {
                 service.renameLabels([
                     {
                         category: "activity",
-                        originalName: "send",
-                        name: "post",
+                        originalLabel: "send",
+                        label: "post",
                     },
                     {
                         category: "workObject",
-                        originalName: "send",
-                        name: "letter",
+                        originalLabel: "send",
+                        label: "letter",
                     },
                 ]),
             ).toEqual(["w", "a"]);
@@ -392,10 +392,10 @@ describe("LabelDictionaryService", () => {
             const { service, story } = makeSut([activity("a", "send")]);
 
             service.renameLabels([
-                { category: "activity", originalName: "send", name: "post" },
+                { category: "activity", originalLabel: "send", label: "post" },
             ]);
             service.renameLabels([
-                { category: "activity", originalName: "post", name: "mail" },
+                { category: "activity", originalLabel: "post", label: "mail" },
             ]);
 
             expect(story.renames).toEqual([
@@ -411,13 +411,13 @@ describe("LabelDictionaryService", () => {
                 service.renameLabels([
                     {
                         category: "activity",
-                        originalName: "send",
-                        name: "one",
+                        originalLabel: "send",
+                        label: "one",
                     },
                     {
                         category: "activity",
-                        originalName: "send",
-                        name: "two",
+                        originalLabel: "send",
+                        label: "two",
                     },
                 ]),
             ).toThrow(
@@ -436,8 +436,8 @@ describe("LabelDictionaryService", () => {
                 service.renameLabels([
                     {
                         category: "actor" as "activity",
-                        originalName: "send",
-                        name: "x",
+                        originalLabel: "send",
+                        label: "x",
                     },
                 ]),
             ).toThrow(new TypeError("Unknown label category: actor"));
@@ -454,13 +454,13 @@ describe("LabelDictionaryService", () => {
                 service.renameLabels([
                     {
                         category: "activity",
-                        originalName: "send",
-                        name: "send",
+                        originalLabel: "send",
+                        label: "send",
                     },
                     {
                         category: "workObject",
-                        originalName: "missing",
-                        name: "new",
+                        originalLabel: "missing",
+                        label: "new",
                     },
                 ]),
             ).toEqual([]);
@@ -477,13 +477,13 @@ describe("LabelDictionaryService", () => {
                 service.renameLabels([
                     {
                         category: "activity",
-                        originalName: "undefined",
-                        name: "x",
+                        originalLabel: "undefined",
+                        label: "x",
                     },
                     {
                         category: "workObject",
-                        originalName: "undefined",
-                        name: "x",
+                        originalLabel: "undefined",
+                        label: "x",
                     },
                 ]),
             ).toEqual([]);
@@ -500,8 +500,8 @@ describe("LabelDictionaryService", () => {
                 service.renameLabels([
                     {
                         category: "activity",
-                        originalName: "null",
-                        name: "x",
+                        originalLabel: "null",
+                        label: "x",
                     },
                 ]),
             ).toEqual([]);
@@ -518,8 +518,8 @@ describe("LabelDictionaryService", () => {
                 service.renameLabels([
                     {
                         category: "activity",
-                        originalName: "undefined",
-                        name: "x",
+                        originalLabel: "undefined",
+                        label: "x",
                     },
                 ]),
             ).toEqual(["a"]);
@@ -539,8 +539,8 @@ describe("LabelDictionaryService", () => {
                 service.renameLabels([
                     {
                         category: "workObject",
-                        originalName: "",
-                        name: "invoice",
+                        originalLabel: "",
+                        label: "invoice",
                     },
                 ]),
             ).toEqual(["w"]);

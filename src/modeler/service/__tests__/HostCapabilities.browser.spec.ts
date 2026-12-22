@@ -219,13 +219,21 @@ describe("remaining host capabilities", () => {
         diagram.client.on("labels.changed", changed);
 
         expect(
-            diagram.client.getLabelDictionary().activities.map((x) => x.name),
+            diagram.client.getLabelDictionary().activities.map((x) => x.label),
         ).toEqual(["deliver", "receive", "send"]);
         expect(
             diagram.client.renameLabels([
-                { category: "activity", originalName: "send", name: "receive" },
-                { category: "activity", originalName: "receive", name: "send" },
-                { category: "workObject", originalName: "Invoice", name: "" },
+                {
+                    category: "activity",
+                    originalLabel: "send",
+                    label: "receive",
+                },
+                {
+                    category: "activity",
+                    originalLabel: "receive",
+                    label: "send",
+                },
+                { category: "workObject", originalLabel: "Invoice", label: "" },
             ]),
         ).toEqual(["work_a", "step_1", "step_2"]);
         expect(changed).toHaveBeenCalledTimes(1);
@@ -244,12 +252,12 @@ describe("remaining host capabilities", () => {
         commandStackOf(diagram).undo();
         expect(changed).toHaveBeenCalledTimes(2);
         expect(
-            diagram.client.getLabelDictionary().activities.map((x) => x.name),
+            diagram.client.getLabelDictionary().activities.map((x) => x.label),
         ).toEqual(["deliver", "receive", "send"]);
     });
 
     it("hands out a work-object icon whose color with a # still loads as an image in that color", async () => {
-        diagram = await createTestDiagram({ defaultIcons: TEST_ICON_SET });
+        diagram = await createTestDiagram({ initialIconSet: TEST_ICON_SET });
         diagram.client.addIcon(
             "workObject",
             "Alarm",
@@ -299,7 +307,7 @@ describe("remaining host capabilities", () => {
             diagram!.client.setIconOrder("actor", [reversed[0]]),
         ).toThrow(/exact permutation/);
         diagram.client.renameLabels([
-            { category: "activity", originalName: "send", name: "sent" },
+            { category: "activity", originalLabel: "send", label: "sent" },
         ]);
 
         const replayChanged = vi.fn();
@@ -308,7 +316,7 @@ describe("remaining host capabilities", () => {
             active: true,
             stepIndex: 0,
             stepCount: 2,
-            activityNumber: 1,
+            sequenceNumber: 1,
             hasGroups: true,
             showGroups: false,
         });
@@ -323,7 +331,7 @@ describe("remaining host capabilities", () => {
 
         expect(diagram.client.nextReplayStep()).toMatchObject({
             stepIndex: 1,
-            activityNumber: 2,
+            sequenceNumber: 2,
         });
         expect(diagram.client.nextReplayStep().stepIndex).toBe(1);
         expect(diagram.client.setReplayShowGroups(true).showGroups).toBe(true);

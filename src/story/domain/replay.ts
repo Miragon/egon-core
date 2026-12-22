@@ -38,7 +38,7 @@ export interface ReplayState {
     readonly active: boolean;
     readonly stepIndex: number | null;
     readonly stepCount: number;
-    readonly activityNumber: number | null;
+    readonly sequenceNumber: number | null;
     readonly hasGroups: boolean;
     readonly showGroups: boolean;
 }

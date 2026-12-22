@@ -164,6 +164,6 @@ export async function activityIds(page: Page) {
         );
 }
 
-export function activityNumber(page: Page, activityId: string) {
+export function sequenceNumber(page: Page, activityId: string) {
     return diagramElement(page, activityId).locator("text.djs-labelNumber");
 }

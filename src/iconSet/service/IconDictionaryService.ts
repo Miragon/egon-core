@@ -75,7 +75,7 @@ export class IconDictionaryService {
         this.getSelectedDictionary(type).delete(name);
     }
 
-    /** The host chose this icon set (`loadIcons`, `defaultIcons`). */
+    /** The host chose this icon set (`loadIcons`, `initialIconSet`). */
     updateIconRegistries(config: ChosenIconSet): void {
         const sanitizedConfig: ChosenIconSet = {
             name: config.name,

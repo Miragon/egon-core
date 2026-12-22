@@ -7,7 +7,7 @@ import {
     type ReplayState,
     type SvgExportResult,
 } from "egon-core";
-import { defaultIcons } from "egon-core/icons";
+import { starterIcons } from "egon-core/icons";
 
 function requiredElement<T extends Element>(selector: string): T {
     const element = document.querySelector<T>(selector);
@@ -96,7 +96,7 @@ async function createClient() {
 
     const nextClient = await EgonClient.create({
         container: canvas,
-        defaultIcons,
+        initialIconSet: starterIcons,
     });
 
     storyChanged = () => setStatus("Story changed.");

@@ -199,7 +199,11 @@ describe("the extensions of a collaborative client (ADR API-4)", () => {
         )!.id;
 
         const renamed = client.extensions.renameLabels([
-            { category: "workObject", originalName: "Ticket", name: "Voucher" },
+            {
+                category: "workObject",
+                originalLabel: "Ticket",
+                label: "Voucher",
+            },
         ]);
 
         expect(renamed).toEqual([ticketId]);
@@ -240,8 +244,8 @@ describe("the extensions of a collaborative client (ADR API-4)", () => {
             client.extensions.renameLabels([
                 {
                     category: "workObject",
-                    originalName: "Ticket",
-                    name: "Voucher",
+                    originalLabel: "Ticket",
+                    label: "Voucher",
                 },
             ]);
 
@@ -256,8 +260,8 @@ describe("the extensions of a collaborative client (ADR API-4)", () => {
             client.extensions.renameLabels([
                 {
                     category: "workObject",
-                    originalName: "Ticket",
-                    name: "Voucher",
+                    originalLabel: "Ticket",
+                    label: "Voucher",
                 },
             ]);
             const replayActiveAtDelivery: boolean[] = [];
@@ -321,7 +325,7 @@ describe("the extensions of a collaborative client (ADR API-4)", () => {
         expect(
             client.extensions
                 .getLabelDictionary()
-                .workObjects.map((entry) => entry.name),
+                .workObjects.map((entry) => entry.label),
         ).toEqual(["Ticket"]);
         expect(client.extensions.getReplayState().active).toBe(false);
     });
@@ -375,8 +379,8 @@ describe("the extensions of a collaborative client (ADR API-4)", () => {
                     extensions.renameLabels([
                         {
                             category: "workObject",
-                            originalName: "Ticket",
-                            name: "Voucher",
+                            originalLabel: "Ticket",
+                            label: "Voucher",
                         },
                     ]),
             ],

@@ -1,1 +1,1 @@
-export { defaultIcons } from "./iconSet/domain/defaultIcons";
+export { starterIcons } from "./iconSet/domain/starterIcons";

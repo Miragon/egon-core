@@ -32,8 +32,8 @@ export class LabelDictionaryService {
         );
         return {
             activities: activities.map((label) => ({
-                name: label,
-                originalName: label,
+                label,
+                originalLabel: label,
             })),
             workObjects: workObjects.map(
                 ({ label, iconName }): WorkObjectLabelEntry => {
@@ -41,8 +41,8 @@ export class LabelDictionaryService {
                         this.icons.getIconSource(iconName),
                     );
                     return {
-                        name: label,
-                        originalName: label,
+                        label,
+                        originalLabel: label,
                         ...(icon ? { icon } : {}),
                     };
                 },

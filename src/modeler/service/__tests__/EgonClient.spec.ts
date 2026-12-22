@@ -120,13 +120,13 @@ describe("EgonClient", () => {
         });
 
         it("loads the configured icons before create resolves", async () => {
-            const defaultIcons: IconSetData = {
+            const initialIconSet: IconSetData = {
                 name: "initial",
                 actors: { Person: '<svg data-icon="person" />' },
                 workObjects: { Document: '<svg data-icon="document" />' },
             };
 
-            const { client } = await createClient({ defaultIcons });
+            const { client } = await createClient({ initialIconSet });
 
             expect(client.getIcons()).toEqual({
                 actors: { Person: '<svg data-icon="person" />' },
@@ -136,9 +136,9 @@ describe("EgonClient", () => {
         });
 
         it.each([undefined, false] as const)(
-            "starts without icons when defaultIcons is %s",
-            async (defaultIcons) => {
-                const { client } = await createClient({ defaultIcons });
+            "starts without icons when initialIconSet is %s",
+            async (initialIconSet) => {
+                const { client } = await createClient({ initialIconSet });
 
                 expect(client.getIcons()).toEqual({
                     actors: {},
@@ -156,7 +156,7 @@ describe("EgonClient", () => {
                 failingCreate(
                     {
                         colorPicker: pendingProvider(),
-                        defaultIcons: { actors: { Person: "<svg/>" } },
+                        initialIconSet: { actors: { Person: "<svg/>" } },
                     },
                     ports,
                 ),
@@ -384,7 +384,7 @@ describe("EgonClient", () => {
                         active: false,
                         stepIndex: null,
                         stepCount: 0,
-                        activityNumber: null,
+                        sequenceNumber: null,
                         hasGroups: false,
                         showGroups: false,
                     },
@@ -557,10 +557,10 @@ describe("EgonClient", () => {
 
             expect(client.getLabelDictionary()).toEqual({
                 activities: [
-                    { name: "pays", originalName: "pays" },
-                    { name: "sends", originalName: "sends" },
+                    { label: "pays", originalLabel: "pays" },
+                    { label: "sends", originalLabel: "sends" },
                 ],
-                workObjects: [{ name: "Invoice", originalName: "Invoice" }],
+                workObjects: [{ label: "Invoice", originalLabel: "Invoice" }],
             });
         });
 
@@ -571,15 +571,15 @@ describe("EgonClient", () => {
             const renamed = client.renameLabels([
                 {
                     category: "activity",
-                    originalName: "sends",
-                    name: "submits",
+                    originalLabel: "sends",
+                    label: "submits",
                 },
             ]);
 
             expect(renamed).toEqual(["activity_1"]);
             expect(client.getLabelDictionary().activities).toEqual([
-                { name: "pays", originalName: "pays" },
-                { name: "submits", originalName: "submits" },
+                { label: "pays", originalLabel: "pays" },
+                { label: "submits", originalLabel: "submits" },
             ]);
         });
     });
@@ -594,13 +594,13 @@ describe("EgonClient", () => {
                 active: true,
                 stepIndex: 0,
                 stepCount: 2,
-                activityNumber: 1,
+                sequenceNumber: 1,
                 hasGroups: true,
                 showGroups: true,
             });
             expect(client.nextReplayStep()).toMatchObject({
                 stepIndex: 1,
-                activityNumber: 2,
+                sequenceNumber: 2,
             });
             expect(client.previousReplayStep().stepIndex).toBe(0);
             expect(client.seekReplayStep(1).stepIndex).toBe(1);
@@ -609,7 +609,7 @@ describe("EgonClient", () => {
                 active: false,
                 stepIndex: null,
                 stepCount: 0,
-                activityNumber: null,
+                sequenceNumber: null,
                 hasGroups: false,
                 showGroups: false,
             });
@@ -672,8 +672,8 @@ describe("EgonClient", () => {
                     client.renameLabels([
                         {
                             category: "activity",
-                            originalName: "sends",
-                            name: "mails",
+                            originalLabel: "sends",
+                            label: "mails",
                         },
                     ]),
             ],

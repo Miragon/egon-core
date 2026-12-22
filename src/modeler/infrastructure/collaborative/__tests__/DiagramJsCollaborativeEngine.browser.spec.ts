@@ -293,7 +293,7 @@ describe("the story changes of the collaborative engine", () => {
         });
 
         engine.extensionPorts.labels.renameLabels([
-            { category: "workObject", originalName: "Invoice", name: "Bill" },
+            { category: "workObject", originalLabel: "Invoice", label: "Bill" },
         ]);
 
         expect(changes).toBe(1);
@@ -320,7 +320,7 @@ describe("the story changes of the collaborative engine", () => {
         });
 
         engine.extensionPorts.labels.renameLabels([
-            { category: "workObject", originalName: "Invoice", name: "Bill" },
+            { category: "workObject", originalLabel: "Invoice", label: "Bill" },
         ]);
 
         expect(host.querySelector(".djs-container")).not.toBe(canvasBefore);

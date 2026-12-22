@@ -160,7 +160,9 @@ the public API. Neither depends on matching source.
 - History: 2026-12-01 decided; 2026-12-21 the element type enum is renamed
   `ElementType`, with the members `ANNOTATION_LINK`, `WORK_OBJECT` and
   `ANNOTATION`; rule AA locks the spellings a rename retires, because review
-  alone let renamed spellings come back through copied code
+  alone let renamed spellings come back through copied code; 2026-12-21 the
+  public identifiers that waited for a breaking release follow the glossary
+  ([API-1](public-api.md#api-1)), and rule AA retires their old spellings
 - Enforced by: rule AA in `src/architecture.spec.ts` (retired names stay
   retired) holds every spelling a rename retired out of `src` (specs
   included), `demo`, `scripts`, `README.md` and `docs/Client.md`, and names
@@ -253,15 +255,14 @@ These rules govern the glossary:
 - For a while the code and the glossary disagree. An identifier changes only
   when a refactor reaches it, and until then a reader has to translate. The
   examples in the context are still in the code.
-- Several public identifiers differ from the glossary and wait for a breaking
-  release. This decision does not list them all. Examples:
-  `ReplayState.activityNumber` holds what the glossary calls a sequence
-  number; `name` and `originalName` on `LabelEntry` and `LabelRename` hold
-  labels; the `defaultIcons` export of `egon-core/icons` holds what the
-  glossary calls starter icons, the word [ICO-5](icons.md#ico-5) already
-  uses, and the `EgonClientConfig.defaultIcons` option carries the same
-  avoided word. Starter icons is a deliberate exception: the term departs
-  from the public API's word although the notation does not name the concept.
+- A public identifier that differs from the glossary waits for a breaking
+  release ([API-1](public-api.md#api-1)). The release after 0.5.0 renamed
+  the ones known then: `ReplayState.sequenceNumber`, `label` and
+  `originalLabel` on `LabelEntry` and `LabelRename`, the `starterIcons`
+  export of `egon-core/icons` ([ICO-5](icons.md#ico-5)) and the
+  `EgonClientConfig.initialIconSet` option. Starter icons was a deliberate
+  exception: the term departed from the public API's word although the
+  notation does not name the concept, and the public API now follows it.
 - The keys of the EGN file are never renamed to match the glossary. File
   compatibility is a hard promise ([FND-3](#fnd-3)), and the public
   `DomainStoryDocument` type has exactly the shape of the file

@@ -15,7 +15,7 @@ import type {
     Shape,
 } from "diagram-js/lib/model/Types";
 
-import { defaultIcons } from "../../../icons";
+import { starterIcons } from "../../../icons";
 import { aStory } from "../../../__tests__/builders/aStory";
 import { canvasEvent } from "../../../__tests__/helpers/canvasEvent";
 import {
@@ -69,8 +69,8 @@ function everyElementType(): DomainStoryDocument {
             at: { x: 150, y: 400 },
         })
         .toDocument({
-            actors: { ...defaultIcons.actors },
-            workObjects: { ...defaultIcons.workObjects },
+            actors: { ...starterIcons.actors },
+            workObjects: { ...starterIcons.workObjects },
         });
 }
 

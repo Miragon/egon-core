@@ -216,8 +216,8 @@ export class EgonClient {
                 colorPickerController,
             );
 
-            if (config.defaultIcons) {
-                setUpIcons(config.defaultIcons);
+            if (config.initialIconSet) {
+                setUpIcons(config.initialIconSet);
             }
             return client;
         } catch (error) {

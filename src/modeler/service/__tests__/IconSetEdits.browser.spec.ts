@@ -150,9 +150,9 @@ describe("icon-set edits are story changes (ADR ICO-6)", () => {
     }
 
     async function aClientCreatedWith(
-        defaultIcons: IconSetData | false,
+        initialIconSet: IconSetData | false,
     ): Promise<TestDiagram> {
-        const diagram = await createTestDiagram({ defaultIcons });
+        const diagram = await createTestDiagram({ initialIconSet });
         diagrams.push(diagram);
         return diagram;
     }

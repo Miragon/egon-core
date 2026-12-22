@@ -84,13 +84,13 @@ function replacementsOf(batch: LabelRenameBatch): Replacements {
             throw new TypeError(`Unknown label category: ${String(category)}`);
         }
         const byOriginalLabel = replacements[category];
-        const existing = byOriginalLabel.get(change.originalName);
-        if (existing !== undefined && existing !== change.name) {
+        const existing = byOriginalLabel.get(change.originalLabel);
+        if (existing !== undefined && existing !== change.label) {
             throw new Error(
-                `Conflicting replacements for ${category} label ${change.originalName}`,
+                `Conflicting replacements for ${category} label ${change.originalLabel}`,
             );
         }
-        byOriginalLabel.set(change.originalName, change.name);
+        byOriginalLabel.set(change.originalLabel, change.label);
     }
     return replacements;
 }

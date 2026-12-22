@@ -22,7 +22,7 @@ type RecordingEventBus = ReturnType<typeof createRecordingEventBus>;
 
 const NO_LABELS: LabelDictionary = { activities: [], workObjects: [] };
 const ONE_ACTIVITY: LabelDictionary = {
-    activities: [{ name: "signs", originalName: "signs" }],
+    activities: [{ label: "signs", originalLabel: "signs" }],
     workObjects: [],
 };
 
@@ -30,7 +30,7 @@ const REPLAY_STATE: ReplayState = {
     active: true,
     stepIndex: 0,
     stepCount: 2,
-    activityNumber: 1,
+    sequenceNumber: 1,
     hasGroups: false,
     showGroups: false,
 };

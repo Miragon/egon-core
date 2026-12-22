@@ -164,7 +164,7 @@ configuration without separate draft APIs.
   ([ICO-4](#ico-4)). The old merge code is deleted, not deprecated.
 - A story document without an icon set, which the formats before EGN v4 can
   be, replaces the selection with the icon set the host chose last:
-  `defaultIcons`, or the icon set of the host's last `loadIcons()` call. If
+  `initialIconSet`, or the icon set of the host's last `loadIcons()` call. If
   the host chose none, the selection becomes empty ([ICO-7](#ico-7)).
 - When an imported actor and work object share a name, the actor wins.
 - `getIconConfiguration()` returns a detached snapshot with:
@@ -239,7 +239,7 @@ refer to it. This caused two problems:
   their original category and name. `getIcons()`, `hasIcon()`, and icon
   events stay selection-only. The v4 envelope does not change.
 - The icon catalog of an editor session holds the artwork the host
-  registered (`defaultIcons`, `loadIcons()`, `addIcon()`) and the artwork
+  registered (`initialIconSet`, `loadIcons()`, `addIcon()`) and the artwork
   that session's story document brought, never the artwork of a story
   document imported earlier ([ICO-7](#ico-7)). A name with no artwork there
   stays unfilled.
@@ -283,7 +283,10 @@ refer to it. This caused two problems:
 - Status: accepted
 - History: 2026-09-15 decided (ADR 0039); 2026-12-04 a story document without
   an icon set brings the starter icons back while they are the icon set the
-  host chose last ([ICO-7](#ico-7))
+  host chose last ([ICO-7](#ico-7)); 2026-12-21 the export is renamed
+  `starterIcons` and the option `initialIconSet`, because the glossary calls
+  the set starter icons and the option takes any icon set
+  ([FND-4](foundations.md#fnd-4), [API-1](public-api.md#api-1))
 
 **Context.** The core starts with an empty palette unless a host loads icons.
 The demo carried its own `Person` and `Document` SVGs, so a host that wanted
@@ -292,9 +295,10 @@ make every consumer ship that artwork, including hosts with their own catalog.
 
 **Decision.**
 
-- `egon-core/icons` exports one frozen value, `defaultIcons`: a `Person`
-  actor and a `Document` work object, under the set name `egon-default`.
-- Hosts import it and pass it as `EgonClientConfig.defaultIcons`. The same
+- `egon-core/icons` exports one frozen value, `starterIcons`: a `Person`
+  actor and a `Document` work object, under the set name `egon-default`. The
+  set name stays, because exported story documents carry it.
+- Hosts import it and pass it as `EgonClientConfig.initialIconSet`. The same
   option also accepts a custom `IconSetData`. If the option is omitted or
   `false`, the palette stays empty.
 - Creation loads these icons once through `loadIcons`, before the creation
@@ -313,7 +317,7 @@ make every consumer ship that artwork, including hosts with their own catalog.
   empty.
 - **Keep the icons only in the demo:** every host would copy the files and
   bypass the package contract.
-- **Accept `defaultIcons: true` and load the icons internally:** this creates a
+- **Accept `initialIconSet: true` and load the icons internally:** this creates a
   hidden runtime dependency from the client to the artwork. Passing the data
   explicitly keeps tree-shaking visible and lets custom packs use the same
   path.
@@ -387,7 +391,7 @@ requires a change event for every edit that changes the exported text
   every command, because the edit is not on the undo history. The core
   keeps no dirty flag; a host that tracks unsaved changes learns of the edit
   through `story.changed` ([API-6](public-api.md#api-6)).
-- The icons a client is created with (`defaultIcons`) are part of setting up
+- The icons a client is created with (`initialIconSet`) are part of setting up
   its first editor session, not an icon-set edit: no story change follows. Every later `loadIcons`, `addIcon`,
   `removeIcon` or `setIconOrder` is an icon-set edit, before the first
   import as after it.
@@ -412,7 +416,7 @@ requires a change event for every edit that changes the exported text
   includes an edit before the first import: a host that subscribes, calls
   `loadIcons` and only then imports its file gets a `story.changed` whose
   export is an empty story with those icons, and saving it would overwrite
-  the file. Such a host passes its icons as `defaultIcons`, or calls
+  the file. Such a host passes its icons as `initialIconSet`, or calls
   `loadIcons` before it subscribes, or imports before it subscribes.
 - In a shared story, one author's icon-set edit changes every peer's palette.
 - A host that wants to take back an icon-set edit re-applies the earlier
@@ -442,22 +446,22 @@ icon that the document's icon set lacks. The export filled that artwork from
 the icon catalog, which held artwork from every story document the client
 had imported before. So the same story document exported differently
 depending on what the client showed earlier, and one story's artwork could
-end up in another story document. Separately, when `defaultIcons` was
-configured, importing an old story document that has no icon set left the
-icon set empty, so no actors or work objects could be created. egon.io falls
-back to its default icon set in that case.
+end up in another story document. Separately, when the host configured the
+icons a client is created with, importing an old story document that has no
+icon set left the icon set empty, so no actors or work objects could be
+created. egon.io falls back to its default icon set in that case.
 
 **Decision.**
 
 - An icon reference that the document's icon set does not resolve is
-  resolved only from icons the host registered (`defaultIcons`, `loadIcons`,
+  resolved only from icons the host registered (`initialIconSet`, `loadIcons`,
   `addIcon`) and from the document itself, never from artwork that an earlier
   story document brought. If none of them has it, the reference stays
   unresolved, as it would in a fresh client. This holds for drawing, for the
   export's fill ([ICO-4](#ico-4)) and for the import repair that maps a
   space-separated icon name to its hyphenated form ([ICO-1](#ico-1)).
 - Importing a story document that has no icon set gives the client the icon
-  set the host chose last: `defaultIcons`, or the icon set of the host's last
+  set the host chose last: `initialIconSet`, or the icon set of the host's last
   `loadIcons` call. An icon set that an earlier story document brought is
   never kept. Artwork the host registers later with `addIcon` under a name of
   that icon set replaces the artwork there too, because artwork is shared by

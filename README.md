@@ -44,12 +44,12 @@ into a DOM container:
 
 ```ts
 import { EgonClient } from "egon-core";
-import { defaultIcons } from "egon-core/icons";
+import { starterIcons } from "egon-core/icons";
 import "egon-core/style.css";
 
 const client = await EgonClient.create({
     container: document.getElementById("canvas")!,
-    defaultIcons,
+    initialIconSet: starterIcons,
 });
 
 client.on("story.changed", () => {
@@ -58,7 +58,7 @@ client.on("story.changed", () => {
 });
 ```
 
-Omit `defaultIcons`, or set it to `false`, to keep the palette empty. The
+Omit `initialIconSet`, or set it to `false`, to keep the palette empty. The
 explicit `egon-core/icons` import lets application bundlers exclude the
 `Person` and `Document` starter artwork when a host supplies its own icons.
 

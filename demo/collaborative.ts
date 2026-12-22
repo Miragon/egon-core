@@ -5,7 +5,7 @@ import {
     createCollaborativeModeler,
     mergeDomainStoryText,
 } from "egon-core/collaborative";
-import { defaultIcons } from "egon-core/icons";
+import { starterIcons } from "egon-core/icons";
 
 function requiredElement<T extends Element>(selector: string): T {
     const element = document.querySelector<T>(selector);
@@ -48,7 +48,7 @@ function conflictingIdsOf(error: unknown): readonly string[] | undefined {
 
 const client = createCollaborativeModeler();
 client.attachTo(canvas);
-client.extensions.loadIcons(defaultIcons);
+client.extensions.loadIcons(starterIcons);
 
 // The text both sides last agreed on: the base of the next merge.
 let lastSyncedText = "";
