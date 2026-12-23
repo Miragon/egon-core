@@ -39,7 +39,7 @@ const unitTierProjects = (projects ?? []).flatMap((project) => {
                     "scripts/**",
                     // Timing specs kill no mutant usefully, and an
                     // instrumented run would only make them slow and flaky.
-                    "src/**/storyPassGrowth.spec.ts",
+                    "src/**/*Growth.spec.ts",
                     "src/__tests__/growth/**",
                 ],
             },

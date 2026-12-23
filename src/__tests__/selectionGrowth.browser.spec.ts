@@ -3,10 +3,7 @@ import type Selection from "diagram-js/lib/features/selection/Selection";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { aStoryDocument, aStoryWithSentences } from "./builders/largeStories";
-import {
-    expectNearLinearGrowth,
-    type GrowthCase,
-} from "./growth/expectNearLinearGrowth";
+import { describeCanvasGrowth, growthCase } from "./growth/canvasGrowth";
 import {
     createTestDiagram,
     type TestDiagram,
@@ -20,92 +17,55 @@ import { TEST_ICON_SET } from "./helpers/testIconSet";
  * bendpoints, outlines and context pad answer each mark (ADR TST-2).
  */
 
-/** One client per size, drawn once, outside the timer. */
-class Clients {
-    private readonly bySize = new Map<number, TestDiagram>();
-
-    async showing(sentences: number): Promise<TestDiagram> {
-        let diagram = this.bySize.get(sentences);
-        if (!diagram) {
-            diagram = await createTestDiagram();
-            diagram.client.import(
-                aStoryDocument(aStoryWithSentences(sentences), TEST_ICON_SET),
-            );
-            this.bySize.set(sentences, diagram);
-        }
-        return diagram;
-    }
-
-    cleanup(): void {
-        this.bySize.forEach((diagram) => diagram.cleanup());
-        this.bySize.clear();
-    }
-}
-
-const clients = new Clients();
-
-afterEach(() => clients.cleanup());
-
 interface SelectionServices {
     readonly editorActions: EditorActions;
     readonly selection: Selection;
 }
 
-async function selectionOf(sentences: number): Promise<SelectionServices> {
-    const { services } = await clients.showing(sentences);
+function selectionServices({ services }: TestDiagram): SelectionServices {
     return {
         editorActions: services.get<EditorActions>("editorActions"),
         selection: services.get<Selection>("selection"),
     };
 }
 
-const CASES: readonly GrowthCase<never>[] = [
-    growthCase({
-        name: "selecting every element",
-        build: async (sentences: number) => {
-            const services = await selectionOf(sentences);
-            services.selection.select([]);
-            return services;
-        },
-        pass: ({ editorActions }) =>
-            editorActions.trigger("selectElements", {}),
-    }),
-    growthCase({
-        name: "clearing a selection of every element",
-        build: async (sentences: number) => {
-            const services = await selectionOf(sentences);
-            services.editorActions.trigger("selectElements", {});
-            return services;
-        },
-        pass: ({ selection }) => selection.select([]),
-    }),
-];
+describe("selecting every element", () => {
+    let diagram: TestDiagram | undefined;
 
-describe("selecting and deselecting many elements grows near-linearly", () => {
+    afterEach(() => diagram?.cleanup());
+
     it("selects every element but the root", async () => {
-        const { editorActions, selection } = await selectionOf(3);
+        diagram = await createTestDiagram();
+        diagram.client.import(
+            aStoryDocument(aStoryWithSentences(3), TEST_ICON_SET),
+        );
+        const { editorActions, selection } = selectionServices(diagram);
 
         editorActions.trigger("selectElements", {});
 
         // Three sentences: an actor, an activity and a work object each.
         expect(selection.get()).toHaveLength(9);
     });
-
-    it.for(CASES.map((growth) => [growth.name, growth] as const))(
-        "%s",
-        { timeout: 300_000 },
-        async ([, growth]) => {
-            // A canvas of more sentences would take gigabytes of memory.
-            await expectNearLinearGrowth({
-                from: 64,
-                largestSize: 8_192,
-                ...growth,
-            });
-        },
-    );
 });
 
-/** Lets one list hold cases of different inputs. */
-function growthCase<Input>(growth: GrowthCase<Input>): GrowthCase<never> {
-    return growth as unknown as GrowthCase<never>;
-}
+describeCanvasGrowth("selecting and deselecting many elements", (clients) => [
+    growthCase({
+        // One case, so each canvas is drawn once: drawing takes far longer
+        // than the passes timed on it.
+        name: "selecting every element and clearing that selection",
+        build: async (sentences) =>
+            selectionServices(
+                await clients.showing(sentences, aStoryWithSentences),
+            ),
+        pass: ({ editorActions, selection }) => {
+            editorActions.trigger("selectElements", {});
+            selection.select([]);
+        },
+        // A lookup among all selected connections costs as much as the rest
+        // of the selection only from about a thousand sentences on, so
+        // smaller sizes barely tell it from a linear pass.
+        from: 1_024,
+        // A canvas of more sentences would take gigabytes of memory.
+        largestSize: 8_192,
+    }),
+]);

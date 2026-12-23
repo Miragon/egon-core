@@ -197,7 +197,7 @@ decision that owns it.
 | AC   | no file a conflicted merge or a rejected patch leaves (`*.orig`, `*.rej`) is tracked                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | ARC-2                                                      |
 | AD   | no fold of text (case, a replace by a fixed string, a split joined again, texts joined by a separator) unless listed with its reason, no assertion to a `DerivedIdentifier` type outside `derivedIdentifier.ts`, the icon class prefix only in `iconCssClass.ts`                                                                                                                                                                                                                                                                                                           | [ARC-12](#arc-12)                                          |
 | AE   | no `addEventListener` on the document, the window, their body or root element, or an `ownerDocument` or `defaultView` without a `signal` in its options literal, and no min-dom `event.bind` or `on…` handler there; type-aware, the same for a document, its head, a window, the global object, a media query list or another target that lives as long as the window, under any name, a `signal` for a listener on a target typed `EventTarget` or `Node`, no observer constructed outside `pageListeners.ts`, no `setInterval` and no timer that schedules itself again | [ARC-6](#arc-6)                                            |
-| AF   | no spec outside `src/__tests__/growth/` reads a clock (`Date.now`, `performance.now`, `process` timers, `new Date()`) or sets a test, suite or hook timeout at or below the runner's default of 5,000 ms, literal, `const` or `vi.setConfig`                                                                                                                                                                                                                                                                                                                               | [TST-6](testing.md#tst-6)                                  |
+| AF   | no spec outside `src/__tests__/growth/`, nor `canvasGrowth.ts` there, which declares growth specs, reads a clock (`Date.now`, `performance.now`, `process` timers, `new Date()`) or sets a test, suite or hook timeout at or below the runner's default of 5,000 ms, literal, `const` or `vi.setConfig`                                                                                                                                                                                                                                                                    | [TST-6](testing.md#tst-6)                                  |
 | AG   | no `addMarker`, `removeMarker` or `toggleMarker` on a canvas outside the files in `ONE_ELEMENT_MARKERS`, each of which marks one element per user action                                                                                                                                                                                                                                                                                                                                                                                                                   | [ARC-11](#arc-11)                                          |
 | AH   | no import of diagram-js's bendpoints module or its `Bendpoints` outside `modeler/infrastructure/bendpoints/index.ts`, and the package's third-party notices carry diagram-js's license                                                                                                                                                                                                                                                                                                                                                                                     | [ARC-13](#arc-13)                                          |
 | AI   | no `prepareForRendering`, which prepares artwork to be drawn inline, called or taken from a sanitizer outside the files in `INLINE_ARTWORK`, and each of them makes an `ArtworkIdScope` and applies it for every preparation                                                                                                                                                                                                                                                                                                                                               | [ARC-12](#arc-12)                                          |
@@ -1587,11 +1587,23 @@ unwrap, that)`. An update of diagram-js that changes this fails
   and clearing that selection are covered and take near-linear time,
   because the core's own `bendpoints` service finds a connection's handles
   by id ([ARC-13](#arc-13)); rule AG stays, because every marker change
-  still runs every listener of `element.marker.update`
+  still runs every listener of `element.marker.update`; 2026-12-22 the
+  canvas growth cases run in one browser spec per area (import, icon set,
+  replay, selection), so they run in parallel, and the story graph's case
+  moves to the unit tier, over plain elements in a stand-in registry,
+  because its read never makes the canvas run, and over a real canvas a
+  linear read of 4,000 to 32,000 diagram-js elements already grew as
+  size^1.31 in Chromium from its caches alone, failed beside other test
+  workers, and at 250 to 2,000 elements failed in CI while it no longer
+  caught a drawing order looked up per element
 - Enforced by: architecture rules Z and AG ([ARC-2](#arc-2)); the growth specs
-  `storyPassGrowth.spec.ts`, `storyPassGrowth.browser.spec.ts` and
-  `selectionGrowth.browser.spec.ts`, which use `expectNearLinearGrowth`
-  ([TST-6](testing.md#tst-6))
+  `storyPassGrowth.spec.ts`, `storyGraphGrowth.spec.ts` and the
+  `*Growth.browser.spec.ts` of each canvas area, which use
+  `expectNearLinearGrowth` ([TST-6](testing.md#tst-6))
+- Enforced by: architecture rules Z and AG ([ARC-2](#arc-2)); the growth specs
+  `storyPassGrowth.spec.ts`, `storyGraphGrowth.spec.ts` and the
+  `*Growth.browser.spec.ts` of each canvas area, which use
+  `expectNearLinearGrowth` ([TST-6](testing.md#tst-6))
 
 **Context.** A story document is untrusted input: a host hands the core
 whatever a file holds. Nothing stated how a pass over a story document may
@@ -1642,7 +1654,7 @@ Chromium inside its nested delete.
   exponent `k` of `time ∝ size^k` over four sizes and fails above
   size^1.5, measured as [TST-6](testing.md#tst-6) decides. A linear pass
   grows as size^1, an n log n pass as about size^1.1, a quadratic pass as
-  size^2. Every domain growth case runs. The browser growth spec lists a
+  size^2. Every domain growth case runs. A browser growth spec lists a
   pass that is not near-linear yet as pending and skips it until the change
   that fixes it; today none is pending.
 - A presentation over many elements, such as a replay, writes its classes

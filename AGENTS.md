@@ -16,7 +16,8 @@ WPS web app as the end goal). `EgonClient` is the public API, and
 
 - `yarn build` — vite library build (ESM + `.d.ts` via vite-plugin-dts + style.css)
 - `yarn test` / `yarn test:watch` — vitest unit tier: the `domain` project
-  (node, `src/**/domain/**/__tests__/**`) and the `unit` project (jsdom);
+  (node, `src/**/domain/**/__tests__/**`, and the growth specs of
+  infrastructure passes over plain stand-ins) and the `unit` project (jsdom);
   `yarn test:domain:watch` watches the domain project alone. Config lives in
   `vite.config.mts`
 - `yarn test:browser` / `yarn test:browser:watch` — vitest browser project

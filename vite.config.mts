@@ -20,6 +20,10 @@ const DIST_ROOT = fileURLToPath(new URL("./dist", import.meta.url));
 const DOMAIN_SPECS = [
     "src/**/domain/**/__tests__/**/*.spec.ts",
     "src/__tests__/builders/__tests__/**/*.spec.ts",
+    // Growth cases over plain stand-ins run here for the project's collector,
+    // which the `unit` project cannot expose: its jsdom global then refuses
+    // the stub the growth harness's own spec puts in the collector's place.
+    "src/**/infrastructure/**/__tests__/*Growth.spec.ts",
 ];
 
 /** Dependencies stay external so consumers dedupe diagram-js and friends. */
@@ -110,9 +114,10 @@ export default defineConfig({
         },
     },
     // Two tiers (ADR TST-1). The unit tier is two projects: `domain` runs the
-    // framework-free domain specs under node, `unit` everything else that
-    // needs no canvas under jsdom. `browser` is chromium, the only tier where
-    // a real EgonClient boot renders (jsdom cannot compute SVG getBBox).
+    // framework-free specs under node (`DOMAIN_SPECS`), `unit` everything
+    // else that needs no canvas under jsdom. `browser` is chromium, the only
+    // tier where a real EgonClient boot renders (jsdom cannot compute SVG
+    // getBBox).
     test: {
         globals: true,
         environment: "jsdom",
