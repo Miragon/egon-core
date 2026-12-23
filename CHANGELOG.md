@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/Miragon/egon-core/compare/v0.6.0...v0.6.1) (2026-12-23)
+
+
+### 🐞 Bug Fixes
+
+* **deps:** move to the modeler suite's 2026-12-22 release ([#440](https://github.com/Miragon/egon-core/issues/440)) ([3dde3de](https://github.com/Miragon/egon-core/commit/3dde3dedb0477c801f4900b526f379923c91b42f))
+
 ## [0.6.0](https://github.com/Miragon/egon-core/compare/v0.5.0...v0.6.0) (2026-12-23)
 
 
