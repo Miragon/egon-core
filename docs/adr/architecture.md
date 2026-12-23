@@ -1354,7 +1354,13 @@ any rule kept by discipline.
   2026-12-22 `element.marker.update` and `element.updateId` complete, and
   `element.hover`, `element.out` and `element.mousemove` are classified as
   stoppable, because the core's own `bendpoints` service listens to them
-  ([ARC-13](#arc-13))
+  ([ARC-13](#arc-13));
+  2026-12-22 the browser tier fails every spec in which a listener that no
+  spec registered, of diagram-js or of the core, stops an event the core
+  relies on, because the installer only reports such a stop, which a spec
+  that stubs the report never sees, and only the core's own journeys were
+  checked for one; the whole browser suite runs under that guard and finds
+  none
 - Enforced by: architecture rules X and AB ([ARC-2](#arc-2)), the types of
   `listen()`, `listenOnce()`, `fireBusEvent()` and `fireEditorEvent()`,
   `busEvents.types.spec.ts`, `editorEvents.types.spec.ts`,
@@ -1362,7 +1368,9 @@ any rule kept by discipline.
   `completingEvents.spec.ts` (the diagram-js internals the installer relies
   on), `CompletingEvents.browser.spec.ts` (one case per event the core
   relies on), `CompletingEventsGuard.browser.spec.ts` (the core's own
-  journeys stop nothing)
+  journeys stop nothing), `src/__tests__/setup/catalogueStopGuard.ts` (no
+  module of diagram-js or of the core stops such an event in any browser
+  spec)
 
 **Context.** diagram-js reads anything a listener on its event bus returns
 other than `undefined` as "stop this event": it skips every later
