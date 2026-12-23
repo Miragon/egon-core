@@ -2268,10 +2268,15 @@ const CONFIGURED_TIMEOUTS: ReadonlySet<string> = new Set([
  * and judges how a pass's time grows (ADR ARC-11).
  */
 function listTimingScanFiles(): string[] {
-    return listFilesUnder(
-        ["src", "demo", "scripts", ".claude/hooks"],
-        /\.(?:spec|test)\.(?:tsx?|mts|mjs)$/,
-    ).filter((file) => !file.startsWith("src/__tests__/growth/"));
+    return [
+        ...listFilesUnder(
+            ["src", "demo", "scripts", ".claude/hooks"],
+            /\.(?:spec|test)\.(?:tsx?|mts|mjs)$/,
+        ).filter((file) => !file.startsWith("src/__tests__/growth/")),
+        // It declares the tests of the canvas growth specs, so it is scanned
+        // as they are, although it lies beside the harness.
+        "src/__tests__/growth/canvasGrowth.ts",
+    ];
 }
 
 /** Rule AF. `it.each(table)` and `it.skip` name `it`. */
@@ -5025,7 +5030,7 @@ describe("rule AF: no spec times the code under test (ADR TST-6)", () => {
         );
         expect(
             files.filter((file) => file.startsWith("src/__tests__/growth/")),
-        ).toEqual([]);
+        ).toEqual(["src/__tests__/growth/canvasGrowth.ts"]);
     });
 
     it("no spec reads a clock or sets a timeout at or below the runner's default", () => {

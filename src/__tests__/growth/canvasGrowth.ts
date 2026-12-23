@@ -13,8 +13,8 @@ import {
 } from "./expectNearLinearGrowth";
 
 /**
- * The growth cases of the passes that run once per import, draw or replay
- * over the canvas or the icon set (ADR ARC-11), in the browser tier because
+ * The growth cases of the passes over the canvas or the icon set, such as an
+ * import, a replay or a selection (ADR ARC-11), in the browser tier because
  * each reads or fills a real diagram-js canvas or the icon stylesheet of a
  * live client (ADR TST-2). Each spec file declares the cases of one area,
  * so the browser project runs the areas in parallel.

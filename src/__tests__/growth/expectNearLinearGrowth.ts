@@ -116,7 +116,7 @@ const THIS_MACHINE: GrowthMachine = {
 
 /**
  * Collects the garbage of the inputs built so far, where the engine exposes
- * a collector, as the domain and browser projects do. Without it a timed run
+ * a collector, as the projects of `vite.config.mts` do. Without it a timed run
  * at a large size pays for collecting the earlier large inputs, a cost the
  * small size never meets.
  */

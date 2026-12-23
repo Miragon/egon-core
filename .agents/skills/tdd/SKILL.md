@@ -125,7 +125,7 @@ export or cut in infrastructure, gets a growth case when you add or change
 it. Add it to the matrix of its tier: `src/story/domain/__tests__/storyPassGrowth.spec.ts`
 for a domain pass, and for one that needs the canvas the browser spec of
 its area, `src/__tests__/<area>Growth.browser.spec.ts` (import, icon set,
-replay), declared through `describeCanvasGrowth` from
+replay, selection), declared through `describeCanvasGrowth` from
 `src/__tests__/growth/canvasGrowth.ts`. An area of its own gets a file of
 its own, so the browser project runs the areas in parallel.
 

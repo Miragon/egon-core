@@ -3,10 +3,7 @@ import type Selection from "diagram-js/lib/features/selection/Selection";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { aStoryDocument, aStoryWithSentences } from "./builders/largeStories";
-import {
-    describeCanvasGrowth,
-    growthCase,
-} from "./growth/canvasGrowth";
+import { describeCanvasGrowth, growthCase } from "./growth/canvasGrowth";
 import {
     createTestDiagram,
     type TestDiagram,

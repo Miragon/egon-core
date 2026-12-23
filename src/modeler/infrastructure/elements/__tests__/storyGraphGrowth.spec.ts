@@ -1,4 +1,4 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type Canvas from "diagram-js/lib/core/Canvas";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 
@@ -66,6 +66,10 @@ function aFlatCanvas(size: number): DiagramJsStoryGraph {
 }
 
 describe("a read of the story graph", () => {
+    it("runs where the harness can collect garbage between its runs", () => {
+        expect(typeof (globalThis as { gc?: unknown }).gc).toBe("function");
+    });
+
     it("grows near-linearly with the elements of a flat canvas", async () => {
         await expectNearLinearGrowth({
             name: "the story graph of plain elements in one container",
