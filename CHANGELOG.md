@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.2](https://github.com/Miragon/egon-core/compare/v0.6.1...v0.6.2) (2026-12-23)
+
+
+### 🛠️ Misc
+
+* remove conductor config ([#453](https://github.com/Miragon/egon-core/issues/453)) ([bb7bc8a](https://github.com/Miragon/egon-core/commit/bb7bc8a319b5ff60625a2af962a77382782f61fe))
+* use pin-npm-dependencies from Miragon/actions ([#451](https://github.com/Miragon/egon-core/issues/451)) ([e177b54](https://github.com/Miragon/egon-core/commit/e177b54b57d22432995cf49309076a4b0a4ab768))
+
 ## [0.6.1](https://github.com/Miragon/egon-core/compare/v0.6.0...v0.6.1) (2026-12-23)
 
 
