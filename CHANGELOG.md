@@ -1,5 +1,68 @@
 # Changelog
 
+## [0.6.0](https://github.com/Miragon/egon-core/compare/v0.5.0...v0.6.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* the `conflictingIds` of a `MergeConflictError` thrown by `mergeDomainStoryText` name a field by its JSON Pointer instead of a dotted path: `/domainStory/title` instead of `domainStory.title`, `/iconSet/actors/Person` instead of `iconSet.actors.Person`, and `/origin` instead of `origin` for an unknown envelope field. In a key, `~` is written `~0` and `/` is written `~1`, and dots stay. Element ids are unchanged, except that an id that begins with `/` or `~` gets a `~` before it. A host that reads these names takes one that begins with `/` as a field and every other one as an element.
+* an import rejects a story document whose groups nest more than 1,000 deep, and the text merge reports such a result as a conflict. Before, such a document was imported, and removing its groups failed from about 2,000 levels. A host that imports such a file now gets an error such as `element "g1000".parent: the group lies in "g999" at nesting depth 1001, deeper than 1000`. A merge whose sides together nest that deep throws a `MergeConflictError` that names every group past the limit.
+* ReplayState.activityNumber is now sequenceNumber; the defaultIcons export of egon-core/icons is now starterIcons; EgonClientConfig.defaultIcons is now initialIconSet; LabelEntry and LabelRename carry label and originalLabel instead of name and originalName.
+* an import, and the text merge, reject a story document with a value nested more than 1,000 levels deep. Before, Chromium imported such a document up to between 4,000 and 8,000 levels and failed with a RangeError beyond; Node failed from 2,000 levels. A host that imports such documents must flatten the deep values before the import.
+* an extension module can no longer stop an event the core relies on (lifecycle, element and view changes, command hooks other than canExecute, the end of a gesture or of the label editor, dst.* events): the stop is ignored and reported through reportError. In 0.5.0 such a stop skipped the core's listeners, and an import whose diagram.clear was stopped drew the new story on top of the old one; such an import now succeeds and shows only the new story.
+
+### 🐞 Bug Fixes
+
+* a destroyed client leaves no listener on the page, whatever the user had open ([#435](https://github.com/Miragon/egon-core/issues/435)) ([e41abc8](https://github.com/Miragon/egon-core/commit/e41abc827183df102926d7385a78dbbbbb72c7ff))
+* a destroyed client leaves no observer or aliased page listener behind ([#443](https://github.com/Miragon/egon-core/issues/443)) ([74f0314](https://github.com/Miragon/egon-core/commit/74f0314eb4d2b72a6b962d003b4240eb414760b7))
+* a group stays a member of a group whose own reference does not resolve ([#401](https://github.com/Miragon/egon-core/issues/401)) ([e268959](https://github.com/Miragon/egon-core/commit/e268959bd3163b8fed952eab2c92d1a9ccb0e35b))
+* an annotation or group whose element type carries a suffix keeps its annotation links on recolor and its own default size ([#415](https://github.com/Miragon/egon-core/issues/415)) ([dffaae8](https://github.com/Miragon/egon-core/commit/dffaae81cae3fb6591b110f44a61fd28dbe1ce7d))
+* an extension module can no longer stop an event the core relies on ([d18e7fc](https://github.com/Miragon/egon-core/commit/d18e7fc530053356dcb59338a6d1885d0f07b31c))
+* an icon name may contain an element type, and no element type is compared whole ([#426](https://github.com/Miragon/egon-core/issues/426)) ([ca6ef4f](https://github.com/Miragon/egon-core/commit/ca6ef4fe8306ae8eef817128fa087e96a95dcd00))
+* an icon set with thousands of icons is stored and styled in linear time ([#422](https://github.com/Miragon/egon-core/issues/422)) ([26e2bcb](https://github.com/Miragon/egon-core/commit/26e2bcbe6d08c8e62b6123216ebd13023a4fafbf))
+* an import after the user copied an element shows only the imported story ([#398](https://github.com/Miragon/egon-core/issues/398)) ([a086581](https://github.com/Miragon/egon-core/commit/a086581225cbf7b3d14d2f846f6a63e70274935a))
+* an import fills missing sequence numbers in linear time ([#421](https://github.com/Miragon/egon-core/issues/421)) ([06d3fb3](https://github.com/Miragon/egon-core/commit/06d3fb3c9eeb027cb56c93189afc61a2fcf3ea55))
+* an import nests a chain of groups in linear time, whatever order the story document lists them in ([#418](https://github.com/Miragon/egon-core/issues/418)) ([07f6e41](https://github.com/Miragon/egon-core/commit/07f6e41dfba237462748bb26960cb8497806e24d))
+* an import or text merge rejects groups nested more than 1,000 deep ([#428](https://github.com/Miragon/egon-core/issues/428)) ([8f1c53c](https://github.com/Miragon/egon-core/commit/8f1c53caf73c5b8d021bc2777a93e7fde4a917f3))
+* an import rejects values nested more than 1,000 levels deep, and unknown fields are copied, compared and written without recursion ([#423](https://github.com/Miragon/egon-core/issues/423)) ([6dcbc25](https://github.com/Miragon/egon-core/commit/6dcbc25e8f69eb228a718bac7736af22f8748f72))
+* building the replay of a long domain story takes linear time and never overflows the stack ([#420](https://github.com/Miragon/egon-core/issues/420)) ([a549978](https://github.com/Miragon/egon-core/commit/a54997871d05116d61b439c0c75b6f280ac4b3a0))
+* deeply nested groups are placed, removed and cut without overflowing the stack ([#425](https://github.com/Miragon/egon-core/issues/425)) ([8efac82](https://github.com/Miragon/egon-core/commit/8efac82d173e747c10f38ebd74fae3d5578f5e7d))
+* editing never nests groups more than 1,000 deep ([#427](https://github.com/Miragon/egon-core/issues/427)) ([c0d5d1f](https://github.com/Miragon/egon-core/commit/c0d5d1fef2858c760596be6e6f9a5747face9d80))
+* every drawn artwork refers only to its own definitions ([#444](https://github.com/Miragon/egon-core/issues/444)) ([cea9340](https://github.com/Miragon/egon-core/commit/cea9340f57d0c0430b32c664637d9f44467b6fee))
+* growth specs tell a linear pass from a quadratic one on a busy machine ([#437](https://github.com/Miragon/egon-core/issues/437)) ([0f8d515](https://github.com/Miragon/egon-core/commit/0f8d515642dc9a33219f932b315ddd4eaf46ddb3))
+* labels and getIcons() no longer misread an icon name or a suffixed element type ([#410](https://github.com/Miragon/egon-core/issues/410)) ([525981e](https://github.com/Miragon/egon-core/commit/525981e592996e62160681399b381a8eea9c6db5))
+* resolving element references takes linear time in the depth of group nesting ([#406](https://github.com/Miragon/egon-core/issues/406)) ([9987132](https://github.com/Miragon/egon-core/commit/9987132ce09469512eebe5faa199bc1e15f4bb2d))
+* selecting every element of a long domain story takes near-linear time ([#447](https://github.com/Miragon/egon-core/issues/447)) ([092be5a](https://github.com/Miragon/egon-core/commit/092be5a85c3d2b7300aff5a531cd7d5e5c98c590))
+* starting a replay of a long domain story takes linear time ([#439](https://github.com/Miragon/egon-core/issues/439)) ([267493c](https://github.com/Miragon/egon-core/commit/267493cee3342cd4f52960eab049ac5066946cc2))
+* the published type declarations resolve under moduleResolution node16 and nodenext ([#399](https://github.com/Miragon/egon-core/issues/399)) ([b59f095](https://github.com/Miragon/egon-core/commit/b59f095e02d86e70efcc486b205b35c6daea10c3))
+* the text merge of a large story document takes linear time ([#429](https://github.com/Miragon/egon-core/issues/429)) ([fa354cb](https://github.com/Miragon/egon-core/commit/fa354cb81f4e22516fef4f533a692c696847eb80))
+* the text merge resolves element references by the import's own rules ([#403](https://github.com/Miragon/egon-core/issues/403)) ([bc3403e](https://github.com/Miragon/egon-core/commit/bc3403ea80822463b4705bf46d510ba70571ea0c))
+* two conflicts of the text merge never share one name ([#445](https://github.com/Miragon/egon-core/issues/445)) ([6679552](https://github.com/Miragon/egon-core/commit/66795522231b475ea29ef5c4466d9886387172fd))
+* two icons whose names differ only in case keep their own artwork and replace entries ([#436](https://github.com/Miragon/egon-core/issues/436)) ([c408d5a](https://github.com/Miragon/egon-core/commit/c408d5aeaf2202eedd2e66eb0b9b6efcae339334))
+
+
+### 🔨 Refactoring
+
+* a listener on the event bus cannot stop an event by returning a value ([#402](https://github.com/Miragon/egon-core/issues/402)) ([a19385e](https://github.com/Miragon/egon-core/commit/a19385eb64f9c5953cad1d4d99bab46cb5aead4e))
+* an element record's references are resolved in one module ([#405](https://github.com/Miragon/egon-core/issues/405)) ([3cdbfa4](https://github.com/Miragon/egon-core/commit/3cdbfa4d67f3ba2a0671e7ac340136033c131d9b))
+* ElementType names the annotation, the annotation link and the work object in glossary terms ([#416](https://github.com/Miragon/egon-core/issues/416)) ([0bc830a](https://github.com/Miragon/egon-core/commit/0bc830acbe68ae2d78ba5628ca30c050e80d0b0c))
+* every event the core listens to or fires has a typed, classified name ([#419](https://github.com/Miragon/egon-core/issues/419)) ([fe737a5](https://github.com/Miragon/egon-core/commit/fe737a5451bccdcccc90a93823749eaa12a99ab2))
+* one domain module composes and parses an element type ([#408](https://github.com/Miragon/egon-core/issues/408)) ([3eff1c3](https://github.com/Miragon/egon-core/commit/3eff1c331dbd876badec329e386862f28a839866))
+* the domain test for an annotation link is named isAnnotationLink ([#407](https://github.com/Miragon/egon-core/issues/407)) ([1b51432](https://github.com/Miragon/egon-core/commit/1b514322e93d2427288b45b13758879589812c60))
+* the palette, the context pad and the replace options read one list of offers ([#409](https://github.com/Miragon/egon-core/issues/409)) ([5d3f152](https://github.com/Miragon/egon-core/commit/5d3f1525ace5e6c540bc0092336af0006404ea96))
+* the public API says sequence number, starter icons, initial icon set and label ([#424](https://github.com/Miragon/egon-core/issues/424)) ([e08d7db](https://github.com/Miragon/egon-core/commit/e08d7db93af74fdf9afc56c89a5cfc44c192a23a))
+
+
+### 🛠️ Misc
+
+* an import whose clear an extension module stops rejects (superseded before release by the change that keeps such events from being stopped) ([6925054](https://github.com/Miragon/egon-core/commit/6925054e693c213a10724a351acde3b0aa5df61e))
+* **deps:** bump the github-actions-all group with 2 updates ([#430](https://github.com/Miragon/egon-core/issues/430)) ([ab29496](https://github.com/Miragon/egon-core/commit/ab294961c571dd95bcf822fef74b2e3aa225a4bc))
+* **deps:** bump the npm-minor-patch group with 14 updates ([#431](https://github.com/Miragon/egon-core/issues/431)) ([5fe72b6](https://github.com/Miragon/egon-core/commit/5fe72b69deb858238d3703669f55ac6df241e82d))
+* growth specs run in parallel files ([#448](https://github.com/Miragon/egon-core/issues/448)) ([57bb073](https://github.com/Miragon/egon-core/commit/57bb073702e4d6744fcef0143d2f4ddf9717dd19))
+* no copy a conflicted merge leaves is committed ([#432](https://github.com/Miragon/egon-core/issues/432)) ([9665b04](https://github.com/Miragon/egon-core/commit/9665b046555fa878e79ea453225b86a7752f6e1a))
+* raise the infrastructure line coverage threshold ([#449](https://github.com/Miragon/egon-core/issues/449)) ([80e8c71](https://github.com/Miragon/egon-core/commit/80e8c71369683b1827d6c5e2074b9110f2e12c6c))
+* the browser suite fails when diagram-js or the core stops an event the core relies on ([#446](https://github.com/Miragon/egon-core/issues/446)) ([b02c1cf](https://github.com/Miragon/egon-core/commit/b02c1cf529f82e1d9a5405ea29b3c6cb58cbe203))
+
 ## [0.5.0](https://github.com/Miragon/egon-core/compare/v0.4.0...v0.5.0) (2026-12-18)
 
 
