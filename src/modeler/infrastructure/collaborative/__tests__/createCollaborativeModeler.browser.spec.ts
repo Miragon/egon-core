@@ -38,10 +38,10 @@ afterEach(() => {
 });
 
 describe("createCollaborativeModeler", () => {
-    it("declares Domain Storytelling as an editable notation of contract 2.0.0", () => {
+    it("declares Domain Storytelling as an editable notation of contract 2.1.0", () => {
         expect(createCollaborativeModeler().meta).toEqual({
             notation: "domain-story",
-            apiVersion: "2.0.0",
+            apiVersion: "2.1.0",
             editable: true,
         });
     });
