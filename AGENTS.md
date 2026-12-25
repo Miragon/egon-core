@@ -150,5 +150,8 @@ source. Upstream adoption is welcome, but it is not a design constraint.
   Shared configs use ESNext modules with Bundler resolution; the declaration
   emit rewrites relative specifiers to explicit `.js` paths, so the published
   `.d.ts` also resolve under Node16 and NodeNext (ADR REL-1).
+- Yarn resolves no npm version younger than 7 days (`YN0016 … quarantined`),
+  and a new dependency with an install script fails `yarn install` (`YN0004`)
+  until `dependenciesMeta` in package.json lists it (ADR ENG-1).
 - `sideEffects` in package.json only lists styles — keep runtime modules free
   of import-time side effects or bundlers will tree-shake incorrectly.
