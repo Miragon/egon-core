@@ -98,6 +98,7 @@ describe("isCompletingEvent", () => {
         "drag.end",
         "create.end",
         "copyPaste.copyElement",
+        "copyPaste.pasteElements",
         "element.mousedown",
         "element.dblclick",
         "element.hover",

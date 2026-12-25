@@ -467,10 +467,16 @@ requires a change event for every edit that changes the exported text
   glossary's Import and Icon catalog entries were edited to match;
   2026-12-07 an import hands the host's registrations to the editor session
   it begins anew, also when it is applied in place
-  ([ARC-8](architecture.md#arc-8))
+  ([ARC-8](architecture.md#arc-8)); 2026-12-25 what the user copied
+  outlives an import, and a paste that needs an icon the shown story has no
+  artwork for is refused, instead of an import emptying the clipboard,
+  because hosts apply their own undo and redo, a revert and a peer's edit
+  as imports, and each of them lost what the user had copied
 - Enforced by: `IconReferenceResolution.browser.spec.ts` (story export,
-  visual export and import), the `EditorSessionPort` contract, and the domain
-  specs of `IconCatalog` and `HostIconRegistrations`
+  visual export and import), `ClipboardAcrossImport.browser.spec.ts` and
+  `CollaborativeKeys.browser.spec.ts` (paste), the `EditorSessionPort`
+  contract, and the domain specs of `IconCatalog`, `HostIconRegistrations`
+  and `copiedElement`
 
 **Context.** egon.io writes story documents in which an element refers to an
 icon that the document's icon set lacks. The export filled that artwork from
@@ -480,7 +486,10 @@ depending on what the client showed earlier, and one story's artwork could
 end up in another story document. Separately, when the host configured the
 icons a client is created with, importing an old story document that has no
 icon set left the icon set empty, so no actors or work objects could be
-created. egon.io falls back to its default icon set in that case.
+created. egon.io falls back to its default icon set in that case. What the
+user copies names the icons of the story document it was copied from. Hosts
+apply their own undo and redo, a revert and a peer's edit of the same file
+as imports.
 
 **Decision.**
 
@@ -499,9 +508,29 @@ created. egon.io falls back to its default icon set in that case.
   name ([ICO-4](#ico-4)), but `addIcon` adds no name to it. The name belongs
   to the icon set: a `loadIcons` call without a name keeps the name the host
   chose before, or none, never the name of a story document's icon set.
+- What the user copied belongs to the client and outlives every import, also
+  one that replaces the editor session. A paste draws the copied elements
+  only when the shown story has artwork for every icon they were drawn with
+  when they were copied; otherwise it draws none of them. A copied element
+  carries only its icon name, never its artwork, so a paste resolves the
+  icon as this decision says, and an element that was drawn without artwork
+  pastes as it was.
 
 **Rejected alternatives.**
 
+- **Empty the clipboard on every import:** this was the rule until
+  2026-12-25. Each host undo, revert or peer's edit emptied the clipboard,
+  so copy, undo in the host, paste pasted nothing.
+- **Keep the clipboard only across an import of the same story:** the core
+  cannot tell. A host's undo imports a different text of the same story,
+  and story documents carry no identity to compare.
+- **Bring the copied artwork along on paste:** the paste would add an icon
+  to the icon set, an icon-set edit that undo passes by
+  ([ICO-6](#ico-6)), so undoing the paste would leave the icon behind, and
+  one story's artwork would reach another story document.
+- **Paste the elements whose icons resolve and leave out the rest:** an
+  activity whose actor is left out would lose its end, and the user would
+  get part of what they copied without being told.
 - **Keep the current icon set:** after story A with its own icon set, an old
   story B without one would carry A's icons in its export. B's export would
   then depend on what the client showed before, which is the leak this
@@ -525,3 +554,8 @@ created. egon.io falls back to its default icon set in that case.
 - Icon-set edits made in story A (`addIcon`, `removeIcon`, `setIconOrder`)
   belong to story A ([ICO-6](#ico-6)). They do not carry over to an old story
   document imported after it.
+- A paste after an import of the same story, or of a story whose icon set
+  has the copied icons, draws what the user copied. A refused paste does
+  nothing and tells nobody, because notifications belong to the host
+  ([FND-1](foundations.md#fnd-1)). It works once the host registers artwork
+  for the missing icons.

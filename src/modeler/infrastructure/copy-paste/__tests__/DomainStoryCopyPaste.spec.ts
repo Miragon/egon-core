@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import EventBus from "diagram-js/lib/core/EventBus";
 
 import { DomainStoryCopyPaste } from "../DomainStoryCopyPaste";
+import type { IconDictionaryService } from "../../../../iconSet/service";
 import { ElementType } from "../../../../story/domain/elementTypes";
 
 /**
@@ -9,12 +10,17 @@ import { ElementType } from "../../../../story/domain/elementTypes";
  * Synthetic events on a real `EventBus`: the two listeners under test are the
  * whole mechanism and neither needs a canvas.
  */
+/** The icons of a story that draws every icon with its artwork. */
+const everyIconHasArtwork = {
+    hasArtwork: () => true,
+} as unknown as IconDictionaryService;
+
 describe("DomainStoryCopyPaste", () => {
     let eventBus: EventBus;
 
     beforeEach(() => {
         eventBus = new EventBus();
-        new DomainStoryCopyPaste(eventBus);
+        new DomainStoryCopyPaste(eventBus, everyIconHasArtwork);
     });
 
     /** Drives copy then paste for one element, and hands back its descriptor. */

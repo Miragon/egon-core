@@ -251,6 +251,14 @@ its focus and its keys stay:
 - A `diagram.clear` listener of an extension module cannot stop the clear: a
   stop is ignored and reported through `reportError`, and the import shows
   only the new story.
+- What the user copied stays on the clipboard, in the rare cases below too,
+  so a paste after an import draws it into the imported story. A paste
+  whose copied actors and work objects need an icon the shown story has no
+  artwork for, because neither the host registered it nor the story
+  document brought it, does nothing: a pasted element is drawn with the
+  artwork it was copied with or not at all
+  ([ADR ICO-7](adr/icons.md#ico-7)). An element that was drawn without
+  artwork when it was copied pastes as it was.
 
 In these rare cases the canvas element is still replaced and the extension
 modules of the shown story see `diagram.destroy`. A host's reference to the

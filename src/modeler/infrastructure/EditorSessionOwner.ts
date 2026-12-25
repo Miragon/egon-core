@@ -1,6 +1,7 @@
 import Diagram from "diagram-js";
 import type Canvas from "diagram-js/lib/core/Canvas";
 import type EventBus from "diagram-js/lib/core/EventBus";
+import Clipboard from "diagram-js/lib/features/clipboard/Clipboard";
 import type { ModuleDeclaration } from "didi";
 import { Ids } from "ids";
 
@@ -83,6 +84,11 @@ export class EditorSessionOwner {
     private readonly reportedStops = new Set<string>();
     /** Where a stop goes; a release hands it its own reporter. */
     private reportStop: (error: unknown) => void = reportPostCommitError;
+    /**
+     * Every session copies to and pastes from this one, so what the user
+     * copied outlives an import, a swap included (ADR ICO-7).
+     */
+    private readonly clipboard = new Clipboard();
 
     constructor(
         private readonly container: HTMLElement,
@@ -392,6 +398,7 @@ export class EditorSessionOwner {
                         ],
                     },
                     EgonPlugin,
+                    { clipboard: ["value", this.clipboard] },
                     ...this.additionalModules,
                 ],
             });
