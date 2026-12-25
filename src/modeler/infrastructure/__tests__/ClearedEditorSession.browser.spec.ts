@@ -28,7 +28,8 @@ import { ELEMENT_ID_RANDOM_INDEX } from "../id-factory/DomainStoryIdFactory";
  * An import applied in place (ADR ARC-8) reuses one editor session: it
  * clears the canvas, restores the host's icon registrations and draws the
  * next story document. Afterwards the session must behave exactly as a fresh
- * client that imported only that story document. Today's imports swap the
+ * client that imported only that story document, apart from what the user
+ * copied, which outlives an import (ADR ICO-7). Today's imports swap the
  * session instead, so these specs drive `diagram.clear()` themselves.
  *
  * Browser tier (ADR TST-2): drawing a story document runs `canvas.addShape`
@@ -290,7 +291,7 @@ describe("an editor session cleared for the next story document (browser)", () =
     });
 
     describe("clipboard", () => {
-        it("holds nothing copied from the previous story, and the canvas only the next story", () => {
+        it("keeps what was copied from the previous story, and the canvas holds only the next story", () => {
             const booted = boot();
             draw(
                 booted,
@@ -309,7 +310,7 @@ describe("an editor session cleared for the next story document (browser)", () =
                     .toDocument({ actors: TEST_ICON_SET.actors }),
             );
 
-            expect(booted.get<Clipboard>("clipboard").isEmpty()).toBe(true);
+            expect(booted.get<Clipboard>("clipboard").isEmpty()).toBe(false);
             expect(
                 booted.elementRegistry
                     .getAll()

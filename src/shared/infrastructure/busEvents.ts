@@ -102,6 +102,7 @@ export const STOPPABLE_EVENTS = [
     "directEditing.resize",
     "copyPaste.copyElement",
     "copyPaste.createTree",
+    "copyPaste.pasteElements",
     "copyPaste.pasteElement",
 ] as const;
 

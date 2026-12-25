@@ -6,7 +6,9 @@ import type { Injector, ModuleDeclaration } from "didi";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
+import type Canvas from "diagram-js/lib/core/Canvas";
 import type Clipboard from "diagram-js/lib/features/clipboard/Clipboard";
+import type CopyPaste from "diagram-js/lib/features/copy-paste/CopyPaste";
 import type Modeling from "diagram-js/lib/features/modeling/Modeling";
 import type Selection from "diagram-js/lib/features/selection/Selection";
 import type {
@@ -307,4 +309,63 @@ describe("the canvas of a collaborative client across an import", () => {
             expect(contentChanges.count).toBe(0);
         },
     );
+});
+
+/** Pastes onto the canvas at a point, as a drop of the paste does. */
+function paste(client: Mounted): void {
+    const session = liveSession(client);
+    session.get<CopyPaste>("copyPaste").paste({
+        element: session.get<Canvas>("canvas").getRootElement(),
+        point: { x: 600, y: 450 },
+    } as never);
+}
+
+function actorNames(client: Mounted): string[] {
+    return JSON.parse(client.modeler.exportText())
+        .domainStory.businessObjects.filter(
+            (element: { type: string }) =>
+                element.type === "domainStory:actorPerson",
+        )
+        .map((element: { name: string }) => element.name)
+        .sort();
+}
+
+/** The invoice story with an icon set that has no artwork for its actor. */
+function withoutTheActorsArtwork(text: string): string {
+    const document = JSON.parse(text);
+    delete document.iconSet.actors.Person;
+    return JSON.stringify(document, null, 2);
+}
+
+describe("what the user copied, across an import of the collaborative client", () => {
+    it("pastes after the host imports the same text again, as a host's undo does", async () => {
+        const client = mountClient();
+        await client.modeler.importText(filingAnInvoice);
+        copyOnTheCanvas(client, "shape_3001");
+        await client.modeler.importText(filingAnInvoice);
+        const contentChanges = countContentChanges(client);
+
+        paste(client);
+
+        expect(actorNames(client)).toEqual(["Clerk", "Clerk"]);
+        expect(contentChanges.count).toBe(1);
+    });
+
+    it("pastes nothing into a story without artwork for the copied actor's icon, and fires no change", async () => {
+        const client = mountClient();
+        await client.modeler.importText(filingAnInvoice);
+        copyOnTheCanvas(client, "shape_3001");
+        const imported = withoutTheActorsArtwork(filingAnInvoice);
+        await client.modeler.importText(imported);
+        const exported = client.modeler.exportText();
+        const contentChanges = countContentChanges(client);
+
+        paste(client);
+
+        expect(client.modeler.exportText()).toBe(exported);
+        expect(contentChanges.count).toBe(0);
+        expect(liveSession(client).get<Clipboard>("clipboard").isEmpty()).toBe(
+            false,
+        );
+    });
 });

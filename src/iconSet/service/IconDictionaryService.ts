@@ -171,6 +171,11 @@ export class IconDictionaryService {
         );
     }
 
+    /** Whether an element with this icon is drawn with its artwork, not empty. */
+    hasArtwork(iconName: string): boolean {
+        return this.getIconSource(iconName) !== "";
+    }
+
     getActorsDictionary(): Dictionary<string> {
         return this.selectedActorsDictionary;
     }

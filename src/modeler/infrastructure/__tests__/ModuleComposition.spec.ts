@@ -152,7 +152,6 @@ describe("standalone module composition", () => {
         const diagram = bootStandalone(CopyPasteModule);
 
         expect(diagram.get("domainStoryCopyPaste")).toBeDefined();
-        expect(diagram.get("domainStoryScopedClipboard")).toBeDefined();
         expect(diagram.get("copyPaste")).toBeDefined();
     });
 });
