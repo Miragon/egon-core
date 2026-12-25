@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
     access,
     cp,
@@ -264,6 +264,10 @@ async function stageConsumer(root, archivePath, repositoryPackage) {
         join(root, "package.json"),
         `${JSON.stringify(packageManifest, null, 4)}\n`,
     );
+    // The consumer has no lockfile, so it resolves every version anew: it
+    // takes the repository's age gate (ADR ENG-1), not Yarn's default.
+    const minimalAgeInMinutes = repositoryYarnSetting("npmMinimalAgeGate");
+    const preapprovedPackages = repositoryYarnSetting("npmPreapprovedPackages");
     await writeFile(
         join(root, ".yarnrc.yml"),
         [
@@ -271,11 +275,14 @@ async function stageConsumer(root, archivePath, repositoryPackage) {
             "enableTelemetry: false",
             "enableTransparentWorkspaces: false",
             "nodeLinker: node-modules",
+            `npmMinimalAgeGate: ${minimalAgeInMinutes}`,
+            `npmPreapprovedPackages: ${JSON.stringify(preapprovedPackages)}`,
             // The repository's scope route, so the contract package
             // resolves from the public registry whatever a global Yarn
             // configuration says.
             "npmScopes:",
             "    miragon:",
+            `        npmMinimalAgeGate: ${minimalAgeInMinutes}`,
             '        npmRegistryServer: "https://registry.npmjs.org"',
             "",
         ].join("\n"),
@@ -568,6 +575,17 @@ function portlessEnvironment(environment) {
         PORTLESS_SYNC_HOSTS: "0",
         PORTLESS_TLD: "localhost",
     };
+}
+
+function repositoryYarnSetting(name) {
+    const output = execFileSync("yarn", ["config", "get", name, "--json"], {
+        cwd: repositoryRoot,
+        encoding: "utf8",
+        // On Windows yarn is a .cmd file, which Node starts only through a
+        // shell. The arguments are constants.
+        shell: process.platform === "win32",
+    });
+    return JSON.parse(output);
 }
 
 async function run(command, args, cwd, environment = process.env) {

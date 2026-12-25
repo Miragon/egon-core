@@ -10,11 +10,18 @@ The toolchain, code formatting, local runtime, how work is delivered to
   typechecking with a TypeScript 6 API alias (ADR 0035); 2026-12-21 the
   declaration emit gives relative specifiers explicit `.js` paths, and
   Bundler resolution is scoped to the repository's own configs, because
-  hosts type-check the published declarations with their own settings
+  hosts type-check the published declarations with their own settings;
+  2026-12-25 the supply-chain rules of the modeler suite, which takes each
+  core release without its own age gate: no npm version younger than 7
+  days, no install script unless listed, Dependabot cooldown of 7 days
+- Enforced by: `scripts/__tests__/supply-chain-config.spec.mjs` (supply
+  chain), `pin-check` in CI (exact pins)
 
 **Context.** The extracted code used to build inside the egon.io Angular
 workspace. As a library, it must build, test, and verify itself with no host
-application present, and its output must work with any bundler.
+application present, and its output must work with any bundler. The modeler
+suite bundles the core from a GitHub release archive, which its own age gate
+does not reach.
 
 **Decision.**
 
@@ -31,6 +38,24 @@ application present, and its output must work with any bundler.
   npm and npx are not used.
 - **Dependencies:** every dependency is pinned to an exact version, so each
   upgrade is a reviewable change.
+- **Supply chain:** the rules of the modeler suite, in Yarn's terms
+  (`.yarnrc.yml`).
+    - Yarn resolves no npm version younger than 7 days
+      (`npmMinimalAgeGate`, also set on the `@miragon` scope, which does not
+      inherit it). The one exception is `@miragon/modeler-api`
+      (`npmPreapprovedPackages`): the core follows each release of the
+      contract it implements, which is Miragon's own.
+    - No install script of a dependency runs (`enableScripts: false`) unless
+      `dependenciesMeta` in package.json builds it. A dependency with a
+      script that is not listed there fails the install (`logFilters` makes
+      `YN0004` an error), so each one is reviewed and listed as built or not.
+    - No git dependency (`approvedGitRepositories` is empty): it would
+      bypass the age gate.
+    - Dependabot's cooldown is 7 days, majors 14, for npm and GitHub
+      Actions, so it proposes no version the age gate refuses.
+    - The installed-package journeys
+      ([TST-3](testing.md#tst-3)) resolve without a lockfile and take the
+      repository's age gate.
 - **TypeScript 7 for typechecking:** `@typescript/native` is
   `npm:typescript@7.x` and provides `tsc`. `typescript` is an alias for
   `npm:@typescript/typescript6@6.x`, which provides the JavaScript compiler
@@ -41,6 +66,10 @@ application present, and its output must work with any bundler.
 
 **Rejected alternatives.**
 
+- **Rely on Dependabot's cooldown alone:** `yarn add`, `yarn up` and an
+  edited package.json resolve without it.
+- **Exempt every `@miragon` package from the age gate:** only the contract
+  has to move in step with the modeler suite.
 - **Go back to TypeScript 6:** the migration was explicitly requested to keep
   TypeScript 7's native compiler.
 - **Install the compatibility package next to TypeScript 7 without the
@@ -50,6 +79,11 @@ application present, and its output must work with any bundler.
 
 - `yarn build`, `yarn test`, `yarn lint`, and `yarn typecheck` together are
   the full local verification. CI needs nothing from egon.io.
+- The age gate applies only when Yarn resolves a version. A version already
+  in `yarn.lock` installs whatever its age, so `yarn install --immutable`
+  never fails on it. A fix younger than 7 days, a security update included,
+  waits, or gets a temporary `npmPreapprovedPackages` entry in its PR, which
+  also changes the spec that pins the list.
 - Two compiler implementations are installed. Every upgrade must check both
   the CLI path and the API path. An upgrade of vite-plugin-dts must keep its
   `beforeWriteFile` hook, which the specifier rewrite runs in.

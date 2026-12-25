@@ -3297,6 +3297,11 @@ __metadata:
     vite-plugin-dts: "npm:5.1.2"
     vite-tsconfig-paths: "npm:6.1.1"
     vitest: "npm:5.1.2"
+  dependenciesMeta:
+    "@parcel/watcher":
+      built: false
+    fsevents:
+      built: false
   languageName: unknown
   linkType: soft
 
