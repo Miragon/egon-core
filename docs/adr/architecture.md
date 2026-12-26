@@ -1784,7 +1784,9 @@ Chromium inside its nested delete.
   join of texts by a separator is a fold, because the merge joined keys
   with `.`, so an unknown field `domainStory.title` and the title, or an
   element `iconSet.name` and the icon set's name, shared one conflict name
-  ([DOC-7](documents.md#doc-7))
+  ([DOC-7](documents.md#doc-7)); 2026-12-26 the glyphs taken from `bpmn-font`
+  get the prefix of the other built-in glyphs, because all are now masks of
+  the core's stylesheet ([REL-1](release-and-distribution.md#rel-1))
 - Enforced by: architecture rules AD and AI ([ARC-2](#arc-2)); the brand of
   `DerivedIdentifier`
 
@@ -1846,7 +1848,8 @@ parts)` in `shared/domain/derivedIdentifier.ts`. In each part a letter or
   file that prepares artwork to be drawn inline and holds it to an
   `ArtworkIdScope`.
 - Each kind has a prefix of its own where identifiers share a namespace. Only
-  icon classes begin with `egon-icon-`; the built-in glyphs keep
+  icon classes begin with `egon-icon-`; every built-in glyph
+  ([REL-1](release-and-distribution.md#rel-1)) has a class that begins with
   `icon-domain-story-`.
 - A key that only ever sits in an attribute value and already holds the text
   verbatim behind a fixed prefix, such as the palette's

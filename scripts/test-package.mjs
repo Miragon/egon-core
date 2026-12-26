@@ -426,8 +426,9 @@ async function inspectPackagedStyles(packageRoot) {
     for (const requiredRule of [
         ".djs-palette",
         ".djs-context-pad",
-        "@font-face",
+        ".djs-minimap",
         ".icon-domain-story-tool-group",
+        ".icon-domain-story-delete",
     ]) {
         if (!stylesheet.includes(requiredRule)) {
             throw new Error(

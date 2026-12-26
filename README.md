@@ -65,8 +65,7 @@ explicit `egon-core/icons` import lets application bundlers exclude the
 The client runtime (`dist/index.js`), optional icon entry (`dist/icons.js`),
 their type declarations, and the compiled `dist/style.css` are emitted to
 `dist/`. The exported stylesheet includes diagram-js's required editor
-layout, the BPMN icon font, and egon-core's built-in SVG masks. Hosts only need
-to give the canvas container a usable size. See
+layout and egon-core's built-in glyphs as SVG masks. Hosts only need to give the canvas container a usable size. See
 [docs/Client.md](docs/Client.md) for the full `EgonClient` API.
 
 Hosts of the `@miragon/modeler-api` collaborative-modeler contract import

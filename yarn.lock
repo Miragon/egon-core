@@ -2556,13 +2556,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"bpmn-font@npm:0.13.0":
-  version: 0.13.0
-  resolution: "bpmn-font@npm:0.13.0"
-  checksum: 10c0/20fc3f94149410026b00e2ab2eb0edc885d5ad177cef4f05cde338f2c8aa4d6dc7581ac6669ab44785c8c4a57f129a1445027f03c2375ff7024d69ace0f285e6
-  languageName: node
-  linkType: hard
-
 "brace-expansion@npm:^1.1.7":
   version: 1.1.21
   resolution: "brace-expansion@npm:1.1.21"
@@ -3261,7 +3254,6 @@ __metadata:
     "@vitest/browser-playwright": "npm:5.1.2"
     "@vitest/coverage-v8": "npm:5.1.2"
     archunit: "npm:2.5.5"
-    bpmn-font: "npm:0.13.0"
     diagram-js: "npm:15.30.1"
     diagram-js-direct-editing: "npm:3.6.0"
     diagram-js-minimap: "npm:5.6.0"

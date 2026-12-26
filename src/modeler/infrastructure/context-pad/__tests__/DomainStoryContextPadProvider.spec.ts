@@ -358,7 +358,7 @@ describe("DomainStoryContextPadProvider annotation entry", () => {
 
         expect(entries["append.text-annotation"]).toMatchObject({
             title: "Append annotation",
-            className: "bpmn-icon-text-annotation",
+            className: "icon-domain-story-annotation",
         });
     });
 });

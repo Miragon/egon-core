@@ -104,29 +104,16 @@ test("positions direct editing over its element and commits text", async ({
     await expect(element).toContainText("Purchase order");
 });
 
-test("loads font glyphs, built-in masks, and supplied icons", async ({
-    page,
-}) => {
-    const lasso = page.getByRole("button", {
-        name: "Activate the lasso tool",
-        exact: true,
-    });
-    const fontIcon = await lasso.evaluate((element) => {
-        const style = getComputedStyle(element, "::before");
-        return {
-            content: style.content.replace(/^['"]|['"]$/g, ""),
-            family: style.fontFamily,
-        };
-    });
-    expect(fontIcon.content).toBe("\ue862");
-    expect(fontIcon.family).toContain("bpmn");
-
-    const fontLoaded = await page.evaluate(async () => {
-        await document.fonts.load('16px "bpmn"', "\ue862");
-        return document.fonts.check('16px "bpmn"', "\ue862");
-    });
-    expect(fontLoaded).toBe(true);
-
+test("draws the built-in glyphs and the supplied icons", async ({ page }) => {
+    for (const tool of [
+        "Activate the lasso tool",
+        "Activate the create/remove space tool",
+    ]) {
+        await expectPseudoImage(
+            page.getByRole("button", { name: tool, exact: true }),
+            "mask-image",
+        );
+    }
     await expectPseudoImage(
         page.getByRole("button", { name: "Create group", exact: true }),
         "mask-image",
@@ -146,7 +133,18 @@ test("loads font glyphs, built-in masks, and supplied icons", async ({
         y: 200,
     });
     await clickDiagramElement(page, actor);
-    await expectPseudoImage(page.getByTitle("Change color"), "mask-image");
+    for (const action of [
+        "Remove",
+        "Change color",
+        "Change type",
+        "Connect with activity",
+        "Append annotation",
+    ]) {
+        await expectPseudoImage(
+            page.getByTitle(action, { exact: true }),
+            "mask-image",
+        );
+    }
 
     await canvas(page).click({ position: { x: 800, y: 500 } });
     await connectThroughContextPad(page, actor, documentId);
