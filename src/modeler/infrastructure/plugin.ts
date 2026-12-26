@@ -6,7 +6,6 @@ import ZoomScrollModule from "diagram-js/lib/navigation/zoomscroll";
 import MoveModule from "diagram-js/lib/features/move";
 import ConnectionPreviewModule from "diagram-js/lib/features/connection-preview";
 import SnappingModule from "diagram-js/lib/features/snapping";
-import AlignToOrigin from "@bpmn-io/align-to-origin";
 
 import DomainStoryElementFactory from "./element-factory";
 import DomainStoryRenderer from "./renderer";
@@ -39,7 +38,6 @@ const buildInModules = [
     DomainStoryBendpoints,
     ConnectionPreviewModule,
     SnappingModule,
-    AlignToOrigin,
 ];
 
 const domainStoryModules = [

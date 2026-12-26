@@ -20,9 +20,9 @@ const NO_MOVE: Point = { x: 0, y: 0 };
  * The commands that end a user action's group decisions. A nested one, such
  * as each `shape.create` of a paste or each `shape.move` of a bulk move,
  * defers taking in until the outermost has run, so no element is judged at a
- * position it is about to leave. `shape.append` and the align commands are
- * left out on purpose: each `shape.create` or `shape.move` inside them is
- * judged on its own.
+ * position it is about to leave. `shape.append` and diagram-js's own commands
+ * that align a selection are left out on purpose: each `shape.create` or
+ * `shape.move` inside them is judged on its own.
  */
 const ACTION_COMMANDS = [
     "elements.create",
@@ -31,6 +31,7 @@ const ACTION_COMMANDS = [
     "shape.move",
     "spaceTool",
     "shape.resize",
+    "story.alignToOrigin",
 ];
 
 type LandingKey = "parent" | "newParent";
@@ -90,6 +91,10 @@ export class DomainStoryUpdater extends QuietCommandInterceptor {
             if (event.command === "elements.move") {
                 this.changedIds.push(
                     ...context.shapes.map((shape: Shape) => shape.id),
+                );
+            } else if (event.command === "story.alignToOrigin") {
+                this.changedIds.push(
+                    ...context.elements.map(({ id }: Element) => id),
                 );
             } else if (
                 event.command === "shape.create" ||
