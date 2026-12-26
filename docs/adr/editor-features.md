@@ -4,7 +4,7 @@ Decisions behind specific editor features: alignment, color picking, label
 renames, replay, undo steps, group removal, the interaction the user has
 open, and how deep groups nest.
 
-## <a id="edt-1"></a>EDT-1 — Bundle align-to-origin; alignment is an explicit host action
+## <a id="edt-1"></a>EDT-1 — Align to the origin with the core's own command, as an explicit host action
 
 - Status: accepted
 - History: 2026-07-23 decided (ADR 0011); 2026-12-01 the pinned version is
@@ -12,15 +12,20 @@ open, and how deep groups nest.
   versions are no longer a rule ([FND-3](foundations.md#fnd-3)); 2026-12-04
   `fitToScreen()` fits once the canvas has a size, because on a hidden
   container the zoom threw after the story was aligned
-  ([ARC-6](architecture.md#arc-6))
+  ([ARC-6](architecture.md#arc-6)); 2026-12-26 the core's own command
+  replaces the bundled `@bpmn-io/align-to-origin`, because the library was
+  unmaintained since 2021, shipped no types, and had to carry its license
+  notice in the package for one move and one scroll
+- Enforced by: `OriginAlignment.spec.ts`, `AlignToOrigin.browser.spec.ts`
 
 **Context.** Stories can contain elements at negative coordinates, and
-external tools break when they re-export such stories. Upstream bundles `@bpmn-io/align-to-origin` and aligns the
-story before fitting it to the screen. Hosts here had only raw viewbox access.
-`align()` runs through the command stack, so it fires `story.changed`.
+external tools break when they re-export such stories. Upstream bundles
+`@bpmn-io/align-to-origin` and aligns the story before fitting it to the
+screen. The core did the same until it owned the alignment. Hosts here had
+only raw viewbox access.
 
-**Decision.** Bundle `@bpmn-io/align-to-origin`, pinned to an exact version
-([ENG-1](engineering-practices.md#eng-1)). `EgonClient` exposes two methods:
+**Decision.** The core aligns the story itself. `EgonClient` exposes two
+methods:
 
 - `alignToOrigin()` moves the contents to positive coordinates. Hosts call it
   when downstream tools need positive coordinates.
@@ -30,6 +35,23 @@ story before fitting it to the screen. Hosts here had only raw viewbox access.
   because the container is hidden or not in the document, the zoom waits
   until it has one ([ARC-6](architecture.md#arc-6)).
 
+The alignment works as follows:
+
+- **How far:** the top left corner of the content goes to x 150, y 75. An
+  axis less than 50 off stays as it is. The domain decides this
+  (`modeler/domain/model/OriginAlignment.ts`,
+  [ARC-3](architecture.md#arc-3)).
+- **One undo step:** one `story.alignToOrigin` command moves every element.
+  An empty canvas and an aligned story run no command
+  ([EDT-5](#edt-5)). The command writes the positions itself, because only
+  `DomainStoryUpdater` runs the move commands that can change an element's
+  container ([ARC-7](architecture.md#arc-7)). As after any move, a group
+  takes in an element that lies inside it.
+- **The view follows:** once the command stack has changed, the view scrolls
+  by the same distance, on undo and redo too, so the user sees the story
+  where it was. It follows after the label editor has closed, because a
+  scroll commits an open label editor ([EDT-7](#edt-7)).
+
 The core never aligns implicitly ([API-3](public-api.md#api-3)).
 
 **Rejected alternatives.**
@@ -38,8 +60,11 @@ The core never aligns implicitly ([API-3](public-api.md#api-3)).
   save loop.
 - **Expose only `fitToScreen()`:** a host doing a headless export needs to
   align without zooming.
-- **Reimplement the alignment:** the library already does this and is proven
-  in upstream's editor.
+- **Keep `@bpmn-io/align-to-origin`:** the part in use is one distance, one
+  move and one scroll. Its alignment on save listens for an event that only
+  bpmn-js fires, and its grid snapping was never on.
+- **Port its source:** the behavior is small enough to write from its
+  specification, and ported code would keep the license notice.
 - **Call the private `canvas._fitViewport`:** the public `zoom` call behaves
   the same and is typed.
 
@@ -48,12 +73,8 @@ The core never aligns implicitly ([API-3](public-api.md#api-3)).
 - Both methods are undoable and may fire `story.changed`. Hosts that track
   dirty state align before saving instead of reacting to the event
   (`docs/Client.md`).
-- The dependency is MIT-licensed and has no peer dependencies. It ships no
-  types, so an ambient declaration lives in `src/types/AlignToOrigin.d.ts`.
-- It has not been maintained since 2021. This is accepted because upstream
-  ran the same version against a current diagram-js when this was decided.
-- Its `alignOnSave` hook listens for an event that only bpmn-js fires, so it
-  does nothing here.
+- The offset and the tolerance are the library's, so a story it aligned
+  counts as aligned.
 
 ## <a id="edt-2"></a>EDT-2 — Color picking is a bundled default behind a provider contract
 

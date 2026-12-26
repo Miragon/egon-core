@@ -28,6 +28,7 @@ import {
     DomainStoryTextRendererConfig,
     ViewportData,
 } from "../domain";
+import type { AlignToOrigin } from "./update-handler/AlignToOrigin";
 import { ColorPickerCoordinator } from "./color-picker/ColorPickerCoordinator";
 import { LabelDictionaryService } from "../../labelDictionary/service";
 import type {
@@ -188,7 +189,7 @@ export class DiagramJsModelerAdapter
     }
 
     alignToOrigin(): void {
-        this.getDiagram().get<{ align(): void }>("alignToOrigin").align();
+        this.getDiagram().get<AlignToOrigin>("alignToOrigin").align();
     }
 
     /**
