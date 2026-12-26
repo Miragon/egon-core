@@ -25,6 +25,7 @@ import DomainStoryInteractions from "./interaction";
 import GestureTracking from "./gesture";
 import DomainStoryElementSnapshots from "./elements";
 import DomainStoryBendpoints from "./bendpoints";
+import DomainStoryPreviewSupport from "./preview-support";
 import { StoryExportModule, StoryImportModule } from "../../story/service";
 
 const buildInModules = [
@@ -59,6 +60,7 @@ const domainStoryModules = [
     DomainStoryInteractions,
     GestureTracking,
     DomainStoryElementSnapshots,
+    DomainStoryPreviewSupport,
     StoryExportModule,
     StoryImportModule,
 ];
