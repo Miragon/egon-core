@@ -7,6 +7,7 @@ import {
     importFixture,
     type FixtureName,
 } from "../../../../__tests__/helpers/importFixture";
+import { aNestedValue } from "../../../../__tests__/builders/largeStories";
 import egonIoStoryText from "../../../../__tests__/fixtures/egn_export_version_4_0_0.json?raw";
 import filingAnInvoice from "./fixtures/filing-an-invoice.egn?raw";
 
@@ -312,4 +313,90 @@ describe("the canonical text of the collaborative client", () => {
             ].join("\n"),
         );
     });
+});
+
+/**
+ * A legacy format holds an element record one or two levels higher than the
+ * EGN 4 text an export writes, so the import counts the levels of that text
+ * (ADR DOC-4). There the record lies at level 4 and its `notes` start at
+ * level 5, so 996 levels of notes reach the bound of 1,000.
+ */
+describe("the client's own export of a story document at the nesting bound", () => {
+    const alice = (notesLevels: number) => ({
+        id: "shape_1",
+        type: "domainStory:actorPerson",
+        name: "Alice",
+        x: 100,
+        y: 100,
+        notes: aNestedValue(notesLevels),
+    });
+    const iconSet = (extra: object = {}) => ({
+        name: "",
+        actors: {},
+        workObjects: {},
+        ...extra,
+    });
+
+    const ELEMENT_FORMATS: readonly (readonly [
+        string,
+        (levels: number) => unknown,
+    ])[] = [
+        ["a bare element array", (n) => [alice(n), { version: "1.0.0" }]],
+        ["a legacy dst array", (n) => ({ domain: iconSet(), dst: [alice(n)] })],
+        [
+            "a legacy dst array written as JSON text",
+            (n) => ({ dst: JSON.stringify([alice(n), { version: "1.5.0" }]) }),
+        ],
+        [
+            "an EGN 4 document",
+            (n) => ({
+                iconSet: iconSet(),
+                domainStory: { businessObjects: [alice(n)], version: "4.0.0" },
+            }),
+        ],
+    ];
+
+    it.each([
+        ...ELEMENT_FORMATS.map(
+            ([format, write]) =>
+                [
+                    `an unknown field of an element in ${format}`,
+                    write(996),
+                ] as const,
+        ),
+        [
+            "an unknown field of a legacy envelope",
+            { dst: [alice(1)], origin: aNestedValue(999) },
+        ],
+        [
+            "an unknown field of a legacy icon set",
+            { domain: iconSet({ extra: aNestedValue(998) }), dst: [alice(1)] },
+        ],
+        [
+            "an unknown field of a legacy icon set written as JSON text",
+            {
+                domain: JSON.stringify(iconSet({ extra: aNestedValue(998) })),
+                dst: "[]",
+            },
+        ],
+    ] as const)("imports again: %s", async (_what, document) => {
+        const modeler = mountClient();
+        const exported = await exportAfterImport(
+            modeler,
+            JSON.stringify(document),
+        );
+
+        expect(await exportAfterImport(modeler, exported)).toBe(exported);
+    });
+
+    it.each(ELEMENT_FORMATS)(
+        "would lie past the bound, so the import refuses %s one level deeper",
+        async (_format, write) => {
+            const modeler = mountClient();
+
+            await expect(
+                modeler.importText(JSON.stringify(write(997))),
+            ).rejects.toThrow("a value nested more than 1000 levels deep");
+        },
+    );
 });

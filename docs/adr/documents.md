@@ -265,7 +265,10 @@ save.
   first such value in document order down to the element record field that
   holds it, such as `domainStory.businessObjects[3].notes`. The preparation
   checks the story document as read, before the parser copies anything;
-  the parser checks a level written as JSON text when it decodes it.
+  the parser checks a level written as JSON text when it decodes it. Last,
+  the preparation checks the repaired element records at the level an EGN 4
+  export writes them at, with an error such as
+  `element "a".notes: a value nested more than 1000 levels deep once written as EGN 4`.
 - Reject a story document whose groups nest more than
   `GROUP_NESTING_LIMIT` (1,000) levels deep
   ([EDT-9](editor-features.md#edt-9)), with an error such as
@@ -496,13 +499,18 @@ must work with negative coordinates.
   core's own copy, comparison and canonical writer recursed once per level:
   the writer overflowed from 2,000 levels, the copy from 4,000 in Chromium
   and 20,000 in Node; they now walk with loops
-  ([ARC-11](architecture.md#arc-11))
+  ([ARC-11](architecture.md#arc-11)); 2026-12-26 the bound also counts the
+  levels an element record has once an export writes it as EGN 4, because
+  the legacy formats hold a record one or two levels higher: such a story
+  document at the bound imported, and the core then rejected its own export
+  of it
 - Enforced by: `unknownFields.spec.ts`, `jsonValue.spec.ts`,
   `storyDocument.spec.ts`,
   `savedElementRecord.spec.ts`, `importRepair.spec.ts`, `egnParser.spec.ts`
   and `scope.spec.ts` (domain), `UnknownFieldsRoundTrip.browser.spec.ts`,
   `ImportAcceptance.browser.spec.ts`,
-  `DiagramJsElementRecords.browser.spec.ts`, and law L6 of the conformance
+  `DiagramJsElementRecords.browser.spec.ts`,
+  `CanonicalStoryDocumentText.browser.spec.ts`, and law L6 of the conformance
   kit in `CollaborativeConformance.browser.spec.ts`
 
 **Context.** The parser kept unknown fields on elements, apart from the keys
@@ -528,7 +536,11 @@ ignores the rest.
   inside one of level n lying at level n + 1; strings and numbers add no
   level. An import, and with it the text merge ([DOC-7](#doc-7)), rejects
   a story document with an object or a list deeper than that, unknown
-  fields included ([DOC-2](#doc-2)). So every story document the core holds
+  fields included ([DOC-2](#doc-2)). The bound holds for the story document
+  as read and as an EGN 4 export writes it. The two differ only for the
+  element records: level 4 in EGN 4, level 3 in a legacy `dst` array, as an
+  array or as JSON text, and level 2 in a bare element array. A value the
+  import drops counts only as read. So every story document the core holds
   is within the bound, and every one it exports imports again. Within the
   bound, unknown fields are kept at every depth.
 - The values of `granularity`, `pointInTime` and `domainPurity` are the one

@@ -11,7 +11,10 @@ import {
     nestInGroups,
     type PreparedElement,
 } from "./groupNesting";
-import { assertNestedWithinBound } from "./jsonValue";
+import {
+    assertNestedWithinBound,
+    writtenElementRecordLocation,
+} from "./jsonValue";
 import type { IconSetExportConfiguration } from "./iconSet";
 import {
     needsPreV050Repair,
@@ -90,9 +93,9 @@ export interface PreparedStoryDocument {
  * is a fresh copy.
  *
  * @throws Error naming the field path, for a story document the import
- * rejects, one nested deeper than `MAX_JSON_DEPTH` or whose groups nest
- * deeper than `GROUP_NESTING_LIMIT` included; a SyntaxError for JSON text
- * that does not parse.
+ * rejects, one nested deeper than `MAX_JSON_DEPTH`, as read or as an export
+ * writes it, or whose groups nest deeper than `GROUP_NESTING_LIMIT`
+ * included; a SyntaxError for JSON text that does not parse.
  */
 export function prepareStoryDocument(
     documentAsRead: unknown,
@@ -127,6 +130,14 @@ export function prepareStoryDocument(
     // After the prune, so a removed connection is not checked, and after the
     // height repair, so a legacy annotation height is.
     validateRetainedGeometry(retained);
+    // An export writes these records deeper than a legacy format holds them.
+    // After the strip and the prune, because it writes nothing they drop.
+    for (const record of retained) {
+        assertNestedWithinBound(
+            record,
+            writtenElementRecordLocation(record.id),
+        );
+    }
 
     const elements: PreparedElement[] = [];
     const connections: PreparedConnection[] = [];

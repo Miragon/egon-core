@@ -2,6 +2,7 @@ import { isMergeConflict, MergeConflictError } from "@miragon/modeler-api";
 import { registerMergeConformance } from "@miragon/modeler-api/conformance";
 import { describe, expect, it } from "vitest";
 
+import { aNestedValue } from "../../../../__tests__/builders/largeStories";
 import { mergeDomainStoryText } from "../mergeDomainStoryText";
 import { readStoryDocumentText } from "../../../../story/service";
 import {
@@ -137,6 +138,34 @@ describe("mergeDomainStoryText", () => {
                 mergeDomainStoryText(MERGE_BASE, bareElementArray, MERGE_BASE),
             ).message,
         ).toBe("The text is not an EGN 4.0.0 story document");
+    });
+
+    it("merges a side whose element field reaches level 1,000, and refuses it one level deeper as the import does", () => {
+        // An element record lies at level 4 of the text, its field at 5.
+        const withNotes = (levels: number): string => {
+            const story = JSON.parse(MERGE_BASE) as {
+                domainStory: { businessObjects: Record<string, unknown>[] };
+            };
+            story.domainStory.businessObjects[0]!["notes"] =
+                aNestedValue(levels);
+            return JSON.stringify(story);
+        };
+
+        const merged = mergeDomainStoryText(
+            MERGE_BASE,
+            MERGE_BASE,
+            withNotes(996),
+        );
+        expect(JSON.parse(merged)).toEqual(JSON.parse(withNotes(996)));
+        expect(() => readStoryDocumentText(merged)).not.toThrow();
+
+        const conflict = conflictOf(() =>
+            mergeDomainStoryText(MERGE_BASE, withNotes(997), MERGE_BASE),
+        );
+        expect(conflict.conflictingIds).toEqual([]);
+        expect(conflict.message).toBe(
+            "domainStory.businessObjects[0].notes: a value nested more than 1000 levels deep",
+        );
     });
 
     it("M1: keeps a draft that states its scope as null when the outside is unchanged", () => {
