@@ -505,7 +505,7 @@ must work with negative coordinates.
   document at the bound imported, and the core then rejected its own export
   of it
 - Enforced by: `unknownFields.spec.ts`, `jsonValue.spec.ts`,
-  `storyDocument.spec.ts`,
+  `storyDocument.spec.ts`, `storyDocumentPreparation.spec.ts`,
   `savedElementRecord.spec.ts`, `importRepair.spec.ts`, `egnParser.spec.ts`
   and `scope.spec.ts` (domain), `UnknownFieldsRoundTrip.browser.spec.ts`,
   `ImportAcceptance.browser.spec.ts`,
