@@ -186,7 +186,8 @@ A written file follows these element-level rules:
   groups nest more than 1,000 deep ([EDT-9](editor-features.md#edt-9)),
   because the core had drawn such a story, could not remove its groups,
   which overflows diagram-js from about 2,000 levels, and exported it
-  again
+  again; 2026-12-26 an import rejects an element position past the largest
+  32-bit float, because drawing threw a DOM error that named no element
 - Enforced by: rule S in `src/architecture.spec.ts` (only
   `storyDocumentPreparation.ts` imports `egnParser`, `importRepair` and
   `groupNesting`), rule Y (in `story/domain`, only `elementReferences.ts`
@@ -277,6 +278,17 @@ save.
   Depth counts the groups as the
   import resolves membership: a group whose `parent` does not resolve, or
   that lies on a cycle, lies on the background at depth 1.
+- Reject an `x` or `y` of an element that is no connection past
+  ±3.4028234663852886e38, the largest 32-bit float, with an error that names
+  the field, as a number that is not finite is rejected. SVG takes a position
+  as such floats, and the browser throws past them. The bound is the number
+  itself, not what `Math.fround` makes finite, because Chromium also throws
+  for the numbers that round down to it. Drawing hands a size and a waypoint
+  to SVG as text, which does not throw, so they need only be finite
+  (`story/domain/elementPosition.ts`). Fitting the view still throws a DOM
+  error for a story whose waypoints lie further apart than such floats
+  reach. That depends on the extent of the whole story, not on one field, so
+  no check of a field covers it.
 - Reject an element id that names a property every JavaScript object has,
   inherited from `Object.prototype` (`toString`, `constructor`,
   `__proto__`, `hasOwnProperty`, …), with an error that names the id, as

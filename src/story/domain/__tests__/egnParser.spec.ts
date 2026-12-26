@@ -667,6 +667,19 @@ describe("untrusted import validation", () => {
                 error: `${INVOICE}.y: expected a finite number`,
             },
             {
+                field: "a shape x past the largest 32-bit float",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[0].x = 3.402823466385289e38),
+                error: `${ALICE}.x: expected a number from -3.4028234663852886e+38 to 3.4028234663852886e+38`,
+            },
+            {
+                field: "a shape y past the smallest 32-bit float",
+                corrupt: (document) =>
+                    (document.domainStory.businessObjects[1].y =
+                        -3.402823466385289e38),
+                error: `${INVOICE}.y: expected a number from -3.4028234663852886e+38 to 3.4028234663852886e+38`,
+            },
+            {
                 field: "a shape width",
                 corrupt: (document) =>
                     (document.domainStory.businessObjects[0].width = 0),
@@ -696,6 +709,32 @@ describe("untrusted import validation", () => {
         corrupt(document);
 
         expect(() => parseEgn(document)).toThrow(new Error(error));
+    });
+
+    /**
+     * Drawing hands a position to SVG as 32-bit floats, which throws past
+     * them (ADR DOC-2). Drawing a size or a waypoint past them does not.
+     */
+    it("takes a position at either end of the 32-bit floats, and a size and a waypoint past them", () => {
+        const document = validDocument();
+        const [alice, invoice, activity] = document.domainStory.businessObjects;
+        Object.assign(alice, {
+            x: 3.4028234663852886e38,
+            y: -3.4028234663852886e38,
+        });
+        Object.assign(invoice, { width: 1e308, height: 1e308 });
+        activity.waypoints[0].x = 1e308;
+        activity.waypoints[1].y = -1e308;
+
+        const { domainStory } = parseEgn(document);
+
+        expect(() =>
+            validateRetainedGeometry(domainStory.businessObjects),
+        ).not.toThrow();
+        expect(domainStory.businessObjects[0]).toMatchObject({
+            x: 3.4028234663852886e38,
+            y: -3.4028234663852886e38,
+        });
     });
 
     /**
