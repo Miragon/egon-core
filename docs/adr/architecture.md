@@ -1626,7 +1626,12 @@ unwrap, that)`. An update of diagram-js that changes this fails
   linear read of 4,000 to 32,000 diagram-js elements already grew as
   size^1.31 in Chromium from its caches alone, failed beside other test
   workers, and at 250 to 2,000 elements failed in CI while it no longer
-  caught a drawing order looked up per element
+  caught a drawing order looked up per element; 2026-12-26 deleting the
+  selected elements is covered and takes near-linear time, because the core
+  takes what a command is about to remove out of the selection in one step,
+  where diagram-js deselected each element by itself and every listener
+  read the whole remaining selection each time, so deleting 1,000 selected
+  sentences took over a second
 - Enforced by: architecture rules Z and AG ([ARC-2](#arc-2)); the growth specs
   `storyPassGrowth.spec.ts`, `storyGraphGrowth.spec.ts` and the
   `*Growth.browser.spec.ts` of each canvas area, which use
@@ -1659,8 +1664,8 @@ Chromium inside its nested delete.
   infrastructure pass that runs once per import, draw, export or cut over
   the canvas or the icon set: the story graph, the icon stylesheet and the
   cut; every pass that presents a replay on the canvas: its start,
-  each of its steps and its stop; and selecting every element and
-  clearing that selection.
+  each of its steps and its stop; and selecting every element,
+  clearing that selection and deleting the selected elements.
 - Such a pass costs at most O(n log n) in the size of the story document,
   counted in elements, icons and JSON values.
 - Production code does not recurse. Outside the domain, a recursion is
@@ -1698,6 +1703,18 @@ Chromium inside its nested delete.
   them ([ARC-13](#arc-13)). Rule AG keeps those markers to the files
   listed in `ONE_ELEMENT_MARKERS`, each with the one element it marks per
   user action.
+- Before `elements.delete` removes its elements, on its first run and on a
+  redo, and before an undo of `elements.create` does,
+  `RemovalDeselection` in `modeler/infrastructure/selection` takes them
+  and their connections out of the selection with one `select()`.
+  Everything the user removes, by key, context pad or cut, runs
+  `elements.delete`. The step runs in the command's `execute`, when the
+  members a removed group keeps have left it
+  ([EDT-6](editor-features.md#edt-6)), so they stay selected, and after
+  the color picker has closed. `RemovalDeselection.browser.spec.ts` pins
+  the one selection change for each of these ways; only the delete has a
+  growth case, because drawing a paste takes about 50 times as long as
+  its undo.
 - Rule Z finds recursion with the TypeScript checker: an edge runs from a
   function to each function a call in it resolves to, directly or through
   that function's `call` or `apply`, and to each function or inline
@@ -1717,6 +1734,10 @@ Chromium inside its nested delete.
   ([TST-6](testing.md#tst-6)).
 - **Review only:** each of the quadratic passes and recursions passed
   review.
+- **Emptying the whole selection before a removal:** it is as cheap, but
+  a removal of some of the selected elements would lose the others.
+- **An owned `selection` service that reports once per command:** its
+  listeners would see removed elements as selected until the command ends.
 
 **Consequences.**
 
@@ -1730,6 +1751,11 @@ Chromium inside its nested delete.
   markers. That code is diagram-js's own, and rule AG covers only the
   core's marker changes; the selection is near-linear because the core
   owns the `bendpoints` service ([ARC-13](#arc-13)).
+- A removal through `elements.delete` fires `selection.changed` at most
+  once for the elements it names and their connections, while all of them
+  are still on the canvas. An extension module that calls
+  `modeling.removeShape` or `modeling.removeConnection` itself still gets
+  diagram-js's deselection per element.
 - An iterative walk with an explicit stack is longer than the recursive one
   it replaces.
 - The growth specs cost one to two minutes per tier

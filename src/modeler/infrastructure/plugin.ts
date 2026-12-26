@@ -17,6 +17,7 @@ import DomainStoryContextPadProvider from "./context-pad";
 import DomainStoryLabelEditing from "./labeling";
 import DomainStoryUpdateHandler from "./update-handler";
 import DomainStoryCopyPaste from "./copy-paste";
+import DomainStorySelection from "./selection";
 import DomainStoryKeyboardBindings from "./keyboard";
 import DomainStoryPopupService from "./popup";
 import DomainStoryColorPicker from "./color-picker";
@@ -53,6 +54,7 @@ const domainStoryModules = [
     DomainStoryContextPadProvider,
     DomainStoryLabelEditing,
     DomainStoryCopyPaste,
+    DomainStorySelection,
     DomainStoryKeyboardBindings,
     DomainStoryPopupService,
     DomainStoryColorPicker,

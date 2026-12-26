@@ -1,6 +1,7 @@
 import { attachedHost } from "@miragon/modeler-api/conformance";
 import type { ModuleDeclaration } from "didi";
 import type EventBus from "diagram-js/lib/core/EventBus";
+import type EditorActions from "diagram-js/lib/features/editor-actions/EditorActions";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -58,6 +59,22 @@ function failInTheLiveSession(failingIds: string[]): ModuleDeclaration {
     }
     failOnShapeAdded.$inject = ["eventBus"];
     return { __init__: [failOnShapeAdded] };
+}
+
+/** Hands out the editor actions of the first editor session, the live one. */
+function captureEditorActions(): {
+    module: ModuleDeclaration;
+    trigger(action: string): void;
+} {
+    let live: EditorActions | undefined;
+    function capture(editorActions: EditorActions): void {
+        live ??= editorActions;
+    }
+    capture.$inject = ["editorActions"];
+    return {
+        module: { __init__: [capture] },
+        trigger: (action) => live!.trigger(action, {}),
+    };
 }
 
 /** Parses, but two elements share one id, so the rehearsal rejects it. */
@@ -137,6 +154,25 @@ describe("the elements surface of a collaborative client", () => {
 
         expect(deliveries).toEqual([]);
     });
+
+    it.each(["removeSelection", "cut"])(
+        "reports the selection once, as empty, when the user removes every selected element with %s",
+        async (removal) => {
+            const editorActions = captureEditorActions();
+            const client = mountClient([editorActions.module]);
+            await client.importText(buyingACinemaTicket);
+            editorActions.trigger("selectElements");
+            expect(client.elements.selection()).toHaveLength(8);
+            const deliveries: string[][] = [];
+            client.elements.onSelection((ids) => deliveries.push(ids));
+
+            editorActions.trigger(removal);
+
+            expect(client.elements.list()).toEqual([]);
+            expect(deliveries).toEqual([[]]);
+            expect(client.elements.selection()).toEqual([]);
+        },
+    );
 
     it.each([
         { rejectedBy: "the parser", text: "{" },
