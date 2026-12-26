@@ -28,7 +28,10 @@ updates:
       groups:
           # Weekly version updates arrive as two PRs: minor/patch bumps that
           # should merge as-is, and majors that may need migration work, so
-          # one breaking major never blocks the routine bumps.
+          # one breaking major never blocks the routine bumps. A bump of a
+          # bundled package, of diagram-js or of the bundler fails the build
+          # until public/THIRD_PARTY_NOTICES.txt names the new version
+          # (ADR REL-1), so that PR needs one more commit.
           npm-minor-patch:
               applies-to: version-updates
               update-types:

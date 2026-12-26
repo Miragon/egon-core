@@ -161,6 +161,30 @@ test("draws the built-in glyphs and the supplied icons", async ({ page }) => {
     }
 });
 
+test("draws the glyphs in the text color of a contrast theme", async ({
+    page,
+}) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    const textColor = await page.evaluate(() => {
+        const probe = document.createElement("span");
+        probe.style.color = "CanvasText";
+        document.body.append(probe);
+        const { color } = getComputedStyle(probe);
+        probe.remove();
+        return color;
+    });
+
+    for (const name of ["Activate the lasso tool", "Create Person"]) {
+        const glyph = page.getByRole("button", { name, exact: true });
+        expect(
+            await glyph.evaluate(
+                (element) =>
+                    getComputedStyle(element, "::before").backgroundColor,
+            ),
+        ).toBe(textColor);
+    }
+});
+
 async function expectPseudoImage(
     locator: Locator,
     property: "background-image" | "mask-image",

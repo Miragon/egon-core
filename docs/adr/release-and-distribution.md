@@ -16,8 +16,8 @@ What the package ships and how a version is released.
   package ships diagram-js's license notice too, because the core compiles
   code ported from it into its own chunks
   ([ARC-13](architecture.md#arc-13)); 2026-12-26 the built-in glyphs are
-  Lucide icons instead of `bpmn-font` and three glyphs of our own, and the
-  build derives what the notices must name, because the notices left out two
+  Lucide icons instead of `bpmn-font` and three Material icons that the
+  notices did not name, and the build derives what the notices must name, because the notices left out two
   bundled packages and named an old version of a third
 - Enforced by: architecture rule G; `yarn test:package`, which type-checks
   the installed declarations under Bundler and NodeNext
@@ -54,8 +54,8 @@ is usable depends on what a host has to import and configure.
   are not supported.
 - **Styles:** there is one host-facing stylesheet, `egon-core/style.css`. It
   contains diagram-js's base stylesheet, its minimap's stylesheet, and
-  egon-core's own rules with their assets. Hosts import only this stylesheet, and they still
-  provide a canvas container with a size.
+  egon-core's own rules with their assets. Hosts import only this
+  stylesheet, and they still provide a canvas container with a size.
 - **Built-in glyphs:** the glyphs of the palette tools and the context pad are
   [Lucide](https://lucide.dev) icons. Their geometry is copied unchanged from
   one exact release of `lucide-static` into `src/styles.scss`, as SVG masks
@@ -68,10 +68,10 @@ is usable depends on what a host has to import and configure.
 - **Dependencies:** JavaScript dependencies are left out of the bundle and
   declared as runtime dependencies. The one exception is `react-colorful`,
   which is bundled and mapped onto diagram-js's Preact
-  ([EDT-2](editor-features.md#edt-2)). Consumers never need React. `@miragon/modeler-api` is a runtime
-  dependency that only the collaborative entry imports: neither the main
-  entry nor any chunk it loads imports it, so an `EgonClient` host's bundle
-  does not contain it.
+  ([EDT-2](editor-features.md#edt-2)). Consumers never need React.
+  `@miragon/modeler-api` is a runtime dependency that only the collaborative
+  entry imports: neither the main entry nor any chunk it loads imports it, so
+  an `EgonClient` host's bundle does not contain it.
 - **Third-party notices:** the package ships `dist/THIRD_PARTY_NOTICES.txt`.
   It names every work of which the package contains code, styles or icon
   geometry, with its version, license and license text: bundled packages,

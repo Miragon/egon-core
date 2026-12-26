@@ -43,6 +43,17 @@
 }
 
 /*
+ * A contrast theme replaces every background color with the page's, which
+ * would paint the glyphs invisible. A system color is kept.
+ */
+@media (forced-colors: active) {
+    [class*="icon-domain-story-"]::before,
+    [class*="egon-icon-"]::before {
+        background-color: CanvasText;
+    }
+}
+
+/*
  * Instance-scoped markers added by headless replay presentation.
  * diagram-js writes `display: block` as an inline style on every element it
  * draws or redraws, which beats any class rule without `!important`; its own
