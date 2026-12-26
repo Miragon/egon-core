@@ -17,6 +17,7 @@ import DomainStoryContextPadProvider from "./context-pad";
 import DomainStoryLabelEditing from "./labeling";
 import DomainStoryUpdateHandler from "./update-handler";
 import DomainStoryCopyPaste from "./copy-paste";
+import DomainStorySelection from "./selection";
 import DomainStoryKeyboardBindings from "./keyboard";
 import DomainStoryPopupService from "./popup";
 import DomainStoryColorPicker from "./color-picker";
@@ -25,7 +26,6 @@ import DomainStoryInteractions from "./interaction";
 import GestureTracking from "./gesture";
 import DomainStoryElementSnapshots from "./elements";
 import DomainStoryBendpoints from "./bendpoints";
-import DomainStorySelection from "./selection";
 import { StoryExportModule, StoryImportModule } from "../../story/service";
 
 const buildInModules = [
@@ -53,6 +53,7 @@ const domainStoryModules = [
     DomainStoryContextPadProvider,
     DomainStoryLabelEditing,
     DomainStoryCopyPaste,
+    DomainStorySelection,
     DomainStoryKeyboardBindings,
     DomainStoryPopupService,
     DomainStoryColorPicker,
@@ -60,7 +61,6 @@ const domainStoryModules = [
     DomainStoryInteractions,
     GestureTracking,
     DomainStoryElementSnapshots,
-    DomainStorySelection,
     StoryExportModule,
     StoryImportModule,
 ];
