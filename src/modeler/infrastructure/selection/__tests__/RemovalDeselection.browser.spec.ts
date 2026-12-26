@@ -199,7 +199,7 @@ describe("removing selected elements", () => {
             ) as Connection;
         session
             .get<Selection>("selection")
-            .select([link, session.element("carol")]);
+            .select([link, session.element("files"), session.element("carol")]);
         session.changes.length = 0;
 
         remove(["alice"]);
