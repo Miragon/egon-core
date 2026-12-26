@@ -1,7 +1,7 @@
 import "diagram-js/assets/diagram-js.css";
 import "../../../styles.scss";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ModuleDeclaration } from "didi";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type Canvas from "diagram-js/lib/core/Canvas";
@@ -176,6 +176,10 @@ interface OpenAtDestroy {
     open(diagram: TestDiagram): Promise<ClientPoint>;
 }
 
+/**
+ * In this order: the first activity popup on the page is one that is typed
+ * into, because a form drawn only once keeps nothing (see `firstClients`).
+ */
 const OPEN_AT_DESTROY: OpenAtDestroy[] = [
     {
         name: "a gesture held past the drag threshold",
@@ -335,18 +339,61 @@ function listenerNames(eventBus: EventBus): string[] {
     );
 }
 
-function collectGarbage(): void {
-    const gc = (globalThis as { gc?: () => void }).gc;
+/**
+ * Collects in a task of its own. A synchronous collection runs on top of the
+ * case that asks for it, and a stale pointer on that stack can keep a session
+ * alive at every try.
+ */
+async function collectGarbage(): Promise<void> {
+    const gc = (
+        globalThis as {
+            gc?: (options: {
+                type: "major";
+                execution: "async";
+            }) => Promise<void>;
+        }
+    ).gc;
     if (!gc) {
         throw new Error("The browser project must expose gc()");
     }
-    gc();
+    await gc({ type: "major", execution: "async" });
+}
+
+/**
+ * Preact holds an unmounted popup until it flushes its effects after the
+ * next frame, so a collection may need a few tries; a reference the page
+ * keeps never lets go.
+ */
+async function expectNothingReachable(
+    refs: ReadonlyMap<string, WeakRef<object>>,
+): Promise<void> {
+    await expect
+        .poll(
+            async () => {
+                await collectGarbage();
+                return [...refs]
+                    .filter(([, ref]) => ref.deref() !== undefined)
+                    .map(([name]) => name);
+            },
+            { timeout: 2000, interval: 20 },
+        )
+        .toEqual([]);
 }
 
 describe("the teardown of a client", () => {
     const diagrams: TestDiagram[] = [];
     const containers: HTMLElement[] = [];
     let reported: ReturnType<typeof vi.fn>;
+    const firstClients = new Map<string, Map<string, WeakRef<object>>>();
+
+    // What a module of the page keeps from its first use, such as a template's
+    // static nodes, refers to the first client only, and every later one passes.
+    // Before all cases, so no other case takes that place, whichever cases run.
+    beforeAll(async () => {
+        for (const opened of OPEN_AT_DESTROY) {
+            firstClients.set(opened.name, await destroyWhileOpen([], opened));
+        }
+    });
 
     afterEach(() => {
         diagrams.splice(0).forEach((diagram) => diagram.cleanup());
@@ -402,24 +449,20 @@ describe("the teardown of a client", () => {
             });
 
             it("leaves nothing that keeps the client or its editor sessions reachable", async () => {
-                const reachable = await destroyWhileOpen(stop.modules, opened);
-
-                // Preact holds an unmounted popup until it flushes its
-                // effects after the next frame, so a collection may need a
-                // few tries; a reference the page keeps never lets go.
-                await expect
-                    .poll(
-                        () => {
-                            collectGarbage();
-                            return [...reachable]
-                                .filter(([, ref]) => ref.deref() !== undefined)
-                                .map(([name]) => name);
-                        },
-                        { timeout: 2000, interval: 20 },
-                    )
-                    .toEqual([]);
+                await expectNothingReachable(
+                    await destroyWhileOpen(stop.modules, opened),
+                );
             });
         });
+    });
+
+    describe("when it is the first client on the page", () => {
+        it.each(OPEN_AT_DESTROY)(
+            "leaves nothing that keeps it or its editor sessions reachable with $name open",
+            async ({ name }) => {
+                await expectNothingReachable(firstClients.get(name)!);
+            },
+        );
     });
 
     /**

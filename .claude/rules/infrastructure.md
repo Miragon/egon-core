@@ -50,6 +50,10 @@ shared harness and the code it exercises (ADR ARC-2).
   `observeMutations()` there, with such a signal or `untilDestroyed()`.
   Use no `setInterval` and no timer that schedules itself again
   (ADR ARC-6, rule AE).
+- Give every element of an `html` template an interpolation, a fixed text
+  included (`<h3>${"Edit Activity"}</h3>`): the template tag keeps an element
+  without one, and through it the first client that drew it
+  (ADR ARC-6, rule AJ).
 - Import another feature only through its `domain/**` or its `service` barrel
   (ADR ARC-1, rule F).
 - Derive a CSS class, a DOM or SVG id or a menu entry id from an icon name,
