@@ -1,6 +1,7 @@
 import { DomainStory, ImportedScope, UNKNOWN_EGN_VERSION } from "./domainStory";
 import { ElementRecord } from "./elementRecord";
 import { IconSetExportConfiguration } from "./iconSet";
+import { assertDrawablePosition, finiteNumber } from "./elementPosition";
 import { isConnectionElement } from "./elementPredicates";
 import { elementTypeOf } from "./elementTypes";
 import { assertNestedWithinBound } from "./jsonValue";
@@ -357,8 +358,7 @@ function validateElements(elements: readonly unknown[]): ElementRecord[] {
             requiredString(record, "source", `${elementPath}.source`);
             requiredString(record, "target", `${elementPath}.target`);
         } else {
-            finiteNumber(record.x, `${elementPath}.x`);
-            finiteNumber(record.y, `${elementPath}.y`);
+            assertDrawablePosition(record, elementPath);
             positiveOptionalNumber(record, "width", elementPath);
             positiveOptionalNumber(record, "height", elementPath);
         }
@@ -402,8 +402,7 @@ export function validateRetainedGeometry(
                 return copyWaypointRecord(waypoint);
             });
         } else {
-            finiteNumber(record.x, `${path}.x`);
-            finiteNumber(record.y, `${path}.y`);
+            assertDrawablePosition(record, path);
             positiveOptionalNumber(record, "width", path);
             positiveOptionalNumber(record, "height", path);
         }
@@ -481,13 +480,6 @@ function positiveOptionalNumber(
     const value = finiteNumber(record[key], `${path}.${key}`);
     if (value <= 0)
         throw new Error(`${path}.${key}: expected a positive number`);
-}
-
-function finiteNumber(value: unknown, path: string): number {
-    if (typeof value !== "number" || !Number.isFinite(value)) {
-        throw new Error(`${path}: expected a finite number`);
-    }
-    return value;
 }
 
 function requiredString(

@@ -193,6 +193,8 @@ Malformed records, duplicate or reserved ids, unsupported element families,
 metadata and scope values that are neither a string nor `null`, a `version`
 that is not a string, non-finite geometry, non-positive supplied dimensions,
 and retained connections with fewer than two valid waypoints are rejected.
+So is an element whose `x` or `y` lies past ±3.4028234663852886e38, the
+largest 32-bit float, which is what a browser draws a position with.
 Reserved ids are those starting with `__implicitroot` and those that name a
 property every JavaScript object has, such as `toString`, `constructor` or
 `__proto__`: the editor cannot hold them, and the error names the id.

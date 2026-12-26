@@ -114,6 +114,11 @@ describe("reading a story document text for a merge", () => {
             "domainStory.scope.pointInTime: expected a string",
         ],
         [
+            "an element position past the 32-bit float range",
+            withElements([{ ...clerk, x: 1e39 }]),
+            'domainStory.businessObjects[0] (element "clerk").x: expected a number from -3.4028234663852886e+38 to 3.4028234663852886e+38',
+        ],
+        [
             "an element id every JavaScript object has",
             withElements([{ ...clerk, id: "toString" }]),
             'reserved element id "toString", a name every JavaScript object already has',

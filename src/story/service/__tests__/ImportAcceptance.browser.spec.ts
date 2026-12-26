@@ -11,8 +11,8 @@ import { PointInTime } from "../../domain/scope";
 
 /**
  * What an import accepts and repairs in the story metadata, and which
- * element ids it rejects with an error that names the cause (ADR DOC-2,
- * DOC-4).
+ * element ids and positions it rejects with an error that names the cause
+ * (ADR DOC-2, DOC-4).
  *
  * Browser tier (ADR TST-2): `client.import` reaches `canvas.addShape`.
  */
@@ -104,6 +104,81 @@ describe("import acceptance (browser)", () => {
                 granularity: "space-level",
                 pointInTime: "as-was",
                 domainPurity: "hybrid",
+            });
+        });
+    });
+
+    /**
+     * Drawing hands a position to SVG as 32-bit floats, and the largest one
+     * is 3.4028234663852886e38. Chromium throws for every number past it,
+     * also for the next larger double, which `Math.fround` rounds down to it.
+     */
+    describe("an element position past the 32-bit float range", () => {
+        const LARGEST_FLOAT = 3.4028234663852886e38;
+        const PAST_IT = 3.402823466385289e38;
+
+        function placed(type: string, fields: object): any {
+            const document = invoicing();
+            document.domainStory.businessObjects = [
+                {
+                    id: "far",
+                    type,
+                    name: "",
+                    x: 100,
+                    y: 100,
+                    width: 200,
+                    height: 100,
+                    ...fields,
+                },
+            ];
+            return document;
+        }
+
+        const ELEMENT_TYPES = [
+            ["an actor", "domainStory:actorPerson"],
+            ["a group", "domainStory:group"],
+        ] as const;
+
+        describe.each(ELEMENT_TYPES)("of %s", (_what, type) => {
+            it.each([
+                ["x", PAST_IT],
+                ["x", -PAST_IT],
+                ["y", PAST_IT],
+                ["y", 1e308],
+            ])(
+                "rejects %s = %s with an error that names the field and keeps the story shown",
+                async (axis, value) => {
+                    diagram = await createTestDiagram();
+                    diagram.client.import(invoicing());
+                    const shown = diagram.client.export();
+
+                    expect(() =>
+                        diagram!.client.import(placed(type, { [axis]: value })),
+                    ).toThrow(
+                        new Error(
+                            `domainStory.businessObjects[0] (element "far").${axis}: expected a number from -3.4028234663852886e+38 to 3.4028234663852886e+38`,
+                        ),
+                    );
+                    expect(diagram.client.export()).toEqual(shown);
+                },
+            );
+
+            it("imports the largest float itself, and a size past it", async () => {
+                const exported = await importWithoutReportedRepair(
+                    placed(type, {
+                        x: LARGEST_FLOAT,
+                        y: -LARGEST_FLOAT,
+                        width: 1e308,
+                        height: 1e308,
+                    }),
+                );
+
+                expect(exported.domainStory.businessObjects[0]).toMatchObject({
+                    x: LARGEST_FLOAT,
+                    y: -LARGEST_FLOAT,
+                    width: 1e308,
+                    height: 1e308,
+                });
             });
         });
     });
