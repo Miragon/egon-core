@@ -85,7 +85,11 @@ that differ in case are two icons.
   the HTML parser leaves SVG at `<font color>`; 2026-12-22 the renderer
   gives the ids of each drawing their own spelling after the last pass
   ([ARC-12](architecture.md#arc-12)), because drawn artwork referred to the
-  definitions of another drawing with the same ids
+  definitions of another drawing with the same ids; 2026-12-26 the core
+  replaces diagram-js's `previewSupport` service, because the policy keeps
+  a marker styled as `none`, which diagram-js took for a reference and threw
+  on, so an element with such artwork could not be dragged, placed, pasted
+  or moved by the space tool
 
 **Context.** Icons enter through story import, `loadIcons()`, and `addIcon()`.
 They were kept verbatim and published in CSS data URLs. For actors and work
@@ -143,9 +147,25 @@ Security Policy cannot be relied on, because hosts may not deploy one.
   references to them ([ARC-12](architecture.md#arc-12)). It writes only
   ids of letters, digits, `_` and `-` and `#id` or `url(#id)` references,
   which the policy accepts, so the pass need not run again.
+- Artwork may style an SVG marker as any CSS value the policy accepts, such
+  as `none` or `inherit`. diagram-js's previews read every marker in a style
+  as `url(#…)`, so `MarkerSafePreviewSupport` in
+  `modeler/infrastructure/preview-support` takes the place of its
+  `previewSupport` service: it sets the other values aside in custom
+  properties while diagram-js copies the graphics, and puts them back on the
+  copy. The drawing, the stored artwork and the visual export are not
+  changed.
 
 **Rejected alternatives.**
 
+- **Drop markers styled as anything but a reference:** a `none` that
+  overrides an inherited marker would be lost, and the drawing would change.
+- **Move them to the presentation attributes when an icon is drawn:**
+  diagram-js does not read those, but an attribute loses to any CSS rule of
+  the host's page that sets a marker, and it replaces the marker attribute
+  that a `revert-layer` in the style falls back to.
+- **Wait for a diagram-js release:** the fix belongs there too, and once
+  one ships the replaced service goes.
 - **Rely on a Content Security Policy:** the library's safety cannot depend on
   document-wide configuration outside its control.
 - **Sanitize only before rendering:** unsafe content would stay in memory, in
