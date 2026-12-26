@@ -201,6 +201,10 @@ counting the document itself as level 1, is rejected too, with the error
 `<path>: a value nested more than 1000 levels deep`; the path names the
 element record or field that holds the value, such as
 `domainStory.businessObjects[3].notes`.
+The older formats hold an element one or two levels higher than the EGN 4 an
+export writes. An element that would pass the bound there is rejected as well,
+so every export imports again, with an error such as
+`element "a".notes: a value nested more than 1000 levels deep once written as EGN 4`.
 So is a story document whose groups nest more than 1,000 deep, a group on
 the background lying at depth 1: the editor removes groups by recursing
 once per level, so it could not remove them

@@ -28,9 +28,27 @@ const NAMED_LEVELS = 5;
 export interface JsonValueLocation {
     readonly path: string;
     readonly level: number;
+    /**
+     * Ends the error, for a level the story document as read does not show:
+     * a reader who counts would find the value within the bound.
+     */
+    readonly remark?: string;
 }
 
 const DOCUMENT: JsonValueLocation = Object.freeze({ path: "", level: 1 });
+
+/**
+ * Where an EGN 4 export writes the element record with `id`: in the document,
+ * its `domainStory` and the `businessObjects` there. A bare element array
+ * holds it at level 2 and a legacy `dst` array at level 3.
+ */
+export function writtenElementRecordLocation(id: string): JsonValueLocation {
+    return {
+        path: `element ${JSON.stringify(id)}`,
+        level: 4,
+        remark: " once written as EGN 4",
+    };
+}
 
 /**
  * A deep copy that shares no object or list with `value`, its fields in
@@ -89,7 +107,8 @@ export function sameJsonValue(left: unknown, right: unknown): boolean {
  * add no level.
  *
  * @param location where `value` lies; the story document by default.
- * @throws Error `<path>: a value nested more than 1000 levels deep`.
+ * @throws Error `<path>: a value nested more than 1000 levels deep`, with
+ * the remark of the location after it.
  */
 export function assertNestedWithinBound(
     value: unknown,
@@ -115,6 +134,7 @@ export function assertNestedWithinBound(
                         ? stepInto(frame.path, name, Array.isArray(frame.value))
                         : frame.path,
                 level: frame.level + 1,
+                remark: location.remark,
             }),
         );
     }
@@ -129,11 +149,11 @@ interface NestingFrame extends JsonValueLocation {
 
 function enter(
     value: FieldRecord,
-    { path, level }: JsonValueLocation,
+    { path, level, remark = "" }: JsonValueLocation,
 ): NestingFrame {
     if (level > MAX_JSON_DEPTH) {
         throw new Error(
-            `${path}: a value nested more than ${MAX_JSON_DEPTH} levels deep`,
+            `${path}: a value nested more than ${MAX_JSON_DEPTH} levels deep${remark}`,
         );
     }
     return { value, names: Object.keys(value), next: 0, path, level };

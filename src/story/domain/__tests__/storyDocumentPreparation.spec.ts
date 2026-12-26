@@ -549,6 +549,117 @@ describe("prepareStoryDocument rejections", () => {
     });
 });
 
+/**
+ * An export writes EGN 4, where an element record lies at level 4, so its
+ * field reaches level 1,000 with 996 levels of nesting in every format. The
+ * legacy formats hold the record at level 2 or 3 (ADR DOC-4).
+ */
+describe("the nesting bound counts the levels of the EGN 4 text an export writes", () => {
+    const LEGACY_FORMATS: readonly (readonly [
+        string,
+        (records: readonly JsonRecord[]) => unknown,
+    ])[] = [
+        ["a bare element array", (records) => records],
+        ["a legacy dst array", (records) => ({ dst: records })],
+        [
+            "a legacy dst array written as JSON text",
+            (records) => ({ dst: JSON.stringify(records) }),
+        ],
+        ["a domainStory array", (records) => ({ domainStory: records })],
+    ];
+    const tooDeep = (field: string) =>
+        new Error(
+            `element ${field}: a value nested more than 1000 levels deep once written as EGN 4`,
+        );
+
+    describe.each(LEGACY_FORMATS)("in %s", (_format, write) => {
+        it("prepares an element with a field that reaches level 1,000 there", () => {
+            const prepared = prepare(
+                write([actor("alice", { notes: aNestedValue(996) })]),
+            );
+
+            expect(Object.keys(recordById(prepared, "alice")!)).toContain(
+                "notes",
+            );
+        });
+
+        it("rejects an element with a field that reaches level 1,001 there, though the document as read is within the bound", () => {
+            expect(() =>
+                prepare(
+                    write([
+                        actor("alice"),
+                        actor("bob", { notes: aNestedValue(997) }),
+                    ]),
+                ),
+            ).toThrow(tooDeep('"bob".notes'));
+        });
+
+        it("rejects an activity with a waypoint field that reaches level 1,001 there", () => {
+            // The waypoints lie at level 5, a waypoint at 6, its field at 7.
+            const withCurve = (levels: number) =>
+                write([
+                    actor("alice"),
+                    workObject("invoice"),
+                    activity("sends", "alice", "invoice", {
+                        waypoints: [
+                            TWO_POINTS[0],
+                            { ...TWO_POINTS[1], curve: aNestedValue(levels) },
+                        ],
+                    }),
+                ]);
+
+            expect(prepare(withCurve(994)).connections).toHaveLength(1);
+            expect(() => prepare(withCurve(995))).toThrow(
+                tooDeep('"sends".waypoints'),
+            );
+        });
+
+        it("does not count what the export never writes: a stripped field and a removed activity", () => {
+            const prepared = prepare(
+                write([
+                    actor("alice", { di: aNestedValue(997) }),
+                    activity("lost", "alice", "ghost", {
+                        notes: aNestedValue(997),
+                    }),
+                ]),
+            );
+
+            expect(idsOf(prepared.elements)).toEqual(["alice"]);
+            expect(idsOf(prepared.removedConnections)).toEqual(["lost"]);
+        });
+    });
+
+    it("counts the levels outside the element records as read, because they stay where they are", () => {
+        const withOrigin = (levels: number) => ({
+            dst: [],
+            origin: aNestedValue(levels),
+        });
+        const withIconSetField = (levels: number) => ({
+            domain: {
+                actors: {},
+                workObjects: {},
+                extra: aNestedValue(levels),
+            },
+            dst: [],
+        });
+
+        const { unknownFields } = prepare(withOrigin(999)).metadata;
+        expect(Object.keys(unknownFields.envelope)).toEqual(["origin"]);
+        expect(() => prepare(withOrigin(1000))).toThrow(
+            new Error(
+                "origin.a.a.a: a value nested more than 1000 levels deep",
+            ),
+        );
+        const { unknownFields: kept } = prepare(withIconSetField(998)).metadata;
+        expect(Object.keys(kept.iconSet)).toEqual(["extra"]);
+        expect(() => prepare(withIconSetField(999))).toThrow(
+            new Error(
+                "domain.extra.a.a: a value nested more than 1000 levels deep",
+            ),
+        );
+    });
+});
+
 describe("assertImportable", () => {
     it.each(REJECTED_DOCUMENTS)(
         "throws for $what, as prepareStoryDocument does",
