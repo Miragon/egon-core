@@ -11,10 +11,11 @@ import {
 import { TEST_ICON_SET } from "./helpers/testIconSet";
 
 /**
- * Selecting every element of a domain story and clearing that selection
- * scale with the number of elements (ADR ARC-11). Browser tier, because the
- * selection marks the graphics of a real diagram-js canvas, and diagram-js's
- * bendpoints, outlines and context pad answer each mark (ADR TST-2).
+ * Selecting every element of a domain story, clearing that selection and
+ * deleting the selected elements scale with the number of elements
+ * (ADR ARC-11). Browser tier, because the selection marks the graphics of a
+ * real diagram-js canvas, and diagram-js's bendpoints, outlines and context
+ * pad answer each mark (ADR TST-2).
  */
 
 interface SelectionServices {
@@ -48,7 +49,7 @@ describe("selecting every element", () => {
     });
 });
 
-describeCanvasGrowth("selecting and deselecting many elements", (clients) => [
+describeCanvasGrowth("selecting and deleting many elements", (clients) => [
     growthCase({
         // One case, so each canvas is drawn once: drawing takes far longer
         // than the passes timed on it.
@@ -67,5 +68,25 @@ describeCanvasGrowth("selecting and deselecting many elements", (clients) => [
         from: 1_024,
         // A canvas of more sentences would take gigabytes of memory.
         largestSize: 8_192,
+    }),
+    growthCase({
+        name: "deleting every selected element",
+        // Deleting changes the canvas, so each run draws its own.
+        build: async (sentences) => {
+            const diagram = await clients.fresh();
+            diagram.client.import(
+                aStoryDocument(aStoryWithSentences(sentences), TEST_ICON_SET),
+            );
+            const services = selectionServices(diagram);
+            services.editorActions.trigger("selectElements", {});
+            return services;
+        },
+        pass: ({ editorActions }) => {
+            editorActions.trigger("removeSelection", {});
+        },
+        from: 125,
+        // Drawing a canvas for each of the many runs takes far longer than
+        // the pass, so the sizes stay as small as a fast machine allows.
+        largestSize: 2_000,
     }),
 ]);

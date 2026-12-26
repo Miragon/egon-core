@@ -837,9 +837,10 @@ contract's names and defaults, plus `additionalModules`:
   it with some room around it, centres it at the same zoom; it returns
   `false` for an id that is not listed. `selection()` and
   `onSelection(listener)` give the selected ids in the order they were
-  selected. An import reports an emptied selection as `[]` once, after it
-  has drawn the story. Before `attachTo` and after `destroy()` the surface
-  knows no element, and none of its methods throws.
+  selected. Removing selected elements reports what stays selected once, not
+  once per element. An import reports an emptied selection as `[]` once,
+  after it has drawn the story. Before `attachTo` and after `destroy()` the
+  surface knows no element, and none of its methods throws.
 - `contentBounds()` is the box of what the canvas draws of the story, labels
   included, united with every element box. It is measured from the drawn
   layer once per change of the drawing, so zoom and scroll do not move it;

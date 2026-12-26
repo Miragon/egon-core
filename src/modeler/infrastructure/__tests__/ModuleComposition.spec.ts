@@ -13,6 +13,7 @@ import EditorActionsModule from "../editor-actions";
 import KeyboardModule from "../keyboard";
 import { DomainStoryKeyboardBindings } from "../keyboard/DomainStoryKeyboardBindings";
 import PopupModule from "../popup";
+import SelectionModule from "../selection";
 import UpdateHandlerModule from "../update-handler";
 import UpdaterModule from "../updater";
 
@@ -139,6 +140,13 @@ describe("standalone module composition", () => {
         expect(diagram.get("sequenceNumberWriter")).toBeDefined();
         expect(diagram.get("domainStoryActivityNumbering")).toBeDefined();
         expect(diagram.get("domainStoryNumberingUi")).toBeDefined();
+    });
+
+    it("boots selection alone", () => {
+        const diagram = bootStandalone(SelectionModule);
+
+        expect(diagram.get("domainStoryRemovalDeselection")).toBeDefined();
+        expect(diagram.get("selection")).toBeDefined();
     });
 
     it("boots updater alone", () => {
