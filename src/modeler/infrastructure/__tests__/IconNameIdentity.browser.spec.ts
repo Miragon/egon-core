@@ -156,7 +156,9 @@ describe("icons whose names derive alike (browser)", () => {
         );
 
         expect(artworkShownBy(groupTool)).toBeUndefined();
-        expect(maskOf(groupTool)).toContain("M19 5H5");
+        expect(maskOf(groupTool)).toContain(
+            '<rect width=\\"20\\" height=\\"12\\"',
+        );
     });
 
     describe("replace menu", () => {
