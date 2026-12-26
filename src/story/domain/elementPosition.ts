@@ -13,7 +13,7 @@ interface PositionedRecord {
 
 /**
  * Checks where an element lies (ADR DOC-2). A size and a waypoint have no
- * such bound, because drawing hands them to SVG as text, which never throws.
+ * such bound, because drawing hands them to SVG as text, which does not throw.
  *
  * @throws Error naming the field under `path`.
  */

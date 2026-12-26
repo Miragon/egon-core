@@ -713,7 +713,7 @@ describe("untrusted import validation", () => {
 
     /**
      * Drawing hands a position to SVG as 32-bit floats, which throws past
-     * them (ADR DOC-2). A size or a waypoint past them makes nothing throw.
+     * them (ADR DOC-2). Drawing a size or a waypoint past them does not.
      */
     it("takes a position at either end of the 32-bit floats, and a size and a waypoint past them", () => {
         const document = validDocument();

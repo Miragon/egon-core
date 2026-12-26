@@ -281,8 +281,11 @@ save.
   as such floats, and the browser throws past them. The bound is the number
   itself, not what `Math.fround` makes finite, because Chromium also throws
   for the numbers that round down to it. Drawing hands a size and a waypoint
-  to SVG as text, which never throws, so they need only be finite
-  (`story/domain/elementPosition.ts`).
+  to SVG as text, which does not throw, so they need only be finite
+  (`story/domain/elementPosition.ts`). Fitting the view still throws a DOM
+  error for a story whose waypoints lie further apart than such floats
+  reach. That depends on the extent of the whole story, not on one field, so
+  no check of a field covers it.
 - Reject an element id that names a property every JavaScript object has,
   inherited from `Object.prototype` (`toString`, `constructor`,
   `__proto__`, `hasOwnProperty`, …), with an error that names the id, as
