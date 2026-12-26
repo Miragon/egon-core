@@ -147,7 +147,10 @@ Dependency rules:
   keys with `.` and named two conflicts alike ([ARC-12](#arc-12));
   2026-12-22 rule AE gains a type-aware half that finds the page under any
   name, a media query list, an observer and a repeating timer, because its
-  scan by name let all of them pass ([ARC-6](#arc-6))
+  scan by name let all of them pass ([ARC-6](#arc-6)); 2026-12-26 rule AJ
+  keeps elements without an interpolation out of the templates, because the
+  template tag kept them, and through them a destroyed client
+  ([ARC-6](#arc-6))
 
 **Context.** Rules kept by discipline alone were already eroding at the
 extraction: a domain service imported diagram-js, and the domain entities had
@@ -201,6 +204,7 @@ decision that owns it.
 | AG   | no `addMarker`, `removeMarker` or `toggleMarker` on a canvas outside the files in `ONE_ELEMENT_MARKERS`, each of which marks one element per user action                                                                                                                                                                                                                                                                                                                                                                                                                   | [ARC-11](#arc-11)                                          |
 | AH   | no import of diagram-js's bendpoints module or its `Bendpoints` outside `modeler/infrastructure/bendpoints/index.ts`, and the package's third-party notices carry diagram-js's license                                                                                                                                                                                                                                                                                                                                                                                     | [ARC-13](#arc-13)                                          |
 | AI   | no `prepareForRendering`, which prepares artwork to be drawn inline, called or taken from a sanitizer outside the files in `INLINE_ARTWORK`, and each of them makes an `ArtworkIdScope` and applies it for every preparation                                                                                                                                                                                                                                                                                                                                               | [ARC-12](#arc-12)                                          |
+| AJ   | no template for diagram-js's Preact runtime has an element that the template tag keeps between two evaluations, which is one with no interpolation in it                                                                                                                                                                                                                                                                                                                                                                                                                   | [ARC-6](#arc-6)                                            |
 
 **Rejected alternatives.**
 
@@ -553,15 +557,23 @@ instance anyway, so clients contaminated each other.
   any name, on a media query list or another target that lives as long as
   the window too, and no timer repeats or schedules itself again, because
   rule AE found the page only by its name and no observer at all, so the
-  next one could outlive its session unnoticed
-- Enforced by: architecture rules T and AE ([ARC-2](#arc-2)),
+  next one could outlive its session unnoticed; 2026-12-26 no template has
+  an element without an interpolation, because the template tag kept such an
+  element, and through it the first activity popup and the first color picker
+  drawn on the page, so the client they belonged to stayed reachable after
+  its destroy; the teardown spec checks the first client on the page on its
+  own and collects asynchronously, because a client before it hid the leak
+  and a synchronous collection now and then found a session that nothing
+  kept
+- Enforced by: architecture rules T, AE and AJ ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `editorSessionPortContract.ts` (against both session
   ports), `EditorSessionOwner.browser.spec.ts` (one case per follower of
   the announcement), `AtomicImport.browser.spec.ts`,
   `PaletteTooltip.browser.spec.ts`, `ClientTeardown.browser.spec.ts`
   (every stop of `diagram.destroy` against everything the user can have
-  open: a gesture, an interaction, the popup menu or the color picker)
+  open: a gesture, an interaction, the popup menu or the color picker, and
+  the first client on the page with each of them)
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -666,10 +678,21 @@ lets go of it, so the core starts neither; a timer that runs once lets go
 of its callback after it ran. Its removal
 never waits for an event that only the end of an interaction fires, such
 as the label editor's complete or cancel: a teardown ends the interaction
-without it. A destroyed client therefore leaves nothing on the page that
-reaches it, whatever the user had open and whatever an extension module
-does to `diagram.destroy`; `ClientTeardown.browser.spec.ts` checks this
-with a forced garbage collection.
+without it.
+
+A module outlives every session too. The template tag of `diagram-js/lib/ui`
+(htm) builds an element without an interpolation, in itself or in anything
+inside it, once per template and hands out the same object at every drawing.
+Preact links that object to its parents in the first drawing, and drops the
+link only if the first drawing is also the last: the next one works on a
+copy. The parents carry the callbacks of the popup or picker, and those
+reach the session. So every element of a template has an interpolation, a
+fixed text included: `<h3>${"Edit Activity"}</h3>`.
+
+A destroyed client therefore leaves nothing on the page that reaches it,
+whatever the user had open and whatever an extension module does to
+`diagram.destroy`; `ClientTeardown.browser.spec.ts` checks this with a
+forced garbage collection.
 
 The import hands the live session's viewport to the candidate. Each
 session's view is owned by a `ViewportKeeper` (modeler domain), whose
@@ -732,9 +755,17 @@ change the public surface.
   page handed in as a parameter or kept in a field assigned later slips
   past, as do a timer that reschedules itself through a second function
   and a signal that nobody aborts; the teardown spec's forced collection
-  catches what the rule misses for what it opens. The label editor focuses its box in the next task, a
-  timer that runs once; the teardown spec destroys a client in the task
-  that opened it, so a later end of that timer would fail it.
+  catches what the rule misses for what it opens.
+- Architecture rule AJ asks the template tag itself: it evaluates every
+  template of the core twice, with stand-ins for the interpolations, and
+  fails for an element that both evaluations return. An element built once
+  and kept in a module's own binding slips past it. The templates of
+  diagram-js are out of its reach: the search field, the tabs, the nested
+  entries with their breadcrumbs and the documentation links of its popup
+  menu have such elements, and the core uses none of them.
+- The label editor focuses its box in the next task, a timer that runs once;
+  the teardown spec destroys a client in the task that opened it, so a later
+  end of that timer would fail it.
 - diagram-js's palette tooltip keeps its show timer running when its
   session is destroyed, so the core cancels it on `diagram.destroy`
   (`PaletteTooltipTeardown`). It reads a private field of diagram-js; an

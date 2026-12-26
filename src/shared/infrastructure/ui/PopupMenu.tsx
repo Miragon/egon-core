@@ -79,6 +79,9 @@ export default function PopupMenu(props: PopupProps) {
         return () => clearTimeout(timer);
     }, []);
 
+    // Every element has an interpolation, a fixed text included: the template
+    // tag keeps one without for as long as the page lives, and through it the
+    // first popup drawn (ADR ARC-6, rule AJ).
     return html`
         <div
             onKeyDown=${handleKeyDown}
@@ -97,7 +100,7 @@ export default function PopupMenu(props: PopupProps) {
             gap: 8px;
             font-family: 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;"
         >
-            <h3 style="margin: 0 0 8px 0;">Edit Activity</h3>
+            <h3 style="margin: 0 0 8px 0;">${"Edit Activity"}</h3>
             <div style="display: flex; flex-direction: column; gap: 8px;">
                 ${
                     props.displayNumber
@@ -106,7 +109,7 @@ export default function PopupMenu(props: PopupProps) {
                                   style="display: flex; align-items: center; gap: 8px;"
                               >
                                   <label for="multiple" style="min-width: 80px;"
-                                      >Multiple:</label
+                                      >${"Multiple:"}</label
                                   >
                                   <input
                                       name="multiple"
@@ -119,7 +122,7 @@ export default function PopupMenu(props: PopupProps) {
                                   style="display: flex; align-items: center; gap: 8px;"
                               >
                                   <label for="index" style="min-width: 80px;"
-                                      >Number:</label
+                                      >${"Number:"}</label
                                   >
                                   <input
                                       name="index"
@@ -149,7 +152,9 @@ export default function PopupMenu(props: PopupProps) {
                         : ""
                 }
                 <div style="display: flex; align-items: center; gap: 8px;">
-                    <label for="label" style="min-width: 80px;">Label:</label>
+                    <label for="label" style="min-width: 80px;"
+                        >${"Label:"}</label
+                    >
                     <input
                         ref=${labelInput}
                         name="label"

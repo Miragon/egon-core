@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { extractGraph, projectFiles } from "archunit";
+import { html } from "diagram-js/lib/ui";
 import ts from "typescript";
 
 /**
@@ -5364,6 +5365,149 @@ describe("rule AI: a file that draws artwork inline scopes its ids (ADR ARC-12)"
             expect(scopesEveryPreparation(source), file).toBe(true);
         }
     });
+});
+
+/** Rule AJ. The literal parts of a template, as the tag function gets them. */
+function staticParts(template: ts.TemplateLiteral): TemplateStringsArray {
+    const parts = ts.isNoSubstitutionTemplateLiteral(template)
+        ? [template.text]
+        : [
+              template.head.text,
+              ...template.templateSpans.map(({ literal }) => literal.text),
+          ];
+    return Object.assign(parts, { raw: parts });
+}
+
+/** Rule AJ. An element a template returns, as far as the rule reads it. */
+interface TemplateElement {
+    readonly type: unknown;
+    readonly props: { readonly children?: unknown };
+}
+
+/** Rule AJ. The outermost elements two evaluations of a template share. */
+function sharedElements(first: unknown, second: unknown): TemplateElement[] {
+    if (Array.isArray(first) && Array.isArray(second)) {
+        return first.flatMap((child, index) =>
+            sharedElements(child, second[index]),
+        );
+    }
+    if (typeof first !== "object" || first === null) return [];
+    const element = first as TemplateElement;
+    return first === second
+        ? [element]
+        : sharedElements(
+              element.props.children,
+              (second as TemplateElement).props.children,
+          );
+}
+
+/**
+ * Rule AJ (ADR ARC-6). The elements of a source's templates that the tag
+ * hands out again at every evaluation. The tag the core draws with decides
+ * it: each template is evaluated twice, with a stand-in for every
+ * interpolation, and an element both evaluations return is one it keeps. A
+ * nested template is a template of its own. Every tagged template is one,
+ * whatever its tag is called; one without markup has no element.
+ */
+function keptTemplateElements(source: string): string[] {
+    return callSites(source, (node) => {
+        if (!ts.isTaggedTemplateExpression(node)) return undefined;
+        const parts = staticParts(node.template);
+        // A function passes as a component, an attribute, a spread and a child.
+        const values = parts.slice(1).map(() => () => null);
+        const kept = sharedElements(
+            html(parts, ...values),
+            html(parts, ...values),
+        );
+        return kept.length > 0
+            ? kept.map(({ type }) => `<${String(type)}>`).join(", ")
+            : undefined;
+    });
+}
+
+// The template tag builds an element without an interpolation once and keeps
+// it for as long as the page lives, and Preact keeps the parents of the first
+// drawing on it: the activity popup's heading kept the first popup's
+// callbacks, and through them the whole session of a destroyed client.
+describe("rule AJ: no template has an element without an interpolation (ADR ARC-6)", () => {
+    it.each([
+        ["a heading", "html`<div id=${id}><h3>Edit</h3></div>`;", "<h3>"],
+        ["the root", "html`<h3>Edit</h3>`;", "<h3>"],
+        [
+            "one of several roots",
+            "html`<b>${label}</b><i class='x'></i>`;",
+            "<i>",
+        ],
+        [
+            "attributes only",
+            'html`<svg class=${name}><path d="M0 0" /></svg>`;',
+            "<path>",
+        ],
+        ["an empty element", "html`<p>${text}<br /></p>`;", "<br>"],
+        [
+            "a nested template",
+            "html`<div>${open ? html`<label>Number:</label>` : ''}</div>`;",
+            "<label>",
+        ],
+        [
+            "a child of a component",
+            "html`<${Panel} title=${title}><span>Hint</span></${Panel}>`;",
+            "<span>",
+        ],
+        ["another name", "h`<div>${label}<hr /></div>`;", "<hr>"],
+        [
+            "the outermost of a static subtree, once",
+            "html`<div>${label}<ul><li>One</li></ul></div>`;",
+            "<ul>",
+        ],
+        [
+            "each of several",
+            "html`<div>${label}<b>One</b><i>Two</i></div>`;",
+            "<b>, <i>",
+        ],
+    ])("rejects %s", (_name, code, kept) => {
+        expect(keptTemplateElements(code)).toEqual([`1 → ${kept}`]);
+    });
+
+    it.each([
+        'html`<h3 style="margin: 0;">${"Edit Activity"}</h3>`;',
+        "html`<p>Version ${version}</p>`;",
+        'html`<div><input type="text" value=${label} /></div>`;',
+        'html`<b style="top: ${y}px">Edit</b>`;',
+        'html`<path ...${{ d: "M0 0" }} />`;',
+        'html`<${Button} text="Update" />`;',
+        "html`<div>${entries.map((entry) => html`<li>${entry}</li>`)}</div>`;",
+        "html`<!-- <h3>Edit</h3> --><p>${text}</p>`;",
+        "String.raw`no markup`;",
+        "const text = `<h3>Edit</h3>`;",
+        "// html`<h3>Edit</h3>`;",
+    ])("allows %j", (code) => {
+        expect(keptTemplateElements(code)).toEqual([]);
+    });
+
+    it("names the line of each template", () => {
+        expect(
+            keptTemplateElements(
+                "const a = html`<b>${x}</b>`;\nconst b = html`<b>x</b>`;\n" +
+                    "const c = html`<div>\n${html`<i>x</i>`}</div>`;",
+            ),
+        ).toEqual(["2 → <b>", "4 → <i>"]);
+    });
+
+    // Parses every source file, so it gets the timeout of rule K's scan.
+    it("no production file has one", () => {
+        const offenders = listSourceFiles().flatMap((file) =>
+            keptTemplateElements(readSource(file)).map(
+                (site) => `${file}:${site}`,
+            ),
+        );
+        expect(
+            offenders,
+            `write the element's text or one of its attributes as an ` +
+                `interpolation, such as <h3>\${"Edit Activity"}</h3>, so that ` +
+                `every drawing gets its own (ADR ARC-6)`,
+        ).toEqual([]);
+    }, 60_000);
 });
 
 /** Rule F targets. Shared infrastructure leaves are for infrastructure only. */

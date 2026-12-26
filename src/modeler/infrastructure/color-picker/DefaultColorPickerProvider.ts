@@ -38,6 +38,9 @@ function ColorPickerPopover({ initialColor, onApply, onCancel }: PopoverProps) {
         if (isValidHex(color)) setPickerColor(color);
     };
 
+    // Every element has an interpolation, a fixed text included: the template
+    // tag keeps one without for as long as the page lives, and through it the
+    // first picker drawn (ADR ARC-6, rule AJ).
     return html`<section
         class="egon-color-picker"
         role="dialog"
@@ -46,7 +49,7 @@ function ColorPickerPopover({ initialColor, onApply, onCancel }: PopoverProps) {
     >
         <${HexAlphaColorPicker} color=${pickerColor} onChange=${updatePicker} />
         <label class="egon-color-picker__field">
-            <span>Hex color</span>
+            <span>${"Hex color"}</span>
             <span class="egon-color-picker__input-row">
                 <span
                     class="egon-color-picker__swatch"
@@ -66,7 +69,7 @@ function ColorPickerPopover({ initialColor, onApply, onCancel }: PopoverProps) {
             </span>
         </label>
         <p class="egon-color-picker__hint">
-            Custom non-SVG artwork retains its original colors.
+            ${"Custom non-SVG artwork retains its original colors."}
         </p>
         <div class="egon-color-picker__actions">
             <button type="button" onClick=${onCancel}>Cancel</button>
