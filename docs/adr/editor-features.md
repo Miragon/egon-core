@@ -427,8 +427,16 @@ pad, the Delete key or cut. To remove the members, the user selects them.
   a click; 2026-12-10 a consequence no longer speaks of dirtying the story,
   because the core keeps no dirty flag ([API-6](public-api.md#api-6));
   2026-12-27 `fitToScreen()` is always a view change, because it no longer
-  aligns the story ([EDT-1](#edt-1))
+  aligns the story ([EDT-1](#edt-1)); 2026-12-27 the user's view change is
+  told by its input and every other one is the host's, because a host whose
+  extension module or chrome called the session's own `canvas` or
+  `zoomScroll` committed the half-typed label and left the activity popup
+  behind its activity, and could only avoid it by wrapping each of those
+  methods in an internal service; 2026-12-27 a reopened activity popup takes
+  the focus without scrolling, because the browser scrolled the canvas
+  element to a popup outside the view
 - Enforced by: `OpenInteractions.browser.spec.ts`,
+  `HostViewChanges.browser.spec.ts`,
   `KeptViewInteractions.browser.spec.ts`, `InteractionInput.spec.ts`,
   the contract's L1 and L5 interaction cases in
   `CollaborativeConformance.browser.spec.ts`, `ImportTransaction.spec.ts`,
@@ -449,13 +457,41 @@ input.
 
 - An interaction is the label editor or the activity popup, open on one
   element with input the user has not committed.
-- A view change the host makes never commits it and never closes it:
-  `setViewport()`, `fitToScreen()`, the facade's `setViewState()`
-  and its fit after an import, and an editor session's reveal of an element,
-  which the collaborative client's elements surface is built on. The reveal
-  selects the element and then shows it through the session's kept view,
-  never through diagram-js's `scrollToElement`, whose scroll the label
-  editor takes for the user's own. A hidden canvas only selects: the view it
+- A view change is the user's while the browser delivers the user's own view
+  input to the canvas: the wheel on the canvas, the pointer of a pan on the
+  empty background or with the hand tool, or one of the view keys that
+  diagram-js binds to `stepZoom`, `zoom` and `moveCanvas`. Any other key,
+  such as E or an undo, is no view input, so a module that scrolls when it
+  hears of the opened label editor is the host. `UserViewInput` tells
+  this from the DOM event being delivered, never from who calls. Once the
+  event was delivered, the input is over: a pan the user holds still is
+  none.
+- Every other view change is the host's, and none commits the interaction or
+  closes it: `setViewport()`, `fitToScreen()`, the facade's `setViewState()`
+  and its fit after an import, an editor session's reveal of an element,
+  which the collaborative client's elements surface is built on, and any
+  call of an extension module or of a host's chrome into the session's own
+  `canvas`, `zoomScroll`, `keyboardMove` or `editorActions`. A drag on a
+  host's own box over the canvas, such as a minimap, is the host's too.
+  Reading the view (`canvas.viewbox()`, `canvas.zoom()` and
+  `canvas.scroll()` without arguments) changes nothing.
+- `DomainStoryInteractions` alone decides between the two, for both
+  interactions. It runs around the one method through which diagram-js's
+  canvas changes its view, `Canvas._changeViewbox`, which it overrides on
+  the session's canvas object. So a call that goes through several methods
+  reopens the interaction once, and a new method of diagram-js needs no
+  entry in a list. The label editor no longer listens to the view.
+- An interaction the user is closing is not reopened: once a label is
+  committed or cancelled, or the popup confirmed or cancelled, a listener
+  that changes the view in between finds nothing open. When the commit
+  fails, the label editor is still open and kept as before.
+- A listener that changes the view because an interaction reopens, such as
+  one that keeps the edited element in the view, makes it reopen once more
+  at its element. During that second reopening, a view change changes only
+  the view, so a listener that moves the view each time comes to an end.
+- The reveal selects the element and then shows it through the session's
+  kept view, never through diagram-js's `scrollToElement`, which knows no
+  canvas without a size. A hidden canvas only selects: the view it
   keeps, or the fit it waits for, stays. The view the editor shows by itself
   once such a canvas has a size again counts the same: the view it kept, a
   view the host set meanwhile, or the fit the host asked for. A resize that
@@ -464,10 +500,11 @@ input.
   change and reopened where its element now lies, as the user left it: the
   input, the field with the focus, and the caret or selection in it. The
   focus returns before the host's call does, so no key the user types next
-  goes elsewhere. An activity popup that did not have the focus reopens
+  goes elsewhere, and it scrolls neither the canvas element nor the host's
+  page. An activity popup that did not have the focus reopens
   without taking it from the host. When the field that had it is gone,
   because the activity is no longer numbered, the label field takes it.
-- The user's own scroll or zoom still commits the label editor, as in
+- The user's own view change still commits the label editor, as in
   diagram-js. The editor box is placed in screen coordinates, and a user who
   scrolls away has left the edit. The activity popup has never reacted to
   the view.
@@ -493,7 +530,22 @@ input.
 
 - **Tell the host's view change apart with a flag the label editor reads:**
   the editor would stay where the old view put it, and every editor that
-  reacts to the view would need the same check.
+  reacts to the view would need the same check. Telling the user's input
+  apart in `DomainStoryInteractions` has neither fault: the interaction is
+  reopened where its element lies, and the one place serves both editors.
+- **A documented `keepOpenThrough` for extension modules:** every host would
+  still wrap every call itself, and the list of diagram-js methods to wrap
+  would grow with diagram-js.
+- **View methods on the collaborative client, such as a zoom step or a fit
+  into a rectangle:** the contract has no such surface, and a host whose
+  chrome serves several notations would still drive diagram-js directly.
+- **Suspend at `canvas.viewbox.changing` and reopen at
+  `canvas.viewbox.changed`:** a listener can stop the first, and a view
+  change that fails never fires the second, so the typed input would be
+  lost.
+- **Mark the user's input around diagram-js's handlers:** MoveCanvas keeps
+  its handler to itself, and a mark whose end is missed because a listener
+  stopped the event or failed would take every later call for the user's.
 - **Keep the editor open on the user's scroll too:** diagram-js's editor
   does not follow the view, so it would float over the wrong place until the
   next host change.
@@ -508,12 +560,21 @@ input.
 
 **Consequences.**
 
-- Hosts can restore or fit the view at any time without a story change.
+- Hosts can restore, zoom or fit the view at any time without a story
+  change, also with diagram-js's own services.
+- An extension module that changes the view in its own listener on the
+  canvas's wheel or view keys, while the event is delivered, counts as the
+  user. One that waits, for example for the next frame, counts as the host.
+- `UserViewInput` names the view keys, because diagram-js offers no list of
+  them. A key that a diagram-js update or a host binds to the view counts as
+  the host's until it is named there.
+- `Canvas._changeViewbox` is private to diagram-js. An update that renames it
+  or changes the view past it fails `HostViewChanges.browser.spec.ts`.
 - Reopening rebuilds the editor box, so a size the user dragged an
   annotation's editor to is lost; the typed text is not.
 - A field the user changed and then typed back to the value it opened with
   counts as untouched and takes a peer's change.
-- The activity popup stays open on the user's own scroll or zoom and does
+- The activity popup stays open on the user's own view change and does
   not follow it. This is accepted: the popup is a form the user confirms or
   cancels, and closing it would either commit its fields without that
   confirmation or drop them.

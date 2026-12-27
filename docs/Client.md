@@ -516,8 +516,10 @@ cannot be fitted: the view stays as it is.
 
 `setViewport` and `fitToScreen` never commit a label the user is typing or the
 activity popup they have open: it stays open with its input, its focus and its
-caret, and moves with its element. The user's own scroll or zoom still commits
-an open label editor. A change to the story the host asks for, such as
+caret, and moves with its element. The same holds for a view change through
+diagram-js's own services
+([Changing the view from an extension module](#changing-the-view-from-an-extension-module)).
+The user's own scroll or zoom still commits an open label editor. A change to the story the host asks for, such as
 `renameLabels`, closes an open label editor without committing it.
 
 The client never moves a story to positive coordinates; its own SVG and PNG
@@ -861,6 +863,26 @@ When a reopening is refused, the interaction stays closed and what the user
 typed is dropped without being committed. An answer decides about openings
 only: it does not close an interaction that is already open
 ([ADR EDT-8](adr/editor-features.md#edt-8)).
+
+### Changing the view from an extension module
+
+A module or the host's chrome may change the view through the session's own
+diagram-js services, for example `canvas.zoom(1.7)`,
+`canvas.zoom("fit-viewport")`, `canvas.viewbox(box)`,
+`canvas.scroll({ dx, dy })` or `zoomScroll.stepZoom(1)`. Such a call counts as
+the host's view change, as `setViewport` does: a label editor or an activity
+popup the user has open keeps its input, its focus and its caret and moves with
+its element, and the story does not change.
+
+A view change counts as the user's only while the browser delivers the user's
+own view input to the canvas: the wheel, a pan on the empty background or with
+the hand tool, or a view key, which is `+`, `=`, `-`, `0` or an arrow key with
+Ctrl or Cmd. It commits an open label editor and leaves an open activity popup
+where it is. A module that changes the view while one of these is delivered
+counts as the user too. During any other key, such as `E` or an undo, it counts
+as the host. The editor actions `stepZoom`, `zoom` and `moveCanvas` count as the
+user's when a view key triggers them and as the host's when a button does
+([ADR EDT-7](adr/editor-features.md#edt-7)).
 
 ### Aligning the story to the origin
 

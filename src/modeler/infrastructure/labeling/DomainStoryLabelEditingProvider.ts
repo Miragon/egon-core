@@ -40,6 +40,8 @@ export function focusElement(element: HTMLElement) {
     setTimeout(() => element.focus(), 0);
 }
 
+const BEFORE_OTHER_LISTENERS = 2000;
+
 export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
     static $inject: string[] = [
         "modeling",
@@ -54,6 +56,11 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
 
     private editedElement: Element | undefined;
     private openedWith: LabelEditorInput | undefined;
+    /**
+     * diagram-js closes the committed box only after the command, so while
+     * the command runs a listener's view change must not reopen it.
+     */
+    private committing = false;
 
     constructor(
         private readonly modeling: DomainStoryModeling,
@@ -74,12 +81,7 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
 
         listen(
             eventBus,
-            [
-                "element.mousedown",
-                "drag.init",
-                "canvas.viewbox.changing",
-                "popupMenu.open",
-            ],
+            ["element.mousedown", "drag.init", "popupMenu.open"],
             () => this.commit(),
         );
 
@@ -97,10 +99,18 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
             this.createAutocomplete(element);
         });
 
-        listen(eventBus, "directEditing.deactivate", () => {
-            this.editedElement = undefined;
-            this.openedWith = undefined;
-        });
+        // The first event of each close, ahead of a host's listener that
+        // changes the view: what is closing is not reopened.
+        listen(
+            eventBus,
+            [
+                "directEditing.complete",
+                "directEditing.cancel",
+                "directEditing.deactivate",
+            ],
+            () => this.forgetEdited(),
+            BEFORE_OTHER_LISTENERS,
+        );
     }
 
     activate(element: Shape): any {
@@ -240,7 +250,12 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
 
         // Raw label: SVG-safety is an export-time concern, and sanitizing here
         // mangles input on canvas (e.g. "--" → "––").
-        this.modeling.updateLabel(element, newLabel, newBounds);
+        this.committing = true;
+        try {
+            this.modeling.updateLabel(element, newLabel, newBounds);
+        } finally {
+            this.committing = false;
+        }
     }
 
     /** Its `directEditing.activate` listener gives the editor the focus. */
@@ -248,9 +263,13 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
         this.directEditing.activate(element);
     }
 
-    /** Closes the open label editor, if any, with what the user typed. */
+    /** Closes the open label editor and writes what the user typed. */
     commit(): void {
-        if (this.directEditing.isActive()) {
+        if (
+            !this.committing &&
+            this.editedElement &&
+            this.directEditing.isActive()
+        ) {
             this.directEditing.complete();
         }
     }
@@ -263,7 +282,12 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
     suspend(): SuspendedLabelEditor | undefined {
         const element = this.editedElement;
         const openedWith = this.openedWith;
-        if (!element || !openedWith || !this.directEditing.isActive(element)) {
+        if (
+            this.committing ||
+            !element ||
+            !openedWith ||
+            !this.directEditing.isActive(element)
+        ) {
             return undefined;
         }
         const content = this.editorContent();
@@ -302,6 +326,11 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
         this.openedWith = reopened.openedWith;
         content.focus();
         restoreContentSelection(content, selection);
+    }
+
+    private forgetEdited(): void {
+        this.editedElement = undefined;
+        this.openedWith = undefined;
     }
 
     private editorContent(): HTMLElement {
