@@ -17,6 +17,7 @@ import {
     reportPostCommitError,
     reportToConsoleOnly,
 } from "../../../shared/infrastructure/reportError";
+import { withoutEditingChromeModule } from "../read-only/withoutEditingChrome";
 import { DiagramJsCollaborativeEngine } from "./DiagramJsCollaborativeEngine";
 import { NextTaskScheduler } from "./NextTaskScheduler";
 
@@ -84,7 +85,7 @@ export interface CollaborativeClientWithExtensions extends CollaborativeModeler 
      * Locking ends a held gesture as Escape does and closes an open label
      * editor or activity popup without committing it. Extension modules hear
      * each real change as `dst.readOnly.changed` with `{ readOnly }`. Throws
-     * once the client is destroyed.
+     * once the client is destroyed, and on a viewer that is to be unlocked.
      */
     setReadOnly(readOnly: boolean): void;
     /**
@@ -105,11 +106,31 @@ export interface CollaborativeClientWithExtensions extends CollaborativeModeler 
 export function createCollaborativeModeler(
     options: CollaborativeClientOptions = {},
 ): CollaborativeClientWithExtensions {
+    return createClient(options, true);
+}
+
+/**
+ * Creates the contract's read-only viewer: the client of
+ * `createCollaborativeModeler` with `meta.editable: false` and a story that is
+ * read-only for good, so `setReadOnly(false)` throws. It has no palette and no
+ * context pad in the page, and reports no content change and no gesture. It
+ * takes the same options; `undoRedoKeys` means nothing to it (ADR API-4).
+ */
+export function createCollaborativeViewer(
+    options: CollaborativeClientOptions = {},
+): CollaborativeClientWithExtensions {
+    return createClient(options, false);
+}
+
+function createClient(
+    options: CollaborativeClientOptions,
+    editable: boolean,
+): CollaborativeClientWithExtensions {
     return new CollaborativeClient({
         meta: {
             notation: DOMAIN_STORY_NOTATION,
             apiVersion: MODELER_API_VERSION,
-            editable: true,
+            editable,
         },
         fitOnImport: options.fitOnImport ?? true,
         freeAreaInsets: freeAreaInsets(options.freeArea),
@@ -121,7 +142,10 @@ export function createCollaborativeModeler(
                 );
             }
             return new DiagramJsCollaborativeEngine(host, {
-                additionalModules: options.additionalModules,
+                additionalModules: [
+                    ...(options.additionalModules ?? []),
+                    ...(editable ? [] : [withoutEditingChromeModule]),
+                ],
                 undoRedoKeys: options.undoRedoKeys ?? true,
                 readFreeArea,
                 readOnly,

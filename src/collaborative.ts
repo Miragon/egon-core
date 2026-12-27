@@ -1,5 +1,6 @@
 export {
     createCollaborativeModeler,
+    createCollaborativeViewer,
     DOMAIN_STORY_NOTATION,
     type CollaborativeClientOptions,
     type CollaborativeClientWithExtensions,

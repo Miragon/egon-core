@@ -1,13 +1,12 @@
 import type { CollaborativeEnginePort } from "../domain/ports/CollaborativeEnginePort";
 import { Viewport } from "../domain/model/Viewport";
-import {
-    FreeAreaInsets,
-    readFreeAreaCenter,
-    type ContentBoundsData,
-    type HostFreeArea,
-} from "../domain/model/FreeArea";
+import type { ContentBoundsData, HostFreeArea } from "../domain/model/FreeArea";
 import { ClientLifecycle } from "../domain/model/ClientLifecycle";
 import { ImportQueue } from "../domain/model/ImportQueue";
+import {
+    HostFreeAreaReader,
+    type FreeAreaQuestions,
+} from "./HostFreeAreaReader";
 import { HostListeners } from "./HostListeners";
 import {
     CollaborativeElements,
@@ -43,23 +42,10 @@ export interface CollaborativeImportResult {
     warnings: string[];
 }
 
-export interface CollaborativeClientSetup {
+export interface CollaborativeClientSetup extends FreeAreaQuestions {
     readonly meta: CollaborativeClientMeta;
     /** `false` hands the view after an import to the host. */
     readonly fitOnImport: boolean;
-    /**
-     * What the host's chrome covers along the container's edges, read each
-     * time a fit of the view after an import runs, which in a container
-     * without a size is once it has one, and each time an element is placed
-     * without a pointer; absent, the whole container counts as free.
-     */
-    readonly freeAreaInsets?: () => unknown;
-    /**
-     * The centre of the area the host's chrome leaves free, in diagram
-     * coordinates, read each time an element is placed without a pointer. A
-     * fit does not use it, because it names no rectangle.
-     */
-    readonly freeAreaCenter?: () => unknown;
     readonly mountEngine: (
         host: Element,
         options: EngineMountOptions,
@@ -138,8 +124,7 @@ export class CollaborativeClient {
     private readonly canvasElements: CollaborativeElements;
     private readonly gestures: CollaborativeGestureWatch;
     private readonly fitOnImport: boolean;
-    private readonly freeAreaInsets?: () => unknown;
-    private readonly freeAreaCenter?: () => unknown;
+    private readonly freeArea: HostFreeAreaReader;
     private readonly mountEngine: CollaborativeClientSetup["mountEngine"];
     private readonly reportError: CollaborativeClientSetup["reportError"];
     private readonly reportTeardownError: CollaborativeClientSetup["reportTeardownError"];
@@ -148,18 +133,22 @@ export class CollaborativeClient {
     private readonly imports = new ImportQueue<ImportRequest>();
     private readonly contentListeners: HostListeners<[]>;
     private engine?: CollaborativeEnginePort;
-    private readOnly = false;
+    private readOnly: boolean;
     private stopFollowingStoryChanges?: () => void;
 
     constructor(setup: CollaborativeClientSetup) {
         this.meta = setup.meta;
+        this.readOnly = !setup.meta.editable;
         this.fitOnImport = setup.fitOnImport;
-        this.freeAreaInsets = setup.freeAreaInsets;
-        this.freeAreaCenter = setup.freeAreaCenter;
         this.mountEngine = setup.mountEngine;
         this.reportError = setup.reportError;
         this.reportTeardownError = setup.reportTeardownError;
         this.afterUserAction = setup.afterUserAction;
+        this.freeArea = new HostFreeAreaReader(
+            setup,
+            this.lifecycle,
+            this.reportError,
+        );
         this.contentListeners = new HostListeners(
             this.lifecycle,
             this.reportError,
@@ -182,17 +171,24 @@ export class CollaborativeClient {
             throw new Error("The client is already attached to a host");
         }
         const engine = this.mountEngine(host, {
-            readFreeArea: () => this.readFreeArea(),
+            readFreeArea: () => this.freeArea.read(),
             readOnly: this.readOnly,
         });
         this.engine = engine;
         // An extension module may have locked the client while it mounted.
         engine.setReadOnly(this.readOnly);
-        this.stopFollowingStoryChanges = engine.onStoryChanged(() =>
-            this.contentListeners.deliver(),
-        );
+        // A viewer reports no content change and no gesture, whatever a host's
+        // module does to its canvas.
+        const { editable } = this.meta;
+        if (editable) {
+            this.stopFollowingStoryChanges = engine.onStoryChanged(() =>
+                this.contentListeners.deliver(),
+            );
+        }
         this.canvasElements.connect(engine);
-        this.gestures.connect(engine);
+        if (editable) {
+            this.gestures.connect(engine);
+        }
     }
 
     /**
@@ -264,10 +260,17 @@ export class CollaborativeClient {
      * Holds at once and across every import, also before the client is
      * attached (ADR EDT-11). A method of the client: the end of a gesture it
      * cancels reaches the host's listeners, and a destroy from one of them
-     * leaves the canvas until it has returned (ADR API-4).
+     * leaves the canvas until it has returned (ADR API-4). A viewer cannot be
+     * unlocked: it throws, because a host that went on would let its user
+     * edit a canvas without a palette.
      */
     setReadOnly(readOnly: boolean): void {
         this.assertNotDestroyed();
+        if (!readOnly && !this.meta.editable) {
+            throw new Error(
+                "A viewer stays read-only: create an editing client instead",
+            );
+        }
         this.readOnly = readOnly;
         this.lifecycle.startMethod();
         try {
@@ -357,7 +360,9 @@ export class CollaborativeClient {
         this.assertNotDestroyedDuringTheImport();
         if (this.fitOnImport) {
             engine.fitViewport(
-                this.freeAreaInsets && (() => this.readFreeAreaInsets()),
+                this.freeArea.namesInsets
+                    ? () => this.freeArea.readInsets()
+                    : undefined,
             );
         }
         return {
@@ -371,45 +376,6 @@ export class CollaborativeClient {
     private assertNotDestroyedDuringTheImport(): void {
         if (this.lifecycle.closed) {
             throw new Error("The client was destroyed during the import");
-        }
-    }
-
-    private readFreeArea(): HostFreeArea {
-        return {
-            center: this.askHost(this.freeAreaCenter, readFreeAreaCenter),
-            insets: this.readFreeAreaInsets(),
-        };
-    }
-
-    private readFreeAreaInsets(): FreeAreaInsets | undefined {
-        return this.askHost(this.freeAreaInsets, (insets) =>
-            FreeAreaInsets.read(insets),
-        );
-    }
-
-    /**
-     * The import has committed before any fit runs, so a host whose insets
-     * throw gets the fit without them instead of a rejection that would
-     * claim nothing was imported (contract law L7), and a user who places an
-     * element gets it in the canvas's centre. A fit that waited for a size
-     * and a placement run outside every method of the client, so asking the
-     * host counts as a delivery: a destroy or an import the host requests
-     * there leaves the canvas and its story to what goes on.
-     */
-    private askHost<Answer>(
-        ask: (() => unknown) | undefined,
-        read: (answer: unknown) => Answer | undefined,
-    ): Answer | undefined {
-        if (!ask || !this.lifecycle.startDelivery()) {
-            return undefined;
-        }
-        try {
-            return read(ask());
-        } catch (error) {
-            this.reportError(error);
-            return undefined;
-        } finally {
-            this.lifecycle.endDelivery();
         }
     }
 

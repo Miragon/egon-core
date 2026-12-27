@@ -24,6 +24,7 @@ import type { DirectEditing } from "diagram-js-direct-editing";
 
 import {
     createCollaborativeModeler,
+    createCollaborativeViewer,
     type CollaborativeClientWithExtensions,
 } from "../createCollaborativeModeler";
 import type { DomainStoryElementFactory } from "../../element-factory/DomainStoryElementFactory";
@@ -73,16 +74,6 @@ interface NotYetMet {
 
 const NOT_YET_MET: Readonly<Record<string, NotYetMet>> = {
     // Outside this conformance level for good (API-4)
-    "viewer (when shipped): read-only, silent, canonical, fits, reveals, keeps foreign content, unshaken by a rejected import":
-        {
-            shortfalls: [
-                {
-                    kind: "skips",
-                    detail: /^createReadonly is undefined — the package ships no viewer mount$/,
-                },
-            ],
-            reason: "API-4 leaves the read-only viewer out of this conformance level",
-        },
     "appearance (when present, 1.5): a theme is view state, and a theme the modeler does not list draws themes[0], whatever mode the page shows":
         {
             shortfalls: [
@@ -483,19 +474,22 @@ function minified(text: string): string {
     return JSON.stringify(JSON.parse(text));
 }
 
+function mount(
+    createClient: typeof createCollaborativeModeler,
+): CollaborativeModeler {
+    const probe = new EditorSessionProbe();
+    const modeler = createClient({ additionalModules: [probe.module] });
+    probes.set(modeler, probe);
+    mountedModelers.push(modeler);
+    const host = attachedHost();
+    mountedHosts.push(host);
+    modeler.attachTo(host);
+    return modeler;
+}
+
 const harness: ConformanceHarness = {
-    async create() {
-        const probe = new EditorSessionProbe();
-        const modeler = createCollaborativeModeler({
-            additionalModules: [probe.module],
-        });
-        probes.set(modeler, probe);
-        mountedModelers.push(modeler);
-        const host = attachedHost();
-        mountedHosts.push(host);
-        modeler.attachTo(host);
-        return modeler;
-    },
+    create: async () => mount(createCollaborativeModeler),
+    createReadonly: async () => mount(createCollaborativeViewer),
     canonicalTexts: [buyingACinemaTicket, filingAnInvoice],
     looseTexts: [
         minified(filingAnInvoice),

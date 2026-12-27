@@ -385,7 +385,10 @@ inside the core would collide with the host's.
   `setReadOnly` and `isReadOnly`, and the extensions that change the story
   document throw while it is read-only, because the contract knows only an
   `editable` that is fixed for a client's life, and a host that reconnects or
-  loses the right to edit has to keep its client
+  loses the right to edit has to keep its client; 2026-12-27 the entry
+  exports the contract's read-only viewer, `createCollaborativeViewer`, which
+  leaves the conformance kit's allowlist, because the lock already refuses
+  every change and hosts that only show a story built a viewer themselves
 - Enforced by: the conformance kit in
   `CollaborativeConformance.browser.spec.ts`; architecture rule G (the
   entry's frozen lists, and only this entry and the document entry reach
@@ -393,7 +396,8 @@ inside the core would collide with the host's.
   the collaborative journey of `yarn test:package`
   ([TST-3](testing.md#tst-3)); `ImportReports.spec.ts` (what a host hears
   during an import); `CollaborativeClient.spec.ts` and
-  `ReadOnlyLock.browser.spec.ts` (the lock)
+  `ReadOnlyLock.browser.spec.ts` (the lock); `CollaborativeViewer.browser.spec.ts`
+  (what the viewer does not put in the page)
 
 **Context.** The other Miragon modelers implement `@miragon/modeler-api`, a
 contract for collaborative editing. It passes the document as text, states
@@ -406,7 +410,7 @@ label dictionary, replay or visual export.
 **Decision.**
 
 - `egon-core/collaborative` (`src/collaborative.ts`) is a secondary entry.
-  It exports `createCollaborativeModeler`, the text merge function
+  It exports `createCollaborativeModeler`, `createCollaborativeViewer`, the text merge function
   `mergeDomainStoryText` (its policy is [DOC-7](documents.md#doc-7)), the
   notation id `DOMAIN_STORY_NOTATION` and the types
   `CollaborativeClientOptions`, `CollaborativeClientWithExtensions` and
@@ -504,6 +508,32 @@ label dictionary, replay or visual export.
       from a listener it reaches leaves the canvas until it has returned.
     - The host is not told of the change, since it made it. Extension modules
       hear it as `dst.readOnly.changed`.
+- `createCollaborativeViewer` creates the contract's read-only viewer, for a
+  host that only shows a story:
+    - It is the same client with `meta.editable: false`, and its story is
+      read-only from the start and for good. It imports, exports, reveals and
+      reports the view state, the elements and the selection like the editor.
+      It allows what every read-only story allows
+      ([EDT-11](editor-features.md#edt-11)), so copy, select all, zoom, pan
+      and the lasso work by key.
+    - `setReadOnly(false)` throws and changes nothing; `setReadOnly(true)`
+      does nothing. `meta.editable` is fixed for a client's life, so an
+      unlocked viewer would contradict it, and a call that did nothing would
+      leave the host believing that its user can edit.
+    - No palette and no context pad is in the page, rather than hidden by a
+      style, so no stylesheet of a host shows them, and neither a screen
+      reader nor a page search finds them. The services `palette` and
+      `contextPad` stay, in elements that are never attached, because an
+      extension module may register entries with them. They are put in place
+      after the host's own modules.
+    - It never calls `onContentChanged` and never reports a gesture, also
+      not while the user draws a lasso, because the contract says so and a
+      host has nothing to wait for.
+    - It takes the options of `createCollaborativeModeler`, so a host can
+      choose between the two with one line. `undoRedoKeys` means nothing to
+      it, since those keys reach the host anyway.
+    - It has the type `CollaborativeClientWithExtensions`. The extensions
+      that change the story document throw, replay and visual export work.
 - The client offers the contract's optional `elements` surface, with
   `bounds`, and `contentBounds()`. They map the notation for hosts as
   follows:
@@ -734,9 +764,8 @@ label dictionary, replay or visual export.
   run, except for one allowlist of cases not yet met. Like the architecture
   rules ([ARC-2](architecture.md#arc-2)), the allowlist only shrinks.
 - The facade landed as inert code. Its entry is published only once the
-  conformance kit's allowlist holds nothing but the read-only viewer and the
-  appearance surface. Those two are not part of this level, and the client
-  does not offer them.
+  conformance kit's allowlist holds nothing but the appearance surface. That
+  is not part of this level, and the client does not offer it.
 
 **Rejected alternatives.**
 
@@ -746,9 +775,18 @@ label dictionary, replay or visual export.
   facade's import queue and its synchronous change delivery.
 - **Laws only:** the import path would have to be reworked when the
   recommendations become laws.
-- **Include the read-only viewer and the appearance surface in this level:**
-  the viewer and the appearance surface are separate work with their own
-  value; they do not block conformance.
+- **Include the appearance surface in this level:** it is separate work with
+  its own value; it does not block conformance. The read-only viewer was left
+  out for the same reason until the lock existed. With it, a viewer is that
+  lock set for good and two services without an element in the page.
+- **A viewer built from fewer diagram-js modules:** it would load less, but
+  the editor's services depend on one another, an extension module that works
+  in the editor would fail in the viewer, and a second assembly would have to
+  be kept in step with the first.
+- **A viewer that can be unlocked:** a host that edits now and then creates
+  the editing client and locks it.
+- **Offer the lock on `EgonClient` too:** no host of it asked for one, and a
+  method there is frozen API ([API-1](#api-1)).
 - **Defer every import, also one at rest:** an import at rest has no
   user action to wait for. Running it within the call keeps the story
   unchanged by a rejected text before the call returns, as `EgonClient`
