@@ -42,9 +42,8 @@ does not reach.
   (`.yarnrc.yml`).
     - Yarn resolves no npm version younger than 7 days
       (`npmMinimalAgeGate`, also set on the `@miragon` scope, which does not
-      inherit it). The one exception is `@miragon/modeler-api`
-      (`npmPreapprovedPackages`): the core follows each release of the
-      contract it implements, which is Miragon's own.
+      inherit it). No package is exempt (`npmPreapprovedPackages` is
+      empty), Miragon's own included.
     - No install script of a dependency runs (`enableScripts: false`) unless
       `dependenciesMeta` in package.json builds it. A dependency with a
       script that is not listed there fails the install (`logFilters` makes
@@ -68,8 +67,15 @@ does not reach.
 
 - **Rely on Dependabot's cooldown alone:** `yarn add`, `yarn up` and an
   edited package.json resolve without it.
-- **Exempt every `@miragon` package from the age gate:** only the contract
-  has to move in step with the modeler suite.
+- **Exempt `@miragon/modeler-api`, Miragon's own contract, so the core
+  follows each of its releases at once:** nothing has to move in step. Hosts
+  match the contract on its major (`apiVersionsCompatible`) and tell a merge
+  conflict apart across copies (`isMergeConflict`), so a host on a newer
+  release runs the core's copy beside its own until the core follows.
+- **Take the contract as a ranged peer dependency, so one copy serves the
+  host and the core:** `meta.apiVersion` would then name the host's release,
+  which the core never ran the conformance kit against. The contract has
+  each modeler pin the release it implements ([API-4](public-api.md#api-4)).
 - **Go back to TypeScript 6:** the migration was explicitly requested to keep
   TypeScript 7's native compiler.
 - **Install the compatibility package next to TypeScript 7 without the

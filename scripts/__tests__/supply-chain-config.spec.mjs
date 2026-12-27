@@ -52,10 +52,8 @@ describe("supply chain", () => {
         }
     });
 
-    it("exempts only the contract the core follows from the age gate", () => {
-        expect(yarnSetting("npmPreapprovedPackages")).toEqual([
-            "@miragon/modeler-api",
-        ]);
+    it("exempts no package from the age gate, Miragon's own included", () => {
+        expect(yarnSetting("npmPreapprovedPackages")).toEqual([]);
     });
 
     it("allows no git dependency, which would bypass the age gate", () => {
