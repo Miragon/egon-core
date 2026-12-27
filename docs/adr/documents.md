@@ -454,7 +454,7 @@ must work with negative coordinates.
 
 **Rejected alternatives.**
 
-- **Align automatically inside `export()`:** `align()` fires `story.changed`
+- **Align automatically inside `export()`:** the move fires `story.changed`
   and would retrigger the host's save loop.
 - **Clone the live SVG:** temporary preview and replay state would leak into
   the output.

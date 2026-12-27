@@ -1,10 +1,10 @@
 # Editor features
 
-Decisions behind specific editor features: alignment, color picking, label
+Decisions behind specific editor features: fitting the story, color picking, label
 renames, replay, undo steps, group removal, the interaction the user has
 open, and how deep groups nest.
 
-## <a id="edt-1"></a>EDT-1 — Align to the origin with the core's own command, as an explicit host action
+## <a id="edt-1"></a>EDT-1 — The core never moves the story to the origin; a host can bring a module that does
 
 - Status: accepted
 - History: 2026-07-23 decided (ADR 0011); 2026-12-01 the pinned version is
@@ -15,66 +15,51 @@ open, and how deep groups nest.
   ([ARC-6](architecture.md#arc-6)); 2026-12-26 the core's own command
   replaces the bundled `@bpmn-io/align-to-origin`, because the library was
   unmaintained since 2021, shipped no types, and had to carry its license
-  notice in the package for one move and one scroll
-- Enforced by: `OriginAlignment.spec.ts`, `AlignToOrigin.browser.spec.ts`
+  notice in the package for one move and one scroll; 2026-12-27 the core
+  aligns nothing any more: `alignToOrigin()` and its command are gone, and
+  `fitToScreen()` only fits the view, because no known host called either
+  and a host that needs the move can register a module for it
+- Enforced by: the `fitToScreen` cases in `EgonClient.browser.spec.ts`
 
 **Context.** Stories can contain elements at negative coordinates, and
-external tools break when they re-export such stories. Upstream bundles
-`@bpmn-io/align-to-origin` and aligns the story before fitting it to the
-screen. The core did the same until it owned the alignment. Hosts here had
-only raw viewbox access.
+external tools may break when they re-export such stories. Upstream aligns
+the story before fitting it to the screen, and the core did the same. That
+made a fit, which the user takes for a change of the view, a change to the
+story, with an undo step and a `story.changed`. The core's own exports work
+with negative coordinates ([DOC-3](documents.md#doc-3)).
 
-**Decision.** The core aligns the story itself. `EgonClient` exposes two
-methods:
+**Decision.**
 
-- `alignToOrigin()` moves the contents to positive coordinates. Hosts call it
-  when downstream tools need positive coordinates.
-- `fitToScreen()` aligns, then calls
-  `canvas.zoom("fit-viewport", { x: 0, y: 0 })`. That public call behaves the
-  same as upstream's private `_fitViewport`. While the canvas has no size,
-  because the container is hidden or not in the document, the zoom waits
-  until it has one ([ARC-6](architecture.md#arc-6)).
-
-The alignment works as follows:
-
-- **How far:** the top left corner of the content goes to x 150, y 75. An
-  axis less than 50 off stays as it is. The domain decides this
-  (`modeler/domain/model/OriginAlignment.ts`,
-  [ARC-3](architecture.md#arc-3)).
-- **One undo step:** one `story.alignToOrigin` command moves every element.
-  An empty canvas and an aligned story run no command
-  ([EDT-5](#edt-5)). The command writes the positions itself, because only
-  `DomainStoryUpdater` runs the move commands that can change an element's
-  container ([ARC-7](architecture.md#arc-7)). As after any move, a group
-  takes in an element that lies inside it.
-- **The view follows:** once the command stack has changed, the view scrolls
-  by the same distance, on undo and redo too, so the user sees the story
-  where it was. It follows after the label editor has closed, because a
-  scroll commits an open label editor ([EDT-7](#edt-7)).
-
-The core never aligns implicitly ([API-3](public-api.md#api-3)).
+- The core has no command and no API that moves the whole story to the
+  origin. An element stays where the user or the story document put it.
+- `fitToScreen()` calls `canvas.zoom("fit-viewport", { x: 0, y: 0 })`. That
+  public call behaves the same as upstream's private `_fitViewport`. It is
+  only a view change: no element moves, no undo step is added and no
+  `story.changed` fires. While the canvas has no size, because the container
+  is hidden or not in the document, the zoom waits until it has one
+  ([ARC-6](architecture.md#arc-6)).
+- A host that needs positive coordinates registers its own diagram-js module
+  through `additionalModules` ([API-1](public-api.md#api-1)), for example
+  `@bpmn-io/align-to-origin` (`docs/Client.md`, Advanced integration).
 
 **Rejected alternatives.**
 
+- **Keep `alignToOrigin()` with the core's own command:** a command, a domain
+  rule and a view that follows the story would have to be kept right for a
+  feature no known host uses.
+- **Keep aligning inside `fitToScreen()`:** a view button would go on
+  changing the story and marking the host's document unsaved.
 - **Align automatically inside `export()`:** this would retrigger the host's
   save loop.
-- **Expose only `fitToScreen()`:** a host doing a headless export needs to
-  align without zooming.
-- **Keep `@bpmn-io/align-to-origin`:** the part in use is one distance, one
-  move and one scroll. Its alignment on save listens for an event that only
-  bpmn-js fires, and its grid snapping was never on.
-- **Port its source:** the behavior is small enough to write from its
-  specification, and ported code would keep the license notice.
 - **Call the private `canvas._fitViewport`:** the public `zoom` call behaves
   the same and is typed.
 
 **Consequences.**
 
-- Both methods are undoable and may fire `story.changed`. Hosts that track
-  dirty state align before saving instead of reacting to the event
-  (`docs/Client.md`).
-- The offset and the tolerance are the library's, so a story it aligned
-  counts as aligned.
+- Stories may keep negative coordinates in the file. A host that hands files
+  to a tool that rejects them has to align them itself.
+- Removing `alignToOrigin()` from `EgonClient` and `ViewportPort` is a
+  breaking change, accepted below 1.0 ([API-1](public-api.md#api-1)).
 
 ## <a id="edt-2"></a>EDT-2 — Color picking is a bundled default behind a provider contract
 
@@ -320,10 +305,9 @@ command, whose `preExecute` runs the work per element, as [EDT-3](#edt-3)
 does for renames. A user action that changes nothing adds no undo step and
 fires no `story.changed`: the domain decides whether it changes anything
 before a command runs. A host action that changes the story, such as
-`alignToOrigin()`, follows the same rule.
+`renameLabels()`, follows the same rule.
 
-The user actions of the core's own UI, and `alignToOrigin()`, meet this as
-follows:
+The user actions of the core's own UI meet this as follows:
 
 - Removing (context pad, Delete key, cut): one `elements.delete`, whose
   `preExecute` lifts the members of removed groups out ([EDT-6](#edt-6)).
@@ -338,8 +322,8 @@ follows:
 - Label renames through the label dictionary: one `labels.renameBatch`
   ([EDT-3](#edt-3)).
 - Moving, pasting, duplicating, appending, creating, resizing, the space
-  tool, changing the direction of an activity, changing an icon and
-  `alignToOrigin()` already run one diagram-js command each.
+  tool, changing the direction of an activity and changing an icon
+  already run one diagram-js command each.
 
 **Rejected alternatives.**
 
@@ -420,7 +404,9 @@ pad, the Delete key or cut. To remove the members, the user selects them.
   gets one counts as a host's view change, because showing the kept view
   committed the label editor of a host that collapsed its container without
   a click; 2026-12-10 a consequence no longer speaks of dirtying the story,
-  because the core keeps no dirty flag ([API-6](public-api.md#api-6))
+  because the core keeps no dirty flag ([API-6](public-api.md#api-6));
+  2026-12-27 `fitToScreen()` is always a view change, because it no longer
+  aligns the story ([EDT-1](#edt-1))
 - Enforced by: `OpenInteractions.browser.spec.ts`,
   `KeptViewInteractions.browser.spec.ts`, `InteractionInput.spec.ts`,
   the contract's L1 and L5 interaction cases in
@@ -443,7 +429,7 @@ input.
 - An interaction is the label editor or the activity popup, open on one
   element with input the user has not committed.
 - A view change the host makes never commits it and never closes it:
-  `setViewport()`, the fit of `fitToScreen()`, the facade's `setViewState()`
+  `setViewport()`, `fitToScreen()`, the facade's `setViewState()`
   and its fit after an import, and an editor session's reveal of an element,
   which the collaborative client's elements surface is built on. The reveal
   selects the element and then shows it through the session's kept view,
@@ -472,16 +458,15 @@ input.
   ([ARC-8](architecture.md#arc-8)). Nothing is committed into either
   story, and nothing lands on the new undo history. An import its rehearsal
   rejects leaves the interaction as it was.
+- A story change the host asks for, such as `renameLabels()`, is no view
+  change. Like every command, it cancels an open label editor without
+  committing it.
 - Reopening carries only what the user changed. Each field remembers the
   value it opened with. A field that still holds that value was never
   typed, so it shows the element's value in the new session and now counts
   as opened with it. Otherwise the user's commit would write back stale
   values and undo a peer's rename or renumbering. A sequence number is not
   carried to an activity that is no longer numbered.
-- When the alignment of `fitToScreen()` moves the story, it is a story
-  change, not a view change. Like every command, it then cancels an open
-  label editor without committing it. When the story is already aligned,
-  `fitToScreen()` runs no command and is only a view change.
 
 **Rejected alternatives.**
 

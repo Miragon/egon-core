@@ -10,6 +10,10 @@ import {
     createTestDiagram,
     type TestDiagram,
 } from "../../../__tests__/helpers/createTestDiagram";
+import {
+    renameReport,
+    storyWithReport,
+} from "../../../__tests__/helpers/hostStoryChange";
 import type { EgonClient } from "../EgonClient";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type { IconSetData } from "../../../iconSet/domain/IconTypes";
@@ -235,17 +239,9 @@ describe("icon-set edits are story changes (ADR ICO-6)", () => {
 
     it("keeps an icon-set edit in the export when undo takes back every command after it", async () => {
         const diagram = await aClient();
-        diagram.client.import(
-            aStory()
-                .actor("actor_clerk", {
-                    icon: "Person",
-                    label: "Clerk",
-                    at: { x: 300, y: 300 },
-                })
-                .toDocument(HOST_ICONS),
-        );
+        diagram.client.import(storyWithReport(HOST_ICONS));
         diagram.client.addIcon("workObject", "Ticket", artwork("ticket"));
-        diagram.client.alignToOrigin();
+        renameReport(diagram.client);
         expect(commandStack(diagram).canUndo()).toBe(true);
 
         commandStack(diagram).undo();
@@ -348,20 +344,12 @@ describe("icon-set edits are story changes (ADR ICO-6)", () => {
 
     it("delivers a command and an icon-set edit in one debounce window as one story.changed", async () => {
         const diagram = await aClient();
-        diagram.client.import(
-            aStory()
-                .actor("actor_clerk", {
-                    icon: "Person",
-                    label: "Clerk",
-                    at: { x: 300, y: 300 },
-                })
-                .toDocument(HOST_ICONS),
-        );
+        diagram.client.import(storyWithReport(HOST_ICONS));
         await diagram.events.flush();
         let deliveries = 0;
         diagram.client.on("story.changed", () => deliveries++);
 
-        diagram.client.alignToOrigin();
+        renameReport(diagram.client);
         diagram.client.addIcon("workObject", "Ticket", artwork("ticket"));
         await diagram.events.flush();
 

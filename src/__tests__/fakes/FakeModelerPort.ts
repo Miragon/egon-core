@@ -55,7 +55,6 @@ interface MutableRecord {
     target?: string;
     number?: number | null;
     multipleNumberAllowed?: boolean;
-    waypoints?: { x: number; y: number; original?: { x: number; y: number } }[];
 }
 
 /** The view a client starts with, before any story is shown. */
@@ -133,8 +132,8 @@ function storyGraphOf(records: readonly MutableRecord[]): StoryGraph {
  * canvas:
  * - import replaces the story whole, or not at all when it fails, and
  *   reports a repair a spec announced with `repairNextImport`;
- * - align, fit, label renames and the colors the bridge paints change that
- *   story, and the visual exports measure it;
+ * - label renames and the colors the bridge paints change that story, and
+ *   the visual exports measure it;
  * - replay steps through the story with the domain's replay rules;
  * - subscriptions follow ADR API-2. Events are delivered synchronously, not
  *   debounced, and never after `destroy()`;
@@ -367,16 +366,9 @@ export class FakeModelerPort implements ModelerPort {
         this.showViewport(viewport);
     }
 
-    /** Moves the story so top-left corner of its elements lies at (0, 0). */
-    alignToOrigin(): void {
-        this.failures.throwIfArmed("alignToOrigin");
-        this.align();
-    }
-
-    /** Aligns, then shows exactly the story's bounds. */
+    /** Shows exactly the story's bounds. */
     fitToScreen(): void {
         this.failures.throwIfArmed("fitToScreen");
-        this.align();
         const bounds = this.storyBounds();
         if (bounds) this.showViewport(bounds);
     }
@@ -481,27 +473,6 @@ export class FakeModelerPort implements ModelerPort {
             width: bounds.width + 2 * padding,
             height: bounds.height + 2 * padding,
         };
-    }
-
-    private align(): void {
-        const bounds = this.storyBounds();
-        if (!bounds || (bounds.x === 0 && bounds.y === 0)) return;
-        for (const record of this.records()) {
-            if (isConnection(record)) {
-                record.waypoints?.forEach((waypoint) => {
-                    waypoint.x -= bounds.x;
-                    waypoint.y -= bounds.y;
-                    if (waypoint.original) {
-                        waypoint.original.x -= bounds.x;
-                        waypoint.original.y -= bounds.y;
-                    }
-                });
-            } else {
-                record.x -= bounds.x;
-                record.y -= bounds.y;
-            }
-        }
-        this.emit("story.changed");
     }
 
     private showViewport(viewport: ViewportData): void {

@@ -106,7 +106,7 @@ plus `destroy()`:
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `StoryDocumentPort`   | `import`, `export`, `onStoryChanged`/`offStoryChanged`, `onImportRepaired`/`offImportRepaired`                                                                       |
 | `VisualExportPort`    | `exportSVG`, `exportPNG`                                                                                                                                             |
-| `ViewportPort`        | `getViewport`, `setViewport`, `alignToOrigin`, `fitToScreen`, `onViewportChanged`/`offViewportChanged`                                                               |
+| `ViewportPort`        | `getViewport`, `setViewport`, `fitToScreen`, `onViewportChanged`/`offViewportChanged`                                                                                |
 | `LabelDictionaryPort` | `getLabelDictionary`, `renameLabels`, `onLabelsChanged`/`offLabelsChanged`                                                                                           |
 | `ReplayPort`          | `getReplayState`, `startReplay`, `stopReplay`, `nextReplayStep`, `previousReplayStep`, `seekReplayStep`, `setReplayShowGroups`, `onReplayChanged`/`offReplayChanged` |
 
@@ -118,7 +118,7 @@ plus `destroy()`:
 `on*`/`off*` pair should follow the [event rules](#events): idempotent per
 callback, and one `off*` removes the subscription. `story.changed` reports
 every edit to the story, whichever role makes it: a double whose
-`alignToOrigin`, `fitToScreen` or `renameLabels` changes the story fires its
+`renameLabels` changes the story fires its
 `story.changed` too, and so does a double whose `loadIcons`, `addIcon`,
 `removeIcon` or `setIconOrder` changes the icon set the story exports (see
 [Icon management](#icon-management)). `EgonClient.create` takes the whole `ModelerPort`; the
@@ -309,7 +309,7 @@ exportPNG(options?: PngExportOptions): Promise<PngExportResult>
 `{ bytes: Uint8Array, width, height }`, so the host can create a Blob or write
 the bytes through its own file API. Both render the complete story from one
 captured document revision, independent of scroll, zoom, selection, replay,
-editing overlays, and passive color previews. They never call `alignToOrigin`,
+editing overlays, and passive color previews. They never
 change geometry, fire `story.changed`, or add history.
 
 | Option               | SVG default | PNG default | Meaning                                     |
@@ -473,7 +473,6 @@ returns only the final decision. No document-level compatibility events exist.
 ```ts
 getViewport(): ViewportData
 setViewport(viewport: ViewportData): void
-alignToOrigin(): void
 fitToScreen(): void
 ```
 
@@ -500,27 +499,21 @@ such a kept view or waiting fit is shown. The last can happen without any
 call, or during a `getViewport()` call that first notices the new size, so a
 host should not read the event as navigation by the user.
 
-`alignToOrigin` shifts all diagram contents to positive coordinates (origin plus
-a small offset). It remains useful before passing a document to external tools
-that reject negative geometry; EgonClient's own SVG/PNG exports do not require
-it. `fitToScreen`
-aligns to origin and then scales the whole story to fit the visible canvas — the
-action to wire to a "fit to screen" UI button. While the container has no size,
-the fit waits and is shown once the container has a size again.
+`fitToScreen` scales the whole story to fit the visible canvas — the action to
+wire to a "fit to screen" UI button. It only changes the view: no element
+moves, nothing lands on the undo history and no `story.changed` fires. While
+the container has no size, the fit waits and is shown once the container has a
+size again.
 
-`setViewport` and the fit of `fitToScreen` never commit a label the user is
-typing or the activity popup they have open: it stays open with its input,
-its focus and its caret, and moves with its element. The user's own scroll or
-zoom still commits an open label editor. When the alignment of `fitToScreen`
-moves the story, it is a story change and, like every command, closes an open
-label editor without committing it. When the story is already aligned,
-`fitToScreen` is only a view change and the editor stays open.
+`setViewport` and `fitToScreen` never commit a label the user is typing or the
+activity popup they have open: it stays open with its input, its focus and its
+caret, and moves with its element. The user's own scroll or zoom still commits
+an open label editor. A change to the story the host asks for, such as
+`renameLabels`, closes an open label editor without committing it.
 
-> **Both may fire `story.changed`.** Aligning runs through the command stack (it
-> is undoable), which fires `story.changed`. Hosts that treat that event as a
-> sign of unsaved changes — for example the documented save pattern above —
-> should align _before_ a save/export, not react to it, or every export would
-> mark the document unsaved again.
+The client never moves a story to positive coordinates; its own SVG and PNG
+exports do not need that. A host that passes documents to a tool that rejects
+negative geometry can [bring a module for it](#aligning-the-story-to-the-origin).
 
 ## Icon management
 
@@ -736,6 +729,18 @@ destroy their
 instance afterwards. An import keeps the shown session: its instance sees
 `diagram.clear` before the imported story is drawn, not `diagram.destroy` (see
 [The canvas across an import](#the-canvas-across-an-import)).
+
+### Aligning the story to the origin
+
+The core never moves the whole story
+([ADR EDT-1](adr/editor-features.md#edt-1)). A host that needs positive
+coordinates, for a tool that rejects negative ones, registers a module that
+moves it, for example
+[`@bpmn-io/align-to-origin`](https://github.com/bpmn-io/align-to-origin). Such a
+module has to run the move through the command stack, as that library does: then
+it is one undo step and fires `story.changed`. Align before a save, not in
+reaction to that event. A host that calls the module from outside must reach the
+instance of the shown session, not one of a rehearsal or a visual export.
 
 ## Collaborative-modeler hosts
 

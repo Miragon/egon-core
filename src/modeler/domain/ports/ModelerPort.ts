@@ -52,23 +52,14 @@ export interface VisualExportPort {
     exportPNG(options?: PngExportRequest): Promise<PngExportResult>;
 }
 
-/** What part of the canvas is shown, and where the story sits on it. */
+/** What part of the canvas is shown. Changes no story (ADR EDT-1). */
 export interface ViewportPort {
     /** Returns a fresh object containing exactly `{ x, y, width, height }`. */
     getViewport(): ViewportData;
 
     setViewport(viewport: ViewportData): void;
 
-    /**
-     * Shift all contents to positive coordinates, which external tools need.
-     * Undoable and fires story-changed, so call it before an export, not per edit.
-     */
-    alignToOrigin(): void;
-
-    /**
-     * Align to origin, then fit the story into the canvas. May fire
-     * story-changed because it aligns first.
-     */
+    /** Fits the whole story into the canvas. A view change: moves no element. */
     fitToScreen(): void;
 
     /** Receives a fresh object containing exactly `{ x, y, width, height }`. */

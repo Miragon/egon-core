@@ -28,7 +28,6 @@ import {
     DomainStoryTextRendererConfig,
     ViewportData,
 } from "../domain";
-import type { AlignToOrigin } from "./update-handler/AlignToOrigin";
 import { ColorPickerCoordinator } from "./color-picker/ColorPickerCoordinator";
 import { LabelDictionaryService } from "../../labelDictionary/service";
 import type {
@@ -188,10 +187,6 @@ export class DiagramJsModelerAdapter
         this.sessions.viewport(this.sessions.active()).set(viewport);
     }
 
-    alignToOrigin(): void {
-        this.getDiagram().get<AlignToOrigin>("alignToOrigin").align();
-    }
-
     /**
      * Fits the whole story without moving it, now or once the canvas has a
      * size: into the free rectangle of the insets `readInsets` gives when
@@ -201,9 +196,7 @@ export class DiagramJsModelerAdapter
         this.sessions.viewport(this.sessions.active()).fit(readInsets);
     }
 
-    /** Aligns now, and fits now or once the canvas has a size. */
     fitToScreen(): void {
-        this.alignToOrigin();
         this.fitViewport();
     }
 

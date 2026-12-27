@@ -31,7 +31,6 @@ const ACTION_COMMANDS = [
     "shape.move",
     "spaceTool",
     "shape.resize",
-    "story.alignToOrigin",
 ];
 
 type LandingKey = "parent" | "newParent";
@@ -91,10 +90,6 @@ export class DomainStoryUpdater extends QuietCommandInterceptor {
             if (event.command === "elements.move") {
                 this.changedIds.push(
                     ...context.shapes.map((shape: Shape) => shape.id),
-                );
-            } else if (event.command === "story.alignToOrigin") {
-                this.changedIds.push(
-                    ...context.elements.map(({ id }: Element) => id),
                 );
             } else if (
                 event.command === "shape.create" ||

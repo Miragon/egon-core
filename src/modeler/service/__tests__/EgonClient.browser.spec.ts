@@ -24,6 +24,7 @@ import type { ViewportData } from "../../domain";
 import type { DomainStoryElementFactory } from "../../infrastructure/element-factory/DomainStoryElementFactory";
 import type { DomainStoryModeling } from "../../infrastructure/modeling/DomainStoryModeling";
 import type { IconDictionaryService } from "../../../iconSet/service";
+import { renameReport } from "../../../__tests__/helpers/hostStoryChange";
 import { starterIcons } from "../../../icons";
 
 /**
@@ -48,8 +49,8 @@ interface ExportedBounds {
 }
 
 /**
- * Hand-built, not from `importFixture`: alignment cases need negative
- * coordinates beyond align-to-origin's 50 px tolerance, plus explicit sizes.
+ * Hand-built, not from `importFixture`: the cases place it where they need it,
+ * with explicit sizes.
  * Carries TEST_ICON_SET because an actor with a missing icon throws on render.
  */
 function storyAt(topLeft: { x: number; y: number }): DomainStoryDocument {
@@ -355,19 +356,19 @@ describe("EgonClient on real adapters (browser)", () => {
     describe("story.changed", () => {
         it("fires once, and only after the debounce window", async () => {
             diagram = await createTestDiagram();
-            // Import uses canvas.addShape, not the commandStack, so the align
+            // Import uses canvas.addShape, not the commandStack, so the rename
             // below is the only command in this case.
             diagram.client.import(storyAt({ x: -400, y: -300 }));
 
             const storyChanged = vi.fn();
             diagram.client.on("story.changed", storyChanged);
-            diagram.client.alignToOrigin();
+            renameReport(diagram.client);
 
             expect(storyChanged).not.toHaveBeenCalled();
 
             await diagram.events.flush();
 
-            // Align raises one commandStack.changed, so this pins
+            // The rename raises one commandStack.changed, so this pins
             // delivery-once; the burst case below tests coalescing.
             expect(storyChanged).toHaveBeenCalledTimes(1);
         });
@@ -396,7 +397,7 @@ describe("EgonClient on real adapters (browser)", () => {
             const storyChanged = vi.fn();
             diagram.client.on("story.changed", storyChanged);
             diagram.client.off("story.changed", storyChanged);
-            diagram.client.alignToOrigin();
+            renameReport(diagram.client);
             await diagram.events.flush();
 
             expect(storyChanged).not.toHaveBeenCalled();
@@ -559,41 +560,6 @@ describe("EgonClient on real adapters (browser)", () => {
         });
     });
 
-    describe("alignToOrigin", () => {
-        it("shifts every element to non-negative coordinates", async () => {
-            diagram = await createTestDiagram();
-            diagram.client.import(storyAt({ x: -400, y: -300 }));
-            const before = exportedBounds(diagram.client);
-            // Pins the premise: without both shapes off-canvas the loop below
-            // would pass vacuously.
-            expect(before).toHaveLength(2);
-            expect(before.every((bounds) => bounds.x < 0)).toBe(true);
-
-            diagram.client.alignToOrigin();
-
-            for (const bounds of exportedBounds(diagram.client)) {
-                expect(bounds.x).toBeGreaterThanOrEqual(0);
-                expect(bounds.y).toBeGreaterThanOrEqual(0);
-            }
-        });
-
-        it("is undoable — the shift is a revertible command", async () => {
-            diagram = await createTestDiagram();
-            diagram.client.import(storyAt({ x: -400, y: -300 }));
-            const before = exportedBounds(diagram.client);
-
-            diagram.client.alignToOrigin();
-            expect(exportedBounds(diagram.client)).not.toEqual(before);
-            expect(commandStackOf(diagram).canUndo()).toBe(true);
-
-            commandStackOf(diagram).undo();
-
-            // Exact equality, not "negative again": undo must restore the
-            // business objects the export reads, not just the rendered shapes.
-            expect(exportedBounds(diagram.client)).toEqual(before);
-        });
-    });
-
     describe("fitToScreen", () => {
         it("yields a viewbox that encloses every element", async () => {
             diagram = await createTestDiagram();
@@ -602,7 +568,6 @@ describe("EgonClient on real adapters (browser)", () => {
             diagram.client.fitToScreen();
 
             const viewport = diagram.client.getViewport();
-            // fitToScreen aligns first, so read the positions afterwards.
             const bounds = exportedBounds(diagram.client);
             expect(bounds).toHaveLength(2);
             for (const shape of bounds) {
@@ -615,6 +580,20 @@ describe("EgonClient on real adapters (browser)", () => {
                     viewport.y + viewport.height,
                 );
             }
+        });
+
+        it("is only a view change: the story stays where it is (ADR EDT-1)", async () => {
+            const current = await createTestDiagram();
+            diagram = current;
+            current.client.import(storyAt({ x: -400, y: -300 }));
+            const before = current.client.export();
+
+            await current.events.none("story.changed", () =>
+                current.client.fitToScreen(),
+            );
+
+            expect(current.client.export()).toEqual(before);
+            expect(commandStackOf(current).canUndo()).toBe(false);
         });
     });
 
@@ -1218,7 +1197,7 @@ describe("EgonClient on real adapters (browser)", () => {
 
             // Destroyed inside the debounce window, with a timer already armed.
             diagram = ownDestroy(diagram);
-            client.alignToOrigin();
+            renameReport(client);
             client.destroy();
             await diagram.events.flush();
 

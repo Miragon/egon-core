@@ -3,7 +3,6 @@ import {
     ActivityChangedHandler,
     ActivityDirectionChangedHandler,
 } from "./handler/activityUpdateHandler";
-import { AlignToOriginHandler } from "./handler/AlignToOriginHandler";
 import { ElementColorChangeHandler } from "./handler/elementUpdateHandler";
 import { BatchColorChangeHandler } from "./handler/BatchColorChangeHandler";
 import { BatchRenameLabelsHandler } from "./handler/BatchRenameLabelsHandler";
@@ -32,10 +31,6 @@ export class DomainStoryUpdateHandler {
         commandStack.registerHandler(
             "labels.renameBatch",
             BatchRenameLabelsHandler,
-        );
-        commandStack.registerHandler(
-            "story.alignToOrigin",
-            AlignToOriginHandler,
         );
     }
 }

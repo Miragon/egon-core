@@ -20,7 +20,9 @@ and how its operations treat the model.
   ([FND-4](foundations.md#fnd-4)) in a release that was breaking already:
   `ReplayState.sequenceNumber`, the `starterIcons` export,
   `EgonClientConfig.initialIconSet`, and `label` and `originalLabel` on
-  `LabelEntry` and `LabelRename`
+  `LabelEntry` and `LabelRename`; 2026-12-27 `alignToOrigin` left
+  `EgonClient` and `ViewportPort`, because the core no longer aligns the
+  story ([EDT-1](editor-features.md#edt-1))
 - Enforced by: architecture rule G (specifiers, runtime values, type names,
   no star re-exports, for each entry; only the collaborative entry reaches
   `@miragon/modeler-api`); the demo's ESLint import restrictions and the package
@@ -72,13 +74,10 @@ bridge.
   asks for; `EgonClient.create` still takes the whole `ModelerPort`.
 - Each role carries the events it raises for its own requests, except
   `story.changed`: it reports every edit to the story, whichever role makes
-  it. `alignToOrigin` and `fitToScreen` (`ViewportPort`), `renameLabels`
-  (`LabelDictionaryPort`) and the icon-set edits of `IconPort`
-  ([ICO-6](icons.md#ico-6)) edit the story, so a double of those roles also
-  needs `StoryDocumentPort`'s `story.changed`. Alignment stays in
-  `ViewportPort` because hosts call it to place the story on the canvas, and
-  `fitToScreen` aligns before it zooms
-  ([EDT-1](editor-features.md#edt-1)).
+  it. `renameLabels` (`LabelDictionaryPort`) and the icon-set edits of
+  `IconPort` ([ICO-6](icons.md#ico-6)) edit the story, so a double of those
+  roles also needs `StoryDocumentPort`'s `story.changed`. `ViewportPort`
+  never edits the story ([EDT-1](editor-features.md#edt-1)).
 - The color-picker bridge, `ColorPickerBridgePort`, is internal: it is not
   part of `ModelerPort`, not exported, and not on `EgonClientPorts`. A client
   created with `ports` opens no color picker
@@ -113,9 +112,6 @@ bridge.
   emitted declarations would carry the bridge type, so a host could name it as
   `NonNullable<EgonClientPorts["colorPickerBridge"]>`, implement it, and turn
   the internal protocol into a contract no frozen list sees.
-- **Move alignment into `StoryDocumentPort`:** `fitToScreen` would then
-  straddle two roles, and the role would mix document I/O with canvas
-  placement.
 
 **Consequences.**
 
@@ -234,7 +230,8 @@ problems followed:
   rejected by every icon method, because `addIcon("actors", …)` added a
   work object without an error; 2026-12-10 reads and icon-set edits no
   longer speak of a dirty state of the core, because the core keeps none
-  ([API-6](#api-6))
+  ([API-6](#api-6)); 2026-12-27 `fitToScreen()` no longer moves the story
+  ([EDT-1](editor-features.md#edt-1))
 
 **Context.** The documented save pattern is
 `on("story.changed", () => export())`, so a hidden model write on a read path
@@ -249,10 +246,10 @@ inside the core would collide with the host's.
   `get*` call leave the model and the undo history unchanged and fire no
   `story.changed`. They return detached snapshots.
 - Model changes that the host asks for are explicit calls. Each runs as an
-  undoable command and fires `story.changed`, for example `alignToOrigin()` and
-  `renameLabels()`. The core never makes these changes implicitly.
-- A view change the host asks for (`setViewport()`, the fit of
-  `fitToScreen()`) is no story change. It never commits the label editor or
+  undoable command and fires `story.changed`, for example `renameLabels()`.
+  The core never makes these changes implicitly.
+- A view change the host asks for (`setViewport()`, `fitToScreen()`) is no
+  story change. It never commits the label editor or
   the activity popup the user has open, and leaves it open with its input
   ([EDT-7](editor-features.md#edt-7)).
 - A method that takes one of a closed set of names throws a `TypeError`
@@ -285,8 +282,10 @@ inside the core would collide with the host's.
 
 **Consequences.**
 
-- Hosts can save on `story.changed` without loops. If they need alignment,
-  they call it before saving or exporting instead of reacting to the event.
+- Hosts can save on `story.changed` without loops. A host that
+  aligns the story with a module of its own
+  ([EDT-1](editor-features.md#edt-1)) does so before saving or exporting,
+  not in reaction to the event.
 - Hosts that save on `story.changed` save icon-set edits too. A host that
   wants to take one back re-applies the earlier icon set; undo does not.
 - Hosts write more glue code: timers for replay, dialogs for renames, and file

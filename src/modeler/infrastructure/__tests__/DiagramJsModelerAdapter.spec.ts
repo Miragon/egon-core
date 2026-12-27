@@ -15,9 +15,6 @@ function createMockDiagramServices() {
             .mockReturnValue({ id: "__implicitroot_0", children: [] }),
     };
 
-    const mockAlignToOrigin = {
-        align: vi.fn(),
-    };
     const mockColorPickerCoordinator = {
         preview: vi.fn(),
         confirm: vi.fn(),
@@ -31,8 +28,6 @@ function createMockDiagramServices() {
                 return mockEventBus;
             case "canvas":
                 return mockCanvas;
-            case "alignToOrigin":
-                return mockAlignToOrigin;
             case "domainStoryColorPickerCoordinator":
                 return mockColorPickerCoordinator;
             case "domainStoryInteractions":
@@ -47,7 +42,6 @@ function createMockDiagramServices() {
         destroy: vi.fn(),
         mockEventBus,
         mockCanvas,
-        mockAlignToOrigin,
         mockColorPickerCoordinator,
     };
 }
@@ -97,14 +91,6 @@ describe("DiagramJsModelerAdapter", () => {
 
     afterEach(() => {
         vi.useRealTimers();
-    });
-
-    describe("alignToOrigin", () => {
-        it("should call align() on the alignToOrigin service", () => {
-            adapter.alignToOrigin();
-
-            expect(services.mockAlignToOrigin.align).toHaveBeenCalledTimes(1);
-        });
     });
 
     describe("color picker bridge", () => {

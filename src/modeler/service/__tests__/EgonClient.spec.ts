@@ -486,20 +486,7 @@ describe("EgonClient", () => {
             expect(client.getViewport()).toEqual(VIEWPORT);
         });
 
-        it("moves the story to the origin", async () => {
-            const { client } = await createClient();
-            client.import(BILLING);
-
-            client.alignToOrigin();
-
-            const [alice] = client.export().domainStory.businessObjects as {
-                x: number;
-                y: number;
-            }[];
-            expect({ x: alice.x, y: alice.y }).toEqual({ x: 40, y: 40 });
-        });
-
-        it("fits the aligned story into the view", async () => {
+        it("fits the story into the view without moving it", async () => {
             const { client } = await createClient();
             client.import(
                 aStory()
@@ -507,14 +494,17 @@ describe("EgonClient", () => {
                     .toDocument({}),
             );
 
+            const before = client.export();
+
             client.fitToScreen();
 
             expect(client.getViewport()).toEqual({
-                x: 0,
-                y: 0,
+                x: -50,
+                y: 20,
                 width: 75,
                 height: 75,
             });
+            expect(client.export()).toEqual(before);
         });
     });
 
@@ -656,7 +646,6 @@ describe("EgonClient", () => {
             ["off", (client) => client.off("story.changed", () => {})],
             ["getViewport", (client) => client.getViewport()],
             ["setViewport", (client) => client.setViewport(VIEWPORT)],
-            ["alignToOrigin", (client) => client.alignToOrigin()],
             ["fitToScreen", (client) => client.fitToScreen()],
             ["loadIcons", (client) => client.loadIcons({ actors: {} })],
             ["addIcon", (client) => client.addIcon("actor", "Pilot", "<svg/>")],

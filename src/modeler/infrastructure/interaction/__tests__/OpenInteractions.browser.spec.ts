@@ -296,10 +296,8 @@ describe("an interaction the user has open (browser)", () => {
             expect(popupInput(story, "label").value).toBe("pays for");
         });
 
-        it("commits no open label editor when fitToScreen fits a story that is already aligned", async () => {
+        it("commits no open label editor when fitToScreen fits the story", async () => {
             const story = await cinemaStory();
-            story.client.alignToOrigin();
-            await story.events.flush();
             await openLabelEditor(
                 story,
                 "shape_moviegoer",
@@ -316,7 +314,7 @@ describe("an interaction the user has open (browser)", () => {
             expect(labelEditor(story)?.innerText).toBe("Moviegoer at noon");
         });
 
-        it("leaves the alignment of fitToScreen a story change, which closes the label editor without committing it", async () => {
+        it("closes an open label editor without committing it when the host changes the story", async () => {
             const story = await cinemaStory();
             await openLabelEditor(
                 story,
@@ -325,7 +323,13 @@ describe("an interaction the user has open (browser)", () => {
             );
             const changed = story.events.next("story.changed");
 
-            story.client.fitToScreen();
+            story.client.renameLabels([
+                {
+                    category: "workObject",
+                    originalLabel: "Ticket",
+                    label: "Pass",
+                },
+            ]);
 
             await changed;
             expect(exportedElement(story, "shape_moviegoer")?.name).toBe(

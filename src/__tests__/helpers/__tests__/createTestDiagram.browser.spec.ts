@@ -6,6 +6,7 @@ import type EventBus from "diagram-js/lib/core/EventBus";
 import type { Shape } from "diagram-js/lib/model/Types";
 
 import { createTestDiagram, type TestDiagram } from "../createTestDiagram";
+import { renameReport, storyWithReport } from "../hostStoryChange";
 import { TEST_ICON_SET } from "../testIconSet";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import { ElementType } from "../../../story/domain/elementTypes";
@@ -148,13 +149,13 @@ describe("createTestDiagram (browser)", () => {
 
         it("flush() delivers every debounced host callback armed before it", async () => {
             diagram = await createTestDiagram();
-            diagram.client.import(storyWithGroup("group_first"));
+            diagram.client.import(storyWithReport());
             const storyChanged = vi.fn();
             const iconsChanged = vi.fn();
             diagram.client.on("story.changed", storyChanged);
             diagram.client.on("icons.changed", iconsChanged);
 
-            diagram.client.alignToOrigin();
+            renameReport(diagram.client);
             diagram.client.loadIcons(TEST_ICON_SET);
             await diagram.events.flush();
 
@@ -181,11 +182,11 @@ describe("createTestDiagram (browser)", () => {
         it("none() fails when the action emits the event after a debounce", async () => {
             diagram = await createTestDiagram();
             const current = diagram;
-            current.client.import(storyWithGroup("group_first"));
+            current.client.import(storyWithReport());
 
             await expect(
                 current.events.none("story.changed", () =>
-                    current.client.alignToOrigin(),
+                    renameReport(current.client),
                 ),
             ).rejects.toThrow(/story\.changed/);
         });
