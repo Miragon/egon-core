@@ -108,6 +108,7 @@ describe("isCompletingEvent", () => {
         "element.mousemove",
         "directEditing.resize",
         "canvas.viewbox.changing",
+        "activityPopup.open.allowed",
         "bendpoint.move.start",
         "bendpoint.move.move",
         "bendpoint.move.end",
@@ -125,7 +126,7 @@ describe("isCompletingEvent", () => {
 
 describe("STOPPABLE_EVENTS", () => {
     it.each(STOPPABLE_EVENTS)(
-        "%s, which the core listens to, stays stoppable on the bus",
+        "%s, which the core listens to or asks with, stays stoppable on the bus",
         (name) => {
             expect(isCompletingEvent(name)).toBe(false);
         },

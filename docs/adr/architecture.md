@@ -1438,13 +1438,15 @@ any rule kept by discipline.
   checked for one; the whole browser suite runs under that guard and finds
   none; 2026-12-27 the core fires `import.render.start` and `import.done`
   around every import, the two names outside its `dst.` prefix, and both
-  complete, because code written for diagram-js reads these names to tell
-  an import's view changes and element events from the user's, and a host
-  that fired them itself knew neither when a queued import runs nor its
-  warnings nor the session live afterwards
+  complete, because code written for diagram-js reads these names to tell an
+  import's view changes and element events from the user's, and a host that
+  fired them itself knew neither when a queued import runs nor its warnings
+  nor the session live afterwards; 2026-12-27 `askBusEvent()` asks a question
+  whose answer the core reads, because the activity popup asks before it opens
+  ([EDT-8](editor-features.md#edt-8)) and `fireBusEvent()` returns nothing
 - Enforced by: architecture rules X and AB ([ARC-2](#arc-2)), the types of
-  `listen()`, `listenOnce()`, `fireBusEvent()` and `fireEditorEvent()`,
-  `busEvents.types.spec.ts`, `editorEvents.types.spec.ts`,
+  `listen()`, `listenOnce()`, `fireBusEvent()`, `askBusEvent()` and
+  `fireEditorEvent()`, `busEvents.types.spec.ts`, `editorEvents.types.spec.ts`,
   `eventBusListeners.spec.ts`, `busEvents.spec.ts`,
   `completingEvents.spec.ts` (the diagram-js internals the installer relies
   on), `ImportEvents.browser.spec.ts` (an import's two events, through both
@@ -1534,7 +1536,12 @@ because a value can stop the generic end event.
   which checks the payload against `EditorEventMap` and stays with the
   modeler feature. A raw `fire` or `createEvent` on a bus belongs to the
   listener module and the installer; creating, clearing and destroying a
-  diagram belongs to `EditorSessionOwner` (rule AB). `dst.config.changed`
+  diagram belongs to `EditorSessionOwner` (rule AB). A question whose answer
+  the core reads goes through `askBusEvent()`, which takes only a stoppable
+  name; a returned `false` or `event.preventDefault()` refuses. A
+  question is named as diagram-js names its own, `<what>.<verb>.allowed`,
+  because a `dst.*` name completes and its answers are ignored.
+  `dst.config.changed`
   carries no payload: its listeners read the icon set from its service. A
   draw into a session fires it after the story is on the canvas, from the
   modeler feature, so the story feature fires nothing.
@@ -1557,6 +1564,7 @@ because a value can stop the generic end event.
   that diagram-js, the core or a host stop on purpose, such as every
   `canExecute`, `error`, `drag.init` to `drag.end`, `create.*`,
   `copyPaste.*`, `element.mousedown`, `directEditing.resize`,
+  `activityPopup.open.allowed`,
   `canvas.viewbox.changing`, the `bendpoint.move.*` and `hand.move.*` steps
   before their cleanup, and `render.*`. A core listener that must run
   however its event ends listens to a completing event, such as a

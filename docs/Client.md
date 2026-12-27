@@ -835,6 +835,33 @@ class UserViewChanges {
 }
 ```
 
+### Keeping the label editor and the activity popup shut
+
+An extension module that locks the canvas can keep both interactions shut.
+Each asks a question on the event bus before it opens, whichever way the user
+opens it, and again before it reopens after an import or a host's view change:
+
+| Question                         | Payload       | Asked before                                       |
+| -------------------------------- | ------------- | -------------------------------------------------- |
+| `directEditing.activate.allowed` | `{ element }` | the label editor opens on `element` (diagram-js)   |
+| `activityPopup.open.allowed`     | `{ element }` | the activity popup opens on the activity `element` |
+
+```ts
+function keepShut(eventBus: EventBus) {
+    eventBus.on(
+        ["directEditing.activate.allowed", "activityPopup.open.allowed"],
+        () => (locked ? false : undefined),
+    );
+}
+```
+
+A listener that returns `false` or calls `event.preventDefault()` keeps the
+interaction shut, and nothing else happens. Without such an answer it opens.
+When a reopening is refused, the interaction stays closed and what the user
+typed is dropped without being committed. An answer decides about openings
+only: it does not close an interaction that is already open
+([ADR EDT-8](adr/editor-features.md#edt-8)).
+
 ### Aligning the story to the origin
 
 The core never moves the whole story

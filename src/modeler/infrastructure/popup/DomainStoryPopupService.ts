@@ -21,6 +21,7 @@ import {
     type ReopenedInput,
 } from "../../domain/model/InteractionInput";
 import {
+    askBusEvent,
     listen,
     type Unsubscribe,
 } from "../../../shared/infrastructure/eventBusListeners";
@@ -40,6 +41,7 @@ function recordOf(activity: Connection): ActivityRecordFields {
 export class DomainStoryPopupService {
     static $inject: string[] = ["canvas", "eventBus", "commandStack"];
 
+    private destroyed = false;
     private popupMount: HTMLElement | null = null;
     private popupElement: HTMLElement | null = null;
     private openActivity: Connection | null = null;
@@ -128,12 +130,21 @@ export class DomainStoryPopupService {
         );
     }
 
+    /**
+     * Every opening and reopening of the popup runs through here, so one
+     * listener on the question keeps it shut (ADR EDT-8).
+     */
     private show(
         element: Connection,
         reopened: ReopenedInput<ActivityPopupInput>,
         focus: ActivityPopupFocus | undefined,
         focusLabelOnMount: boolean,
     ) {
+        // Asked before the close, so a refusal changes nothing at all.
+        if (!this.mayOpen(element)) {
+            return;
+        }
+
         // Close first: it clears the old popup's callback, which would otherwise
         // wipe the new one.
         this.close();
@@ -205,6 +216,24 @@ export class DomainStoryPopupService {
         }, 0);
     }
 
+    private mayOpen(element: Connection): boolean {
+        return (
+            !this.destroyed &&
+            askBusEvent(this.eventBus, "activityPopup.open.allowed", {
+                element,
+            }) &&
+            this.isOnCanvas(element)
+        );
+    }
+
+    /**
+     * Not after a listener of the question imported a story or destroyed the
+     * client: an element that left the canvas has no parent.
+     */
+    private isOnCanvas(element: Connection): boolean {
+        return !this.destroyed && Boolean(element.parent);
+    }
+
     /**
      * Closes the open popup without confirming it. A popup that held the
      * focus hands it back to the canvas, where diagram-js listens for its
@@ -241,6 +270,7 @@ export class DomainStoryPopupService {
     }
 
     private destroy = () => {
+        this.destroyed = true;
         this.close();
     };
 

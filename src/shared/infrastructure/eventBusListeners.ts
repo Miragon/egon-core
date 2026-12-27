@@ -1,7 +1,7 @@
 import CommandInterceptor from "diagram-js/lib/command/CommandInterceptor";
 import type EventBus from "diagram-js/lib/core/EventBus";
 
-import type { BusEventName } from "./busEvents";
+import type { BusEventName, StoppableEventName } from "./busEvents";
 
 /**
  * The one module through which egon-core listens on a diagram-js event bus
@@ -119,4 +119,19 @@ export function fireBusEvent(
     } else {
         eventBus.fire(name, payload);
     }
+}
+
+/**
+ * Asks a question that an extension module may answer, as diagram-js asks
+ * `contextPad.open.allowed`: `false` once a listener returned `false` or
+ * prevented the default, `true` for every other answer and for none. Only a
+ * stoppable name asks, because a completing event ignores what its listeners
+ * answer (ADR ARC-10).
+ */
+export function askBusEvent(
+    eventBus: EventBus,
+    name: StoppableEventName,
+    payload: object,
+): boolean {
+    return eventBus.fire(name, payload) !== false;
 }

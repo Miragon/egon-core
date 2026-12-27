@@ -92,9 +92,9 @@ export const COMPLETING_IMPORT_EVENTS = [
 export const CORE_SIGNAL_PREFIX = "dst.";
 
 /**
- * The stoppable events the core listens to: questions and the steps of a
- * gesture, a pan, a paste or the label editor before their end, which
- * diagram-js, the core or a host stop on purpose.
+ * The stoppable events the core listens to or asks with: questions and the
+ * steps of a gesture, a pan, a paste or the label editor before their end,
+ * which diagram-js, the core or a host stop on purpose.
  */
 export const STOPPABLE_EVENTS = [
     "error",
@@ -105,6 +105,7 @@ export const STOPPABLE_EVENTS = [
     "element.mousemove",
     "popupMenu.open",
     "canvas.viewbox.changing",
+    "activityPopup.open.allowed",
     "create.end",
     "drag.init",
     "drag.move",
