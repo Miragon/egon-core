@@ -995,15 +995,15 @@ const stopListening = client.onContentChanged(() => {
 this entry and `egon-core/document` import it: the bundle of an `EgonClient`
 host does not contain it. A host that imports the contract's types or helpers itself declares the
 same version in its own `package.json`. The entry exports
-`createCollaborativeModeler`, `mergeDomainStoryText`, `DOMAIN_STORY_NOTATION`
-and the types `CollaborativeClientOptions`,
+`createCollaborativeModeler`, `createCollaborativeViewer`,
+`mergeDomainStoryText`, `DOMAIN_STORY_NOTATION` and the types `CollaborativeClientOptions`,
 `CollaborativeClientWithExtensions` and `CollaborativeExtensions`; the
 contract's own types come from `@miragon/modeler-api`.
 
 ### Creating and attaching
 
-`client.meta` is `{ notation: "domain-story", apiVersion, editable: true }`,
-where `apiVersion` is the `MODELER_API_VERSION` of the `@miragon/modeler-api`
+`client.meta` is `{ notation: "domain-story", apiVersion, editable: true }`
+(`false` for a [viewer](#a-viewer)), where `apiVersion` is the `MODELER_API_VERSION` of the `@miragon/modeler-api`
 version egon-core pins.
 `attachTo(host)` mounts the canvas once, into an HTML element that is
 attached to the document and has a size. A second call, an element that is
@@ -1147,6 +1147,32 @@ never throws.
 For extension modules see
 [Following a read-only story](#following-a-read-only-story).
 
+### A viewer
+
+```ts
+import { createCollaborativeViewer } from "egon-core/collaborative";
+
+const viewer = createCollaborativeViewer();
+viewer.attachTo(document.getElementById("canvas")!);
+await viewer.importText(sharedText);
+```
+
+A host that only shows a story uses the viewer. It is the same client with
+`meta.editable: false`, whose story is [read-only](#a-read-only-story) for
+good:
+
+- `setReadOnly(false)` throws, `setReadOnly(true)` does nothing, and
+  `isReadOnly()` is always `true`. For a story the user may edit later, use
+  `createCollaborativeModeler` and lock it.
+- The palette and the context pad are not in the page. Extension modules can
+  still register entries with their services; nothing shows them.
+- The user can select, copy, zoom, pan and use the lasso with the keys and
+  the pointer as on any read-only story.
+- `onContentChanged` and `interaction.onChange` are never called, and
+  `interaction.active()` is always `false`.
+- It takes the options of `createCollaborativeModeler`. `undoRedoKeys` has no
+  effect, because the viewer leaves those keys to the page anyway.
+
 ### Extensions
 
 `extensions` is a frozen object of `EgonClient`'s methods for icons, the
@@ -1259,8 +1285,7 @@ JSON, that the import refuses, or that is not in the EGN 4.0.0 shape that
 
 ### Not offered
 
-The client offers neither the contract's read-only viewer (`meta.editable`
-is always `true`) nor its `appearance` surface.
+The client does not offer the contract's `appearance` surface.
 
 ## Story document texts without a canvas
 

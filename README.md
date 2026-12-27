@@ -70,7 +70,8 @@ the canvas container a usable size. See
 [docs/Client.md](docs/Client.md) for the full `EgonClient` API.
 
 Hosts of the `@miragon/modeler-api` collaborative-modeler contract import
-`createCollaborativeModeler` from `egon-core/collaborative` instead; see
+`createCollaborativeModeler`, or `createCollaborativeViewer` to only show a
+story, from `egon-core/collaborative` instead; see
 [docs/Client.md](docs/Client.md#collaborative-modeler-hosts).
 
 A host without a canvas, such as the extension side of an editor or a server,

@@ -304,6 +304,8 @@ interface Setup {
 }
 
 interface SetupOptions {
+    /** `false` for a viewer. */
+    editable?: boolean;
     fitOnImport?: boolean;
     freeAreaInsets?: () => unknown;
     freeAreaCenter?: () => unknown;
@@ -315,7 +317,7 @@ function setup(options: SetupOptions = {}): Setup {
     const reportedTeardownErrors: unknown[] = [];
     const tasks = new HeldTasks();
     const client = new CollaborativeClient({
-        meta: META,
+        meta: { ...META, editable: options.editable ?? true },
         fitOnImport: options.fitOnImport ?? true,
         freeAreaInsets: options.freeAreaInsets,
         freeAreaCenter: options.freeAreaCenter,
@@ -347,6 +349,19 @@ function attachedSetup(options: SetupOptions = {}): Setup {
     result.client.attachTo(document.createElement("div"));
     return result;
 }
+
+const MOVIEGOER: CanvasItemSnapshot = {
+    id: "shape_1001",
+    type: "domainStory:actorPerson",
+    name: "Moviegoer",
+    box: { x: 100, y: 100, width: 75, height: 75 },
+};
+const TICKET: CanvasItemSnapshot = {
+    id: "shape_1003",
+    type: "domainStory:workObjectDocument",
+    name: "Ticket",
+    box: { x: 300, y: 300, width: 75, height: 75 },
+};
 
 describe("CollaborativeClient", () => {
     describe("meta and mounting", () => {
@@ -1351,19 +1366,6 @@ describe("CollaborativeClient", () => {
     });
 
     describe("elements", () => {
-        const MOVIEGOER: CanvasItemSnapshot = {
-            id: "shape_1001",
-            type: "domainStory:actorPerson",
-            name: "Moviegoer",
-            box: { x: 100, y: 100, width: 75, height: 75 },
-        };
-        const TICKET: CanvasItemSnapshot = {
-            id: "shape_1003",
-            type: "domainStory:workObjectDocument",
-            name: "Ticket",
-            box: { x: 300, y: 300, width: 75, height: 75 },
-        };
-
         it("are one object for the client's life: before the attach, after it and after an import", async () => {
             const { client } = setup();
             const beforeTheAttach = client.elements;
@@ -1915,6 +1917,65 @@ describe("CollaborativeClient", () => {
             destroyCounts.push(engine().destroyCount);
 
             expect(destroyCounts).toEqual([0, 0, 1]);
+        });
+    });
+
+    describe("a viewer, whose meta says it is not editable", () => {
+        function attachedViewer(): Setup {
+            const viewer = setup({ editable: false });
+            viewer.client.attachTo(document.createElement("div"));
+            return viewer;
+        }
+
+        it("is read-only for good, before and after it is attached", () => {
+            const viewer = setup({ editable: false });
+            expect(viewer.client.isReadOnly()).toBe(true);
+            const forGood = new Error(
+                "A viewer stays read-only: create an editing client instead",
+            );
+
+            expect(() => viewer.client.setReadOnly(false)).toThrow(forGood);
+            viewer.client.attachTo(document.createElement("div"));
+            expect(() => viewer.client.setReadOnly(false)).toThrow(forGood);
+            expect(() => viewer.client.setReadOnly(true)).not.toThrow();
+
+            expect(viewer.client.isReadOnly()).toBe(true);
+            expect(viewer.engine().readOnly).toBe(true);
+        });
+
+        it("imports, exports and hands on the view and the selection like the editor", async () => {
+            const { client, engine } = attachedViewer();
+            const selections: string[][] = [];
+            client.elements.onSelection((ids) => selections.push(ids));
+
+            await client.importText(storyText("B"));
+            engine().items = [MOVIEGOER];
+            engine().select(MOVIEGOER.id);
+
+            expect(titleOf(client)).toBe("B");
+            expect(client.getViewState()).toEqual(FITTED_VIEWPORT);
+            expect(selections).toEqual([[MOVIEGOER.id]]);
+        });
+
+        it("refuses the extensions that change the story document", () => {
+            const { client } = attachedViewer();
+
+            expect(() => client.extensions.setIconOrder("actor", [])).toThrow(
+                "read-only",
+            );
+        });
+
+        it("reports no gesture and no content change, whatever the canvas or a module does", () => {
+            const { client, engine } = attachedViewer();
+            const reports: unknown[] = [];
+            client.interaction.onChange((active) => reports.push(active));
+            client.onContentChanged(() => reports.push("content"));
+
+            engine().reportGesture(true);
+            engine().runCommand("changed by a module");
+
+            expect(client.interaction.active()).toBe(false);
+            expect(reports).toEqual([]);
         });
     });
 });

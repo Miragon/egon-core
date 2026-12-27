@@ -199,6 +199,9 @@ _Avoid_: consumer
 The object a **host** creates to put one editable **domain story** on a page.
 _Avoid_: instance, modeler
 
+**Viewer**:
+A **client** whose **domain story** is **read-only** for good, for a **host** that only shows it.
+
 **Editor session**:
 One complete editor state behind a **client**: the **domain story** being edited, its undo history and its **icon set**. A successful **import** begins it anew as a whole; a failed one keeps the **domain story** and its **icon set** as they were.
 

@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 
 import {
     createCollaborativeModeler,
+    createCollaborativeViewer,
     type CollaborativeClientWithExtensions,
 } from "../createCollaborativeModeler";
 import type { CollaborativeExtensions } from "../../../service/CollaborativeExtensions";
@@ -49,5 +50,23 @@ describe("the extensions of a collaborative client (ADR API-4)", () => {
         expectTypeOf<
             CollaborativeClientWithExtensions["extensions"]
         >().toEqualTypeOf<CollaborativeExtensions>();
+    });
+});
+
+describe("the viewer (ADR API-4)", () => {
+    it("is the same client but for its meta and its lock", () => {
+        const viewer = createCollaborativeViewer();
+        const editor = createCollaborativeModeler();
+
+        expect(viewer.meta).toEqual({ ...editor.meta, editable: false });
+        expect(viewer.isReadOnly()).toBe(true);
+        expect(editor.isReadOnly()).toBe(false);
+        expectTypeOf(viewer).toEqualTypeOf(editor);
+    });
+
+    it("takes the options of the editor and none it could not", () => {
+        expectTypeOf(createCollaborativeViewer).parameters.toEqualTypeOf<
+            Parameters<typeof createCollaborativeModeler>
+        >();
     });
 });

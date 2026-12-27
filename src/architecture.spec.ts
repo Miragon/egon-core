@@ -345,6 +345,7 @@ const FROZEN_COLLABORATIVE_SPECIFIERS: readonly string[] = [
 const FROZEN_COLLABORATIVE_RUNTIME_EXPORTS: readonly string[] = [
     "DOMAIN_STORY_NOTATION",
     "createCollaborativeModeler",
+    "createCollaborativeViewer",
     "mergeDomainStoryText",
 ];
 
