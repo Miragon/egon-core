@@ -115,7 +115,7 @@ describe("EditorSessionOwner promoting a candidate", () => {
                 hostRegistrations: HostIconRegistrations.none(),
             });
         draw(live, story("before", "first"));
-        const candidate = owner.createCandidate();
+        const candidate = owner.createCandidate("rehearsal");
         unpromoted = candidate;
         draw(candidate, story("after", "second"));
         return { port, live, candidate };
@@ -226,7 +226,7 @@ describe("EditorSessionOwner announcing a change of the live session", () => {
     }
 
     function promoteNew(subject: EditorSessionOwner): EditorSession {
-        const candidate = subject.createCandidate();
+        const candidate = subject.createCandidate("rehearsal");
         replaced.push(subject.promote(candidate));
         return candidate;
     }
@@ -272,7 +272,7 @@ describe("EditorSessionOwner announcing a change of the live session", () => {
 
     it("refuses to announce a session that is not active, and tells no one", () => {
         const { owner, heard } = begin();
-        const candidate = owner.createCandidate();
+        const candidate = owner.createCandidate("rehearsal");
         replaced.push(candidate);
 
         expect(() => owner.announce(candidate)).toThrow(
@@ -411,7 +411,7 @@ describe("EditorSessionOwner announcing to what follows a modeler's live session
         document: DomainStoryDocument,
     ): EditorSession {
         const port = new DiagramJsEditorSessions(owner);
-        const candidate = owner.createCandidate();
+        const candidate = owner.createCandidate("rehearsal");
         port.drawInPlace(port.holdStill(candidate).still!, {
             story: port.importer(candidate).prepare(document),
             hostRegistrations: HostIconRegistrations.none(),
@@ -533,7 +533,7 @@ describe("EditorSessionOwner announcing to the collaborative engine", () => {
     }
 
     function promoteNew(subject: EditorSessionOwner): EditorSession {
-        const candidate = subject.createCandidate();
+        const candidate = subject.createCandidate("rehearsal");
         replaced.push(subject.promote(candidate));
         return candidate;
     }

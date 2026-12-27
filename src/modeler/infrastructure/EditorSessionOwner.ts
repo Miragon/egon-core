@@ -7,20 +7,27 @@ import { Ids } from "ids";
 
 import EgonPlugin from "./plugin";
 import type { DomainStoryTextRendererConfig } from "../domain";
+import type {
+    CandidatePurpose,
+    SessionPurpose,
+} from "../domain/ports/EditorSessionPort";
 import { FALLBACK_CANVAS_SIZE } from "../domain/model/ViewportKeeper";
+import {
+    ownSessionPurpose,
+    type OwnedSessionPurpose,
+} from "./EditorSessionPurpose";
+import { fireEditorEvent } from "./events/editorEvents";
 import { installCompletingEvents } from "../../shared/infrastructure/completingEvents";
 import { reportPostCommitError } from "../../shared/infrastructure/reportError";
-import {
-    fireBusEvent,
-    listen,
-    type CancelableEvent,
-} from "../../shared/infrastructure/eventBusListeners";
+import { fireBusEvent } from "../../shared/infrastructure/eventBusListeners";
+import { reachEveryListener } from "./reachEveryListener";
 
 export interface EditorSession {
     readonly diagram: Diagram;
     readonly canvas: Canvas;
     readonly eventBus: EventBus;
     readonly iconStyleElement: HTMLStyleElement;
+    readonly purpose: OwnedSessionPurpose;
     readonly stagingHost?: HTMLDivElement;
 }
 
@@ -35,37 +42,6 @@ export interface SessionChange {
 }
 
 type SessionChangeListener = (change: SessionChange) => void;
-
-/**
- * Fires diagram teardown without allowing one faulty listener to strand the
- * listeners and DOM owned by the remaining services.
- */
-function destroyEventBus(
-    eventBus: EventBus,
-    destroy: () => void = () => fireBusEvent(eventBus, "diagram.destroy"),
-    reportCleanupError: (error: unknown) => void = reportPostCommitError,
-): void {
-    const cleanupErrors: unknown[] = [];
-    // Prevented, the error counts as handled: diagram-js goes on with the
-    // next listener instead of rethrowing.
-    const stopListening = listen(
-        eventBus,
-        "error",
-        (event: CancelableEvent & { error: unknown }) => {
-            cleanupErrors.push(event.error);
-            event.stopPropagation();
-            event.preventDefault();
-        },
-    );
-    try {
-        destroy();
-    } catch (error) {
-        cleanupErrors.push(error);
-    } finally {
-        stopListening();
-    }
-    cleanupErrors.forEach((error) => reportCleanupError(error));
-}
 
 /** A failed creation rethrows its own error; its cleanup's errors add nothing. */
 function ignoreCleanupError(): void {}
@@ -98,7 +74,7 @@ export class EditorSessionOwner {
         private readonly textRenderer?: DomainStoryTextRendererConfig,
         private readonly colorPickerEnabled = true,
     ) {
-        this.active = this.createSession();
+        this.active = this.createSession("live");
         this.announced = this.active;
     }
 
@@ -124,7 +100,9 @@ export class EditorSessionOwner {
      * Tells what follows the live session that it was replaced or drawn
      * again in place, at the one moment the import chooses and not at the
      * promotion, so the previous session's work can expire while the host
-     * still listens to that session (ADR ARC-6).
+     * still listens to that session (ADR ARC-6). The extension modules of a
+     * promoted session hear it last, so what one of them changes then
+     * already reaches the host.
      */
     announce(session: EditorSession): void {
         if (session !== this.active) {
@@ -144,6 +122,12 @@ export class EditorSessionOwner {
                 reportPostCommitError(error);
             }
         });
+        if (change.previous !== session) {
+            const { eventBus } = session;
+            reachEveryListener(eventBus, () =>
+                fireEditorEvent(eventBus, "dst.session.live", {}),
+            );
+        }
     }
 
     /**
@@ -173,7 +157,7 @@ export class EditorSessionOwner {
      * is as large as the live canvas, its content box, so the candidate shows
      * a viewport at the same zoom.
      */
-    createCandidate(): EditorSession {
+    createCandidate(purpose: CandidatePurpose): EditorSession {
         const ownerDocument = this.container.ownerDocument;
         const stagingHost = ownerDocument.createElement("div");
         stagingHost.setAttribute("data-egon-import-candidate", "");
@@ -194,7 +178,7 @@ export class EditorSessionOwner {
         );
 
         try {
-            const candidate = this.createSession(stagingHost);
+            const candidate = this.createSession(purpose, stagingHost);
             this.candidates.add(candidate);
             return candidate;
         } catch (error) {
@@ -243,6 +227,7 @@ export class EditorSessionOwner {
         }
         candidate.iconStyleElement.media = "";
         this.active = candidate;
+        candidate.purpose.becomeLive();
         this.candidates.delete(candidate);
 
         candidate.stagingHost.remove();
@@ -272,7 +257,7 @@ export class EditorSessionOwner {
         const reportStop = this.reportStop;
         this.reportStop = reportCleanupError;
         try {
-            destroyEventBus(eventBus, destroy, reportCleanupError);
+            reachEveryListener(eventBus, destroy, reportCleanupError);
         } finally {
             this.reportStop = reportStop;
         }
@@ -352,7 +337,11 @@ export class EditorSessionOwner {
         }
     }
 
-    private createSession(stagingHost?: HTMLDivElement): EditorSession {
+    private createSession(
+        purposeAtTheStart: SessionPurpose,
+        stagingHost?: HTMLDivElement,
+    ): EditorSession {
+        const purpose = ownSessionPurpose(purposeAtTheStart);
         const canvasHost = stagingHost ?? this.container;
         const scopeId = this.sessionIds.next();
         const iconStyleElement = document.createElement("style");
@@ -398,7 +387,10 @@ export class EditorSessionOwner {
                         ],
                     },
                     EgonPlugin,
-                    { clipboard: ["value", this.clipboard] },
+                    {
+                        clipboard: ["value", this.clipboard],
+                        editorSessionPurpose: ["value", purpose.service],
+                    },
                     ...this.additionalModules,
                 ],
             });
@@ -411,6 +403,7 @@ export class EditorSessionOwner {
                 canvas,
                 eventBus,
                 iconStyleElement,
+                purpose,
                 stagingHost,
             };
         } catch (error) {

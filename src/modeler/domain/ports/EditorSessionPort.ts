@@ -128,6 +128,16 @@ export interface SessionColorPicker {
     cancelActive(): void;
 }
 
+/**
+ * What an editor session is for: `"live"` is the one the user sees,
+ * `"rehearsal"` one an import draws beside it and may promote, and
+ * `"visualExport"` one drawn for an SVG or PNG export (ADR ARC-6).
+ */
+export type SessionPurpose = "live" | CandidatePurpose;
+
+/** What a session drawn beside the active one is for. */
+export type CandidatePurpose = "rehearsal" | "visualExport";
+
 /** Only `holdStill` hands out a `StillSession`. */
 export declare const heldStill: unique symbol;
 
@@ -176,6 +186,14 @@ export interface SessionDrawing<Prepared extends PreparedStory> {
     readonly viewport?: ViewportData | undefined;
 }
 
+/** What a new session is drawn from, and for. */
+export interface NewSessionDrawing<
+    Prepared extends PreparedStory,
+> extends SessionDrawing<Prepared> {
+    /** What an extension module of the session reads as its purpose. */
+    readonly purpose: CandidatePurpose;
+}
+
 /**
  * What drawing a session's story again needs, taken before anything changes
  * (ADR ARC-8).
@@ -220,11 +238,12 @@ export interface EditorSessionPort<
      * Throws a `TypeError` for a viewport without a finite position and a
      * positive, finite size. A failure leaves no session behind.
      */
-    drawInNewSession(drawing: SessionDrawing<Prepared>): Session;
+    drawInNewSession(drawing: NewSessionDrawing<Prepared>): Session;
 
     /**
-     * Makes a candidate the active session in one synchronous step and
-     * returns the session that was active. A promotion that throws leaves
+     * Makes a candidate the active session in one synchronous step, whose
+     * purpose is `"live"` from then on, and returns the session that was
+     * active. A promotion that throws leaves
      * the active session as it was. Throws for a session that is active,
      * was promoted before or is disposed.
      */
@@ -271,7 +290,9 @@ export interface EditorSessionPort<
      * again in place: it moves there and drops what it scheduled before.
      * The import calls it once per run that changed the live session, after
      * the previous session's work expired and before anything is published
-     * (ADR ARC-6, step 1). Throws for a session that is not active.
+     * (ADR ARC-6, step 1). A session promoted since the last announcement
+     * then hears that it is live, once, in its own extension modules.
+     * Throws for a session that is not active.
      */
     announce(live: Session): void;
 

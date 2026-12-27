@@ -110,6 +110,7 @@ export class VisualExportService<
         // draws what the live session shows. It keeps the view a new
         // session starts with: the live view never reaches the image.
         const session = sessions.drawInNewSession({
+            purpose: "visualExport",
             story: sessions.importer(live).prepare(document),
             hostRegistrations: sessions.handOn(live).hostRegistrations,
         });

@@ -185,6 +185,7 @@ describe("FakeEditorSessionPort", () => {
             .toDocument({});
     const drawNew = (port: FakeEditorSessionPort) =>
         port.drawInNewSession({
+            purpose: "rehearsal",
             story: port.importer(port.active()).prepare(document()),
             hostRegistrations: HostIconRegistrations.none(),
         });
@@ -448,6 +449,8 @@ describeEditorSessionPortContract("FakeEditorSessionPort", () => {
     return {
         port,
         changesHeard: () => port.announcements,
+        purposeOf: (session) => session.purpose,
+        toldItIsLive: (session) => session.toldItIsLive,
         openColorPickerRequest: (session) => {
             session.openColorRequest = "request_actor_alice";
         },
@@ -538,6 +541,7 @@ describe("FakeVisualRenderingPort", () => {
     it("refuses to render a disposed session", () => {
         const { port, document } = sessionShowing(1);
         const candidate = port.drawInNewSession({
+            purpose: "rehearsal",
             story: port.importer(port.active()).prepare(document),
             hostRegistrations: HostIconRegistrations.none(),
         });

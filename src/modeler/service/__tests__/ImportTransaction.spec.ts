@@ -12,6 +12,7 @@ import { RecordingErrorReporter } from "../../../__tests__/fakes/RecordingErrorR
 import { Dictionary } from "../../../story/domain/dictionary";
 import { HostIconRegistrations } from "../../../iconSet/domain/HostIconRegistrations";
 import type {
+    NewSessionDrawing,
     SessionColorPicker,
     SessionDrawing,
     SessionImporter,
@@ -104,7 +105,7 @@ class JournalingSessionPort extends FakeEditorSessionPort {
     readonly preparations: (string | undefined)[] = [];
 
     override drawInNewSession(
-        drawing: SessionDrawing<PreparedStoryDocument>,
+        drawing: NewSessionDrawing<PreparedStoryDocument>,
     ): FakeSession {
         const session = super.drawInNewSession(drawing);
         this.journal.push(`draw in ${session.name}`);

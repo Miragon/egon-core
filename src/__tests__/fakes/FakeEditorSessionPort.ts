@@ -5,12 +5,14 @@ import {
 import type {
     EditorSessionPort,
     HandedOn,
+    NewSessionDrawing,
     SessionColorPicker,
     SessionDrawing,
     SessionExporter,
     SessionImporter,
     SessionInteraction,
     SessionNotifications,
+    SessionPurpose,
     SessionSnapshot,
     SessionStoryState,
     StillSession,
@@ -112,11 +114,14 @@ export class FakeSession {
     commandRunning = false;
     importedVersion = "";
     disposed = false;
+    /** How often the session heard that it is live since its promotion. */
+    toldItIsLive = 0;
     private readonly published: FakeSessionNotification[] = [];
 
     constructor(
         readonly name: string,
         public candidate: boolean,
+        public purpose: SessionPurpose,
     ) {}
 
     get notifications(): readonly FakeSessionNotification[] {
@@ -167,6 +172,9 @@ export class FakeSession {
  * - only the active session can be announced, together with the session
  *   announced before, or the first active one; it stays active
  *   (ADR ARC-6);
+ * - a new session has the purpose it was drawn for, a promoted one is live,
+ *   and it hears so at the announcement after its promotion, once
+ *   (ADR ARC-6);
  * - drawing a story records the version its document states, while an
  *   export writes the current version (ADR DOC-1);
  * - a suspended interaction reopens only on the element with the same id:
@@ -197,7 +205,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     private followed: FakeSession;
 
     constructor() {
-        this.live = this.newSession(false);
+        this.live = this.newSession(false, "live");
         this.followed = this.live;
     }
 
@@ -230,12 +238,13 @@ export class FakeEditorSessionPort implements EditorSessionPort<
     }
 
     drawInNewSession({
+        purpose,
         story,
         hostRegistrations,
         viewport,
-    }: SessionDrawing<PreparedStoryDocument>): FakeSession {
+    }: NewSessionDrawing<PreparedStoryDocument>): FakeSession {
         this.enter("drawInNewSession");
-        const session = this.newSession(true);
+        const session = this.newSession(true, purpose);
         try {
             session.iconCatalog = new IconCatalog(hostRegistrations);
             draw(session, story);
@@ -256,6 +265,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
         }
         const previous = this.live;
         candidate.candidate = false;
+        candidate.purpose = "live";
         this.live = candidate;
         return previous;
     }
@@ -331,6 +341,7 @@ export class FakeEditorSessionPort implements EditorSessionPort<
             );
         }
         this.announced.push({ previous: this.followed, current: live });
+        if (this.followed !== live) live.toldItIsLive += 1;
         this.followed = live;
     }
 
@@ -439,10 +450,14 @@ export class FakeEditorSessionPort implements EditorSessionPort<
         this.failures.throwIfArmed(step);
     }
 
-    private newSession(candidate: boolean): FakeSession {
+    private newSession(
+        candidate: boolean,
+        purpose: SessionPurpose,
+    ): FakeSession {
         const session = new FakeSession(
             `session_${this.created.length + 1}`,
             candidate,
+            purpose,
         );
         this.created.push(session);
         return session;

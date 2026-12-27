@@ -733,10 +733,55 @@ playback controls remain host-owned.
 
 Each module is constructed once for the editor session the user sees, and once
 for every import rehearsal and [visual export](#static-image-export), which
-destroy their
-instance afterwards. An import keeps the shown session: its instance sees
+destroy their instance afterwards. An import keeps the shown session: its instance sees
 `diagram.clear` before the imported story is drawn, not `diagram.destroy` (see
 [The canvas across an import](#the-canvas-across-an-import)).
+
+### Telling the live editor session
+
+A module learns which of these sessions it is in from the service
+`editorSessionPurpose`, which it can read in its constructor
+([ADR ARC-6](adr/architecture.md#arc-6)). Its `current` is
+
+- `"live"` in the session the user sees,
+- `"rehearsal"` in one an import draws off screen, which is thrown away
+  unless the import shows it to the user,
+- `"visualExport"` in one that an SVG or PNG export renders.
+
+In the [rare cases](#the-canvas-across-an-import) in which an import replaces
+the canvas, its rehearsal, or a session it built from the previous story,
+becomes the live one. Its `current` then changes to `"live"`, and the event
+`dst.session.live` fires once on its event bus, without a payload, before
+`import()` returns or throws. The replaced session is destroyed right after.
+So read `current` each time instead of keeping its value.
+
+A module does nothing visible or global unless its session is live: no DOM
+outside its canvas, no keys, no timers, no message to the host.
+
+```ts
+class ZoomPanel {
+    static $inject = ["editorSessionPurpose", "eventBus", "canvas"];
+
+    constructor(purpose, eventBus, canvas) {
+        const mount = () => {
+            // The user sees this canvas.
+        };
+        if (purpose.current === "live") {
+            mount();
+        } else {
+            // Never fires in a session that is thrown away.
+            eventBus.on("dst.session.live", mount);
+        }
+        eventBus.on("diagram.destroy", () => {
+            // Remove what `mount` added, if it ran.
+        });
+    }
+}
+```
+
+`dst.session.live` never fires in a session that is live from the start, and
+no listener can stop it; one that throws is reported through `reportError`,
+and the others still run.
 
 ### Aligning the story to the origin
 
@@ -748,7 +793,8 @@ moves it, for example
 module has to run the move through the command stack, as that library does: then
 it is one undo step and fires `story.changed`. Align before a save, not in
 reaction to that event. A host that calls the module from outside must reach the
-instance of the shown session, not one of a rehearsal or a visual export.
+instance of the [live session](#telling-the-live-editor-session), not one of a
+rehearsal or a visual export.
 
 ## Collaborative-modeler hosts
 
