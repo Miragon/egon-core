@@ -80,11 +80,7 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
                 "canvas.viewbox.changing",
                 "popupMenu.open",
             ],
-            () => {
-                if (this.directEditing.isActive()) {
-                    this.directEditing.complete();
-                }
-            },
+            () => this.commit(),
         );
 
         listen(eventBus, ["commandStack.changed"], () => {
@@ -250,6 +246,13 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
     /** Its `directEditing.activate` listener gives the editor the focus. */
     open(element: Element): void {
         this.directEditing.activate(element);
+    }
+
+    /** Closes the open label editor, if any, with what the user typed. */
+    commit(): void {
+        if (this.directEditing.isActive()) {
+            this.directEditing.complete();
+        }
     }
 
     /**

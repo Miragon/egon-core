@@ -10,6 +10,7 @@ import type { DomainStoryDocument, ViewportData } from "../../domain";
 import type {
     ContentBoundsData,
     FreeAreaInsets,
+    HostFreeArea,
 } from "../../domain/model/FreeArea";
 import type { CanvasItemSnapshot } from "../../../story/domain/listedElement";
 import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
@@ -18,6 +19,7 @@ import { ColorPickerController } from "../../service/ColorPickerController";
 import { postCommitErrorReporter } from "../postCommitErrorReporter";
 import { createDefaultColorPickerProvider } from "../color-picker/DefaultColorPickerProvider";
 import { hostOwnedHistoryKeysModule } from "../keyboard/HostOwnedHistoryKeys";
+import { hostFreeAreaModule } from "../palette/hostFreeArea";
 import {
     onEditorEvent,
     type EditorEventListener,
@@ -38,6 +40,12 @@ export interface CollaborativeEngineOptions {
      * host in every editor session.
      */
     readonly undoRedoKeys: boolean;
+    /**
+     * Where the host's chrome leaves the canvas free, read each time an
+     * element is placed without a pointer, in every editor session; absent,
+     * the whole canvas counts as free.
+     */
+    readonly readFreeArea?: () => HostFreeArea;
 }
 
 /**
@@ -72,6 +80,9 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
             [
                 ...(options.additionalModules ?? []),
                 ...(options.undoRedoKeys ? [] : [hostOwnedHistoryKeysModule]),
+                ...(options.readFreeArea
+                    ? [hostFreeAreaModule(options.readFreeArea)]
+                    : []),
             ],
         );
         // Only listener registrations follow, the icon adapter's included,

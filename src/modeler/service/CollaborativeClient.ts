@@ -5,7 +5,9 @@ import type {
 import { Viewport } from "../domain/model/Viewport";
 import {
     FreeAreaInsets,
+    readFreeAreaCenter,
     type ContentBoundsData,
+    type HostFreeArea,
 } from "../domain/model/FreeArea";
 import { ClientLifecycle } from "../domain/model/ClientLifecycle";
 import { ImportQueue } from "../domain/model/ImportQueue";
@@ -51,15 +53,29 @@ export interface CollaborativeClientSetup {
     /**
      * What the host's chrome covers along the container's edges, read each
      * time a fit of the view after an import runs, which in a container
-     * without a size is once it has one; absent, the fit uses the whole
-     * container.
+     * without a size is once it has one, and each time an element is placed
+     * without a pointer; absent, the whole container counts as free.
      */
     readonly freeAreaInsets?: () => unknown;
-    readonly mountEngine: (host: Element) => CollaborativeEnginePort;
+    /**
+     * The centre of the area the host's chrome leaves free, in diagram
+     * coordinates, read each time an element is placed without a pointer. A
+     * fit does not use it, because it names no rectangle.
+     */
+    readonly freeAreaCenter?: () => unknown;
+    /**
+     * `readFreeArea` asks the host where an element placed without a pointer
+     * goes; it never throws.
+     */
+    readonly mountEngine: (
+        host: Element,
+        readFreeArea: () => HostFreeArea,
+    ) => CollaborativeEnginePort;
     /**
      * Where an error goes that no host call on the stack can take: a failing
-     * host listener, so the next listener still runs, and `freeAreaInsets`
-     * that throw, since the import has committed.
+     * host listener, so the next listener still runs, and a free area that
+     * throws, since the import has committed or the user is placing an
+     * element.
      */
     readonly reportError: (error: unknown) => void;
     /**
@@ -119,6 +135,7 @@ export class CollaborativeClient {
     private readonly gestures: CollaborativeGestureWatch;
     private readonly fitOnImport: boolean;
     private readonly freeAreaInsets?: () => unknown;
+    private readonly freeAreaCenter?: () => unknown;
     private readonly mountEngine: CollaborativeClientSetup["mountEngine"];
     private readonly reportError: CollaborativeClientSetup["reportError"];
     private readonly reportTeardownError: CollaborativeClientSetup["reportTeardownError"];
@@ -134,6 +151,7 @@ export class CollaborativeClient {
         this.meta = setup.meta;
         this.fitOnImport = setup.fitOnImport;
         this.freeAreaInsets = setup.freeAreaInsets;
+        this.freeAreaCenter = setup.freeAreaCenter;
         this.mountEngine = setup.mountEngine;
         this.reportError = setup.reportError;
         this.reportTeardownError = setup.reportTeardownError;
@@ -159,7 +177,7 @@ export class CollaborativeClient {
         if (this.engine) {
             throw new Error("The client is already attached to a host");
         }
-        const engine = this.mountEngine(host);
+        const engine = this.mountEngine(host, () => this.readFreeArea());
         this.engine = engine;
         this.stopFollowingStoryChanges = engine.onStoryChanged(() =>
             this.deliverContentChanged(),
@@ -313,10 +331,8 @@ export class CollaborativeClient {
         // (outside contract law L7), and nothing fits a canvas about to go.
         this.assertNotDestroyedDuringTheImport();
         if (this.fitOnImport) {
-            const readHostInsets = this.freeAreaInsets;
             engine.fitViewport(
-                readHostInsets &&
-                    (() => this.readFreeAreaInsets(readHostInsets)),
+                this.freeAreaInsets && (() => this.readFreeAreaInsets()),
             );
         }
         return {
@@ -341,25 +357,42 @@ export class CollaborativeClient {
         this.contentListeners.deliver();
     }
 
+    private readFreeArea(): HostFreeArea {
+        return {
+            center: this.askHost(this.freeAreaCenter, readFreeAreaCenter),
+            insets: this.readFreeAreaInsets(),
+        };
+    }
+
+    private readFreeAreaInsets(): FreeAreaInsets | undefined {
+        return this.askHost(this.freeAreaInsets, (insets) =>
+            FreeAreaInsets.read(insets),
+        );
+    }
+
     /**
      * The import has committed before any fit runs, so a host whose insets
      * throw gets the fit without them instead of a rejection that would
-     * claim nothing was imported (contract law L7). A fit that waited for a
-     * size runs outside `importText`, so reading the insets counts as a
-     * method of its own: a destroy from them leaves the canvas to the fit
-     * that goes on.
+     * claim nothing was imported (contract law L7), and a user who places an
+     * element gets it in the canvas's centre. A fit that waited for a size
+     * and a placement run outside every method of the client, so asking the
+     * host counts as a delivery: a destroy or an import the host requests
+     * there leaves the canvas and its story to what goes on.
      */
-    private readFreeAreaInsets(
-        readHostInsets: () => unknown,
-    ): FreeAreaInsets | undefined {
-        this.lifecycle.startMethod();
+    private askHost<Answer>(
+        ask: (() => unknown) | undefined,
+        read: (answer: unknown) => Answer | undefined,
+    ): Answer | undefined {
+        if (!ask || !this.lifecycle.startDelivery()) {
+            return undefined;
+        }
         try {
-            return FreeAreaInsets.read(readHostInsets());
+            return read(ask());
         } catch (error) {
             this.reportError(error);
             return undefined;
         } finally {
-            this.lifecycle.endMethod();
+            this.lifecycle.endDelivery();
         }
     }
 

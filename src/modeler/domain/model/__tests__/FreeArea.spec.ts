@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { FreeAreaInsets, fitIntoFreeArea } from "../FreeArea";
+import {
+    FreeAreaInsets,
+    fitIntoFreeArea,
+    freeAreaCenter,
+    readFreeAreaCenter,
+} from "../FreeArea";
 
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -244,5 +249,122 @@ describe("fitting the content into the free area", () => {
                 height: 0,
             }),
         ).toBeUndefined();
+    });
+});
+
+describe("reading the centre a host names", () => {
+    it("reads a point, also one at the origin and left of it", () => {
+        expect(readFreeAreaCenter({ x: 0, y: -20.5 })).toEqual({
+            x: 0,
+            y: -20.5,
+        });
+    });
+
+    it("keeps nothing but the two coordinates", () => {
+        expect(readFreeAreaCenter({ x: 1, y: 2, zoom: 3 })).toStrictEqual({
+            x: 1,
+            y: 2,
+        });
+    });
+
+    it.each([
+        ["undefined", undefined],
+        ["null", null],
+        ["a string", "400,300"],
+        ["a point without x", { y: 2 }],
+        ["a point without y", { x: 1 }],
+        ["an x that is not a number", { x: Number.NaN, y: 2 }],
+        ["a y that is not a number", { x: 1, y: Number.NaN }],
+        ["an infinite x", { x: Number.POSITIVE_INFINITY, y: 2 }],
+        ["an infinite y", { x: 1, y: Number.NEGATIVE_INFINITY }],
+        ["coordinates in text", { x: "1", y: "2" }],
+    ])("reads %s as no centre", (_case, value) => {
+        expect(readFreeAreaCenter(value)).toBeUndefined();
+    });
+});
+
+describe("the centre of the free area", () => {
+    // Shown at half scale: 1 px is 2 diagram units.
+    const VIEW = { x: 100, y: -200, width: 2000, height: 1200 };
+    const CONTAINER = { width: 1000, height: 600 };
+
+    it("is the centre of the view when the host names nothing", () => {
+        expect(freeAreaCenter(VIEW, CONTAINER, {})).toEqual({
+            x: 1100,
+            y: 400,
+        });
+    });
+
+    it("is the centre of the rectangle the insets leave, in diagram coordinates", () => {
+        // Free px: x 300..900, y 100..400, so the centre (600, 250).
+        expect(
+            freeAreaCenter(VIEW, CONTAINER, {
+                insets: insets({
+                    top: 100,
+                    right: 100,
+                    bottom: 200,
+                    left: 300,
+                }),
+            }),
+        ).toEqual({ x: 1300, y: 300 });
+    });
+
+    it("is the centre of the view when the insets leave nothing free", () => {
+        expect(
+            freeAreaCenter(VIEW, CONTAINER, {
+                insets: insets({ left: 600, right: 400 }),
+            }),
+        ).toEqual({ x: 1100, y: 400 });
+    });
+
+    it.each([
+        ["no width", { width: 0, height: 600 }],
+        ["no height", { width: 1000, height: 0 }],
+    ])(
+        "is the centre of the view in a container with %s, whatever the insets",
+        (_case, container) => {
+            expect(
+                freeAreaCenter(VIEW, container, {
+                    insets: insets({ left: 300 }),
+                }),
+            ).toEqual({ x: 1100, y: 400 });
+        },
+    );
+
+    it("is the host's own centre, before the one its insets give", () => {
+        expect(
+            freeAreaCenter(VIEW, CONTAINER, {
+                center: { x: 700, y: 30 },
+                insets: insets({ left: 300 }),
+            }),
+        ).toEqual({ x: 700, y: 30 });
+    });
+
+    it.each([
+        ["left and upper", { x: 100, y: -200 }],
+        ["right and lower", { x: 2100, y: 1000 }],
+    ])("takes a centre on the %s edges of the view", (_case, center) => {
+        expect(freeAreaCenter(VIEW, CONTAINER, { center })).toEqual(center);
+    });
+
+    it.each([
+        ["left of", { x: 99, y: 400 }],
+        ["right of", { x: 2101, y: 400 }],
+        ["above", { x: 1100, y: -201 }],
+        ["below", { x: 1100, y: 1001 }],
+    ])("ignores a centre %s the view", (_case, center) => {
+        expect(freeAreaCenter(VIEW, CONTAINER, { center })).toEqual({
+            x: 1100,
+            y: 400,
+        });
+    });
+
+    it("falls back to the insets for a centre outside the view", () => {
+        expect(
+            freeAreaCenter(VIEW, CONTAINER, {
+                center: { x: 5000, y: 5000 },
+                insets: insets({ left: 300 }),
+            }),
+        ).toEqual({ x: 1400, y: 400 });
     });
 });

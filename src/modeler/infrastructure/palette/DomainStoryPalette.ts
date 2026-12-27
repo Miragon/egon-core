@@ -14,6 +14,7 @@ import { ElementType } from "../../../story/domain/elementTypes";
 import type { IconOffer } from "../../../story/domain/iconOffers";
 import EventBus from "diagram-js/lib/core/EventBus";
 import { onEditorEvent } from "../events/editorEvents";
+import type { PointerlessPlacement } from "./PointerlessPlacement";
 import { iconCssClass } from "../../../iconSet/domain/iconCssClass";
 
 export class DomainStoryPaletteProvider implements PaletteProvider {
@@ -25,6 +26,7 @@ export class DomainStoryPaletteProvider implements PaletteProvider {
         "spaceTool",
         "lassoTool",
         "domainStoryIconDictionaryService",
+        "pointerlessPlacement",
     ];
 
     constructor(
@@ -35,6 +37,7 @@ export class DomainStoryPaletteProvider implements PaletteProvider {
         private readonly spaceTool: SpaceTool,
         private readonly lassoTool: LassoTool,
         private readonly iconDictionaryService: IconDictionaryService,
+        private readonly pointerlessPlacement: PointerlessPlacement,
     ) {
         palette.registerProvider(this);
 
@@ -133,7 +136,7 @@ export class DomainStoryPaletteProvider implements PaletteProvider {
         title: string,
         options: any,
     ): PaletteEntry {
-        const createListener = (event: any) => {
+        const newShape = () => {
             const shape = this.elementFactory.createShape(
                 assign({ type: type }, options),
             );
@@ -142,7 +145,10 @@ export class DomainStoryPaletteProvider implements PaletteProvider {
                 id: shape.id,
             });
 
-            this.create.start(event, shape);
+            return shape;
+        };
+        const followPointer = (event: any) => {
+            this.create.start(event, newShape());
         };
 
         return {
@@ -150,9 +156,24 @@ export class DomainStoryPaletteProvider implements PaletteProvider {
             className: className,
             title: "Create " + (title || group),
             action: {
-                dragstart: createListener,
-                click: createListener,
+                // Counts no clicks either, so only a click is asked.
+                dragstart: followPointer,
+                click: (event: any) => {
+                    if (isClickWithoutPointer(event)) {
+                        this.pointerlessPlacement.place(newShape());
+                    } else {
+                        followPointer(event);
+                    }
+                },
             },
         };
     }
+}
+
+/**
+ * A pointer's click counts its clicks from 1. One from Enter or Space on a
+ * focused entry, a screen reader or a switch device counts none.
+ */
+function isClickWithoutPointer(event: UIEvent): boolean {
+    return event.detail === 0;
 }

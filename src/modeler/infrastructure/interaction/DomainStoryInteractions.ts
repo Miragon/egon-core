@@ -77,6 +77,14 @@ export class DomainStoryInteractions implements SessionInteraction {
         }
     }
 
+    /**
+     * Commits the open label editor, as a pointer's press does. The activity
+     * popup confirms itself on every click outside it.
+     */
+    commit(): void {
+        this.labelEditor.commit();
+    }
+
     suspend(): SuspendedInteraction | undefined {
         return this.labelEditor.suspend() ?? this.activityPopup.suspend();
     }

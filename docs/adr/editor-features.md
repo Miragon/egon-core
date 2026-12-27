@@ -2,7 +2,7 @@
 
 Decisions behind specific editor features: fitting the story, color picking, label
 renames, replay, undo steps, group removal, the interaction the user has
-open, and how deep groups nest.
+open, how deep groups nest, and placing an element without a pointer.
 
 ## <a id="edt-1"></a>EDT-1 — The core never moves the story to the origin; a host can bring a module that does
 
@@ -340,6 +340,8 @@ The user actions of the core's own UI meet this as follows:
   (`story/domain/labelEdit.ts`).
 - Label renames through the label dictionary: one `labels.renameBatch`
   ([EDT-3](#edt-3)).
+- Placing an element from the palette without a pointer: one diagram-js
+  create command, as for a drop ([EDT-10](#edt-10)).
 - Moving, pasting, duplicating, appending, creating, resizing, the space
   tool, changing the direction of an activity and changing an icon
   already run one diagram-js command each.
@@ -673,3 +675,72 @@ past the depth at which removal overflows.
   import, with an error that names the first such group.
 - A group dropped deep inside a chain can land a few levels higher than
   the target the user pointed at.
+
+## <a id="edt-10"></a>EDT-10 — A palette entry clicked without a pointer places its element at once
+
+- Status: accepted
+- History: 2026-12-27 decided and accepted, because such a click started
+  diagram-js's create, which waits for a pointer, so a palette was no use
+  without one
+- Enforced by: `PointerlessPlacement.browser.spec.ts`,
+  `PlacementInFreeArea.browser.spec.ts`, `FreeArea.spec.ts`,
+  `FreePlace.spec.ts`, `dropTarget.spec.ts`; the growth cases in
+  `freePlaceGrowth.spec.ts` and `storyPassGrowth.spec.ts`
+  ([ARC-11](architecture.md#arc-11))
+
+**Context.** A creating palette entry starts diagram-js's create on a click
+and on a drag. It follows the pointer and places the element on the release.
+Enter or Space on a focused entry, a screen reader and a switch device click
+without a pointer: nothing was placed, and the preview waited until Escape.
+A host had to replace diagram-js's `create.start` to offer a palette the
+keyboard can use.
+
+**Decision.**
+
+- A `click` whose `detail` is 0 has no pointer. It places the element at
+  once. A `dragstart` always has `detail` 0 and is a pointer's, so only the
+  click is asked. Every other click, and the drag, start diagram-js's create.
+- The element goes to the centre of the free area
+  (`freeAreaCenter` in `modeler/domain/model/FreeArea.ts`): the centre the
+  host gives, otherwise the centre of the rectangle its insets leave, read as
+  the fit reads them, otherwise the centre of the view
+  ([API-4](public-api.md#api-4)). A centre that is no point with two finite
+  coordinates, or that the view does not show, counts as none. `EgonClient`
+  has no free area, so there it is the centre of the view.
+- When the centre of another element lies there, the element goes 20 diagram
+  units down and right, and again until a place is free
+  (`modeler/domain/model/FreePlace.ts`). A centre lies at a place when it is
+  within half a step of it, across and down. An activity and an annotation
+  link have no centre to be in the way.
+- The step is in diagram units, as the size of an element is. So two elements
+  a step apart overlap the same way at every zoom, and what is free does not
+  depend on the zoom. In a view zoomed in far, the steps leave the view after
+  a few elements: the view then centres on the place at the same zoom.
+- What follows a drop follows here too: the element lies in the group under
+  its centre, a group takes in what it covers, the element alone is selected,
+  the canvas gets the focus, and the interaction a new element opens
+  ([EDT-8](#edt-8)) opens and hands the focus back to the canvas when it
+  closes. An open label editor is committed first, an armed tool or a held
+  drag ends, and a rule of an extension module that forbids the creation
+  prevents it.
+- It is one command and one undo step ([EDT-5](#edt-5)). It never reaches
+  diagram-js's dragging, so it is no gesture and fires no `create.*` event.
+
+**Rejected alternatives.**
+
+- **A step in screen px:** two elements placed while zoomed in would lie
+  almost on top of each other at scale 1, and the zoom would be part of the
+  story.
+- **Drive diagram-js's create with made-up pointer events:** it would report
+  a gesture, snap to other elements, and take its target from whatever lies
+  under the real pointer.
+- **Let the host place the element:** each host would have to replace the
+  palette or a diagram-js service the core owns.
+
+**Consequences.**
+
+- A host makes the palette's entries focusable itself and turns its keys into
+  clicks; the core draws them as diagram-js does.
+- A diagram-js module that listens to `create.end` does not hear of such an
+  element; one that listens to the command does.
+- The context pad's append entries still need a pointer.

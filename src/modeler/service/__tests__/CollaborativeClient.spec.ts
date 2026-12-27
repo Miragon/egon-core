@@ -8,6 +8,7 @@ import type { ViewportData } from "../../domain/model/Viewport";
 import type {
     ContentBoundsData,
     FreeAreaInsets,
+    HostFreeArea,
 } from "../../domain/model/FreeArea";
 import type { CanvasItemSnapshot } from "../../../story/domain/listedElement";
 import { aStory } from "../../../__tests__/builders/aStory";
@@ -93,7 +94,10 @@ class InMemoryEngine implements CollaborativeEnginePort {
         visualExport: this.modelerPort,
     };
 
-    constructor(host: Element) {
+    constructor(
+        host: Element,
+        readonly readFreeArea: () => HostFreeArea,
+    ) {
         this.host = host;
     }
 
@@ -278,6 +282,7 @@ interface Setup {
 interface SetupOptions {
     fitOnImport?: boolean;
     freeAreaInsets?: () => unknown;
+    freeAreaCenter?: () => unknown;
 }
 
 function setup(options: SetupOptions = {}): Setup {
@@ -289,8 +294,9 @@ function setup(options: SetupOptions = {}): Setup {
         meta: META,
         fitOnImport: options.fitOnImport ?? true,
         freeAreaInsets: options.freeAreaInsets,
-        mountEngine: (host) => {
-            const engine = new InMemoryEngine(host);
+        freeAreaCenter: options.freeAreaCenter,
+        mountEngine: (host, readFreeArea) => {
+            const engine = new InMemoryEngine(host, readFreeArea);
             engines.push(engine);
             return engine;
         },
@@ -573,6 +579,127 @@ describe("CollaborativeClient", () => {
             expect(reportedErrors).toEqual([failure]);
             expect(JSON.parse(client.exportText()).domainStory.title).toBe("A");
         });
+    });
+
+    describe("the free area an element placed without a pointer goes to", () => {
+        it("is nothing the host named, when it passes neither form", () => {
+            const { engine } = attachedSetup();
+
+            expect(engine().readFreeArea()).toEqual({});
+        });
+
+        it("is the centre the host gives, read each time", () => {
+            let center: unknown = { x: 10, y: 20 };
+            const { engine } = attachedSetup({ freeAreaCenter: () => center });
+
+            expect(engine().readFreeArea()).toEqual({
+                center: { x: 10, y: 20 },
+            });
+            center = { x: 30, y: 40 };
+            expect(engine().readFreeArea()).toEqual({
+                center: { x: 30, y: 40 },
+            });
+        });
+
+        it("is the insets the host gives, read as the fit reads them", () => {
+            const { engine } = attachedSetup({
+                freeAreaInsets: () => ({ top: -5, right: 1, bottom: 2 }),
+            });
+
+            expect(engine().readFreeArea()).toEqual({
+                insets: { top: 0, right: 1, bottom: 2, left: 0 },
+            });
+        });
+
+        it.each([
+            ["undefined, as while there is none", undefined],
+            ["no point", { x: Number.NaN, y: 1 }],
+        ])("has no centre when the host's is %s", (_case, center) => {
+            const { engine, reportedErrors } = attachedSetup({
+                freeAreaCenter: () => center,
+            });
+
+            expect(engine().readFreeArea()).toEqual({});
+            expect(reportedErrors).toEqual([]);
+        });
+
+        it("has no centre when the host's throws, and reports the error", () => {
+            const failure = new Error("the host's chrome is gone");
+            const { engine, reportedErrors } = attachedSetup({
+                freeAreaCenter: () => {
+                    throw failure;
+                },
+            });
+
+            expect(engine().readFreeArea()).toEqual({});
+            expect(reportedErrors).toEqual([failure]);
+        });
+
+        it("a host's centre leaves the fit after an import as it is without one", async () => {
+            const { client, engine } = attachedSetup({
+                freeAreaCenter: () => ({ x: 10, y: 20 }),
+            });
+
+            await client.importText(storyText("A"));
+
+            expect(engine().fits).toEqual([undefined]);
+        });
+
+        it("leaves the canvas to the placement when the host destroys the client from its centre", () => {
+            const { client, engine, tasks } = attachedSetup({
+                freeAreaCenter: () => {
+                    client.destroy();
+                    return { x: 10, y: 20 };
+                },
+            });
+
+            expect(engine().readFreeArea()).toEqual({
+                center: { x: 10, y: 20 },
+            });
+            expect(engine().destroyCount).toBe(0);
+
+            tasks.runNext();
+
+            expect(engine().destroyCount).toBe(1);
+        });
+
+        it("asks nothing more once the host has destroyed the client from its centre", () => {
+            let insetsRead = 0;
+            const { client, engine } = attachedSetup({
+                freeAreaCenter: () => client.destroy(),
+                freeAreaInsets: () => {
+                    insetsRead += 1;
+                    return {};
+                },
+            });
+
+            engine().readFreeArea();
+
+            expect(insetsRead).toBe(0);
+        });
+
+        it.each(["freeAreaCenter", "freeAreaInsets"] as const)(
+            "leaves the story to the placement when the host imports from its %s, and imports once the user action ends",
+            async (form) => {
+                let importing: Promise<unknown> | undefined;
+                const { client, engine, tasks } = attachedSetup({
+                    [form]: () => {
+                        importing ??= client.importText(storyText("Imported"));
+                        return undefined;
+                    },
+                });
+
+                engine().readFreeArea();
+                engine().runCommand("Placed");
+
+                expect(titleOf(client)).toBe("Placed");
+
+                await tasks.endUserAction();
+
+                await expect(importing).resolves.toEqual({ warnings: [] });
+                expect(titleOf(client)).toBe("Imported");
+            },
+        );
     });
 
     describe("view state", () => {
