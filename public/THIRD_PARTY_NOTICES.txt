@@ -139,7 +139,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------
-rolldown 1.5.1 (MIT)
+rolldown 1.6.0 (MIT)
 
 In the package: the runtime helpers this bundler adds to its output.
 
