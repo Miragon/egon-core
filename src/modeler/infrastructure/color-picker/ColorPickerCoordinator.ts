@@ -17,6 +17,7 @@ import {
     type RecolorTarget,
 } from "../../../story/domain/color";
 import { reportPostCommitError } from "../../../shared/infrastructure/reportError";
+import type { EditorReadOnly } from "../read-only/EditorReadOnly";
 import { ColorPickerPreviewState } from "./ColorPickerPreviewState";
 import { fireEditorEvent } from "../events/editorEvents";
 import {
@@ -43,6 +44,7 @@ export class ColorPickerCoordinator {
         "selection",
         "commandStack",
         "domainStoryColorPickerPreviewState",
+        "editorReadOnly",
     ];
 
     private readonly ids = new Ids();
@@ -55,6 +57,7 @@ export class ColorPickerCoordinator {
         private readonly selection: Selection,
         private readonly commandStack: CommandStack,
         private readonly previewState: ColorPickerPreviewState,
+        private readonly readOnly: EditorReadOnly,
     ) {
         listen(eventBus, "selection.changed", () => this.cancelActive());
         listen(eventBus, "contextPad.close", () => this.cancelActive());
@@ -75,7 +78,7 @@ export class ColorPickerCoordinator {
         target: Element | Element[],
         anchor: ViewportAnchor = { x: 0, y: 0 },
     ): boolean {
-        if (this.destroyed) return false;
+        if (this.destroyed || this.readOnly.current) return false;
 
         const elements = (Array.isArray(target) ? target : [target]).slice();
         const elementIds = elements.map(({ id }) => id);

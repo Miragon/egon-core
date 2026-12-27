@@ -827,3 +827,121 @@ keyboard can use.
 - A diagram-js module that listens to `create.end` does not hear of such an
   element; one that listens to the command does.
 - The context pad's append entries still need a pointer.
+
+## <a id="edt-11"></a>EDT-11 — A read-only domain story allows what is named, and refuses everything else
+
+- Status: accepted
+- History: 2026-12-27 decided and accepted, because a host that lost the
+  right to edit, or is reconnecting, could only cover the canvas or replace
+  diagram-js services one by one, and missed paths each time
+- Enforced by: `ReadOnlyPolicy.spec.ts`, `ReadOnlyLock.spec.ts`,
+  `ReadOnlyPaths.browser.spec.ts` (one case per path by which the user can
+  reach a command), `ReadOnlyLock.browser.spec.ts` (imports, the signal,
+  what is open or held when the lock changes)
+
+**Context.** A collaborative host sometimes has to keep the user from
+changing the story for a while: the connection is lost, or the right to edit
+was taken away. The user still wants to look around, select and copy. The
+user reaches a change in many ways: the pointer on an element, a bendpoint, a
+segment or a resize handle, the palette, the context pad and what it opens,
+the keys, a paste, the undo history, the label editor and the activity popup.
+Extension modules add more. diagram-js has no switch for all of them. Rules
+alone do not do it: its command stack runs a command without asking one, and
+so do the label editor, the color picker and the undo keys.
+
+**Decision.**
+
+- What a read-only story allows is one domain rule,
+  `modeler/domain/model/ReadOnlyPolicy.ts`. It names the few things the user
+  can still do, by the names the canvas uses:
+    - editor actions: select all, the lasso tool, the hand tool, copy, zoom
+      and moving the view;
+    - palette entries: the lasso tool;
+    - modeling rules: copying an element;
+    - tools of the pointer: the lasso and the hand tool, armed or dragging;
+    - keys: Cmd/Ctrl+C and Cmd/Ctrl+A, `L`, `H`, Space and Escape without a
+      modifier key, and with Cmd/Ctrl `+`, `=`, `-`, `0` and the arrow keys,
+      which change the view, also with Shift.
+- **What is not named is refused.** An editor action, a palette entry, a key,
+  a modeling rule or a tool that is added later, or by an extension module,
+  is refused until someone decides that it changes nothing. The other default
+  would let a new one through a lock nobody wrote it for, and nobody would
+  notice.
+- Nothing that only edits opens: the context pad, the label editor, the
+  activity popup, the popup menu with the icons and the color picker. Resize
+  handles and bendpoint handles are not drawn. The palette stays, and its
+  refused entries do nothing.
+- Below all of this, the command stack refuses. On a read-only story it
+  answers every modeling rule that is not named with `false`, `execute()`
+  throws, `canUndo()` and `canRedo()` are false, and an undo or a redo does
+  nothing. Every change to an element is a command
+  ([ARC-7](architecture.md#arc-7)), so a path nobody thought of ends here.
+- The commands an undo would revert stay. Unlocking lets the user undo what
+  they did before the lock.
+- A refused key is not handled: it is neither prevented nor stopped, so it
+  goes on to the page, where the host may use it. Only presses are refused.
+  A release always passes, since it ends what its press began.
+- A drag that starts on an element does not move it, so it pans, as it does
+  on the empty background. It is no gesture.
+- What is no change of the user's goes on: an import, the host's view
+  changes, the selection, replay and visual export.
+- When the story is locked, what would lead to a change ends:
+    - a held gesture ends as Escape ends it, with the selection from before
+      it, also a press below the drag threshold and an armed tool that is
+      not named. A pan and an armed lasso or hand tool stay;
+    - an open label editor and activity popup close without committing. What
+      the user typed is dropped, and unlocking does not bring it back;
+    - the popup menu, the color picker, the context pad and every handle go.
+- Unlocking shows the context pad and the handles of what is selected.
+- The lock holds before anyone hears of it. A change then fires
+  `dst.readOnly.changed` with `{ readOnly }` on the live session, once per
+  real change, after everything above has gone. A change made by a listener
+  holds at once and is announced after the one that is running, so every
+  module hears the same order (`ReadOnlyLock`). A listener that throws is
+  reported and keeps no other from hearing it. A session that an import
+  puts in place of the live one, and that was built before the lock
+  changed, hears the change when it goes live, before `dst.session.live`.
+- A module may set the lock in the middle of something. Then:
+    - a command that is running completes with every command it consists of,
+      because half a change is a broken story. What a listener runs after it
+      is refused;
+    - a drag that is just starting ends at its first move, because
+      diagram-js goes on to read the drag after the listeners of its start.
+      A pan or a tool that stays goes on;
+    - a drag that is moving, as when a host locks because `interaction`
+      reports the gesture, ends at once, and nothing hears the rest of that
+      move: it would draw the drag again, or bend the activity for good;
+    - a drop whose command has run stands, and nothing opens for it. A drop
+      that has not reached its command is refused.
+
+**Rejected alternatives.**
+
+- **Rules alone:** the undo keys, the color picker, the label editor and
+  every direct call of a command ask none.
+- **The command stack alone:** nothing would change, but the user would drag
+  a preview, type a label or fill in the popup for nothing.
+- **Name what is refused instead of what is allowed:** every new action,
+  entry and tool would have to be added to the list, an extension module's
+  could not be.
+- **Cover the canvas or switch off its pointer events:** the user could
+  neither select nor copy, and the keys still act.
+- **Let a refused command do nothing silently:** a module would go on as if
+  the story had changed.
+- **Finish a gesture that is held, and lock then:** a host that locks because
+  the right to edit is gone could not write the drop anywhere.
+- **Keep what was typed in a label editor for the unlock:** the lock may last
+  for hours, and an import may have changed the label since.
+
+**Consequences.**
+
+- An extension module's own editor action, palette entry, key, rule or tool
+  does nothing on a read-only story, also when it changes nothing, such as
+  one that opens the host's help. The host runs it through its own code
+  instead of diagram-js's registry, for example a button or a key listener
+  outside the canvas.
+- A module that runs a command by itself, for example in a constructor or on
+  a timer, has to read `editorReadOnly` first, or it gets an error.
+- The core shows no sign that the story is read-only. A host shows one, and
+  may hide or dim the palette, on the signal.
+- A new feature of the core that only looks at the story has to be named in
+  the rule, and its spec fails until it is.

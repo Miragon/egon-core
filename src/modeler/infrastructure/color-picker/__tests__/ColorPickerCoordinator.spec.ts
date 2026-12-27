@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import EventBus from "diagram-js/lib/core/EventBus";
 
 import { ElementType } from "../../../../story/domain/elementTypes";
+import { NEVER_READ_ONLY } from "../../read-only/EditorReadOnly";
 import { ColorPickerCoordinator } from "../ColorPickerCoordinator";
 import { ColorPickerPreviewState } from "../ColorPickerPreviewState";
 
@@ -26,6 +27,7 @@ function setup(initial: any[]) {
         { get: () => selected.slice() } as any,
         commandStack as any,
         previewState,
+        NEVER_READ_ONLY,
     );
     const requested: any[] = [];
     const closed: any[] = [];

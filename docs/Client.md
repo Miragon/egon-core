@@ -864,6 +864,53 @@ typed is dropped without being committed. An answer decides about openings
 only: it does not close an interaction that is already open
 ([ADR EDT-8](adr/editor-features.md#edt-8)).
 
+An extension module of a collaborative-modeler client needs this only for a
+lock of its own: `client.setReadOnly(true)` keeps both shut already, with
+every other way to a change.
+
+### Following a read-only story
+
+A [collaborative-modeler host](#a-read-only-story) can make the story
+read-only. Every editor session has the service `editorReadOnly`, whose
+`current` says so. It is there before the first module is constructed, so a
+module can read it in its constructor, also in a session an import builds
+while the story is read-only. Read `current` each time instead of keeping it.
+With `EgonClient` it is always `false`.
+
+Each real change fires `dst.readOnly.changed` with `{ readOnly }` once on the
+live session, after the gesture and the open label editor or activity popup
+have ended:
+
+```ts
+function followReadOnly(editorReadOnly, eventBus) {
+    const show = (readOnly) => palette.classList.toggle("dimmed", readOnly);
+    show(editorReadOnly.current);
+    eventBus.on("dst.readOnly.changed", ({ readOnly }) => show(readOnly));
+}
+followReadOnly.$inject = ["editorReadOnly", "eventBus"];
+```
+
+A read-only story refuses whatever the core does not know to change nothing
+([ADR EDT-11](adr/editor-features.md#edt-11)). For your own modules this
+means:
+
+- An editor action you registered with `editorActions.register` does not run
+  through `editorActions.trigger`, a palette entry you added does nothing, and
+  a key binding you added with `keyboard.addListener` is not called. That
+  holds for an action that changes nothing too. Call your own function
+  directly, from your own button or from a key listener on an element around
+  the canvas: a refused key reaches it, neither prevented nor stopped.
+- The context pad and the popup menu do not open, with your entries or
+  without.
+- A drag you start with `dragging.init` under a prefix of your own is
+  refused: `init` returns `false`.
+- `rules.allowed` is `false` for every rule but `element.copy`, yours
+  included.
+- `commandStack.execute`, and so every method of `modeling`, throws an error.
+  Read `editorReadOnly.current` before a module changes the story by itself,
+  for example on a timer or in its constructor. `undo` and `redo` do nothing,
+  and `canUndo` and `canRedo` are `false` until the unlock.
+
 ### Changing the view from an extension module
 
 A module or the host's chrome may change the view through the session's own
@@ -1065,6 +1112,41 @@ contract's names and defaults, plus `additionalModules`:
   first and reports `false`. An import whose text is rejected before the
   canvas changes leaves the gesture running.
 
+### A read-only story
+
+```ts
+client.setReadOnly(true); // the connection is gone
+client.isReadOnly(); // true
+client.setReadOnly(false); // and back
+```
+
+`setReadOnly(true)` keeps the user from changing the story, at once and until
+`setReadOnly(false)`: across every import, accepted or rejected, and also when
+it is called before `attachTo`. It throws after `destroy()`; `isReadOnly()`
+never throws.
+
+- The user can still select, also with the lasso and with Cmd/Ctrl+A, copy,
+  zoom, and pan, with the hand tool or by dragging anywhere on the canvas.
+  Everything else does nothing: dragging elements, bendpoints and handles, the
+  palette's other entries, the context pad, the label editor, the activity
+  popup, delete, cut, paste, undo and redo. A key that does nothing reaches
+  the page.
+- `importText`, the view, `elements.reveal`, replay and visual export go on.
+  The [extensions](#extensions) that change the story document throw, so
+  `exportText()` changes only through an import.
+- Locking ends a held gesture as Escape does, and `interaction` reports
+  `false` before the call returns. An open label editor or activity popup
+  closes, and what the user typed is dropped, not committed. Read the story
+  after the call, not before, if you save it at that moment.
+- The undo history stays: after the unlock the user can undo what they did
+  before the lock, unless an import came in between, which starts an empty
+  history.
+- The core shows no sign that the story is read-only. The palette stays
+  visible. Show your own sign, and dim or hide the palette if you want to.
+
+For extension modules see
+[Following a read-only story](#following-a-read-only-story).
+
 ### Extensions
 
 `extensions` is a frozen object of `EgonClient`'s methods for icons, the
@@ -1081,9 +1163,9 @@ sections above describe, with these differences:
   replay; a successful import also cancels a pending `exportPNG`, which
   rejects with `AbortError`.
 - They are not queued and act at once on the story the client shows. While
-  an import runs, the methods that change the story document (`loadIcons`,
-  `addIcon`, `removeIcon`, `setIconOrder`, `renameLabels`) throw and change
-  nothing.
+  an import runs and while the story is read-only, the methods that change
+  the story document (`loadIcons`, `addIcon`, `removeIcon`, `setIconOrder`,
+  `renameLabels`) throw and change nothing.
 - Before `attachTo` and after `destroy()` every method throws; `exportSVG`
   and `exportPNG` reject instead.
 

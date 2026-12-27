@@ -1,6 +1,7 @@
 import type { ModuleDeclaration } from "didi";
 
 import type { DomainStoryTextRendererConfig } from "../domain";
+import { ReadOnlyLock } from "../domain/model/ReadOnlyLock";
 import type { IconSetData } from "../../iconSet/domain/IconTypes";
 import { ColorPickerController } from "../service/ColorPickerController";
 import type { ColorPickerProvider } from "../service/ColorPickerProvider";
@@ -11,7 +12,10 @@ import {
     type EditorSession,
     type SessionChangeListener,
 } from "./EditorSessionOwner";
+import { fireEditorEvent } from "./events/editorEvents";
 import { postCommitErrorReporter } from "./postCommitErrorReporter";
+import { reachEveryListener } from "./reachEveryListener";
+import type { ReadOnlyGuard } from "./read-only/ReadOnlyGuard";
 
 export interface EditorEngineOptions {
     /** A CSS length; the container's whole width by default. */
@@ -23,6 +27,8 @@ export interface EditorEngineOptions {
     readonly textRenderer?: DomainStoryTextRendererConfig;
     /** `false` also takes the color entry off the context pad. */
     readonly colorPicker: ColorPickerProvider | false;
+    /** Whether the first editor session starts read-only; not by default. */
+    readonly readOnly?: boolean;
 }
 
 /**
@@ -36,10 +42,13 @@ export class EditorEngine {
     readonly modeler: DiagramJsModelerAdapter;
     readonly icons: DiagramJsIconAdapter;
     private readonly sessionOwner: EditorSessionOwner;
+    private readonly readOnlyLock: ReadOnlyLock;
     private readonly colorPicker?: ColorPickerController;
     private destroyed = false;
 
     constructor(container: HTMLElement, options: EditorEngineOptions) {
+        const readOnlyLock = new ReadOnlyLock(options.readOnly ?? false);
+        this.readOnlyLock = readOnlyLock;
         this.sessionOwner = new EditorSessionOwner(
             container,
             options.width ?? "100%",
@@ -47,7 +56,17 @@ export class EditorEngine {
             options.additionalModules,
             options.textRenderer,
             options.colorPicker !== false,
+            Object.freeze({
+                get current(): boolean {
+                    return readOnlyLock.readOnly;
+                },
+            }),
         );
+        this.sessionOwner.onSessionChanged(({ current }) => {
+            if (readOnlyGuardOf(current).missedAChange()) {
+                announceReadOnly(current, readOnlyLock.readOnly);
+            }
+        });
         try {
             this.modeler = new DiagramJsModelerAdapter(this.sessionOwner);
             this.icons = new DiagramJsIconAdapter(this.sessionOwner);
@@ -79,6 +98,18 @@ export class EditorEngine {
      */
     onSessionChanged(listener: SessionChangeListener): () => void {
         return this.sessionOwner.onSessionChanged(listener);
+    }
+
+    /**
+     * Holds at once in every editor session, also in one an import builds
+     * later (ADR EDT-11). Then what the user has open or holds on the live
+     * session goes, and its extension modules hear of the change; a module
+     * that fails keeps no other from hearing it.
+     */
+    setReadOnly(readOnly: boolean): void {
+        this.readOnlyLock.changeTo(readOnly, (changedTo) =>
+            announceReadOnly(this.liveSession(), changedTo),
+        );
     }
 
     /**
@@ -114,4 +145,18 @@ export class EditorEngine {
         }
         if (failures.length > 0) throw failures[0];
     }
+}
+
+function readOnlyGuardOf({ diagram }: EditorSession): ReadOnlyGuard {
+    return diagram.get<ReadOnlyGuard>("readOnlyGuard");
+}
+
+function announceReadOnly(session: EditorSession, readOnly: boolean): void {
+    const { eventBus } = session;
+    reachEveryListener(eventBus, () =>
+        readOnlyGuardOf(session).follow(readOnly),
+    );
+    reachEveryListener(eventBus, () =>
+        fireEditorEvent(eventBus, "dst.readOnly.changed", { readOnly }),
+    );
 }

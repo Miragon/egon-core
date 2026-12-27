@@ -43,6 +43,11 @@ export interface EditorEventMap {
      * (ADR ARC-6). A session that is live from the start never hears it.
      */
     "dst.session.live": Record<string, never>;
+    /**
+     * The client's story became read-only or editable, once per real change,
+     * after the gesture and the interaction the change ended (ADR EDT-11).
+     */
+    "dst.readOnly.changed": { readonly readOnly: boolean };
     "dst.colorPicker.requested": {
         readonly requestId: string;
         readonly elementIds: readonly string[];

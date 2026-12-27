@@ -34,6 +34,8 @@ import {
     listen,
 } from "../../../shared/infrastructure/eventBusListeners";
 
+import type { EditorReadOnly } from "../read-only/EditorReadOnly";
+
 /** What this service reads of an element: a connection has waypoints. */
 interface CanvasItem {
     readonly id: string;
@@ -57,6 +59,8 @@ interface IdChange extends ElementEvent {
     readonly newId: string;
 }
 
+const CONTAINER_CLASS = "djs-bendpoints";
+
 /**
  * The bendpoint handles of the connections, as diagram-js's `Bendpoints`
  * draws them and with its interface, which hosts reach as the `bendpoints`
@@ -70,7 +74,8 @@ interface IdChange extends ElementEvent {
  * on a pointer move over the connection, or when the connection becomes the
  * selection's first element. Until then the connection's markers are kept,
  * and its container starts with them, so a selection of many connections
- * draws no handles at all; diagram-js hides them in a multi-selection.
+ * draws no handles at all; diagram-js hides them in a multi-selection. A
+ * read-only story has nothing to pull, so none is drawn there (ADR EDT-11).
  */
 export class BendpointHandles {
     static $inject: string[] = [
@@ -79,6 +84,7 @@ export class BendpointHandles {
         "interactionEvents",
         "bendpointMove",
         "connectionSegmentMove",
+        "editorReadOnly",
     ];
 
     private readonly containers = new Map<string, SVGElement>();
@@ -92,6 +98,7 @@ export class BendpointHandles {
         private readonly interactionEvents: InteractionEvents,
         private readonly bendpointMove: BendpointMove,
         private readonly connectionSegmentMove: ConnectionSegmentMove,
+        private readonly readOnly: EditorReadOnly,
     ) {
         listen<ElementEvent>(eventBus, "connection.changed", ({ element }) =>
             this.updateHandles(element),
@@ -113,13 +120,13 @@ export class BendpointHandles {
             "selection.changed",
             ({ newSelection }) => {
                 const primary = newSelection[0];
-                if (primary?.waypoints) {
+                if (primary?.waypoints && !this.readOnly.current) {
                     this.addHandles(primary);
                 }
             },
         );
         listen<ElementEvent>(eventBus, "element.hover", ({ element }) => {
-            if (element.waypoints) {
+            if (element.waypoints && !this.readOnly.current) {
                 this.addHandles(element);
             }
         });
@@ -166,7 +173,7 @@ export class BendpointHandles {
 
         const container = svgCreate("g");
         svgAttr(container, { "data-element-id": element.id });
-        svgClasses(container).add("djs-bendpoints");
+        svgClasses(container).add(CONTAINER_CLASS);
         for (const marker of this.pendingMarkers.get(element.id) ?? []) {
             svgClasses(container).add(marker);
         }
@@ -178,6 +185,18 @@ export class BendpointHandles {
         this.forwardPointer(container, "click", element);
         this.forwardPointer(container, "dblclick", element);
         return container;
+    }
+
+    /** Removes every container; each keeps its markers for the next one. */
+    removeAllHandles(): void {
+        for (const [id, container] of this.containers) {
+            const markers = [...container.classList].filter(
+                (name) => name !== CONTAINER_CLASS,
+            );
+            if (markers.length) this.pendingMarkers.set(id, new Set(markers));
+            svgRemove(container);
+        }
+        this.containers.clear();
     }
 
     getSegmentDragger(index: number, container: SVGElement): SVGElement | null {
@@ -229,7 +248,7 @@ export class BendpointHandles {
 
     private follow({ element, originalEvent }: PointerEvent): void {
         const { waypoints } = element;
-        if (!waypoints) return;
+        if (!waypoints || this.readOnly.current) return;
         // An activity that only took markers has no handles yet, and an
         // empty container would keep it from ever getting them.
         const container = this.addHandles(element);
@@ -267,6 +286,7 @@ export class BendpointHandles {
      * drag starts from it.
      */
     private press(event: PointerEvent): void {
+        if (this.readOnly.current) return;
         const { element: connection, originalEvent } = event;
         if (!isPrimaryButton(originalEvent) || !connection.waypoints) return;
         const { waypoints } = connection;

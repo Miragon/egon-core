@@ -101,14 +101,13 @@ export class GestureTracker implements GesturePort {
 
     /**
      * Cancels a held gesture the way Escape does, also a press below the
-     * drag threshold, and spares a pan and an armed tool. `false`: the
-     * selection from before the drag is not restored, because an import
-     * replaces its elements.
+     * drag threshold, and spares a pan and an armed tool. An import does not
+     * restore the selection from before the drag, whose elements it replaces.
      */
-    cancelHeld(): void {
+    cancelHeld({ restoreSelection } = { restoreSelection: false }): void {
         const drag = this.heldDrag();
         if (drag && endsWithImport(activityOf(drag.prefix))) {
-            this.dragging.cancel(false);
+            this.dragging.cancel(restoreSelection);
         }
     }
 

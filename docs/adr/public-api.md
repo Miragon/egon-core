@@ -381,14 +381,19 @@ inside the core would collide with the host's.
   because the client dropped the content changes while the engine adapter
   held back the selection, and only browser specs reached the second half;
   2026-12-27 the engine both facades run on is named: `EditorEngine`,
-  because each facade assembled it itself
+  because each facade assembled it itself; 2026-12-27 the client has
+  `setReadOnly` and `isReadOnly`, and the extensions that change the story
+  document throw while it is read-only, because the contract knows only an
+  `editable` that is fixed for a client's life, and a host that reconnects or
+  loses the right to edit has to keep its client
 - Enforced by: the conformance kit in
   `CollaborativeConformance.browser.spec.ts`; architecture rule G (the
   entry's frozen lists, and only this entry and the document entry reach
   `@miragon/modeler-api`);
   the collaborative journey of `yarn test:package`
   ([TST-3](testing.md#tst-3)); `ImportReports.spec.ts` (what a host hears
-  during an import)
+  during an import); `CollaborativeClient.spec.ts` and
+  `ReadOnlyLock.browser.spec.ts` (the lock)
 
 **Context.** The other Miragon modelers implement `@miragon/modeler-api`, a
 contract for collaborative editing. It passes the document as text, states
@@ -470,6 +475,9 @@ label dictionary, replay or visual export.
       host would never hear of that change. Reading the icon set and the
       label dictionary, replay and visual export stay allowed, as they
       never change the story document.
+    - While the story is read-only, the same five methods throw and change
+      nothing. So `exportText` cannot change under the lock except through
+      an import.
     - Before the client is attached and once it is destroyed, also by a
       listener while the canvas waits for its teardown, every method throws
       and changes nothing; the two visual exports reject instead, as they
@@ -477,6 +485,25 @@ label dictionary, replay or visual export.
       `destroy()` ([API-5](#api-5)). The facade's own `exportText` and
       `setViewState` throw after `destroy()`, and the extensions follow
       them.
+- `setReadOnly(readOnly)` keeps the user from changing the story, or lets
+  them again, and `isReadOnly()` reads it. What the user can still do is
+  [EDT-11](editor-features.md#edt-11):
+    - They are methods of the client, not of `extensions`: that object is a
+      pick of `EgonClient`'s methods, and `EgonClient` has no lock. The
+      contract knows none either; its `meta.editable` says what a client is
+      for its whole life.
+    - `setReadOnly` works before the client is attached, and the canvas is
+      then mounted read-only. It throws once the client is destroyed, as the
+      other methods do. `isReadOnly` never throws and then keeps its last
+      value.
+    - The lock belongs to the client, so it holds across every import,
+      accepted or rejected, and in every editor session. `importText` goes
+      on: what a host shares still arrives.
+    - Locking ends a held gesture, which `interaction` reports as false
+      before `setReadOnly` returns. It is a method of the client: a destroy
+      from a listener it reaches leaves the canvas until it has returned.
+    - The host is not told of the change, since it made it. Extension modules
+      hear it as `dst.readOnly.changed`.
 - The client offers the contract's optional `elements` surface, with
   `bounds`, and `contentBounds()`. They map the notation for hosts as
   follows:

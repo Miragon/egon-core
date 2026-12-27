@@ -11,10 +11,12 @@ import DomainStoryInteractions from "../interaction";
 import DomainStoryModeling from "../modeling";
 import DomainStoryCanvasViewport from "../viewport";
 
+import EditorReadOnlyModule from "../read-only/editorReadOnlyModule";
 import { DomainStoryPaletteProvider } from "./DomainStoryPalette";
 import { NO_HOST_FREE_AREA } from "./hostFreeArea";
 import { PaletteTooltipTeardown } from "./PaletteTooltipTeardown";
 import { PointerlessPlacement } from "./PointerlessPlacement";
+import { PolicyBoundPalette } from "./PolicyBoundPalette";
 
 export default {
     __depends__: [
@@ -30,8 +32,10 @@ export default {
         DomainStoryModeling,
         DomainStoryCanvasViewport,
         DomainStoryInteractions,
+        EditorReadOnlyModule,
     ],
     __init__: ["domainStoryPaletteProvider", "paletteTooltipTeardown"],
+    palette: ["type", PolicyBoundPalette],
     domainStoryPaletteProvider: ["type", DomainStoryPaletteProvider],
     pointerlessPlacement: ["type", PointerlessPlacement],
     domainStoryFreeArea: ["value", NO_HOST_FREE_AREA],
