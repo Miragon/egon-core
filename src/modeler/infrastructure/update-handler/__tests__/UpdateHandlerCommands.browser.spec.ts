@@ -40,7 +40,7 @@ describe("update-handler commands (browser)", () => {
     }
 
     describe("element.colorChange", () => {
-        it("restores an absent colour to undefined, not to a default", () => {
+        it("restores an absent color to undefined, not to a default", () => {
             modeler = createTestModeler();
             const actor = addActor(modeler, { name: "Alice" });
             expect(actor.businessObject.pickedColor).toBeUndefined();
@@ -55,7 +55,7 @@ describe("update-handler commands (browser)", () => {
             expect(actor.businessObject.pickedColor).toBeUndefined();
         });
 
-        it("restores the previous colour on undo and reapplies it on redo", () => {
+        it("restores the previous color on undo and reapplies it on redo", () => {
             modeler = createTestModeler();
             const workObject = addWorkObject(modeler, {
                 pickedColor: "#00ff00",
@@ -73,17 +73,17 @@ describe("update-handler commands (browser)", () => {
 
         const connectedAnnotationCases = [
             {
-                name: "different annotation and connection colours",
+                name: "different annotation and connection colors",
                 annotationColor: "#111111",
                 connectionColor: "#222222",
             },
             {
-                name: "an annotation colour that was undefined",
+                name: "an annotation color that was undefined",
                 annotationColor: undefined,
                 connectionColor: "#222222",
             },
             {
-                name: "a connection colour that was undefined",
+                name: "a connection color that was undefined",
                 annotationColor: "#111111",
                 connectionColor: undefined,
             },
@@ -139,7 +139,7 @@ describe("update-handler commands (browser)", () => {
             });
         }
 
-        it("recolours and restores an annotation without a connection", () => {
+        it("recolors and restores an annotation without a connection", () => {
             modeler = createTestModeler();
             const annotation = addAnnotation(modeler, {
                 pickedColor: "#111111",

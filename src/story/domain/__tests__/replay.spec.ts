@@ -222,7 +222,7 @@ describe("createReplayStory", () => {
         ]);
     });
 
-    it("keeps group presentation separate from story steps", () => {
+    it("keeps group presentation separate from the replay steps", () => {
         const graph = story(
             actor("actor"),
             workObject("work"),

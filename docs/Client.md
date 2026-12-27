@@ -1,7 +1,7 @@
 # EgonClient API
 
-`EgonClient` is the primary entry point for embedding a Domain Storytelling
-diagram in an application. It acts as an application-service facade over the
+`EgonClient` is the primary entry point for embedding a domain story
+in an application. It acts as an application-service facade over the
 diagram-js modeler, exposing a small, domain-focused API and hiding the
 infrastructure (adapters, ports) behind it. Hosts of the collaborative-modeler
 contract use `egon-core/collaborative` instead (see
@@ -41,7 +41,7 @@ static create(
 
 | Field            | Type                             | Description                                                                                                 |
 | ---------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `container`      | `HTMLElement`                    | The element to render the diagram into.                                                                     |
+| `container`      | `HTMLElement`                    | The element to draw the story into.                                                                         |
 | `width`          | `string?`                        | Canvas width (default `"100%"`).                                                                            |
 | `height`         | `string?`                        | Canvas height (default `"100%"`).                                                                           |
 | `viewport`       | `ViewportData?`                  | Initial viewport (scroll + zoom).                                                                           |
@@ -89,7 +89,7 @@ a host may pass its own `IconSetData` through the same option.
 Initialization uses the normal icon sanitization and loading pipeline before
 `create()` resolves. If it fails, creation disposes the new client and
 rejects. Later `loadIcons()` calls and imports of a document with an icon set
-replace this initial selection. A document without an icon set gets the icon
+replace this initial icon set. A document without an icon set gets the icon
 set the host chose last again: `initialIconSet`, or the icon set of the last
 `loadIcons()` call, including icons the host removed from it in an earlier
 story.
@@ -151,9 +151,9 @@ import(document: DomainStoryDocument): void
 export(): DomainStoryDocument
 ```
 
-`import` loads a domain story into the diagram (icons referenced by the
-document's domain section are loaded automatically). `export` returns the
-current diagram state as a `DomainStoryDocument`.
+`import` replaces the domain story in the client with the one in the story
+document, whose icon set becomes the client's. `export` returns the current
+domain story as a story document.
 
 An import never commits a label the user is typing or the activity popup they
 have open. When the imported story still has the element with the same id,
@@ -178,14 +178,15 @@ carry over to it, with one exception: artwork that `addIcon` registered under
 a name of that icon set replaces the artwork there, because artwork is shared
 by name, but `addIcon` adds no name to it.
 
-Import treats every element, metadata field, scope value, and icon source as
+Import treats every element, metadata field, scope value, and artwork as
 untrusted at runtime, even when a caller has typed the value as
 `DomainStoryDocument`. It accepts the current EGN v4 envelope and the supported
 legacy `domain`/`dst` and bare-array formats. Historical type/icon spelling,
 BPMN leftovers, annotation heights, missing or invalid sequence numbers of
 activities that start at an actor (zero, negative, fractional or above
-9999), sequence numbers saved on activities that do not, dangling edges,
-invalid group parents, and a `null` title, description, scope or scope value
+9999), sequence numbers saved on activities that do not, dangling
+connections, a `parent` that does not resolve,
+and a `null` title, description, scope or scope value
 are repaired on import. A `null` title or description becomes `""`, and a
 `null` scope or scope value is left out. Only connections that were removed
 for a missing end are reported, through `import.repaired`; every other repair
@@ -194,7 +195,7 @@ A scope value that the `Scope` enums do not name, such as one a newer egon.io
 writes, is kept as it stands and exported again. The `Scope` type says so:
 each field admits any string besides the enum members, so a host that
 switches over the enums needs a default case.
-Malformed records, duplicate or reserved ids, unsupported element families,
+Malformed records, duplicate or reserved ids, unsupported element types,
 metadata and scope values that are neither a string nor `null`, a `version`
 that is not a string, non-finite geometry, non-positive supplied dimensions,
 and retained connections with fewer than two valid waypoints are rejected.
@@ -262,7 +263,7 @@ its focus and its keys stay:
   module of the shown story sees `diagram.clear` on each import instead of
   `diagram.destroy`, so per-document state it resets on `diagram.destroy` must
   also be reset on `diagram.clear`. The module is still constructed for each
-  rehearsal and [visual export](#static-image-export), and destroyed with it.
+  rehearsal and [visual export](#visual-export), and destroyed with it.
 - A `diagram.clear` listener of an extension module cannot stop the clear: a
   stop is ignored and reported through `reportError`, and the import shows
   only the new story.
@@ -306,7 +307,7 @@ container without a size keeps the viewport the client last showed and shows
 it once the container has a size again; a client that has not shown anything
 yet keeps the view a new client starts with.
 
-## Static image export
+## Visual export
 
 ```ts
 exportSVG(options?: SvgExportOptions): Promise<SvgExportResult>
@@ -366,7 +367,7 @@ off<E extends EgonEventName>(event: E, callback: EgonEventMap[E]): void
 | `story.changed`    | `() => void`                         | The story document changes.      |
 | `viewport.changed` | `(viewport: ViewportData) => void`   | The view changes (see below).    |
 | `icons.changed`    | `(icons: IconSet) => void`           | The registered icon set changes. |
-| `labels.changed`   | `(labels: LabelDictionary) => void`  | The editable label set changes.  |
+| `labels.changed`   | `(labels: LabelDictionary) => void`  | The label dictionary changes.    |
 | `replay.changed`   | `(state: ReplayState) => void`       | Headless replay state changes.   |
 | `import.repaired`  | `(repair: ImportRepairData) => void` | A damaged import is repaired.    |
 
@@ -413,7 +414,7 @@ With no `colorPicker` setting, the client opens its built-in anchored popover
 (a client created with [`ports`](#test-doubles-through-ports) opens none).
 It has an alpha-capable picker, a labeled hex field, checkerboard swatch, Apply
 and Cancel controls, keyboard-operable sliders, focus restoration, and an
-explanation that custom non-SVG artwork keeps its original colors. Drafting and
+explanation that non-SVG artwork keeps its original colors. Drafting and
 cancellation do not touch exports, events such as `story.changed`, or undo
 history.
 
@@ -538,12 +539,12 @@ getIconConfiguration(): IconConfiguration
 setIconOrder(category: IconCategory, names: readonly string[]): void
 ```
 
-`loadIcons` replaces the selected icon set; omitted categories become empty.
+`loadIcons` replaces the icon set; omitted categories become empty.
 `addIcon`, `removeIcon`, `hasIcon` and `setIconOrder` take the icon category
 `"actor"` or `"workObject"`; any other value throws
 `TypeError("Unknown icon category: …")` before anything changes.
-`addIcon` adds one actor or work-object icon to that selection. Replacing the
-artwork of an icon that is already selected keeps it in its place in the
+`addIcon` adds one icon for actors or work objects to that set. Replacing the
+artwork of an icon that is already in the set keeps it in its place in the
 order.
 
 The icon set is part of the story document, so editing it is a story change.
@@ -556,7 +557,7 @@ exported icon set as it was fires no `story.changed`, for example:
 - `loadIcons` with an icon set equal to the current one, or with the same
   icons and no name;
 - `addIcon` with the artwork the icon already has;
-- `removeIcon` of an icon that is not selected, or of the last icon of its
+- `removeIcon` of an icon that is not in the set, or of the last icon of its
   category while an element uses it: the export still writes an icon that
   elements use (see `used` below), after the selected ones;
 - `setIconOrder` with the current order, or one that moves only
@@ -575,7 +576,7 @@ wants to take one back applies the earlier icon set again, for example from a
 
 Icon names are preserved verbatim, also names such as `__proto__` or
 `toString` that every JavaScript object inherits: `hasIcon` reports only icons
-of the icon set, and the icon maps keep such a name as their own key. Icon markup is treated as untrusted input and
+of the icon set, and the icon maps keep such a name as their own key. Artwork is treated as untrusted input and
 may be normalized when stored or exported. Static SVG artwork is supported,
 including shapes, text, transforms, gradients, clipping, masks, presentation
 attributes and a restricted set of inline presentation styles. Scripts, event
@@ -596,14 +597,14 @@ artwork they describe stays. `<symbol>` artwork is kept and drawn where a
 removed, and an `id` that names a document property, such as `head` or
 `title`, is removed, so a `<use>` that refers to it draws nothing.
 
-Embedded stylesheets are removed, so colours that an editor writes into a
+Embedded stylesheets are removed, so colors that an editor writes into a
 `<style>` element and applies through classes are lost: the shapes keep their
-geometry, and the canvas draws them all in the element's colour. Adobe
+geometry, and the canvas draws them all in the element's color. Adobe
 Illustrator does this with its "Internal CSS" styling option. Export such
 icons with the "Presentation Attributes" styling option instead, which writes
-the colours onto the shapes.
+the colors onto the shapes.
 
-`getIconConfiguration()` adds the information that selection-only `getIcons()`
+`getIconConfiguration()` adds the information that `getIcons()`
 does not expose:
 
 ```ts
@@ -617,24 +618,23 @@ interface IconConfiguration {
 
 `catalog` includes the artwork the host registered and the artwork the current
 story brought, including artwork kept for elements after removal from the
-creation selection. Artwork of previously imported stories is not kept.
+icon set. Artwork of previously imported stories is not kept.
 `selected` is the current palette order and `used` lists distinct names
 referenced by the story.
 `setIconOrder` requires an exact permutation of the selected names in one
 category. Duplicates, omissions, and extras throw before mutation; an unchanged
 order is a no-op and does not emit `icons.changed`.
 
-Existing methods compose the rest of a configuration workflow:
+Existing methods compose the rest of an icon set workflow:
 
 - Add or replace artwork/membership with `addIcon`; remove membership with
   `removeIcon`; query it with `hasIcon`.
-- Apply/import a selection with `loadIcons`; read selected artwork with
-  `getIcons`.
+- Apply an icon set with `loadIcons`; read it with `getIcons`.
 - Rename the set with `loadIcons({ ...client.getIcons(), name })`.
 - Build drafts, filter a built-in catalog, cancel edits, and define reset policy
   in the host, then apply the result once.
 
-Selection order is reliable within an editor session. EGN v4 stores icon maps
+The order of the icon set is reliable within an editor session. EGN v4 stores icon maps
 as object keys, so integer-like icon names may be reordered by JavaScript during
 an export/import round trip; the file format is intentionally unchanged. For
 the same reason a reorder that moves only integer-like names changes no story
@@ -647,10 +647,10 @@ getLabelDictionary(): LabelDictionary
 renameLabels(changes: readonly LabelRename[]): readonly string[]
 ```
 
-The dictionary is a detached current snapshot with `activities` and
+The label dictionary is a detached current snapshot with `activities` and
 `workObjects` arrays of `{ label, originalLabel }` entries. Entries are
-deduplicated by exact label text and sorted case-insensitively. A work-object
-entry may include representative `icon` artwork as a data URL that an `<img>`
+deduplicated by exact label text and sorted case-insensitively. The entry of a
+work object may include representative `icon` artwork as a data URL that an `<img>`
 can load: SVG artwork is percent-encoded, so a `#` in it, as in
 `fill="#ff0000"`, stays part of the picture; image artwork keeps its own data
 URL. Missing artwork never hides the label.
@@ -678,10 +678,11 @@ seekReplayStep(index: number): ReplayState
 setReplayShowGroups(value: boolean): ReplayState
 ```
 
-Replay groups actor-originating activities by numeric sequence number; equal
-numbers are one parallel step and gaps remain playable. Each step traces through
-downstream work objects with cycle guards and stops at actors. Reveal is
-cumulative and includes annotations and labels; the current step is highlighted.
+A replay step tells all numbered activities of one sequence number: parallel
+activities share one, and gaps between the sequence numbers remain playable. Each replay
+step follows its sentences through work objects with cycle guards and stops at
+actors. Reveal is cumulative and includes annotations and labels; the current
+replay step is highlighted.
 Groups default to hidden and can be toggled independently.
 
 Every call returns a detached state:
@@ -697,7 +698,7 @@ interface ReplayState {
 }
 ```
 
-Starting shows the first step. Empty/non-replayable stories remain inactive;
+Starting shows the first replay step. Empty/non-replayable stories remain inactive;
 navigation clamps at both ends. Starting closes the label editor, the
 activity popup, the selection and context pad, and the color picker; what the
 user typed into the label editor or the activity popup is discarded, not
@@ -715,7 +716,7 @@ schedule and must stop that timer whenever `replay.changed` reports
 destroy(): void
 ```
 
-Tears down the modeler and releases its resources. Call it before removing the
+Tears down the client and releases its resources. Call it before removing the
 container from the DOM. Destruction is idempotent and cancels pending PNG
 exports without delivering later host events.
 
@@ -729,13 +730,13 @@ subscription, so a host that also calls `off` in its teardown calls it before
 
 ## Advanced integration
 
-The raw plugin is intentionally not public. Pass diagram-js modules through
+The raw diagram-js module is intentionally not public. Pass diagram-js modules through
 `EgonClient.create(config, additionalModules)` when a host needs an extension;
-all persistence, dialogs, notifications, downloads, configuration drafts, and
+all persistence, dialogs, notifications, downloads, icon set drafts, and
 playback controls remain host-owned.
 
 Each module is constructed once for the editor session the user sees, and once
-for every import rehearsal and [visual export](#static-image-export), which
+for every import rehearsal and [visual export](#visual-export), which
 destroy their instance afterwards. An import keeps the shown session: its instance sees
 `diagram.clear` before the imported story is drawn, not `diagram.destroy` (see
 [The canvas across an import](#the-canvas-across-an-import)).

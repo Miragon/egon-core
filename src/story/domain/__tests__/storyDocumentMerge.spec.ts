@@ -966,7 +966,7 @@ describe("merging story documents (ADR DOC-7)", () => {
             );
         });
 
-        it("keeps an actor icon from one side and a work-object icon from the other", () => {
+        it("keeps an actor icon from one side and a work object icon from the other", () => {
             const addCashierIcon = (story: EditableStory) => {
                 story.iconSet.actors["Cashier"] = "<svg>cashier</svg>";
             };
@@ -1288,7 +1288,7 @@ describe("merging story documents (ADR DOC-7)", () => {
             );
         });
 
-        it("conflicts on a work-object icon one side removed while the other side drew an element with it", () => {
+        it("conflicts on a work object icon one side removed while the other side drew an element with it", () => {
             expectConflict(
                 edited(BASE, (story) => {
                     delete story.iconSet.workObjects["Document"];
@@ -1383,7 +1383,7 @@ describe("merging story documents (ADR DOC-7)", () => {
             });
         });
 
-        it("keeps the name of an icon set that still offers actor icons but no work-object icon", () => {
+        it("keeps the name of an icon set that still offers actor icons but no work object icon", () => {
             const removeDocumentIcon = (story: EditableStory) => {
                 delete story.iconSet.workObjects["Document"];
             };

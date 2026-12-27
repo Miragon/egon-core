@@ -199,7 +199,7 @@ export class DomPurifyIconSanitizer implements IconSanitizerPort {
             rendered = this.applyColor(safeSource, color);
         }
 
-        // Deliberately last: recolouring and data-URL wrapping happen before
+        // Deliberately last: recoloring and data-URL wrapping happen before
         // this pass, so neither transformation can bypass the storage policy.
         return this.sanitizeSvg(rendered, 0);
     }

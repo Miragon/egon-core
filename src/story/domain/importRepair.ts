@@ -25,13 +25,13 @@ import type { Scope } from "./scope";
 /**
  * Repairs that make historical EGN files renderable. Egon.io has written
  * several element shapes over the years (no icon suffix, spaced icon names,
- * bpmn-js moddle leftovers, dangling edges); each must be normalized before
+ * bpmn-js moddle leftovers, dangling connections); each must be normalized before
  * diagram-js sees it, or the icon lookup misses and connections lose their
  * endpoints.
  */
 
 /**
- * The dropped edges are returned so a host can tell the user something was
+ * The dropped connections are returned so a host can tell the user something was
  * lost.
  */
 export interface PrunedStory {
@@ -70,7 +70,7 @@ export function pruneUnreferencedConnections(
 }
 
 /**
- * Maps pre-v0.5.0 work-object types onto today's names (`workObject` meant
+ * Maps pre-v0.5.0 work object types onto today's names (`workObject` meant
  * Document; Bubble became Conversation), or the shape renders blank.
  *
  * Mutates in place on purpose: the identity of an element record must

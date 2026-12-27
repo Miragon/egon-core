@@ -4,7 +4,7 @@ import {
     Bounds,
     GROUP_MIN_SIZE,
     clampGroupBounds,
-    isForbiddenAnnotationEdge,
+    isForbiddenConnectionAtAnnotation,
     judgeConnection,
     judgeCreation,
     judgeReconnect,
@@ -138,7 +138,7 @@ describe("modelingRules", () => {
         ]),
     );
 
-    describe("isForbiddenAnnotationEdge", () => {
+    describe("isForbiddenConnectionAtAnnotation", () => {
         // An activity never touches an annotation; an annotation link runs from
         // the annotated element to its annotation, never out of one.
         const forbidden: Record<string, boolean> = {
@@ -178,7 +178,7 @@ describe("modelingRules", () => {
 
         it.each(RECONNECT_PAIRS)("%s %s → %s", (connection, source, target) => {
             expect(
-                isForbiddenAnnotationEdge(
+                isForbiddenConnectionAtAnnotation(
                     ELEMENTS[source],
                     ELEMENTS[target],
                     ELEMENTS[connection],
@@ -188,7 +188,7 @@ describe("modelingRules", () => {
 
         it("forbids nothing for an element that is no connection", () => {
             expect(
-                isForbiddenAnnotationEdge(
+                isForbiddenConnectionAtAnnotation(
                     ELEMENTS.annotation,
                     ELEMENTS.actor,
                     ELEMENTS.workObject,

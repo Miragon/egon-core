@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    fieldsAChangeOfTypeKeeps,
+    fieldsAChangeOfIconKeeps,
     replacementOffers,
 } from "../replacementPolicy";
 
@@ -78,10 +78,10 @@ describe("replacementOffers", () => {
     });
 });
 
-describe("fieldsAChangeOfTypeKeeps", () => {
+describe("fieldsAChangeOfIconKeeps", () => {
     it("keeps the label and the color under the new type", () => {
         expect(
-            fieldsAChangeOfTypeKeeps("domainStory:actorGroup", {
+            fieldsAChangeOfIconKeeps("domainStory:actorGroup", {
                 name: "Alice",
                 pickedColor: "#ff0000",
             }),
@@ -94,7 +94,7 @@ describe("fieldsAChangeOfTypeKeeps", () => {
 
     it("gives an element without a label an empty label and no color", () => {
         expect(
-            fieldsAChangeOfTypeKeeps("domainStory:actorGroup", {}),
+            fieldsAChangeOfIconKeeps("domainStory:actorGroup", {}),
         ).toStrictEqual({
             type: "domainStory:actorGroup",
             name: "",

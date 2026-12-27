@@ -232,7 +232,7 @@ export class DomainStoryLabelEditingProvider implements DirectEditingProvider {
 
     /**
      * `_oldText` is unused but must stay: DirectEditing calls
-     * `update(element, newText, oldText, bounds)`. Only a text annotation takes
+     * `update(element, newText, oldText, bounds)`. Only an annotation takes
      * bounds from the edit box; others let the label handler lay out the label.
      */
     update(element: Shape, newLabel: string, _oldText: string, bounds: Rect) {

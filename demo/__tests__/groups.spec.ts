@@ -61,7 +61,7 @@ test("remove a group, which keeps its members, and other elements through the co
 
     // Removing a group keeps its members, through the context pad ...
     await canvas(page).click({ position: insideGroup });
-    const removeGroup = page.getByTitle("Remove Group without Child-Elements");
+    const removeGroup = page.getByTitle("Remove group, keep members");
     await expect(removeGroup).toBeVisible();
     await removeGroup.click();
     await expect(diagramElement(page, group)).toHaveCount(0);

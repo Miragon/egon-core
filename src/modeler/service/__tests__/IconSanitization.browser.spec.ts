@@ -216,7 +216,7 @@ describe("icon sanitization through real EgonClient instances (browser)", () => 
         return [diagram, watcher];
     }
 
-    it("sanitizes story-imported actor/work-object icons and exports only the safe form", async () => {
+    it("sanitizes story-imported actor and work object icons and exports only the safe form", async () => {
         const [diagram, watcher] = await create();
         const unsafeDataUrl = `data:image/svg+xml;base64,${btoa(UNSAFE_SVG)}`;
 

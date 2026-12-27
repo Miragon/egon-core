@@ -34,7 +34,7 @@ newline.
 actors, the cashier in the box office group, a ticket, two numbered
 activities, an annotation and its annotation link, title, description and
 scope, and an icon set with the actor icons `Person` and `System` and the
-work-object icon `Document`.
+work object icon `Document`.
 
 | Files                                          | Outside                                   | Draft                                         | Merge                                 |
 | ---------------------------------------------- | ----------------------------------------- | --------------------------------------------- | ------------------------------------- |

@@ -348,7 +348,30 @@ describe("DomainStoryContextPadProvider delete entry", () => {
     });
 });
 
-describe("DomainStoryContextPadProvider annotation entry", () => {
+describe("DomainStoryContextPadProvider titles", () => {
+    it.each([
+        ["an actor", ElementType.ACTOR],
+        ["a work object", ElementType.WORK_OBJECT],
+    ])("offers to change the icon of %s, not its type", (_what, type) => {
+        const { instance } = provider();
+
+        const entries = instance.getContextPadEntries(element("e1", type));
+
+        expect(entries["replace"]).toMatchObject({ title: "Change icon" });
+    });
+
+    it("says that a group's removal keeps its members", () => {
+        const { instance } = provider();
+
+        const entries = instance.getContextPadEntries(
+            element("Group_1", ElementType.GROUP),
+        );
+
+        expect(entries["deleteGroup"]).toMatchObject({
+            title: "Remove group, keep members",
+        });
+    });
+
     it("offers to append an annotation under the glossary's name", () => {
         const { instance } = provider();
 
@@ -387,13 +410,13 @@ describe("DomainStoryContextPadProvider legacy picker events", () => {
 describe("DomainStoryContextPadProvider change direction", () => {
     it.each([
         {
-            what: "a work-object-sourced activity",
+            what: "an unnumbered activity",
             source: ElementType.WORK_OBJECT + "Document",
             target: ElementType.ACTOR + "Person",
             number: null,
         },
         {
-            what: "an actor-sourced activity",
+            what: "a numbered activity",
             source: ElementType.ACTOR + "Person",
             target: ElementType.WORK_OBJECT + "Document",
             number: 7,

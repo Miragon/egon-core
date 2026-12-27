@@ -198,7 +198,7 @@ describe("IconSetImportExportService story export", () => {
         service.loadConfiguration(service.createIconSetConfiguration(config));
     }
 
-    it("retains live actor and work-object assets removed from the selection", () => {
+    it("retains live actor and work object assets removed from the selection", () => {
         load(
             iconSet(
                 { Person: "<person/>" },

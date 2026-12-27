@@ -11,7 +11,7 @@ import { ElementType } from "../../domain/elementTypes";
 
 /**
  * What survives a save/open round trip (ADR DOC-1), given that drawing writes
- * nothing to the model. The format-matrix fixtures contain no text annotation
+ * nothing to the model. The format-matrix fixtures contain no annotation
  * and every activity there is already numbered, so these cases build those
  * states instead.
  *
@@ -35,7 +35,7 @@ function servicesOf(diagram: TestDiagram): {
     };
 }
 
-/** The one exported business object with `id`. */
+/** The one exported element record with `id`. */
 function exported(story: any, id: string): any {
     const found = story.domainStory.businessObjects.find(
         (element: any) => element.id === id,
@@ -196,8 +196,9 @@ describe("render-free round trip (browser)", () => {
 
     describe("activity numbering", () => {
         it("does not renumber an imported story by opening it", async () => {
-            // The import repair only fills gaps: 1/2/3 on the actor-sourced
-            // activities and `null` on the responses must come back untouched.
+            // The import repair only fills gaps: 1/2/3 on the numbered
+            // activities and `null` on the unnumbered ones must come back
+            // untouched.
             diagram = await createTestDiagram();
             const services = servicesOf(diagram);
             const fixture = importFixture<any>("egn_export_version_4_0_0.json");
@@ -480,7 +481,7 @@ describe("render-free round trip (browser)", () => {
             expect(exported(saved, "shape_clerk").parent).toBe("shape_head");
         });
 
-        it("clears an imported child's exported parent when moved to the root and restores it on undo", async () => {
+        it("clears an imported member's exported `parent` when moved to the root and restores it on undo", async () => {
             diagram = await createTestDiagram();
             const services = servicesOf(diagram);
             diagram.client.import(storyWithGroupMembership());
@@ -598,7 +599,7 @@ describe("render-free round trip (browser)", () => {
             const workObject = registry.get("shape_0798") as any;
             const otherWorkObject = registry.get("shape_5871") as any;
 
-            // 1. A new story step off an actor is numbered by the command.
+            // 1. A new activity off an actor is numbered by the command.
             const activity = modeling.connect(actor, workObject, {
                 type: ElementType.ACTIVITY,
             });

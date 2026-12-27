@@ -9,7 +9,7 @@ export interface IconSanitizerPort {
     sanitize(source: string): string;
 
     /**
-     * Recolours/wraps without string interpolation, then sanitizes the result.
+     * Recolors/wraps without string interpolation, then sanitizes the result.
      */
     prepareForRendering(source: string, color: string): string;
 }

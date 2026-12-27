@@ -269,7 +269,7 @@ exports[`rendered domain-story SVG > keeps the reference story's semantic SVG st
       },
     },
     {
-      "role": "response",
+      "role": "unnumbered activity",
       "svg": {
         "attributes": {
           "class": "djs-visual",
@@ -298,7 +298,7 @@ exports[`rendered domain-story SVG > keeps the reference story's semantic SVG st
       },
     },
     {
-      "role": "annotationConnection",
+      "role": "annotation link",
       "svg": {
         "attributes": {
           "class": "djs-visual",

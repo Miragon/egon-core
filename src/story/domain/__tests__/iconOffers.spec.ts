@@ -31,7 +31,7 @@ describe("iconOffers", () => {
         ]);
     });
 
-    it("offers the work-object icons in the icon set's order", () => {
+    it("offers the work object icons in the icon set's order", () => {
         expect(
             iconOffers(
                 iconSet(["Person"], ["Document", "Email"]),

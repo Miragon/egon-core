@@ -26,7 +26,7 @@ export function clientPointOf(canvas: Canvas, point: Point): ClientPoint {
 /**
  * The mouse event `dragging.move()` expects, from a point in diagram
  * coordinates. Only a real drag fires `create.end`, where paste restores
- * colour, text and height. Hand-rolled because diagram-js does not publish
+ * color, text and height. Hand-rolled because diagram-js does not publish
  * its `test/util/MockEvents`.
  */
 export function canvasEvent(

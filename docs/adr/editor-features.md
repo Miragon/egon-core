@@ -120,7 +120,7 @@ Previews must not be persisted. Writing them into the model would fire
 - A provider synchronously returns a handle with one final
   `Promise<string | null>` and a `dispose()` method. It receives copied ids,
   the initial color, a request id, a viewport anchor, and an `AbortSignal`. It
-  receives no model or diagram services.
+  receives no model or diagram-js services.
 - A per-client controller validates hex, RGB, and RGBA results. It handles
   aborting, disposes each handle exactly once, contains provider errors, and
   rejects late results.
@@ -159,7 +159,7 @@ Previews must not be persisted. Writing them into the model would fire
 - The built-in picker bundles `react-colorful`. It renders through
   diagram-js's Preact runtime, using a React-compatible adapter on
   `diagram-js/lib/ui`, so both widgets share one Preact instance. Preact is a
-  direct runtime dependency, and consumers never need React
+  direct runtime dependency, and hosts never need React
   ([REL-1](release-and-distribution.md#rel-1)).
 
 **Rejected alternatives.**
@@ -212,7 +212,7 @@ label layout.
 
 **Decision.**
 
-- `getLabelDictionary()` recomputes the activity and work-object entries on
+- `getLabelDictionary()` recomputes the activity and work object entries on
   every call and returns a detached copy. Exact label text is the
   deduplication key, and display order is case-insensitive. Work objects
   without retained artwork still appear.
@@ -266,7 +266,7 @@ on one page must not affect each other.
       groups are sorted numerically.
     - From each activity, the traversal follows the story through work objects,
       with visited-id guards, and stops at actors.
-    - Steps reveal elements cumulatively and include attached annotations.
+    - Replay steps reveal elements cumulatively and include attached annotations.
     - Groups are an optional presentation set, off by default.
 - Each editor session has one replay controller. It hides, reveals, and
   highlights elements and their label graphics with the classes
@@ -295,8 +295,8 @@ on one page must not affect each other.
 
 **Consequences.**
 
-- Gaps in the numbering are still playable, and equal numbers form parallel
-  steps.
+- Gaps in the numbering are still playable, and activities with an equal
+  sequence number share a replay step.
 - Malformed graphs with cycles terminate safely.
 - Hosts own the timers and must stop them when replay becomes inactive.
 

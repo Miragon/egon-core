@@ -168,7 +168,7 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
                 entries,
                 [element],
                 "deleteGroup",
-                "Remove Group without Child-Elements",
+                "Remove group, keep members",
             );
             entries.set(...this.addAnnotation());
             this.addColorChange(entries);
@@ -276,7 +276,7 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
             {
                 group: "edit",
                 className: "icon-domain-story-change-icon",
-                title: this.translate("Change type"),
+                title: this.translate("Change icon"),
                 action: {
                     click: (event: any, element: ContextPadTarget) => {
                         const position = assign(

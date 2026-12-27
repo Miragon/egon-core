@@ -414,7 +414,7 @@ describe("DomainStoryPopupService", () => {
         });
 
         // An unchecked box would clear the allowance on a plain re-save.
-        it("opens an already-multiple activity checked and submits true", async () => {
+        it("opens an activity that allows parallel activities checked and submits true", async () => {
             const { commandStack, container, service } = makeSut();
             const element = makeActivity({
                 id: "activity_1",
@@ -424,7 +424,11 @@ describe("DomainStoryPopupService", () => {
             });
             const popup = await openPopup(service, container, element);
 
-            expect(inputNamed(popup, "multiple").checked).toBe(true);
+            const box = inputNamed(popup, "parallelActivities");
+            expect(
+                box.parentElement?.querySelector("label")?.textContent?.trim(),
+            ).toBe("Parallel activities:");
+            expect(box.checked).toBe(true);
 
             await setInputValue(inputNamed(popup, "label"), "new");
             clickUpdate(popup);
@@ -440,7 +444,7 @@ describe("DomainStoryPopupService", () => {
             const element = makeActivity(
                 {
                     id: "activity_1",
-                    name: "response",
+                    name: "replies",
                     number: null,
                     multipleNumberAllowed: false,
                 },

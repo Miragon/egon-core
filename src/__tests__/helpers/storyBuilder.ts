@@ -7,7 +7,7 @@ import type { TestModeler } from "./createTestModeler";
 
 /**
  * Keeps two easy mistakes out of canvas specs:
- * - actor and work-object types carry the icon name as a suffix
+ * - actor and work object types carry the icon name as a suffix
  *   (`domainStory:actorPerson`); a bare `ElementType.ACTOR` resolves no icon.
  * - `modeling.createShape` takes the centre: `x - Math.round(width / 2)`, so a
  *   75-wide shape at `x: 200` lands at 162.
@@ -40,7 +40,7 @@ function createShape(
 
     const shape = modeler.elementFactory.create("shape", attrs);
 
-    // Before creation, so the first render already paints the colour.
+    // Before creation, so the first render already paints the color.
     if (options.pickedColor !== undefined) {
         shape.businessObject.pickedColor = options.pickedColor;
     }

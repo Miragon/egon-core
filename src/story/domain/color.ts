@@ -15,12 +15,12 @@ export const DEFAULT_COLOR = "#000000";
 /**
  * Every literal Egon.io has written for the default. Older versions stamped
  * `"black"` onto activities, so a plain `!== DEFAULT_COLOR` would read those
- * files as a custom colour.
+ * files as a custom color.
  */
 const DEFAULT_COLOR_LITERALS: readonly string[] = ["black", "#000", "#000000"];
 
 /**
- * Falsy counts as default: an empty string is not a colour anyone chose.
+ * Falsy counts as default: an empty string is not a color anyone chose.
  * Case-insensitive because the shorthand forms were hand-written in places.
  */
 export function isDefaultColor(color?: string | null): boolean {

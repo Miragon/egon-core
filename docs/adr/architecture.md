@@ -30,7 +30,7 @@ contexts:
   `EgonClient`.
 - `story/`: the domain story, with its model, grammar, import, and export.
 - `iconSet/`: the icon dictionary and icon-set import/export.
-- `labelDictionary/`: activity and work-object labels.
+- `labelDictionary/`: activity and work object labels.
 - `shared/`: the shared kernel. It is not a feature.
 
 Each feature has up to three layers:
@@ -339,7 +339,7 @@ For all other adapters:
 
 **Context.** `DomainStoryRenderer` wrote to the model it painted. Some writes
 were corrections (the activity overlap nudge, the default color). Others
-assigned ownership (element type, activity numbers, annotation height, the
+assigned ownership (element type, sequence numbers, annotation height, the
 dirty flag). Each was a defect, for three reasons:
 
 - A repaint is not a user action, so the write bypassed undo and
@@ -402,8 +402,8 @@ as well (architecture rule W).
   `EgonClient.browser.spec.ts`; `LabelEditorIsolation.browser.spec.ts`
 
 **Context.** Several `EgonClient` instances must work on one page: multiple
-VS Code webview editors, route reuse, side-by-side diffs. Each diagram gets its
-own didi injector. Mutable state at module scope (the custom-icon pool, the id
+VS Code webview editors, route reuse, side-by-side diffs. Each client gets its
+own didi injector. Mutable state at module scope (the icon catalog, the id
 list, the renderer's marker counter, a number stash) was shared by every
 instance anyway, so clients contaminated each other.
 
@@ -1057,7 +1057,7 @@ functions to objects that protect an invariant.
 - Adapters and interceptors shrink to translation. Adapter size is a progress
   measure alongside the mutation score.
 - Snapshots must be built from the registry for each decision. Build them per
-  command, not per render, to keep large diagrams responsive.
+  command, not per render, to keep large domain stories responsive.
 - There are two representations, snapshot and element, and their mapping
   lives in infrastructure. The mutation gate does not cover that mapping, so
   it needs its own browser-tier tests ([TST-2](testing.md#tst-2)).

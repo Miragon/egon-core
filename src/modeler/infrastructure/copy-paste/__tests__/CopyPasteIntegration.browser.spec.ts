@@ -105,7 +105,7 @@ describe("copy-paste integration (browser)", () => {
         expect(pasted.businessObject.name).toBe("Alice");
     });
 
-    it("keeps a text annotation's text and height, and mints no `number`", () => {
+    it("keeps an annotation's text and height, and mints no `number`", () => {
         modeler = bootWithManualDragging();
         const annotation = annotationWithText(modeler, "a note", 80, {
             x: 150,
@@ -151,8 +151,8 @@ describe("copy-paste integration (browser)", () => {
         expect(pasted.height).toBe(140);
     });
 
-    it("lands colours on the right elements in a mixed multi-select paste", () => {
-        // Colours are indexed by position while annotation text is consumed
+    it("lands colors on the right elements in a mixed multi-select paste", () => {
+        // Colors are indexed by position while annotation text is consumed
         // FIFO; only a mixed paste proves the orderings agree.
         modeler = bootWithManualDragging();
         const annotation = annotationWithText(modeler, "note", 60, {
@@ -160,12 +160,12 @@ describe("copy-paste integration (browser)", () => {
             y: 120,
         });
         const plainActor = addActor(modeler, { point: { x: 260, y: 120 } });
-        const colouredWorkObject = addWorkObject(modeler, {
+        const coloredWorkObject = addWorkObject(modeler, {
             point: { x: 400, y: 120 },
             pickedColor: "#00ff00",
         });
 
-        copyAndPaste(modeler, [annotation, plainActor, colouredWorkObject], {
+        copyAndPaste(modeler, [annotation, plainActor, coloredWorkObject], {
             x: 300,
             y: 420,
         });
@@ -180,7 +180,7 @@ describe("copy-paste integration (browser)", () => {
         const pastedWorkObject = elementsOfType(
             modeler,
             ElementType.WORK_OBJECT,
-        ).find((element) => element.id !== colouredWorkObject.id);
+        ).find((element) => element.id !== coloredWorkObject.id);
 
         expect(pastedAnnotation.businessObject.text).toBe("note");
         expect(pastedAnnotation.height).toBe(60);
@@ -254,22 +254,22 @@ describe("copy-paste integration (browser)", () => {
     });
 
     it("a cancelled paste leaves no residue and does not poison the next one", () => {
-        // An Escaped paste must not bleed its colour into the next create.
+        // An Escaped paste must not bleed its color into the next create.
         modeler = bootWithManualDragging();
-        const coloured = addActor(modeler, {
+        const colored = addActor(modeler, {
             point: { x: 150, y: 150 },
             pickedColor: "#deadbe",
         });
         const copyPaste = modeler.get<CopyPaste>("copyPaste");
         const dragging = modeler.get<Dragging>("dragging");
 
-        copyPaste.copy([coloured] as never);
+        copyPaste.copy([colored] as never);
         copyPaste.paste();
         (dragging.cancel as () => void)();
 
         expect(elementsOfType(modeler, ElementType.ACTOR)).toHaveLength(1);
 
-        // A plain palette-style create afterwards must stay uncoloured.
+        // A plain palette-style create afterwards must stay uncolored.
         const plain = addWorkObject(modeler, { point: { x: 450, y: 150 } });
         expect(plain.businessObject.pickedColor).toBeUndefined();
     });

@@ -121,7 +121,7 @@ describe("DomainStoryReplaceOption", () => {
             );
         });
 
-        it("filters only an exact work-object type when names overlap", () => {
+        it("filters only an exact work object type when names overlap", () => {
             const overlappingOption = new DomainStoryReplaceOption(
                 iconServiceWith(["Document", "SignedDocument", "Folder"]),
             );

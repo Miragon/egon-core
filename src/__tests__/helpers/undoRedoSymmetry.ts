@@ -28,7 +28,7 @@ const FIRST = 100_000;
  * Undo and redo catch a write outside the command to an element the story
  * had before: it survives the undo, or it is missing after the redo. They
  * cannot see a write after the command to an element the command itself
- * created, such as a pasted element or the replacement of a change of type,
+ * created, such as a pasted element or the replacement of a change of icon,
  * because undo takes that element away and redo puts back the same object,
  * write included. Such a write misses the change event that hosts export
  * on, which is what the last check catches. An action that leaves the

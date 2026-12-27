@@ -222,19 +222,19 @@ describe("renderer model purity (browser)", () => {
             expect(annotation.height).toBe(80);
         });
 
-        it("leaves a stale number on a work-object-sourced activity alone", () => {
+        it("leaves a stale number on an unnumbered activity alone", () => {
             modeler = createTestModeler();
             const workObject = addWorkObject(modeler, {
                 point: { x: 200, y: 200 },
             });
             const other = addWorkObject(modeler, { point: { x: 500, y: 200 } });
-            const response = connect(modeler, workObject, other)!;
+            const unnumberedActivity = connect(modeler, workObject, other)!;
             // A number this activity should not carry, as a hand-edited file might.
-            response.businessObject.number = 9;
+            unnumberedActivity.businessObject.number = 9;
 
-            forceRender(modeler.eventBus, response);
+            forceRender(modeler.eventBus, unnumberedActivity);
 
-            expect(response.businessObject.number).toBe(9);
+            expect(unnumberedActivity.businessObject.number).toBe(9);
         });
 
         it("adds no undo step and leaves the command stack unchanged", () => {
@@ -370,7 +370,7 @@ describe("renderer model purity (browser)", () => {
         });
     });
 
-    describe("a colourless story stays colourless", () => {
+    describe("a colorless story stays colorless", () => {
         it("neither stores nor exports a default pickedColor", async () => {
             // v1.0.0 is the only fixture with no `pickedColor` anywhere.
             diagram = await importIntoFreshDiagram(
@@ -390,7 +390,7 @@ describe("renderer model purity (browser)", () => {
             );
         });
 
-        it("still draws the group and the activity in the default colour", async () => {
+        it("still draws the group and the activity in the default color", async () => {
             diagram = await importIntoFreshDiagram(
                 importFixture("dst_export_version_1_0_0.json"),
             );

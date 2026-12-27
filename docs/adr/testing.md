@@ -263,7 +263,7 @@ also pass while the package itself is broken, for example through:
 - Journeys use only the mouse and keyboard. They may inspect the DOM, rendered
   bounds, and exported JSON. They never reach into modeler internals or seed a
   story programmatically.
-- The demo in `demo/` acts as a consumer. It imports only `egon-core`,
+- The demo in `demo/` acts as a host. It imports only `egon-core`,
   `egon-core/icons`, `egon-core/collaborative`, `egon-core/document`, and
   `egon-core/style.css`, and ESLint enforces this. For
   local development, exact Vite aliases and TypeScript paths map those
@@ -278,17 +278,17 @@ also pass while the package itself is broken, for example through:
        meets a conflict. Against `egon-core/collaborative` the same journey
        fails at the import, because diagram-js does not resolve in Node.
     5. It validates the asset URLs in the installed stylesheet.
-    6. It type-checks the consumer, a host test double written only against
+    6. It type-checks the test host, a host test double written only against
        the exported port types, and a probe that fails when an entry export
        degrades to TypeScript's error type. It does so once under Bundler and
        once under NodeNext resolution, neither skipping library checks
        ([REL-1](release-and-distribution.md#rel-1)). Then it
-       production-builds the consumer.
+       production-builds the test host.
     7. It runs the same Playwright suite against that build on its own portless
        route.
 
     No workspace link, source alias, or repository `node_modules` takes part in
-    resolving the consumer. The run also builds a client-only consumer and one
+    resolving the test host. The run also builds a client-only host and one
     that imports the icons entry, to prove that unused starter artwork is
     tree-shaken out ([ICO-5](icons.md#ico-5)) and that neither bundle
     contains `@miragon/modeler-api`. It checks in the installed package that

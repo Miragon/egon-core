@@ -80,7 +80,7 @@ before it reached main.
 
 Hand-authored canonical stories used by the harness helpers and the browser
 smoke test. Self-authored for this repository and therefore GPL-3.0-compatible.
-They reuse the Egon.io **default** icon set (the same actor/work-object SVGs the
+They reuse the Egon.io **default** icon set (the same actor and work object SVGs the
 upstream fixtures carry) so every referenced type resolves to a real icon when
 the story is imported onto a live canvas.
 

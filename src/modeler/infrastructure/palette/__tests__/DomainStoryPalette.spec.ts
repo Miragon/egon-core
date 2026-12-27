@@ -94,7 +94,7 @@ function click(entry: PaletteEntry): void {
 }
 
 describe("DomainStoryPaletteProvider", () => {
-    it("keeps actor and work-object entries apart for an icon assigned as both", () => {
+    it("keeps actor and work object entries apart for an icon assigned as both", () => {
         const { entries } = setup({
             actors: ["Person"],
             workObjects: ["Person"],
@@ -123,7 +123,7 @@ describe("DomainStoryPaletteProvider", () => {
         ]);
     });
 
-    it("titles canvas-object entries after the icon name", () => {
+    it("titles actor and work object entries after the icon name", () => {
         const { entries } = setup({ actors: ["Person"], workObjects: [] });
 
         expect(entries["domainStory-actorPerson"].title).toBe("Create Person");

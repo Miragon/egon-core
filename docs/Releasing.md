@@ -51,7 +51,7 @@ Release Please creates the matching tag and GitHub Release. The release becomes
 installable only after the **Release archive** workflow has finished validating
 and uploading `egon-core-<version>.tgz`. GitHub's automatically generated
 **Source code (zip)** and **Source code (tar.gz)** downloads contain repository
-source, not the built consumer package.
+source, not the built package hosts install.
 
 ## Archive identity and recovery
 
@@ -62,7 +62,7 @@ root package version, and Release Please manifest version must agree.
 
 The workflow installs with the repository-pinned Yarn and `--immutable`, runs
 the package's `prepack` build exactly once through `yarn pack`, and validates the
-candidate archive with the isolated consumer suite before any upload. It checks
+candidate archive with the suite of the isolated test host before any upload. It checks
 package identity, GPL license, public exports, all emitted `dist` files,
 TypeScript consumption, a production build, browser journeys, styles, and
 assets. Immediately before upload it rechecks that the release and tag still
@@ -100,7 +100,7 @@ following in the release-setup tracking issue:
   to `0.1.0` and passed CI/title checks;
 - merging it created tag/release `v0.1.0` at the same commit;
 - the release-event workflow attached `egon-core-0.1.0.tgz` and the documented
-  `yarn add` command worked in a clean consumer; and
+  `yarn add` command worked in a clean host project; and
 - rerunning the archive workflow detected and preserved the matching asset.
 
 ## Updating Release Please dependencies
