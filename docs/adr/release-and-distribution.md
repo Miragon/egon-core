@@ -15,11 +15,15 @@ What the package ships and how a version is released.
   export silently degraded to TypeScript's error type; 2026-12-22 the
   package ships diagram-js's license notice too, because the core compiles
   code ported from it into its own chunks
-  ([ARC-13](architecture.md#arc-13))
+  ([ARC-13](architecture.md#arc-13)); 2026-12-26 the built-in glyphs are
+  Lucide icons instead of `bpmn-font` and three Material icons that the
+  notices did not name, and the build derives what the notices must name, because the notices left out two
+  bundled packages and named an old version of a third
 - Enforced by: architecture rule G; `yarn test:package`, which type-checks
   the installed declarations under Bundler and NodeNext
   ([TST-3](testing.md#tst-3)); the build, which fails on a declaration
-  specifier it cannot resolve
+  specifier it cannot resolve and on third-party notices that do not match
+  what it bundles; architecture rule AH
 
 **Context.** Hosts bundle the package at runtime, but they type-check it with
 their own compiler settings. A VS Code webview, for example, often shares a
@@ -49,19 +53,36 @@ is usable depends on what a host has to import and configure.
   changes this decision. `moduleResolution` `node10` and CommonJS host files
   are not supported.
 - **Styles:** there is one host-facing stylesheet, `egon-core/style.css`. It
-  contains diagram-js's base stylesheet, egon-core's font, minimap, and mask
-  rules, and their assets. Hosts import only this stylesheet, and they still
-  provide a canvas container with a size.
+  contains diagram-js's base stylesheet, its minimap's stylesheet, and
+  egon-core's own rules with their assets. Hosts import only this
+  stylesheet, and they still provide a canvas container with a size.
+- **Built-in glyphs:** the glyphs of the palette tools and the context pad are
+  [Lucide](https://lucide.dev) icons. Their geometry is copied unchanged from
+  one exact release of `lucide-static` into `src/styles.scss`, as SVG masks
+  under the class prefix `icon-domain-story-`, all with the same stroke width.
+  Lucide is the icon set of Miragon's brand and of its other modelers, so an
+  action looks alike across them, and its ISC license, with Feather's MIT
+  license for the icons derived from Feather, is GPL-compatible. The package
+  is no dependency, because the core needs nine icons and no code. A new glyph
+  comes from the same release, or all are moved to a newer one together.
 - **Dependencies:** JavaScript dependencies are left out of the bundle and
   declared as runtime dependencies. The one exception is `react-colorful`,
   which is bundled and mapped onto diagram-js's Preact
-  ([EDT-2](editor-features.md#edt-2)). Its license notice ships in the
-  package, and so does diagram-js's, for the code ported from it into the
-  core's sources ([ARC-13](architecture.md#arc-13)). Consumers never need
-  React. `@miragon/modeler-api` is a runtime
-  dependency that only the collaborative entry imports: neither the main
-  entry nor any chunk it loads imports it, so an `EgonClient` host's bundle
-  does not contain it.
+  ([EDT-2](editor-features.md#edt-2)). Consumers never need React.
+  `@miragon/modeler-api` is a runtime dependency that only the collaborative
+  entry imports: neither the main entry nor any chunk it loads imports it, so
+  an `EgonClient` host's bundle does not contain it.
+- **Third-party notices:** the package ships `dist/THIRD_PARTY_NOTICES.txt`.
+  It names every work of which the package contains code, styles or icon
+  geometry, with its version, license and license text: bundled packages,
+  packages whose styles are inlined, the bundler for its runtime helpers, and
+  works copied into the sources, such as the code ported from diagram-js
+  ([ARC-13](architecture.md#arc-13)) and the Lucide icons. The build reads the
+  works from its own output and from the imports of its stylesheets
+  (`scripts/third-party-notices.mjs`), and fails when one is missing, has
+  another version, license or license text, or is no longer in the package. A
+  work copied by hand is invisible to the build, so it is declared in
+  `COPIED_WORKS` with the source that holds it.
 - **Side effects:** `sideEffects` lists only styles. Runtime modules must have
   no side effects at import time, or bundlers will tree-shake incorrectly.
 
@@ -78,8 +99,18 @@ is usable depends on what a host has to import and configure.
 - **A `dist/package.json` with `"type": "commonjs"`, or `.d.cts`
   declarations:** both misstate the module format of an ESM package.
 - **`typesVersions` for `node10`:** TypeScript 7 removed `node10`.
-- **Have hosts import diagram-js and bpmn-font styles themselves:** the source
-  demo hid missing package CSS exactly this way.
+- **Have hosts import diagram-js's styles themselves:** the source demo hid
+  missing package CSS exactly this way.
+- **Keep `bpmn-font`:** it embeds a whole font of BPMN symbols for six glyphs,
+  adds a second license to the notices, and matches neither the core's masks
+  nor the brand's icons.
+- **Depend on `lucide-static` and import its files:** a dependency for nine
+  short paths, whose updates would change the glyphs unseen.
+- **Lucide's `replace` for changing an icon, as Miragon's other modelers
+  use:** its many small parts blur at the context pad's 22 px, so the core
+  uses `wrench`.
+- **Generate the notices in the build:** nobody would see in review that a
+  change bundles a new work, and with it a new license.
 
 **Consequences.**
 
@@ -89,6 +120,8 @@ is usable depends on what a host has to import and configure.
   host reaches them, because `exports` blocks deep imports and diagram-js
   types stay off the public surface ([API-1](public-api.md#api-1)). If the
   surface ever reaches them, the NodeNext package check fails.
+- An update of a bundled package, of diagram-js or of the bundler fails the
+  build until the notices name the new version.
 - Package-level guarantees are checked by tests ([TST-3](testing.md#tst-3)),
   not assumed.
 

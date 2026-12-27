@@ -43,7 +43,7 @@ export default tseslint.config(
                                 "Demo code must import library code, types, and styles through egon-core package exports.",
                         },
                         {
-                            regex: "^(?:bpmn-font|diagram-js|diagram-js-minimap)(?:/|$)",
+                            regex: "^(?:diagram-js|diagram-js-minimap)(?:/|$)",
                             message:
                                 "Demo code must obtain dependency editor styles from egon-core/style.css.",
                         },

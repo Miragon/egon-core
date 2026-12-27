@@ -94,7 +94,7 @@ export class DomainStoryPaletteProvider implements PaletteProvider {
         };
         actions["lasso-tool"] = {
             group: "tools",
-            className: "bpmn-icon-lasso-tool",
+            className: "icon-domain-story-lasso-tool",
             title: "Activate the lasso tool",
             action: {
                 click: (event: any) => {
@@ -104,7 +104,7 @@ export class DomainStoryPaletteProvider implements PaletteProvider {
         };
         actions["space-tool"] = {
             group: "tools",
-            className: "bpmn-icon-space-tool",
+            className: "icon-domain-story-space-tool",
             title: "Activate the create/remove space tool",
             action: {
                 click: (event: any) => {

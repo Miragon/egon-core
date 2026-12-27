@@ -221,7 +221,7 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
 
         entries.set(key, {
             group: "edit",
-            className: "bpmn-icon-trash",
+            className: "icon-domain-story-delete",
             title: this.translate(title),
             action: {
                 // One removal for the whole selection: groups keep their
@@ -275,7 +275,7 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
             "replace",
             {
                 group: "edit",
-                className: "bpmn-icon-screw-wrench",
+                className: "icon-domain-story-change-icon",
                 title: this.translate("Change type"),
                 action: {
                     click: (event: any, element: ContextPadTarget) => {
@@ -317,7 +317,7 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
             "append.text-annotation",
             this.appendAction(
                 ElementType.ANNOTATION,
-                "bpmn-icon-text-annotation",
+                "icon-domain-story-annotation",
                 "annotation",
                 "connect",
             ),
@@ -329,7 +329,7 @@ export class DomainStoryContextPadProvider implements ContextPadProvider<Element
             "connect",
             {
                 group: "connect",
-                className: "bpmn-icon-connection",
+                className: "icon-domain-story-connect",
                 title: this.translate("Connect with activity"),
                 action: {
                     click: this.startConnect(),

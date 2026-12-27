@@ -61,6 +61,21 @@ export default defineConfig({
                 };
             },
         }),
+        {
+            // Fails the build when the notices do not name what it bundles
+            // (ADR REL-1).
+            name: "third-party-notices",
+            apply: "build",
+            async generateBundle(_options, bundle) {
+                const { checkThirdPartyNotices } =
+                    await import("./scripts/third-party-notices.mjs");
+                await checkThirdPartyNotices({
+                    root: fileURLToPath(new URL(".", import.meta.url)),
+                    moduleIds: [...this.getModuleIds()],
+                    bundle,
+                });
+            },
+        },
     ],
     css: {
         preprocessorOptions: {
