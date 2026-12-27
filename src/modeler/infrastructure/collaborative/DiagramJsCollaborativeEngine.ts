@@ -16,6 +16,7 @@ import type { CanvasItemSnapshot } from "../../../story/domain/listedElement";
 import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
 import { DiagramJsIconAdapter } from "../DiagramJsIconAdapter";
 import { ColorPickerController } from "../../service/ColorPickerController";
+import { ImportReports } from "../../service/ImportReports";
 import { postCommitErrorReporter } from "../postCommitErrorReporter";
 import { createDefaultColorPickerProvider } from "../color-picker/DefaultColorPickerProvider";
 import { hostOwnedHistoryKeysModule } from "../keyboard/HostOwnedHistoryKeys";
@@ -62,15 +63,10 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     private readonly modelerAdapter: DiagramJsModelerAdapter;
     private readonly iconAdapter: DiagramJsIconAdapter;
     private readonly colorPickerController: ColorPickerController;
-    private readonly storyListeners = new Set<() => void>();
-    private readonly selectionListeners = new Set<() => void>();
-    private readonly gestureListeners = new Set<(running: boolean) => void>();
+    private readonly reports = new ImportReports();
     private readonly stopFollowingAnnouncements: () => void;
     private stopFollowingSession: () => void;
     private stopFollowingStoryChanges: () => void;
-    private importing = false;
-    private selectionReportWaits = false;
-    private readonly afterImport: (() => void)[] = [];
 
     constructor(container: HTMLElement, options: CollaborativeEngineOptions) {
         this.modelerAdapter = new DiagramJsModelerAdapter(
@@ -118,7 +114,11 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
                 this.stopFollowingStoryChanges = this.followStoryChanges(
                     current.eventBus,
                 );
-                this.moveToSession(previous, current);
+                const gestureWasRunning =
+                    gestureTrackerOf(previous).isGestureRunning();
+                this.stopFollowingSession();
+                this.stopFollowingSession = this.followSession(current);
+                this.reports.sessionReplaced({ gestureWasRunning });
             },
         );
     }
@@ -130,24 +130,18 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     }
 
     import(document: unknown): CollaborativeImportData {
-        this.importing = true;
-        let imported: CollaborativeImportData;
-        try {
-            // The parser reads every historical EGN shape, not only the v4
-            // document the port's type names (ADR DOC-1).
-            const read = this.modelerAdapter.replaceStory(
-                document as DomainStoryDocument,
-            );
-            imported = {
-                importedVersion: read.importedVersion,
-                removedConnectionIds: [...read.removedConnectionIds],
-            };
-        } finally {
-            this.importing = false;
-            // Last, since a listener may destroy the engine.
-            this.afterImport.splice(0).forEach((run) => run());
-        }
-        return imported;
+        // The parser reads every historical EGN shape, not only the v4
+        // document the port's type names (ADR DOC-1).
+        const { importedVersion, removedConnectionIds } = this.reports.during(
+            () =>
+                this.modelerAdapter.replaceStory(
+                    document as DomainStoryDocument,
+                ),
+        );
+        return {
+            importedVersion,
+            removedConnectionIds: [...removedConnectionIds],
+        };
     }
 
     export(): DomainStoryDocument {
@@ -155,10 +149,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     }
 
     onStoryChanged(listener: () => void): () => void {
-        this.storyListeners.add(listener);
-        return () => {
-            this.storyListeners.delete(listener);
-        };
+        return this.reports.onStoryChanged(listener);
     }
 
     getViewport(): ViewportData {
@@ -190,10 +181,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     }
 
     onSelectionChanged(listener: () => void): () => void {
-        this.selectionListeners.add(listener);
-        return () => {
-            this.selectionListeners.delete(listener);
-        };
+        return this.reports.onSelectionChanged(listener);
     }
 
     reveal(id: string): void {
@@ -209,21 +197,14 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     }
 
     onGestureChanged(listener: (running: boolean) => void): () => void {
-        this.gestureListeners.add(listener);
-        return () => {
-            this.gestureListeners.delete(listener);
-        };
+        return this.reports.onGestureChanged(listener);
     }
 
     destroy(reportCleanupError?: (error: unknown) => void): void {
         this.stopFollowingAnnouncements();
         this.stopFollowingSession();
-        this.selectionListeners.clear();
-        this.gestureListeners.clear();
-        this.afterImport.length = 0;
-        this.selectionReportWaits = false;
         this.stopFollowingStoryChanges();
-        this.storyListeners.clear();
+        this.reports.close();
         this.colorPickerController.destroy();
         // First, since the modeler adapter tears down the sessions it reads.
         this.iconAdapter.destroy();
@@ -242,70 +223,15 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     private followSession(session: EditorSession): () => void {
         const stopFollowingSelection = elementSnapshotsOf(
             session,
-        ).onSelectionChanged(this.reportSelectionChanged);
+        ).onSelectionChanged(() => this.reports.selectionChanged());
         const stopFollowingGestures = gestureTrackerOf(
             session,
-        ).onGestureChanged(this.deliverGestureChanged);
+        ).onGestureChanged((running) => this.reports.gestureChanged(running));
         return () => {
             stopFollowingSelection();
             stopFollowingGestures();
         };
     }
-
-    /**
-     * The new session starts with nothing selected and no gesture, and the
-     * previous one ends its gesture when it is disposed, after this, by when
-     * it reports to no one. So the change is reported here, once the import
-     * has finished: a listener that reads the canvas then reads the new one,
-     * one that imports again is not refused as a reentrant import, and one
-     * that destroys the client does not tear it down in the middle of the
-     * import.
-     */
-    private moveToSession(
-        previous: EditorSession,
-        current: EditorSession,
-    ): void {
-        const gestureEnded = gestureTrackerOf(previous).isGestureRunning();
-        this.stopFollowingSession();
-        this.stopFollowingSession = this.followSession(current);
-        // The gesture ends first, as ADR ARC-8 cancels it before the clear
-        // that empties the selection.
-        if (gestureEnded) {
-            this.whenImportHasDrawn(() => this.deliverGestureChanged(false));
-        }
-        this.reportSelectionChanged();
-    }
-
-    private whenImportHasDrawn(run: () => void): void {
-        if (this.importing) {
-            this.afterImport.push(run);
-        } else {
-            run();
-        }
-    }
-
-    /**
-     * An import applied in place empties the selection while it clears the
-     * canvas (ADR ARC-8). The change is reported once the import has drawn
-     * the story, for the reasons a promoted session reports it then.
-     */
-    private readonly reportSelectionChanged = (): void => {
-        if (!this.importing) {
-            this.deliverSelectionChanged();
-        } else if (!this.selectionReportWaits) {
-            this.selectionReportWaits = true;
-            this.afterImport.push(this.deliverSelectionChanged);
-        }
-    };
-
-    private readonly deliverSelectionChanged = (): void => {
-        this.selectionReportWaits = false;
-        [...this.selectionListeners].forEach((listener) => listener());
-    };
-
-    private readonly deliverGestureChanged = (running: boolean): void => {
-        [...this.gestureListeners].forEach((listener) => listener(running));
-    };
 
     /**
      * After every listener of the default priority, so the editor has
@@ -320,18 +246,12 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
                 this.onCommandStackChanged,
                 AFTER_THE_EDITOR,
             ),
-            onEditorEvent(
-                eventBus,
-                "dst.iconSet.edited",
-                this.deliverStoryChanged,
+            onEditorEvent(eventBus, "dst.iconSet.edited", () =>
+                this.reports.storyChanged(),
             ),
         ];
         return () => stops.forEach((stop) => stop());
     }
-
-    private readonly deliverStoryChanged = (): void => {
-        [...this.storyListeners].forEach((listener) => listener());
-    };
 
     private readonly onCommandStackChanged: EditorEventListener<"commandStack.changed"> =
         (event) => {
@@ -339,7 +259,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
             if (event.trigger === "clear") {
                 return;
             }
-            this.deliverStoryChanged();
+            this.reports.storyChanged();
         };
 }
 
