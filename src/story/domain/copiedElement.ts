@@ -1,4 +1,5 @@
 import { isAnnotation } from "./elementPredicates";
+import { iconNameOf } from "./elementTypes";
 
 /** The parts of a copied element record that are not about its place. */
 export interface CopiedElementRecord {
@@ -29,4 +30,32 @@ export function fieldsAPasteKeeps(
     if (record.pickedColor !== undefined) kept.pickedColor = record.pickedColor;
     if (isAnnotation(record)) kept.text = record.text ?? "";
     return kept;
+}
+
+/**
+ * The icon whose artwork a paste must find to draw the copied element as it
+ * was copied: an actor's or work object's icon that it was drawn with
+ * artwork for. An element drawn without artwork needs none, so it can be
+ * pasted as it was copied in any story (ADR ICO-7).
+ */
+export function iconAPasteNeeds(
+    record: CopiedElementRecord,
+    hasArtwork: (iconName: string) => boolean,
+): string | undefined {
+    if (record.type === undefined) return undefined;
+    const iconName = iconNameOf(record.type);
+    return iconName !== "" && hasArtwork(iconName) ? iconName : undefined;
+}
+
+/**
+ * A paste draws its elements only when the shown story has artwork for every
+ * icon they need: the clipboard outlives an import, and the shown story
+ * resolves an icon only from the host's registrations and its own story
+ * document (ADR ICO-7).
+ */
+export function pasteKeepsArtwork(
+    neededIcons: readonly string[],
+    hasArtwork: (iconName: string) => boolean,
+): boolean {
+    return neededIcons.every((iconName) => hasArtwork(iconName));
 }

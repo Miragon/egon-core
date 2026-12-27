@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { fieldsAPasteKeeps } from "../copiedElement";
+import {
+    fieldsAPasteKeeps,
+    iconAPasteNeeds,
+    pasteKeepsArtwork,
+} from "../copiedElement";
 
 describe("fieldsAPasteKeeps", () => {
     it("keeps an actor's label and color", () => {
@@ -56,5 +60,73 @@ describe("fieldsAPasteKeeps", () => {
         record.pickedColor = "#0000ff";
 
         expect(kept).toEqual({ pickedColor: "#ff0000" });
+    });
+});
+
+describe("iconAPasteNeeds", () => {
+    const drawnWithArtwork = (iconName: string) => iconName === "Person";
+
+    it("needs the icon of an actor that was drawn with its artwork", () => {
+        expect(
+            iconAPasteNeeds(
+                { type: "domainStory:actorPerson" },
+                drawnWithArtwork,
+            ),
+        ).toBe("Person");
+    });
+
+    it("needs the icon of a work object that was drawn with its artwork", () => {
+        expect(
+            iconAPasteNeeds(
+                { type: "domainStory:workObjectInvoice" },
+                (iconName) => iconName === "Invoice",
+            ),
+        ).toBe("Invoice");
+    });
+
+    it("needs nothing for an actor that was drawn without artwork", () => {
+        expect(
+            iconAPasteNeeds(
+                { type: "domainStory:actorBoss" },
+                drawnWithArtwork,
+            ),
+        ).toBeUndefined();
+    });
+
+    it("needs nothing for an element without an icon, even one whose suffix names an icon with artwork", () => {
+        expect(
+            iconAPasteNeeds(
+                { type: "domainStory:groupPerson" },
+                drawnWithArtwork,
+            ),
+        ).toBeUndefined();
+        expect(
+            iconAPasteNeeds({ type: "domainStory:activity" }, () => true),
+        ).toBeUndefined();
+    });
+
+    it("needs nothing for a bare actor type or a record without a type", () => {
+        expect(
+            iconAPasteNeeds({ type: "domainStory:actor" }, () => true),
+        ).toBeUndefined();
+        expect(iconAPasteNeeds({}, () => true)).toBeUndefined();
+    });
+});
+
+describe("pasteKeepsArtwork", () => {
+    const shown = (iconName: string) =>
+        ["Person", "Document"].includes(iconName);
+
+    it("keeps the artwork when the shown story draws every needed icon", () => {
+        expect(pasteKeepsArtwork(["Person", "Document"], shown)).toBe(true);
+    });
+
+    it("keeps it when nothing needs an icon", () => {
+        expect(pasteKeepsArtwork([], () => false)).toBe(true);
+    });
+
+    it("loses it when the shown story draws one needed icon without artwork", () => {
+        expect(pasteKeepsArtwork(["Person", "Boss"], shown)).toBe(false);
+        expect(pasteKeepsArtwork(["Boss", "Person"], shown)).toBe(false);
     });
 });

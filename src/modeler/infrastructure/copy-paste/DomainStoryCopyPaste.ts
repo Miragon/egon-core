@@ -1,8 +1,16 @@
 import EventBus from "diagram-js/lib/core/EventBus";
 import { getBusinessObject } from "../../../shared/infrastructure/util";
 import { isLabel } from "diagram-js/lib/util/ModelUtil";
-import { fieldsAPasteKeeps } from "../../../story/domain/copiedElement";
-import { listen } from "../../../shared/infrastructure/eventBusListeners";
+import {
+    fieldsAPasteKeeps,
+    iconAPasteNeeds,
+    pasteKeepsArtwork,
+} from "../../../story/domain/copiedElement";
+import type { IconDictionaryService } from "../../../iconSet/service";
+import {
+    listen,
+    type CancelableEvent,
+} from "../../../shared/infrastructure/eventBusListeners";
 
 const LOW_PRIORITY = 750;
 
@@ -13,10 +21,21 @@ const LOW_PRIORITY = 750;
  */
 const KEPT_BY_PASTE = "fieldsAPasteKeeps";
 
-export class DomainStoryCopyPaste {
-    static $inject: string[] = ["eventBus"];
+/**
+ * The descriptor key that names the icon a paste needs artwork for. It stays
+ * on the clipboard, which outlives an import, so every paste asks again.
+ */
+const ICON_NEEDED = "iconAPasteNeeds";
 
-    constructor(eventBus: EventBus) {
+/** What diagram-js keeps on the clipboard: descriptors by depth. */
+type CopiedTree = Record<string, Array<Record<string, unknown>>>;
+
+export class DomainStoryCopyPaste {
+    static $inject: string[] = ["eventBus", "domainStoryIconDictionaryService"];
+
+    constructor(eventBus: EventBus, icons: IconDictionaryService) {
+        const hasArtwork = (iconName: string) => icons.hasArtwork(iconName);
+
         listen(
             eventBus,
             "copyPaste.copyElement",
@@ -31,6 +50,10 @@ export class DomainStoryCopyPaste {
                 // Taken now, so a later edit of the original does not reach
                 // the paste.
                 descriptor[KEPT_BY_PASTE] = fieldsAPasteKeeps(businessObject);
+                const iconNeeded = iconAPasteNeeds(businessObject, hasArtwork);
+                if (iconNeeded !== undefined) {
+                    descriptor[ICON_NEEDED] = iconNeeded;
+                }
 
                 // A label shares its target's business object, which the
                 // target's own copy carries: later listeners leave it alone.
@@ -39,6 +62,27 @@ export class DomainStoryCopyPaste {
                 }
             },
             LOW_PRIORITY,
+        );
+
+        // What was copied may come from an earlier story document, whose
+        // icons the shown one may lack: such a paste draws nothing at all,
+        // rather than elements without the artwork they were copied with.
+        listen(
+            eventBus,
+            "copyPaste.pasteElements",
+            (context: CancelableEvent & { tree?: CopiedTree }) => {
+                const neededIcons = Object.values(context.tree ?? {})
+                    .flat()
+                    .map((descriptor) => descriptor[ICON_NEEDED])
+                    .filter(
+                        (iconName): iconName is string =>
+                            typeof iconName === "string",
+                    );
+                if (!pasteKeepsArtwork(neededIcons, hasArtwork)) {
+                    context.stopPropagation();
+                    context.preventDefault();
+                }
+            },
         );
 
         listen(eventBus, "copyPaste.pasteElement", (context: any) => {
@@ -67,6 +111,7 @@ export class DomainStoryCopyPaste {
             Object.assign(newBusinessObject, descriptor[KEPT_BY_PASTE]);
 
             delete descriptor[KEPT_BY_PASTE];
+            delete descriptor[ICON_NEEDED];
         });
     }
 }

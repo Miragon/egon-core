@@ -892,6 +892,19 @@ describe("IconDictionaryService host registrations and story documents (ADR ICO-
         ).not.toMatch(/onload/);
     });
 
+    it("has artwork for an icon the host registered or the shown story document brought, and for none an earlier story document brought", () => {
+        const service = aService();
+        service.updateIconRegistries(iconSet({ Person: "<person/>" }, {}));
+        service.importDocumentIconSet(iconSet({ Boss: "<boss/>" }, {}));
+        const registrations = service.hostRegistrations();
+        service.restoreHostRegistrations(registrations);
+        service.importDocumentIconSet(iconSet({}, { Ticket: "<ticket/>" }));
+
+        expect(service.hasArtwork("Person")).toBe(true);
+        expect(service.hasArtwork("Ticket")).toBe(true);
+        expect(service.hasArtwork("Boss")).toBe(false);
+    });
+
     it("names the icons a story document's references may resolve to, without those an earlier story document brought", () => {
         const service = aService();
         service.updateIconRegistries(iconSet({ Person: "<person/>" }, {}));
