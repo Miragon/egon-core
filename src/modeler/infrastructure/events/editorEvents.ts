@@ -8,6 +8,7 @@ import {
     type Unsubscribe,
 } from "../../../shared/infrastructure/eventBusListeners";
 import type { ViewportData } from "../../domain";
+import type { ImportOutcome } from "../../domain/ports/EditorSessionPort";
 
 /**
  * The events egon-core fires on an editor session's diagram-js event bus, and
@@ -29,6 +30,10 @@ export interface EditorEventMap {
      * (ADR ICO-6). Fires once the export already carries the change.
      */
     "dst.iconSet.edited": Record<string, never>;
+    /** An import runs from here on; nothing has changed yet (ADR ARC-10). */
+    "import.render.start": Record<string, never>;
+    /** The import is over, its fit included, or was rejected with `error`. */
+    "import.done": ImportOutcome;
     "dst.import.committed": Record<string, never>;
     "dst.import.repaired": {
         readonly removedConnections: readonly { readonly id: string }[];

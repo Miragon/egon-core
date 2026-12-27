@@ -58,6 +58,10 @@ class InMemoryEngine implements CollaborativeEnginePort {
      * story, as a listener of a delivery inside the import does.
      */
     duringImport?: () => void;
+    /** How many imports the engine was told to run. */
+    importStarts = 0;
+    /** An extension module that hears the import start. */
+    duringImportStart?: () => void;
     destroyFailure?: Error;
     /**
      * An error the teardown catches itself, as the real engine does with a
@@ -91,6 +95,12 @@ class InMemoryEngine implements CollaborativeEnginePort {
 
     constructor(host: Element) {
         this.host = host;
+    }
+
+    runImport<Result>(importStory: () => Result): Result {
+        this.importStarts += 1;
+        this.duringImportStart?.();
+        return importStory();
     }
 
     import(document: unknown) {
@@ -1095,6 +1105,30 @@ describe("CollaborativeClient", () => {
             tasks.runNext();
 
             expect(engine().destroyCount).toBe(1);
+        });
+
+        it("rejects an import whose start destroyed the client, before it draws anything", async () => {
+            const { client, engine, tasks } = attachedSetup();
+            const before = engine().story;
+            engine().duringImportStart = () => client.destroy();
+
+            await expect(client.importText(storyText("Never"))).rejects.toThrow(
+                new Error("The client was destroyed during the import"),
+            );
+
+            expect(engine().story).toBe(before);
+            expect(engine().fits).toEqual([]);
+            expect(engine().destroyCount).toBe(0);
+            tasks.runNext();
+            expect(engine().destroyCount).toBe(1);
+        });
+
+        it("starts an import before it parses its text, also one that does not parse", async () => {
+            const { client, engine } = attachedSetup();
+
+            await expect(client.importText("{")).rejects.toThrow();
+
+            expect(engine().importStarts).toBe(1);
         });
 
         it("rejects a waiting import during which the client was destroyed", async () => {

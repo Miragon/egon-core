@@ -5,6 +5,7 @@ import {
 import type {
     EditorSessionPort,
     HandedOn,
+    ImportOutcome,
     NewSessionDrawing,
     SessionColorPicker,
     SessionDrawing,
@@ -58,6 +59,8 @@ export const INITIAL_SESSION_VIEWPORT: ViewportData = {
 
 /** What a session published, in order, as the port's notifications name it. */
 export type FakeSessionNotification =
+    | { readonly name: "importStarted" }
+    | { readonly name: "importDone"; readonly outcome: ImportOutcome }
     | { readonly name: "iconSetChanged" }
     | { readonly name: "importCommitted" }
     | {
@@ -79,6 +82,8 @@ export type FakeSessionStep =
     | "snapshot"
     | "prepare"
     | "createDocument"
+    | "importStarted"
+    | "importDone"
     | "iconSetChanged"
     | "importCommitted"
     | "importRepaired"
@@ -175,6 +180,8 @@ export class FakeSession {
  * - a new session has the purpose it was drawn for, a promoted one is live,
  *   and it hears so at the announcement after its promotion, once
  *   (ADR ARC-6);
+ * - a session hears an import's start and end, but not once it is disposed
+ *   (ADR ARC-10);
  * - drawing a story records the version its document states, while an
  *   export writes the current version (ADR DOC-1);
  * - a suspended interaction reopens only on the element with the same id:
@@ -384,6 +391,16 @@ export class FakeEditorSessionPort implements EditorSessionPort<
 
     notifications(session: FakeSession): SessionNotifications {
         return {
+            importStarted: () => {
+                this.enter("importStarted");
+                if (session.disposed) return;
+                session.publish({ name: "importStarted" });
+            },
+            importDone: (outcome) => {
+                this.enter("importDone");
+                if (session.disposed) return;
+                session.publish({ name: "importDone", outcome });
+            },
             iconSetChanged: () => {
                 this.enter("iconSetChanged");
                 session.publish({ name: "iconSetChanged" });

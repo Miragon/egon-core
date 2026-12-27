@@ -570,7 +570,12 @@ instance anyway, so clients contaminated each other.
   kept; 2026-12-27 each session's injector says what the session is for, and
   a promoted session hears `dst.session.live`, because an extension module
   could not tell the live session from a rehearsal or a visual export, and
-  a host told them apart by where the core lays out a candidate
+  a host told them apart by where the core lays out a candidate;
+  2026-12-27 a second service, `ImportLifecycle`, tells every import's
+  start and end on the live session ([ARC-10](#arc-10)) and refuses an
+  import inside another one from the start on, because the events have to
+  include the parse of a text and the fit, which the transaction does not
+  know
 - Enforced by: architecture rules T, AE and AJ ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `editorSessionPortContract.ts` (against both session
@@ -580,7 +585,7 @@ instance anyway, so clients contaminated each other.
   (every stop of `diagram.destroy` against everything the user can have
   open: a gesture, an interaction, the popup menu or the color picker, and
   the first client on the page with each of them),
-  `EditorSessionPurpose.browser.spec.ts`
+  `EditorSessionPurpose.browser.spec.ts`, `ImportLifecycle.spec.ts`
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -732,7 +737,18 @@ the view finds is therefore checked again in the next frame. Restarting the
 observer instead would make it report inside its own callback, which the
 browser announces as an error on the window.
 
-`DiagramJsModelerAdapter` composes both services and calls them from
+`ImportLifecycle` in `modeler/service` stands around the transaction. It tells
+the live session that an import starts and, once the import is over, how it
+ended, on the session that is live by then: the promoted one after a swap or
+the last fallback, which hears the end without a start. Everything a facade
+counts to its import runs in between, for the collaborative one the parse
+before the transaction and the fit after it. An import from a listener of
+either event is an import inside another one and is refused, as one from any
+other callback of an import is. A listener that destroys the client in between
+leaves no session to tell the end to, and one that does so at the start keeps
+the import from drawing: it throws before the rehearsal.
+
+`DiagramJsModelerAdapter` composes these services and calls them from
 `ModelerPort.import` and the visual exports, because their role ports
 (`StoryDocumentPort`, `VisualExportPort`) are exported types
 ([API-1](public-api.md#api-1)) and moving the import out of them would
@@ -1420,13 +1436,19 @@ any rule kept by discipline.
   relies on, because the installer only reports such a stop, which a spec
   that stubs the report never sees, and only the core's own journeys were
   checked for one; the whole browser suite runs under that guard and finds
-  none
+  none; 2026-12-27 the core fires `import.render.start` and `import.done`
+  around every import, the two names outside its `dst.` prefix, and both
+  complete, because code written for diagram-js reads these names to tell
+  an import's view changes and element events from the user's, and a host
+  that fired them itself knew neither when a queued import runs nor its
+  warnings nor the session live afterwards
 - Enforced by: architecture rules X and AB ([ARC-2](#arc-2)), the types of
   `listen()`, `listenOnce()`, `fireBusEvent()` and `fireEditorEvent()`,
   `busEvents.types.spec.ts`, `editorEvents.types.spec.ts`,
   `eventBusListeners.spec.ts`, `busEvents.spec.ts`,
   `completingEvents.spec.ts` (the diagram-js internals the installer relies
-  on), `CompletingEvents.browser.spec.ts` (one case per event the core
+  on), `ImportEvents.browser.spec.ts` (an import's two events, through both
+  facades), `CompletingEvents.browser.spec.ts` (one case per event the core
   relies on), `CompletingEventsGuard.browser.spec.ts` (the core's own
   journeys stop nothing), `src/__tests__/setup/catalogueStopGuard.ts` (no
   module of diagram-js or of the core stops such an event in any browser
@@ -1479,9 +1501,22 @@ because a value can stop the generic end event.
   `selection.changed`); the end of a gesture, a pan, the label editor or
   the context pad (`drag.ended`, `drag.canceled`, `drag.cleanup`,
   `hand.move.cleanup`, `bendpoint.move.cleanup`, `directEditing.activate`,
-  `complete`, `cancel` and `deactivate`, `contextPad.close`); and every
+  `complete`, `cancel` and `deactivate`, `contextPad.close`); the start and
+  the end of an import (`import.render.start` and `import.done`); and every
   name that starts with `dst.`, a naming convention for the core's own
   signals. The catalogue imports no feature ([ARC-1](#arc-1)).
+- The start and the end of an import are the one exception to the `dst.`
+  prefix. diagram-js leaves the import to the notation, and bpmn-js named
+  its events; chrome that drives every notation through diagram-js listens
+  for those names. Every import fires `import.render.start` (`{}`) on the
+  live session before anything changes, before the parse of a text too, and
+  `import.done` once, on the session live afterwards, after the
+  collaborative client's fit: with the `warnings` that `importText`
+  resolves with, or with the `error` it was rejected with and no warnings.
+  A pair never lies inside another ([ARC-6](#arc-6)). A listener that throws
+  on either is reported and keeps no other from hearing it, because a module
+  that misses the end takes every later change for the import's. Every other signal
+  of the core keeps the prefix.
 - The catalogue is also the type of every name the core uses on the bus.
   `busEvents.ts` lists, beside the completing names, the stoppable names
   the core listens to, and derives `CompletingEventName` (the exact names,
@@ -1566,6 +1601,17 @@ because a value can stop the generic end event.
   of the modeler feature into the shared kernel without a decision of
   [ARC-1](#arc-1). The assertion that its keys complete holds it to the
   catalogue from where it is.
+- **Name the import's events `dst.import.started` and `dst.import.done`:**
+  chrome shared between notations would need code for this one, and a host
+  would go on firing bpmn-js's names itself.
+- **Fire `import.parse.start` as well:** the start already comes before the
+  parse, so it would say nothing more.
+- **Fire `import.done` with the commit:** the collaborative client's fit
+  would change the view after it, which a listener then takes for the
+  user's.
+- **Let a listener of `import.done` import at once through `EgonClient`:**
+  the listeners after it would hear the second import's start and end before
+  the end of the first, whose outcome they then keep as the last one.
 - **Typing only the editor events:** the names diagram-js fires, the
   command hooks and the arrays a listener takes would stay unchecked
   strings.

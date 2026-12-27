@@ -450,6 +450,13 @@ describeEditorSessionPortContract("FakeEditorSessionPort", () => {
         port,
         changesHeard: () => port.announcements,
         purposeOf: (session) => session.purpose,
+        importsHeard: (session) =>
+            session.notifications.flatMap((notification) => {
+                if (notification.name === "importStarted") return "started";
+                return notification.name === "importDone"
+                    ? notification.outcome
+                    : [];
+            }),
         toldItIsLive: (session) => session.toldItIsLive,
         openColorPickerRequest: (session) => {
             session.openColorRequest = "request_actor_alice";

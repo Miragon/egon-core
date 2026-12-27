@@ -112,13 +112,19 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         );
     }
 
+    runImport<Result extends { readonly warnings: readonly string[] }>(
+        importStory: () => Result,
+    ): Result {
+        return this.modelerAdapter.runImport(importStory);
+    }
+
     import(document: unknown): CollaborativeImportData {
         this.importing = true;
         let imported: CollaborativeImportData;
         try {
             // The parser reads every historical EGN shape, not only the v4
             // document the port's type names (ADR DOC-1).
-            const read = this.modelerAdapter.import(
+            const read = this.modelerAdapter.replaceStory(
                 document as DomainStoryDocument,
             );
             imported = {

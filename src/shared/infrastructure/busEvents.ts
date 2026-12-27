@@ -76,7 +76,19 @@ export const COMPLETING_ENDING_EVENTS = [
     "contextPad.close",
 ] as const;
 
-/** A naming convention: every signal the core fires starts with it. */
+/**
+ * An import's start and end, fired by the core under the names bpmn-js gave
+ * them, because that is what code written for diagram-js listens to.
+ */
+export const COMPLETING_IMPORT_EVENTS = [
+    "import.render.start",
+    "import.done",
+] as const;
+
+/**
+ * A naming convention: every signal the core fires, but the two of an
+ * import's lifecycle, starts with it.
+ */
 export const CORE_SIGNAL_PREFIX = "dst.";
 
 /**
@@ -114,6 +126,7 @@ const COMPLETING_NAMES: readonly string[] = [
     ...COMPLETING_COMMAND_STACK_EVENTS,
     ...COMPLETING_VIEW_EVENTS,
     ...COMPLETING_ENDING_EVENTS,
+    ...COMPLETING_IMPORT_EVENTS,
 ];
 
 const COMPLETING_HOOKS: readonly string[] = COMPLETING_COMMAND_HOOKS;
@@ -143,7 +156,8 @@ type ExactCompletingEventName =
     | (typeof COMPLETING_ELEMENT_EVENTS)[number]
     | (typeof COMPLETING_COMMAND_STACK_EVENTS)[number]
     | (typeof COMPLETING_VIEW_EVENTS)[number]
-    | (typeof COMPLETING_ENDING_EVENTS)[number];
+    | (typeof COMPLETING_ENDING_EVENTS)[number]
+    | (typeof COMPLETING_IMPORT_EVENTS)[number];
 
 type ExactStoppableEventName = (typeof STOPPABLE_EVENTS)[number];
 

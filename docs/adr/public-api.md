@@ -373,7 +373,9 @@ inside the core would collide with the host's.
   large for a fit keeps the view, because the fit made a committed import
   reject; 2026-12-27 the text merge is exported by `egon-core/document` too,
   which therefore reaches `@miragon/modeler-api`, because a host without a
-  canvas merges texts and this entry needs the editor to load
+  canvas merges texts and this entry needs the editor to load; 2026-12-27 an
+  import tells its extension modules its start when it runs and its end after
+  its fit, because only the facade knows both moments
 - Enforced by: the conformance kit in
   `CollaborativeConformance.browser.spec.ts`; architecture rule G (the
   entry's frozen lists, and only this entry and the document entry reach
@@ -603,6 +605,12 @@ label dictionary, replay or visual export.
       a rejected one. A Promise settles after its import and the fit that
       follows, and the next import starts only after that. A rejected
       import does not stop the queue.
+    - An import fires `import.render.start` when it runs, not when
+      `importText` is called, and before it parses the text. It fires
+      `import.done` after its fit and before its Promise settles
+      ([ARC-10](architecture.md#arc-10)). An `importText` from a listener of
+      either waits like any other. In a container without a size the fit
+      still waits when `import.done` fires.
     - A destroy rejects every import that still waits. While an import
       runs, those rejections come after it has settled, so the call order
       holds.
@@ -635,7 +643,10 @@ label dictionary, replay or visual export.
     - An `importText` that called the listener which destroyed the client,
       while it drew the story, rejects, also once it has drawn, and skips
       the fit. The contract puts that rejection outside L7, because the
-      client is gone.
+      client is gone. One whose `import.render.start` listener, in an
+      extension module, destroyed the client rejects before it parses the
+      text. One destroyed from an `import.done` listener has committed and
+      resolves.
     - A destroy from the `freeArea` insets leaves the running import to
       resolve: the insets are no listener, so the contract's rejection does
       not cover them, and the import has committed before the fit reads

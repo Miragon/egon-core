@@ -67,7 +67,8 @@ as diagram-js intends: a `canExecute` rule, a step of a drag before it ends,
 lifecycle (`diagram.clear`, `diagram.destroy`), a change to elements or the
 view (`elements.changed`, `shape.changed`, `commandStack.changed`,
 `canvas.viewbox.changed`, `selection.changed`, …), a command hook other than
-`canExecute`, the end of a gesture, a pan or the label editor, and every
+`canExecute`, the end of a gesture, a pan or the label editor, the
+[start and end of an import](#telling-an-import-from-the-user), and every
 `dst.*` event. A returned value, `stopPropagation()` or `preventDefault()` on
 such an event is ignored, every later listener still runs, and the client
 reports the stop once per event through `reportError`
@@ -783,6 +784,57 @@ class ZoomPanel {
 no listener can stop it; one that throws is reported through `reportError`,
 and the others still run.
 
+### Telling an import from the user
+
+An import changes the view and every element, on the same event bus on which
+the user's own changes arrive. Two events bracket it, under the names
+bpmn-js gave them ([ADR ARC-10](adr/architecture.md#arc-10)):
+
+- `import.render.start` (`{}`) fires on the live session's event bus when an
+  import starts to run, before it changes anything.
+- `import.done` fires once the import is over, on the session that is live by
+  then, which is another one in the
+  [rare cases](#the-canvas-across-an-import) in which the import replaced the
+  canvas. An accepted import hands it `{ warnings }`, a list of strings: a
+  migration from an older EGN version, and each connection it dropped
+  because an end is missing. A rejected one hands it
+  `{ error, warnings: [] }`, where `error` is what `import()` throws.
+
+Every start gets one end, so everything a module hears in between is the
+import's. A session that an import promotes was built as its rehearsal and
+hears only the end, after `dst.session.live`, so a module that is not live yet
+counts as inside an import. A rehearsal that is thrown away and a visual
+export fire neither. Neither event can be stopped, and a listener that throws
+is reported through `reportError` without failing the import or keeping the
+other listeners from hearing the event.
+
+A listener of either event that calls `EgonClient.import()` gets the error
+`Cannot start a reentrant import`, like every callback that runs inside an
+import; it starts the next import in a later task. A listener may destroy the
+client. From `import.render.start` the import then draws nothing and throws,
+and no `import.done` follows on the destroyed session.
+
+```ts
+class UserViewChanges {
+    static $inject = ["editorSessionPurpose", "eventBus"];
+
+    constructor(purpose, eventBus) {
+        let importing = purpose.current !== "live";
+        eventBus.on("import.render.start", () => {
+            importing = true;
+        });
+        eventBus.on("import.done", () => {
+            importing = false;
+        });
+        eventBus.on("canvas.viewbox.changed", () => {
+            if (!importing) {
+                // The user or the host moved the view.
+            }
+        });
+    }
+}
+```
+
 ### Aligning the story to the origin
 
 The core never moves the whole story
@@ -969,6 +1021,16 @@ sections above describe, with these differences:
   that the delivery belongs to has finished. Waiting imports run one per
   task, in call order, and their Promises settle in call order; a rejected
   import does not stop the queue.
+- Extension modules hear each import start and end as
+  [`import.render.start` and `import.done`](#telling-an-import-from-the-user).
+  The start fires when the import runs, not when `importText` is called, and
+  before the text is parsed, so a text that does not parse fires both. The
+  end fires after the fit, just before the Promise settles, with the
+  `warnings` it resolves with or the `error` it rejects with. In a container
+  without a size the fit still waits by then. An `importText` from a listener
+  of either event waits for its turn. A client destroyed from a listener of
+  the start rejects the import and still fires its end, with that error,
+  since the canvas is removed in a later task.
 - A host may call `destroy()` from any listener, also while the user's input
   or a method of the client runs. It closes at once: no listener is called
   afterwards, and every waiting import rejects. The canvas is removed at

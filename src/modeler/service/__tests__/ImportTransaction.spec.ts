@@ -185,6 +185,7 @@ class JournalingSessionPort extends FakeEditorSessionPort {
     override notifications(session: FakeSession): SessionNotifications {
         const notifications = super.notifications(session);
         return {
+            ...notifications,
             iconSetChanged: () => {
                 notifications.iconSetChanged();
                 this.journal.push(`publish icon set in ${session.name}`);

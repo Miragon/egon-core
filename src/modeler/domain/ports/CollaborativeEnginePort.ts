@@ -48,9 +48,20 @@ export interface CollaborativeImportData extends ImportRepairData {
 export interface CollaborativeEnginePort
     extends CanvasElementsPort, GesturePort {
     /**
+     * Runs everything the client counts to one import and returns or throws
+     * what it does. Tells extension modules the import's start before, and
+     * its end, with the warnings or the error, after it (ADR ARC-10). Throws
+     * for a run inside another one.
+     */
+    runImport<Result extends { readonly warnings: readonly string[] }>(
+        importStory: () => Result,
+    ): Result;
+
+    /**
      * Imports any story document shape the parser reads, atomically
      * (ADR DOC-2). Throws when it rejects the document, which then leaves the
-     * story, its undo history and the viewport as they were.
+     * story, its undo history and the viewport as they were. Called within
+     * `runImport`.
      */
     import(document: unknown): CollaborativeImportData;
 

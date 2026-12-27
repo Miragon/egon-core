@@ -92,11 +92,26 @@ export interface SessionInteraction {
     resume(interaction: SuspendedInteraction): void;
 }
 
+/** How an import ended, as an extension module hears it. */
+export interface ImportOutcome {
+    /** Empty for a rejected import. */
+    readonly warnings: readonly string[];
+    /** Present only when the import was rejected. */
+    readonly error?: unknown;
+}
+
 /**
  * The internal notifications an import publishes on one editor session, which
- * the host events and the session's own services listen to.
+ * the host events, the session's own services and extension modules listen to.
  */
 export interface SessionNotifications {
+    /** Before the import changes anything. Tells a disposed session nothing. */
+    importStarted(): void;
+    /**
+     * Once the import is over, committed or rejected. A disposed session is
+     * told nothing: a listener may have destroyed the client in between.
+     */
+    importDone(outcome: ImportOutcome): void;
     iconSetChanged(): void;
     importCommitted(): void;
     importRepaired(

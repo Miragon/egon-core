@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type {
     EditorSessionPort,
+    ImportOutcome,
     PreparedStory,
     SessionPurpose,
     SuspendedInteraction,
@@ -22,6 +23,11 @@ export interface EditorSessionPortUnderTest<
      * order: the way a case observes `announce` from outside the port.
      */
     readonly changesHeard: () => readonly SessionChangeHeard<Session>[];
+    /**
+     * What an extension module of the session heard of imports, in order:
+     * `"started"`, or how the import ended.
+     */
+    readonly importsHeard: (session: Session) => readonly ImportHeard[];
     /** What an extension module of the session reads as its purpose. */
     readonly purposeOf: (session: Session) => SessionPurpose;
     /**
@@ -67,6 +73,9 @@ export interface SessionChangeHeard<Session> {
     readonly previous: Session;
     readonly current: Session;
 }
+
+/** The start of an import, or what its end told. */
+export type ImportHeard = "started" | ImportOutcome;
 
 /** The steps of holding a session still, each of which can throw (ADR ARC-8). */
 export type HoldStillStep =
@@ -940,6 +949,41 @@ export function describeEditorSessionPortContract<
                 expect(() => port.announce(candidate)).toThrow();
 
                 expect(underTest.changesHeard()).toEqual([]);
+            });
+        });
+
+        describe("the start and the end of an import (ADR ARC-10)", () => {
+            it("reach the extension modules of the session they are told to, with the warnings or the error", () => {
+                const port = begin();
+                const live = port.active();
+                const beside = drawNew(port, story());
+                const failure = new Error("rejected");
+                const told = port.notifications(live);
+
+                told.importStarted();
+                told.importDone({ warnings: ["Migrated"] });
+                told.importStarted();
+                told.importDone({ error: failure, warnings: [] });
+
+                expect(underTest.importsHeard(live)).toEqual([
+                    "started",
+                    { warnings: ["Migrated"] },
+                    "started",
+                    { error: failure, warnings: [] },
+                ]);
+                expect(underTest.importsHeard(beside)).toEqual([]);
+                port.dispose(beside);
+            });
+
+            it("reach no disposed session, and do not fail there", () => {
+                const port = begin();
+                const session = drawNew(port, story());
+                port.dispose(session);
+
+                port.notifications(session).importStarted();
+                port.notifications(session).importDone({ warnings: [] });
+
+                expect(underTest.importsHeard(session)).toEqual([]);
             });
         });
 
