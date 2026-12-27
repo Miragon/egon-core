@@ -35,6 +35,7 @@ import type { ColorPickerCoordinator } from "./color-picker/ColorPickerCoordinat
 import { isCommandRunning } from "./command-stack/runningCommand";
 import type { EditorSession, EditorSessionOwner } from "./EditorSessionOwner";
 import { fireEditorEvent } from "./events/editorEvents";
+import { reachEveryListener } from "./reachEveryListener";
 import type { GestureTracker } from "./gesture/GestureTracker";
 import type { DomainStoryInteractions } from "./interaction/DomainStoryInteractions";
 import type { CanvasViewport } from "./viewport/CanvasViewport";
@@ -197,7 +198,16 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
 
     notifications(session: EditorSession): SessionNotifications {
         const { eventBus } = session;
+        // A disposed session's bus has no listener left.
         return {
+            importStarted: () =>
+                reachEveryListener(eventBus, () =>
+                    fireEditorEvent(eventBus, "import.render.start", {}),
+                ),
+            importDone: (outcome) =>
+                reachEveryListener(eventBus, () =>
+                    fireEditorEvent(eventBus, "import.done", outcome),
+                ),
             iconSetChanged: () =>
                 fireEditorEvent(eventBus, "dst.config.changed", {}),
             importCommitted: () =>

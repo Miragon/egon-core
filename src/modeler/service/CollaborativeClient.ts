@@ -275,7 +275,10 @@ export class CollaborativeClient {
     private runImport(request: ImportRequest): void {
         this.lifecycle.startMethod();
         try {
-            request.resolve(this.importAndFit(request.text));
+            const engine = this.requireEngine("importing");
+            request.resolve(
+                engine.runImport(() => this.importAndFit(engine, request.text)),
+            );
         } catch (error) {
             request.reject(error);
         } finally {
@@ -292,8 +295,12 @@ export class CollaborativeClient {
         }
     }
 
-    private importAndFit(text: string): CollaborativeImportResult {
-        const engine = this.requireEngine("importing");
+    private importAndFit(
+        engine: CollaborativeEnginePort,
+        text: string,
+    ): CollaborativeImportResult {
+        // By an extension module that heard the import start.
+        this.assertNotDestroyedDuringTheImport();
         const parsedDocument = parseStoryDocumentText(text);
         this.importing = true;
         let imported: CollaborativeImportData;
@@ -304,9 +311,7 @@ export class CollaborativeClient {
         }
         // The client is gone, so the import rejects although it has drawn
         // (outside contract law L7), and nothing fits a canvas about to go.
-        if (this.lifecycle.closed) {
-            throw new Error("The client was destroyed during the import");
-        }
+        this.assertNotDestroyedDuringTheImport();
         if (this.fitOnImport) {
             const readHostInsets = this.freeAreaInsets;
             engine.fitViewport(
@@ -320,6 +325,12 @@ export class CollaborativeClient {
                 imported.removedConnectionIds,
             ),
         };
+    }
+
+    private assertNotDestroyedDuringTheImport(): void {
+        if (this.lifecycle.closed) {
+            throw new Error("The client was destroyed during the import");
+        }
     }
 
     private deliverContentChanged(): void {

@@ -34,6 +34,8 @@ describe("isCompletingEvent", () => {
         "directEditing.cancel",
         "directEditing.deactivate",
         "contextPad.close",
+        "import.render.start",
+        "import.done",
     ])("%s is completing", (name) => {
         expect(isCompletingEvent(name)).toBe(true);
     });
@@ -113,6 +115,7 @@ describe("isCompletingEvent", () => {
         "hand.move.init",
         "hand.move.move",
         "render.shape",
+        "import.parse.start",
         "diagram.init",
         "",
     ])("%j is stoppable", (name) => {

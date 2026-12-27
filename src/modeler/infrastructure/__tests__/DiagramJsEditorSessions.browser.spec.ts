@@ -10,7 +10,10 @@ import type Modeling from "diagram-js/lib/features/modeling/Modeling";
 import type Selection from "diagram-js/lib/features/selection/Selection";
 import type { Shape } from "diagram-js/lib/model/Types";
 
-import { describeEditorSessionPortContract } from "../../../__tests__/fakes/editorSessionPortContract";
+import {
+    describeEditorSessionPortContract,
+    type ImportHeard,
+} from "../../../__tests__/fakes/editorSessionPortContract";
 import { aStory } from "../../../__tests__/builders/aStory";
 import {
     centreOf,
@@ -19,6 +22,7 @@ import {
 } from "../../../__tests__/helpers/pointer";
 import { HostIconRegistrations } from "../../../iconSet/domain/HostIconRegistrations";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
+import type { ImportOutcome } from "../../domain/ports/EditorSessionPort";
 import { isBackground } from "../../../story/domain/elementPredicates";
 import type { ColorPickerCoordinator } from "../color-picker/ColorPickerCoordinator";
 import { DiagramJsEditorSessions } from "../DiagramJsEditorSessions";
@@ -69,8 +73,25 @@ describeEditorSessionPortContract("DiagramJsEditorSessions", () => {
         });
     };
     countLiveSignals.$inject = ["eventBus"];
+    const importsHeard = new Map<unknown, ImportHeard[]>();
+    const recordImports = (eventBus: EventBus): void => {
+        const heard: ImportHeard[] = [];
+        importsHeard.set(eventBus, heard);
+        eventBus.on("import.render.start", () => {
+            heard.push("started");
+        });
+        eventBus.on("import.done", (event: ImportOutcome) => {
+            const { warnings } = event;
+            heard.push(
+                "error" in event
+                    ? { error: event.error, warnings }
+                    : { warnings },
+            );
+        });
+    };
+    recordImports.$inject = ["eventBus"];
     const owner = new EditorSessionOwner(container, "800px", "600px", [
-        { __init__: [countLiveSignals] },
+        { __init__: [countLiveSignals, recordImports] },
     ]);
     let commands = 0;
     const changes: SessionChange[] = [];
@@ -99,6 +120,7 @@ describeEditorSessionPortContract("DiagramJsEditorSessions", () => {
         purposeOf: (session) =>
             session.diagram.get<EditorSessionPurpose>("editorSessionPurpose")
                 .current,
+        importsHeard: (session) => importsHeard.get(session.eventBus) ?? [],
         toldItIsLive: (session) => liveSignals.get(session.eventBus) ?? 0,
         openColorPickerRequest: (session) => {
             followColorPickerOf(session);

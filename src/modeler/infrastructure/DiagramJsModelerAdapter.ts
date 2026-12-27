@@ -1,6 +1,7 @@
 import type Diagram from "diagram-js";
 import type { ModuleDeclaration } from "didi";
 
+import { importWarnings } from "../../story/domain/importWarnings";
 import type { PreparedStoryDocument } from "../../story/domain/storyDocumentPreparation";
 import { hostEventDebounceMs } from "../../shared/infrastructure/debounce";
 import { EditorSession, EditorSessionOwner } from "./EditorSessionOwner";
@@ -10,6 +11,7 @@ import {
 } from "./DiagramJsEditorSessions";
 import { postCommitErrorReporter } from "./postCommitErrorReporter";
 import type { FreeAreaInsets } from "../domain/model/FreeArea";
+import { ImportLifecycle } from "../service/ImportLifecycle";
 import {
     ImportTransaction,
     type ImportReading,
@@ -70,6 +72,7 @@ export class DiagramJsModelerAdapter
         EditorSession,
         PreparedStoryDocument
     >;
+    private readonly importLifecycle: ImportLifecycle<EditorSession>;
     private readonly importTransaction: ImportTransaction<
         EditorSession,
         PreparedStoryDocument
@@ -114,6 +117,10 @@ export class DiagramJsModelerAdapter
             this.sessions,
             new DiagramJsVisualRendering(),
         );
+        this.importLifecycle = new ImportLifecycle({
+            sessions: this.sessions,
+            errors: postCommitErrorReporter,
+        });
         this.importTransaction = new ImportTransaction({
             sessions: this.sessions,
             pendingExports: this.visualExports,
@@ -121,7 +128,33 @@ export class DiagramJsModelerAdapter
         });
     }
 
-    import(document: DomainStoryDocument): ImportReading {
+    import(document: DomainStoryDocument): void {
+        this.runImport(() => {
+            const { importedVersion, removedConnectionIds } =
+                this.replaceStory(document);
+            return {
+                warnings: importWarnings(importedVersion, removedConnectionIds),
+            };
+        });
+    }
+
+    /**
+     * Tells the import's start before `importStory` and its end after it,
+     * for a facade that does more in its import than replace the story.
+     */
+    runImport<Result extends { readonly warnings: readonly string[] }>(
+        importStory: () => Result,
+    ): Result {
+        return this.importLifecycle.run(importStory);
+    }
+
+    /** Only within `runImport`. */
+    replaceStory(document: DomainStoryDocument): ImportReading {
+        // A listener of the import's start may have destroyed the client;
+        // what an import draws then would outlive it.
+        if (this.destroyed) {
+            throw new Error("The client was destroyed before the import ran");
+        }
         return this.importTransaction.run(document);
     }
 
