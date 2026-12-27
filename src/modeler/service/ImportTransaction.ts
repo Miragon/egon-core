@@ -136,6 +136,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         // session that keeps no view leaves the candidate's own, as a client
         // that has not shown a story yet has it.
         const candidate = sessions.drawInNewSession({
+            purpose: "rehearsal",
             story: prepared,
             ...sessions.handOn(previous),
         });
@@ -275,6 +276,7 @@ export class ImportTransaction<Session, Prepared extends PreparedStory> {
         let rebuilt: Session | undefined;
         try {
             rebuilt = sessions.drawInNewSession({
+                purpose: "rehearsal",
                 story: preparedPrevious,
                 hostRegistrations: previous.hostRegistrations,
                 viewport: previous.viewport,

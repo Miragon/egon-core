@@ -1,5 +1,4 @@
 import type { Injector, ModuleDeclaration } from "didi";
-import type Canvas from "diagram-js/lib/core/Canvas";
 import type EventBus from "diagram-js/lib/core/EventBus";
 
 import {
@@ -8,6 +7,7 @@ import {
     type EgonEventName,
 } from "../../modeler/service/EgonClient";
 import type { EgonClientConfig } from "../../modeler/service/EgonClientConfig";
+import type { EditorSessionPurpose } from "../../modeler/infrastructure/EditorSessionPurpose";
 import { HOST_EVENT_DEBOUNCE_CONFIG } from "../../shared/infrastructure/debounce";
 
 /** What a host callback for `E` receives; `story.changed` receives nothing. */
@@ -92,14 +92,11 @@ export async function createTestDiagram(
 
 /**
  * Every editor session (the live one, import rehearsals, visual-export
- * renders) instantiates the probe. Rehearsals and export renders keep their
- * canvas under a `[data-egon-import-candidate]` staging host, and an export
- * render lives there while it rasterizes asynchronously. An import applied
- * in place keeps the live session (ADR ARC-8); only one that takes the swap
- * or the last fallback promotes a candidate into the container. So the live
- * session is the newest undestroyed one whose canvas is outside any staging
- * host: during a promotion that is the promoted candidate, never the
- * previous session.
+ * renders) instantiates the probe, and an export render lives on while it
+ * rasterizes asynchronously. So the live session is the newest undestroyed
+ * one whose purpose is `"live"` (ADR ARC-6): while an import that replaced
+ * the live session completes, that is the promoted one, never the previous
+ * session, which is destroyed last.
  */
 function trackLiveSessions(): {
     module: ModuleDeclaration;
@@ -115,18 +112,14 @@ function trackLiveSessions(): {
     }
     captureSession.$inject = ["injector", "eventBus"];
 
-    const isStaged = (injector: Injector): boolean =>
-        injector
-            .get<Canvas>("canvas")
-            .getContainer()
-            .closest("[data-egon-import-candidate]") !== null;
+    const isLive = (injector: Injector): boolean =>
+        injector.get<EditorSessionPurpose>("editorSessionPurpose").current ===
+        "live";
 
     return {
         module: { __init__: [captureSession] },
         current: () => {
-            const injector = [...undestroyed]
-                .reverse()
-                .find((session) => !isStaged(session));
+            const injector = [...undestroyed].reverse().find(isLive);
             if (!injector) {
                 throw new Error("The client has no live editor session");
             }

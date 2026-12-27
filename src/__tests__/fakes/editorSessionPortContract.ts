@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type {
     EditorSessionPort,
     PreparedStory,
+    SessionPurpose,
     SuspendedInteraction,
 } from "../../modeler/domain/ports/EditorSessionPort";
 import { HostIconRegistrations } from "../../iconSet/domain/HostIconRegistrations";
@@ -21,6 +22,13 @@ export interface EditorSessionPortUnderTest<
      * order: the way a case observes `announce` from outside the port.
      */
     readonly changesHeard: () => readonly SessionChangeHeard<Session>[];
+    /** What an extension module of the session reads as its purpose. */
+    readonly purposeOf: (session: Session) => SessionPurpose;
+    /**
+     * How often an extension module of the session heard that its session is
+     * live since the session's promotion.
+     */
+    readonly toldItIsLive: (session: Session) => number;
     /**
      * Opens a color-picker request for the actor `actor_alice` of a session
      * that shows the contract's story, as the user does from the context pad.
@@ -204,6 +212,7 @@ export function describeEditorSessionPortContract<
             hostRegistrations = HostIconRegistrations.none(),
         ) =>
             port.drawInNewSession({
+                purpose: "rehearsal",
                 story: port.importer(port.active()).prepare(document),
                 hostRegistrations,
             });
@@ -305,6 +314,7 @@ export function describeEditorSessionPortContract<
             const view = { x: 50, y: 40, width: 400, height: 300 };
 
             const session = port.drawInNewSession({
+                purpose: "rehearsal",
                 story: port.importer(port.active()).prepare(story()),
                 hostRegistrations: HostIconRegistrations.none(),
                 viewport: view,
@@ -320,17 +330,20 @@ export function describeEditorSessionPortContract<
             const prepared = port.importer(port.active()).prepare(story());
             const hostRegistrations = HostIconRegistrations.none();
             const first = port.drawInNewSession({
+                purpose: "rehearsal",
                 story: prepared,
                 hostRegistrations,
             });
             const own = port.handOn(first).viewport;
             const shown = port.drawInNewSession({
+                purpose: "rehearsal",
                 story: prepared,
                 hostRegistrations,
                 viewport: { x: 50, y: 40, width: 400, height: 300 },
             });
 
             const second = port.drawInNewSession({
+                purpose: "rehearsal",
                 story: prepared,
                 hostRegistrations,
             });
@@ -358,6 +371,7 @@ export function describeEditorSessionPortContract<
 
                 expect(() =>
                     port.drawInNewSession({
+                        purpose: "rehearsal",
                         story: prepared,
                         hostRegistrations: HostIconRegistrations.none(),
                         viewport: degenerate,
@@ -481,6 +495,7 @@ export function describeEditorSessionPortContract<
                 .importer(port.active())
                 .prepare(story(artwork(NEW_FILL)));
             const session = port.drawInNewSession({
+                purpose: "rehearsal",
                 story: prepared,
                 hostRegistrations: registrationsOf({
                     Person: artwork(OLD_FILL),
@@ -498,6 +513,7 @@ export function describeEditorSessionPortContract<
                 OLD_FILL,
             );
             const next = port.drawInNewSession({
+                purpose: "rehearsal",
                 story: prepared,
                 ...handedOn,
             });
@@ -558,6 +574,7 @@ export function describeEditorSessionPortContract<
         ) => {
             const previous = port.active();
             const session = port.drawInNewSession({
+                purpose: "rehearsal",
                 story: port.importer(previous).prepare(story()),
                 hostRegistrations: HostIconRegistrations.none(),
                 ...(viewport ? { viewport } : {}),
@@ -725,6 +742,7 @@ export function describeEditorSessionPortContract<
                 const untouchedStory = structuredClone(prepared);
 
                 const candidate = port.drawInNewSession({
+                    purpose: "rehearsal",
                     story: prepared,
                     hostRegistrations: HostIconRegistrations.none(),
                 });
@@ -870,6 +888,47 @@ export function describeEditorSessionPortContract<
                 expect(underTest.changesHeard()).toEqual([
                     { previous: first, current: candidate },
                 ]);
+            });
+
+            it("gives a new session the purpose it is drawn for, and the session a promotion makes active the purpose live", () => {
+                const port = begin();
+                const prepared = port.importer(port.active()).prepare(story());
+                const hostRegistrations = HostIconRegistrations.none();
+                const rehearsal = port.drawInNewSession({
+                    purpose: "rehearsal",
+                    story: prepared,
+                    hostRegistrations,
+                });
+                const visualExport = port.drawInNewSession({
+                    purpose: "visualExport",
+                    story: prepared,
+                    hostRegistrations,
+                });
+
+                expect(underTest.purposeOf(port.active())).toBe("live");
+                expect(underTest.purposeOf(rehearsal)).toBe("rehearsal");
+                expect(underTest.purposeOf(visualExport)).toBe("visualExport");
+
+                port.dispose(visualExport);
+                port.dispose(port.promote(rehearsal));
+                expect(underTest.purposeOf(rehearsal)).toBe("live");
+            });
+
+            it("tells a promoted session once that it is live, at the first announcement after its promotion, and never a session drawn again in place", () => {
+                const port = begin();
+                const first = port.active();
+                port.announce(first);
+                const candidate = drawNew(port, story());
+                port.promote(candidate);
+                const toldAtThePromotion = underTest.toldItIsLive(candidate);
+
+                port.announce(candidate);
+                port.announce(candidate);
+
+                expect(toldAtThePromotion).toBe(0);
+                expect(underTest.toldItIsLive(candidate)).toBe(1);
+                expect(underTest.toldItIsLive(first)).toBe(0);
+                port.dispose(first);
             });
 
             it("announces only the active session, never one beside it or one disposed", () => {

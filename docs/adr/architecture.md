@@ -567,7 +567,10 @@ instance anyway, so clients contaminated each other.
   its destroy; the teardown spec checks the first client on the page on its
   own and collects asynchronously, because a client before it hid the leak
   and a synchronous collection now and then found a session that nothing
-  kept
+  kept; 2026-12-27 each session's injector says what the session is for, and
+  a promoted session hears `dst.session.live`, because an extension module
+  could not tell the live session from a rehearsal or a visual export, and
+  a host told them apart by where the core lays out a candidate
 - Enforced by: architecture rules T, AE and AJ ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `editorSessionPortContract.ts` (against both session
@@ -576,7 +579,8 @@ instance anyway, so clients contaminated each other.
   `PaletteTooltip.browser.spec.ts`, `ClientTeardown.browser.spec.ts`
   (every stop of `diagram.destroy` against everything the user can have
   open: a gesture, an interaction, the popup menu or the color picker, and
-  the first client on the page with each of them)
+  the first client on the page with each of them),
+  `EditorSessionPurpose.browser.spec.ts`
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -656,6 +660,19 @@ as still only when every step succeeded and no command runs. After it:
 5. The candidate is destroyed, and the previous session too when it is no
    longer live.
 
+Each session's injector holds the service `editorSessionPurpose`, whose
+`current` says what the session is for: `"live"`, the one the user sees;
+`"rehearsal"`, a candidate an import drew and may promote, the one of
+[ARC-8](#arc-8)'s last fallback included; or `"visualExport"`. It is
+there before the first module is constructed, and an extension module can
+read it, not change it. A promotion makes it `"live"`. The announcement of
+step 1 then fires `dst.session.live` on the promoted session's event bus,
+once, after the core's own followers moved there. A listener that throws is
+reported and keeps no other module from hearing it. An import applied in place
+and a session that is live from the start fire none: the session's modules
+read `"live"` in their constructor. A replaced session keeps `"live"` until
+the import destroys it, in the same call.
+
 A failure in the rehearsal destroys only the candidate and touches neither
 the gesture nor the interaction. A swap that throws before it changed
 anything destroys the candidate too and reopens the interaction in the
@@ -729,6 +746,15 @@ change the public surface.
   modules, renderers, and DOM operations can still throw after validation.
 - **Make import asynchronous:** this changes the public contract, and
   construction and promotion are synchronous anyway.
+- **Hand out a lookup into the live session's services, such as
+  `diagram.get(name)`:** [API-4](public-api.md#api-4) keeps every internal
+  object out of a host's reach. An extension module reaches its session's
+  services anyway, so the purpose adds no power, while a lookup would.
+- **A fixed didi value for the purpose:** the injector hands out a value once,
+  so the module of a promoted session would keep reading `"rehearsal"`.
+- **Fire `dst.session.live` inside the promotion:** the last fallback has not
+  restored the imported version then, the previous session's work has not
+  expired, and the host's subscriptions still follow the previous session.
 
 **Consequences.**
 

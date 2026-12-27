@@ -3,6 +3,7 @@ import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type {
     EditorSessionPort,
     HandedOn,
+    NewSessionDrawing,
     SessionColorPicker,
     SessionDrawing,
     SessionExporter,
@@ -55,9 +56,9 @@ export class DiagramJsEditorSessions implements EditorSessionPort<
     }
 
     drawInNewSession(
-        drawing: SessionDrawing<PreparedStoryDocument>,
+        drawing: NewSessionDrawing<PreparedStoryDocument>,
     ): EditorSession {
-        const session = this.owner.createCandidate();
+        const session = this.owner.createCandidate(drawing.purpose);
         try {
             this.draw(session, drawing);
             return session;

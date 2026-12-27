@@ -33,6 +33,11 @@ export interface EditorEventMap {
     "dst.import.repaired": {
         readonly removedConnections: readonly { readonly id: string }[];
     };
+    /**
+     * This editor session was promoted and is the one the user sees now
+     * (ADR ARC-6). A session that is live from the start never hears it.
+     */
+    "dst.session.live": Record<string, never>;
     "dst.colorPicker.requested": {
         readonly requestId: string;
         readonly elementIds: readonly string[];

@@ -4,6 +4,7 @@ import "../../../styles.scss";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
+import type EventBus from "diagram-js/lib/core/EventBus";
 import type Dragging from "diagram-js/lib/features/dragging/Dragging";
 import type Modeling from "diagram-js/lib/features/modeling/Modeling";
 import type Selection from "diagram-js/lib/features/selection/Selection";
@@ -26,6 +27,7 @@ import {
     type EditorSession,
     type SessionChange,
 } from "../EditorSessionOwner";
+import type { EditorSessionPurpose } from "../EditorSessionPurpose";
 import type { GestureTracker } from "../gesture/GestureTracker";
 import type { DomainStoryInteractions } from "../interaction/DomainStoryInteractions";
 
@@ -60,7 +62,16 @@ describeEditorSessionPortContract("DiagramJsEditorSessions", () => {
     container.style.width = "800px";
     container.style.height = "600px";
     document.body.appendChild(container);
-    const owner = new EditorSessionOwner(container, "800px", "600px");
+    const liveSignals = new Map<unknown, number>();
+    const countLiveSignals = (eventBus: EventBus): void => {
+        eventBus.on("dst.session.live", () => {
+            liveSignals.set(eventBus, (liveSignals.get(eventBus) ?? 0) + 1);
+        });
+    };
+    countLiveSignals.$inject = ["eventBus"];
+    const owner = new EditorSessionOwner(container, "800px", "600px", [
+        { __init__: [countLiveSignals] },
+    ]);
     let commands = 0;
     const changes: SessionChange[] = [];
     owner.onSessionChanged((change) => changes.push(change));
@@ -85,6 +96,10 @@ describeEditorSessionPortContract("DiagramJsEditorSessions", () => {
     return {
         port: new DiagramJsEditorSessions(owner),
         changesHeard: () => [...changes],
+        purposeOf: (session) =>
+            session.diagram.get<EditorSessionPurpose>("editorSessionPurpose")
+                .current,
+        toldItIsLive: (session) => liveSignals.get(session.eventBus) ?? 0,
         openColorPickerRequest: (session) => {
             followColorPickerOf(session);
             const actor = session.diagram
@@ -326,6 +341,7 @@ describe("DiagramJsEditorSessions with the diagram-js canvas", () => {
         const { port, live } = begin({ showStory: false });
         const prepared = port.importer(live).prepare(STORY);
         const candidate = port.drawInNewSession({
+            purpose: "rehearsal",
             story: prepared,
             hostRegistrations: HostIconRegistrations.none(),
         });
