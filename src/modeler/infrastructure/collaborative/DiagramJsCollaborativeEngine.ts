@@ -13,11 +13,7 @@ import type {
     HostFreeArea,
 } from "../../domain/model/FreeArea";
 import type { CanvasItemSnapshot } from "../../../story/domain/listedElement";
-import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
-import { DiagramJsIconAdapter } from "../DiagramJsIconAdapter";
-import { ColorPickerController } from "../../service/ColorPickerController";
 import { ImportReports } from "../../service/ImportReports";
-import { postCommitErrorReporter } from "../postCommitErrorReporter";
 import { createDefaultColorPickerProvider } from "../color-picker/DefaultColorPickerProvider";
 import { hostOwnedHistoryKeysModule } from "../keyboard/HostOwnedHistoryKeys";
 import { hostFreeAreaModule } from "../palette/hostFreeArea";
@@ -25,6 +21,7 @@ import {
     onEditorEvent,
     type EditorEventListener,
 } from "../events/editorEvents";
+import { EditorEngine } from "../EditorEngine";
 import type { EditorSession } from "../EditorSessionOwner";
 import type { DiagramJsElementSnapshots } from "../elements/DiagramJsElementSnapshots";
 import type { GestureTracker } from "../gesture/GestureTracker";
@@ -50,83 +47,60 @@ export interface CollaborativeEngineOptions {
 }
 
 /**
- * `EgonClient`'s engine for the collaborative client: the same adapters and
- * the same default color picker, plus a story change delivered synchronously
- * from the command stack and from icon-set edits (ADR ICO-6) instead of
- * through `story.changed`'s debounce. Its elements, selection and gestures
+ * The collaborative client's port on `EditorEngine`, the engine `EgonClient`
+ * runs on too, with a story change delivered synchronously from the command
+ * stack and from icon-set edits (ADR ICO-6) instead of through
+ * `story.changed`'s debounce. Its elements, selection and gestures
  * are those of the active editor session, and move with the announcement of
  * a promoted session (ADR ARC-6), which ADR ARC-8 keeps for its last
  * fallback and for an import inside a running command.
  */
 export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     readonly extensionPorts: CollaborativeExtensionPorts;
-    private readonly modelerAdapter: DiagramJsModelerAdapter;
-    private readonly iconAdapter: DiagramJsIconAdapter;
-    private readonly colorPickerController: ColorPickerController;
+    private readonly editor: EditorEngine;
     private readonly reports = new ImportReports();
     private readonly stopFollowingAnnouncements: () => void;
     private stopFollowingSession: () => void;
     private stopFollowingStoryChanges: () => void;
 
     constructor(container: HTMLElement, options: CollaborativeEngineOptions) {
-        this.modelerAdapter = new DiagramJsModelerAdapter(
-            container,
-            "100%",
-            "100%",
-            [
+        this.editor = new EditorEngine(container, {
+            additionalModules: [
                 ...(options.additionalModules ?? []),
                 ...(options.undoRedoKeys ? [] : [hostOwnedHistoryKeysModule]),
                 ...(options.readFreeArea
                     ? [hostFreeAreaModule(options.readFreeArea)]
                     : []),
             ],
-        );
-        // Only listener registrations follow, the icon adapter's included,
-        // so no rollback of the adapter is needed: none of them can throw.
-        const sessionOwner = this.modelerAdapter.getSessionOwner();
-        this.iconAdapter = new DiagramJsIconAdapter(sessionOwner);
-        this.extensionPorts = Object.freeze({
-            icons: this.iconAdapter,
-            labels: this.modelerAdapter,
-            replay: this.modelerAdapter,
-            visualExport: this.modelerAdapter,
+            colorPicker: createDefaultColorPickerProvider(container),
         });
-        this.colorPickerController = new ColorPickerController(
-            this.modelerAdapter,
-            createDefaultColorPickerProvider(container),
-            postCommitErrorReporter,
-        );
-        this.stopFollowingStoryChanges = this.followStoryChanges(
-            sessionOwner.getActiveSession().eventBus,
-        );
-        this.stopFollowingSession = this.followSession(
-            sessionOwner.getActiveSession(),
-        );
-        // An import that takes the swap or the last fallback replaces the
-        // session, and with it the command stack, the selection and the
-        // gesture tracker (ADR ARC-8). A redraw in place keeps all three,
-        // and its clear reported the selection already, so a selection
-        // that was empty is not reported again.
-        this.stopFollowingAnnouncements = sessionOwner.onSessionChanged(
-            ({ previous, current }) => {
-                if (previous === current) return;
-                this.stopFollowingStoryChanges();
-                this.stopFollowingStoryChanges = this.followStoryChanges(
-                    current.eventBus,
-                );
-                const gestureWasRunning =
-                    gestureTrackerOf(previous).isGestureRunning();
-                this.stopFollowingSession();
-                this.stopFollowingSession = this.followSession(current);
-                this.reports.sessionReplaced({ gestureWasRunning });
-            },
-        );
+        const { icons, modeler } = this.editor;
+        this.extensionPorts = Object.freeze({
+            icons,
+            labels: modeler,
+            replay: modeler,
+            visualExport: modeler,
+        });
+        try {
+            const live = this.editor.liveSession();
+            this.stopFollowingStoryChanges = this.followStoryChanges(
+                live.eventBus,
+            );
+            this.stopFollowingSession = this.followSession(live);
+            this.stopFollowingAnnouncements = this.followAnnouncements();
+        } catch (error) {
+            // An extension module may replace a service made only here, and
+            // no one gets an engine to destroy. The cleanup's errors add
+            // nothing to the failure.
+            this.editor.destroy(() => {});
+            throw error;
+        }
     }
 
     runImport<Result extends { readonly warnings: readonly string[] }>(
         importStory: () => Result,
     ): Result {
-        return this.modelerAdapter.runImport(importStory);
+        return this.editor.modeler.runImport(importStory);
     }
 
     import(document: unknown): CollaborativeImportData {
@@ -134,7 +108,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         // document the port's type names (ADR DOC-1).
         const { importedVersion, removedConnectionIds } = this.reports.during(
             () =>
-                this.modelerAdapter.replaceStory(
+                this.editor.modeler.replaceStory(
                     document as DomainStoryDocument,
                 ),
         );
@@ -145,7 +119,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     }
 
     export(): DomainStoryDocument {
-        return this.modelerAdapter.export();
+        return this.editor.modeler.export();
     }
 
     onStoryChanged(listener: () => void): () => void {
@@ -153,11 +127,11 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     }
 
     getViewport(): ViewportData {
-        return this.modelerAdapter.getViewport();
+        return this.editor.modeler.getViewport();
     }
 
     setViewport(viewport: ViewportData): void {
-        this.modelerAdapter.setViewport(viewport);
+        this.editor.modeler.setViewport(viewport);
     }
 
     /**
@@ -165,7 +139,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
      * and the insets are read then.
      */
     fitViewport(readInsets?: () => FreeAreaInsets | undefined): void {
-        this.modelerAdapter.fitViewport(readInsets);
+        this.editor.modeler.fitViewport(readInsets);
     }
 
     canvasItemSnapshots(): CanvasItemSnapshot[] {
@@ -193,7 +167,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     }
 
     isGestureRunning(): boolean {
-        return gestureTrackerOf(this.activeSession()).isGestureRunning();
+        return gestureTrackerOf(this.editor.liveSession()).isGestureRunning();
     }
 
     onGestureChanged(listener: (running: boolean) => void): () => void {
@@ -205,18 +179,33 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
         this.stopFollowingSession();
         this.stopFollowingStoryChanges();
         this.reports.close();
-        this.colorPickerController.destroy();
-        // First, since the modeler adapter tears down the sessions it reads.
-        this.iconAdapter.destroy();
-        this.modelerAdapter.destroy(reportCleanupError);
-    }
-
-    private activeSession(): EditorSession {
-        return this.modelerAdapter.getSessionOwner().getActiveSession();
+        this.editor.destroy(reportCleanupError);
     }
 
     private activeElements(): DiagramJsElementSnapshots {
-        return elementSnapshotsOf(this.activeSession());
+        return elementSnapshotsOf(this.editor.liveSession());
+    }
+
+    /**
+     * An import that takes the swap or the last fallback replaces the
+     * session, and with it the command stack, the selection and the gesture
+     * tracker (ADR ARC-8). A redraw in place keeps all three, and its clear
+     * reported the selection already, so a selection that was empty is not
+     * reported again. Returns the unfollow.
+     */
+    private followAnnouncements(): () => void {
+        return this.editor.onSessionChanged(({ previous, current }) => {
+            if (previous === current) return;
+            this.stopFollowingStoryChanges();
+            this.stopFollowingStoryChanges = this.followStoryChanges(
+                current.eventBus,
+            );
+            const gestureWasRunning =
+                gestureTrackerOf(previous).isGestureRunning();
+            this.stopFollowingSession();
+            this.stopFollowingSession = this.followSession(current);
+            this.reports.sessionReplaced({ gestureWasRunning });
+        });
     }
 
     /** Returns the unfollow. */

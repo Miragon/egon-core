@@ -30,7 +30,10 @@ and how its operations treat the model.
   creates a file had to restate the canonical text of an empty story;
   2026-12-27 that entry exports `checkStoryDocumentText`, the class
   `StoryDocumentRefusal` and its types, because a host that explains why a
-  file does not open had to mirror the import's validation
+  file does not open had to mirror the import's validation; 2026-12-27
+  `EgonClient.create` no longer takes the color-picker bridge from the
+  core's own specs, because the editor engine wires the picker
+  ([ARC-6](architecture.md#arc-6)) and its specs cover it
 - Enforced by: architecture rule G (specifiers, runtime values, type names,
   no star re-exports, for each entry; only the collaborative and the
   document entry reach `@miragon/modeler-api`; what the document entry
@@ -118,10 +121,7 @@ bridge.
 - The color-picker bridge, `ColorPickerBridgePort`, is internal: it is not
   part of `ModelerPort`, not exported, and not on `EgonClientPorts`. A client
   created with `ports` opens no color picker
-  ([EDT-2](editor-features.md#edt-2)). Only the implementation signature of
-  `create`, which is not emitted, reads an optional bridge; the core's own
-  specs pass it to cover the picker wiring without a canvas. It is outside
-  the compatibility surface and may change in any release.
+  ([EDT-2](editor-features.md#edt-2)).
 - The barrel imports deep type paths, so it never pulls a feature's didi module
   into the package entry. Pulling one in would defeat lazy adapter loading.
 - Widening is allowed only as a deliberate act: record a decision here and
@@ -129,9 +129,7 @@ bridge.
   runtime values and type names. A type added on a specifier that is already public is a
   widening too. A new `EgonClient` method does not touch the frozen lists,
   but it still needs a decision when it creates a new host-facing contract.
-- `EgonClient` has no test hooks in its public types. Tests use the same
-  contract as hosts. The one exception is the internal color-picker bridge
-  above, which no public type names.
+- `EgonClient` has no test hooks. Tests use the same contract as hosts.
 
 **Rejected alternatives.**
 
@@ -381,7 +379,9 @@ inside the core would collide with the host's.
   that meaning and the palette now does it; 2026-12-27 one rule in the
   service layer, `ImportReports`, decides what a host hears during an import,
   because the client dropped the content changes while the engine adapter
-  held back the selection, and only browser specs reached the second half
+  held back the selection, and only browser specs reached the second half;
+  2026-12-27 the engine both facades run on is named: `EditorEngine`,
+  because each facade assembled it itself
 - Enforced by: the conformance kit in
   `CollaborativeConformance.browser.spec.ts`; architecture rule G (the
   entry's frozen lists, and only this entry and the document entry reach
@@ -415,7 +415,11 @@ label dictionary, replay or visual export.
   package for `MergeConflictError`, which is MIT-licensed, has no runtime
   dependencies and needs no page. The merge cases of the conformance kit
   run against that entry's export.
-- The facade runs on the same engine as `EgonClient`. `EgonClient` keeps its
+- The facade runs on the same engine as `EgonClient`: both build an
+  `EditorEngine`, the one assembly of the editor
+  ([ARC-6](architecture.md#arc-6)), and an import returns to the facade what
+  it read. `EgonClient` loads the engine lazily, while this entry's
+  `attachTo` is synchronous and imports it statically. `EgonClient` keeps its
   behaviour unless a decision changes it.
 - What the contract does not cover is reached through an `extensions` object
   on the object that `createCollaborativeModeler` returns. It is typed as a pick of `EgonClient` methods for
@@ -432,10 +436,8 @@ label dictionary, replay or visual export.
       `CollaborativeClientWithExtensions`. At runtime it is a frozen object
       of those methods and nothing else, so no internal object is reachable
       through it either.
-    - The facade serves the pick from the engine it already owns: the same
-      modeler adapter, and an icon adapter on the same editor sessions, as
-      `EgonClient` builds them. It holds no `EgonClient`, so there is one
-      engine and one import path.
+    - The facade serves the pick from the `EditorEngine` it already owns. It
+      holds no `EgonClient`, so there is one engine and one import path.
     - An icon-set edit that changes the story document
       ([ICO-6](icons.md#ico-6)) and a rename through the label dictionary
       are content changes: `onContentChanged` runs before the call returns,

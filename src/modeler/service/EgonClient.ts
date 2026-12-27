@@ -1,12 +1,7 @@
 import type { ModuleDeclaration } from "didi";
 
 import type { EgonClientConfig } from "./EgonClientConfig";
-import type {
-    ColorPickerBridgePort,
-    IconPort,
-    ImportRepairData,
-    ModelerPort,
-} from "../domain/ports";
+import type { IconPort, ImportRepairData, ModelerPort } from "../domain/ports";
 import type { ColorPickerProvider } from "./ColorPickerProvider";
 import { pngExportRequest } from "./pngExportRequest";
 
@@ -58,15 +53,12 @@ export interface EgonClientPorts {
     iconPort: IconPort;
 }
 
-/**
- * Only the core's own specs pass the bridge. It stays off the public type, so
- * the emitted declarations never name the internal protocol (ADR API-1).
- */
-interface InternalEgonClientPorts extends EgonClientPorts {
-    colorPickerBridge?: ColorPickerBridgePort;
-}
-
-interface ColorPickerControllerPort {
+/** The editor behind the client: the diagram-js engine, or injected ports. */
+interface ClientEngine {
+    readonly modeler: ModelerPort;
+    readonly icons: IconPort;
+    /** Loads the icon set the client is created with. */
+    setUpIcons(icons: IconSetData): void;
     destroy(): void;
 }
 
@@ -113,15 +105,17 @@ function eventRoutes(
 /** Public entry point of the plugin: a facade over the modeler and icon ports. */
 export class EgonClient {
     private destroyed = false;
+    private readonly modelerPort: ModelerPort;
+    private readonly iconPort: IconPort;
     private readonly eventRoutes: EventRoutes;
 
     private constructor(
-        private readonly modelerPort: ModelerPort,
-        private readonly iconPort: IconPort,
+        private readonly engine: ClientEngine,
         viewport?: ViewportData,
-        private readonly colorPickerController?: ColorPickerControllerPort,
     ) {
-        this.eventRoutes = eventRoutes(modelerPort, iconPort);
+        this.modelerPort = engine.modeler;
+        this.iconPort = engine.icons;
+        this.eventRoutes = eventRoutes(this.modelerPort, this.iconPort);
         if (viewport) {
             this.setViewport(viewport);
         }
@@ -135,95 +129,22 @@ export class EgonClient {
      * @param ports - test-only; bypasses the diagram-js adapters, and no
      *   color picker opens.
      */
-    static create(
-        config: EgonClientConfig,
-        additionalModules?: ModuleDeclaration[],
-        ports?: EgonClientPorts,
-    ): Promise<EgonClient>;
-    // The implementation signature is not emitted, so the public types never
-    // name the bridge; the core's specs pass it from a variable typed with it.
     static async create(
         config: EgonClientConfig,
         additionalModules: ModuleDeclaration[] = [],
-        ports?: InternalEgonClientPorts,
+        ports?: EgonClientPorts,
     ): Promise<EgonClient> {
-        let modelerPort: ModelerPort | undefined;
-        let iconPort: IconPort | undefined;
-        let colorPickerBridge: ColorPickerBridgePort | undefined;
-        let colorPickerController: ColorPickerControllerPort | undefined;
-        // A host's own icon port gets the icons as an ordinary `loadIcons`.
-        let setUpIcons = (icons: IconSetData): void =>
-            iconPort?.loadIcons(icons);
-
+        const engine = ports
+            ? injectedEngine(ports)
+            : await loadEngine(config, additionalModules);
         try {
-            if (ports) {
-                modelerPort = ports.modelerPort;
-                iconPort = ports.iconPort;
-                colorPickerBridge = ports.colorPickerBridge;
-            } else {
-                // Lazy: hosts injecting their own ports never load diagram-js.
-                const { DiagramJsModelerAdapter } =
-                    await import("../infrastructure/DiagramJsModelerAdapter");
-                const { DiagramJsIconAdapter } =
-                    await import("../infrastructure/DiagramJsIconAdapter");
-
-                const modelerAdapter = new DiagramJsModelerAdapter(
-                    config.container,
-                    config.width ?? "100%",
-                    config.height ?? "100%",
-                    additionalModules,
-                    config.textRenderer,
-                    config.colorPicker !== false,
-                );
-
-                const iconAdapter = new DiagramJsIconAdapter(
-                    modelerAdapter.getSessionOwner(),
-                );
-                modelerPort = modelerAdapter;
-                colorPickerBridge = modelerAdapter;
-                iconPort = iconAdapter;
-                // Part of setting up the editor session, so no story change
-                // follows (ADR ICO-6).
-                setUpIcons = (icons) => iconAdapter.setUpIcons(icons);
-            }
-
-            if (config.colorPicker !== false && colorPickerBridge) {
-                let provider: ColorPickerProvider;
-                if (config.colorPicker) {
-                    provider = config.colorPicker;
-                } else {
-                    const { createDefaultColorPickerProvider } =
-                        await import("../infrastructure/color-picker/DefaultColorPickerProvider");
-                    provider = createDefaultColorPickerProvider(
-                        config.container,
-                    );
-                }
-                const { ColorPickerController } =
-                    await import("./ColorPickerController");
-                const { postCommitErrorReporter } =
-                    await import("../infrastructure/postCommitErrorReporter");
-                colorPickerController = new ColorPickerController(
-                    colorPickerBridge,
-                    provider,
-                    postCommitErrorReporter,
-                );
-            }
-
-            const client = new EgonClient(
-                modelerPort,
-                iconPort,
-                config.viewport,
-                colorPickerController,
-            );
-
+            const client = new EgonClient(engine, config.viewport);
             if (config.initialIconSet) {
-                setUpIcons(config.initialIconSet);
+                engine.setUpIcons(config.initialIconSet);
             }
             return client;
         } catch (error) {
-            safelyDestroy(colorPickerController);
-            safelyDestroy(iconPort);
-            safelyDestroy(modelerPort);
+            safelyDestroy(engine);
             throw error;
         }
     }
@@ -429,10 +350,7 @@ export class EgonClient {
     destroy(): void {
         if (this.destroyed) return;
         this.destroyed = true;
-        safelyDestroy(this.colorPickerController);
-        // Icon port first: the modeler port tears down the injector both read.
-        safelyDestroy(this.iconPort);
-        safelyDestroy(this.modelerPort);
+        safelyDestroy(this.engine);
     }
 
     /**
@@ -448,9 +366,51 @@ function destroyedError(): Error {
     return new Error("EgonClient has been destroyed");
 }
 
-function safelyDestroy(resource: { destroy(): void } | undefined): void {
+/** Loaded lazily: hosts injecting their own ports never load diagram-js. */
+async function loadEngine(
+    config: EgonClientConfig,
+    additionalModules: ModuleDeclaration[],
+): Promise<ClientEngine> {
+    const { EditorEngine } = await import("../infrastructure/EditorEngine");
+    return new EditorEngine(config.container, {
+        width: config.width,
+        height: config.height,
+        additionalModules,
+        textRenderer: config.textRenderer,
+        colorPicker: await colorPickerOf(config),
+    });
+}
+
+/** A host with a picker of its own, or none, never loads the built-in one. */
+async function colorPickerOf(
+    config: EgonClientConfig,
+): Promise<ColorPickerProvider | false> {
+    if (config.colorPicker === false) return false;
+    if (config.colorPicker) return config.colorPicker;
+    const { createDefaultColorPickerProvider } =
+        await import("../infrastructure/color-picker/DefaultColorPickerProvider");
+    return createDefaultColorPickerProvider(config.container);
+}
+
+function injectedEngine({
+    modelerPort,
+    iconPort,
+}: EgonClientPorts): ClientEngine {
+    return {
+        modeler: modelerPort,
+        icons: iconPort,
+        // A host's own icon port gets the icons as an ordinary `loadIcons`.
+        setUpIcons: (icons) => iconPort.loadIcons(icons),
+        destroy: () => {
+            safelyDestroy(iconPort);
+            safelyDestroy(modelerPort);
+        },
+    };
+}
+
+function safelyDestroy(resource: { destroy(): void }): void {
     try {
-        resource?.destroy();
+        resource.destroy();
     } catch {
         // Creation preserves its original failure; destruction continues so a
         // faulty disposer cannot strand resources owned by later ports.

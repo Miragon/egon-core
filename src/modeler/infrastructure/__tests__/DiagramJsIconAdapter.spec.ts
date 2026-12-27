@@ -101,7 +101,10 @@ describe("DiagramJsIconAdapter", () => {
 
     beforeEach(() => {
         mocks = createMockDiagramServices();
-        adapter = new DiagramJsIconAdapter(mocks.mockDiagram);
+        adapter = new DiagramJsIconAdapter({
+            getActiveDiagram: () => mocks.mockDiagram,
+            onSessionChanged: () => () => {},
+        });
     });
 
     afterEach(() => {

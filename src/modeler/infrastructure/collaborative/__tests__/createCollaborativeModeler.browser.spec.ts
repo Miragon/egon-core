@@ -2,12 +2,14 @@ import type { CollaborativeModeler } from "@miragon/modeler-api";
 import { attachedHost } from "@miragon/modeler-api/conformance";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { Injector, ModuleDeclaration } from "didi";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 
 import {
     createCollaborativeModeler,
     type CollaborativeClientOptions,
 } from "../createCollaborativeModeler";
+import { DiagramJsElementSnapshots } from "../../elements/DiagramJsElementSnapshots";
 import { importFixture } from "../../../../__tests__/helpers/importFixture";
 import buyingACinemaTicket from "./fixtures/buying-a-cinema-ticket.egn?raw";
 
@@ -168,6 +170,35 @@ describe("createCollaborativeModeler", () => {
             modeler.destroy();
             frame.remove();
         }
+    });
+
+    it("leaves the host empty when mounting fails, so it can be attached again", async () => {
+        const failure = new Error("injected module failure");
+        let failing = true;
+        const failingOnce: ModuleDeclaration = {
+            // Made only when the client starts to follow its session.
+            domainStoryElementSnapshots: [
+                "factory",
+                (injector: Injector) => {
+                    if (failing) throw failure;
+                    return injector.instantiate(DiagramJsElementSnapshots);
+                },
+            ],
+        };
+        const modeler = createCollaborativeModeler({
+            additionalModules: [failingOnce],
+        });
+        const host = attachedHost();
+        mounted.push({ modeler, host });
+
+        expect(() => modeler.attachTo(host)).toThrow(failure);
+        expect(host.childNodes).toHaveLength(0);
+
+        failing = false;
+        modeler.attachTo(host);
+        await modeler.importText(buyingACinemaTicket);
+        expect(host.querySelectorAll(".djs-container")).toHaveLength(1);
+        expect(modeler.elements!.list()).not.toHaveLength(0);
     });
 
     it("mounts only into an HTML element", () => {

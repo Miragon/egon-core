@@ -376,17 +376,18 @@ function storyOfSteps(title: string, steps: number): DomainStoryDocument {
 
 describe("EditorSessionOwner announcing to what follows a modeler's live session", () => {
     let container: HTMLElement | undefined;
+    let owner: EditorSessionOwner | undefined;
     let modeler: DiagramJsModelerAdapter | undefined;
     let replaced: EditorSession[] = [];
 
     afterEach(() => {
-        replaced.forEach((session) =>
-            modeler?.getSessionOwner().dispose(session),
-        );
+        replaced.forEach((session) => owner?.dispose(session));
         replaced = [];
         modeler?.destroy();
+        owner?.destroy();
         container?.remove();
         modeler = undefined;
+        owner = undefined;
         container = undefined;
     });
 
@@ -398,11 +399,12 @@ describe("EditorSessionOwner announcing to what follows a modeler's live session
         container.style.width = "800px";
         container.style.height = "600px";
         window.document.body.appendChild(container);
-        modeler = new DiagramJsModelerAdapter(container, "800px", "600px", [
+        owner = new EditorSessionOwner(container, "800px", "600px", [
             UNDEBOUNCED_HOST_EVENTS,
         ]);
+        modeler = new DiagramJsModelerAdapter(owner);
         modeler.import(document);
-        return { modeler, owner: modeler.getSessionOwner() };
+        return { modeler, owner };
     }
 
     /** Promotes a candidate showing `document`, and announces nothing. */
@@ -517,14 +519,14 @@ describe("EditorSessionOwner announcing to the collaborative engine", () => {
         container.style.width = "800px";
         container.style.height = "600px";
         document.body.appendChild(container);
-        const sessionOwner = vi.spyOn(
-            DiagramJsModelerAdapter.prototype,
-            "getSessionOwner",
+        const follow = vi.spyOn(
+            EditorSessionOwner.prototype,
+            "onSessionChanged",
         );
         engine = new DiagramJsCollaborativeEngine(container, {
             undoRedoKeys: true,
         });
-        owner = sessionOwner.mock.results[0]!.value as EditorSessionOwner;
+        owner = follow.mock.contexts[0] as EditorSessionOwner;
         const storyChanged = vi.fn();
         engine.onStoryChanged(storyChanged);
         const selectionChanged = vi.fn();

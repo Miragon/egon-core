@@ -41,6 +41,9 @@ shared harness and the code it exercises (ADR ARC-2).
   by ADR ARC-10's criterion, completing or stoppable, before it compiles.
   Create, clear and destroy a diagram only in `EditorSessionOwner`
   (ADR ARC-10, rule AB).
+- Assemble the session owner, the modeler port, the icon port and the color
+  picker only in `EditorEngine`. State that holds for a client in every
+  editor session belongs there (ADR ARC-6).
 - Listen on the page (the document, the window, their body or root
   element, a media query list, the visual viewport and the like), under
   whatever name, only through

@@ -3,7 +3,6 @@
 import "diagram-js/assets/diagram-js.css";
 import "../../../../styles.scss";
 
-import type Diagram from "diagram-js";
 import type Canvas from "diagram-js/lib/core/Canvas";
 import type CommandStack from "diagram-js/lib/command/CommandStack";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
@@ -23,8 +22,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import type { DirectEditing } from "diagram-js-direct-editing";
 
-import { createCollaborativeModeler } from "../createCollaborativeModeler";
-import { DiagramJsIconAdapter } from "../../DiagramJsIconAdapter";
+import {
+    createCollaborativeModeler,
+    type CollaborativeClientWithExtensions,
+} from "../createCollaborativeModeler";
 import type { DomainStoryElementFactory } from "../../element-factory/DomainStoryElementFactory";
 import type { DomainStoryModeling } from "../../modeling/DomainStoryModeling";
 import { importFixture } from "../../../../__tests__/helpers/importFixture";
@@ -189,17 +190,10 @@ function addActor(modeler: CollaborativeModeler): void {
         );
 }
 
-/** The path `EgonClient.addIcon` takes, on the client's active session. */
+/** The kit names the contract's type; the harness mounts the core's client. */
 function addIconToIconSet(modeler: CollaborativeModeler): void {
-    const probe = probeOf(modeler);
-    const iconAdapter = new DiagramJsIconAdapter({
-        get: <T>(service: string) => probe.get<T>(service),
-    } as unknown as Diagram);
-    try {
-        iconAdapter.addIcon("actor", "Robot", ROBOT_ICON);
-    } finally {
-        iconAdapter.destroy();
-    }
+    const { extensions } = modeler as CollaborativeClientWithExtensions;
+    extensions.addIcon("actor", "Robot", ROBOT_ICON);
 }
 
 /** Typed the same on every call; the export writes a label verbatim. */

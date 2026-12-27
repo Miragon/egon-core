@@ -222,4 +222,20 @@ describe("client-scoped color picker providers", () => {
         await settled();
         expect(second.dispose).toHaveBeenCalledTimes(1);
     });
+
+    it("offers no color on a client created without a picker", async () => {
+        const diagram = await createTestDiagram({ colorPicker: false });
+        diagrams.push(diagram);
+        diagram.client.import(groupStory());
+        const group = diagram.services
+            .get<ElementRegistry>("elementRegistry")
+            .get("Group_same_id") as Element;
+
+        const entries = diagram.services
+            .get<ContextPad>("contextPad")
+            .getEntries(group);
+
+        expect(entries).toHaveProperty("deleteGroup");
+        expect(entries).not.toHaveProperty("colorChange");
+    });
 });

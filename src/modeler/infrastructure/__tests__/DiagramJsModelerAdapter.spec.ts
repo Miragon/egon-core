@@ -74,10 +74,12 @@ vi.mock("diagram-js", () => ({
 }));
 
 import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
+import { EditorSessionOwner } from "../EditorSessionOwner";
 
 const ICON_STYLE_SELECTOR = "[data-egon-icons-css]";
 
 describe("DiagramJsModelerAdapter", () => {
+    let owner: EditorSessionOwner;
     let adapter: DiagramJsModelerAdapter;
     let container: HTMLElement;
 
@@ -86,7 +88,8 @@ describe("DiagramJsModelerAdapter", () => {
         diagramOptions = [];
         canvasContainers = [];
         container = document.createElement("div");
-        adapter = new DiagramJsModelerAdapter(container, "100%", "100%");
+        owner = new EditorSessionOwner(container, "100%", "100%");
+        adapter = new DiagramJsModelerAdapter(owner);
     });
 
     afterEach(() => {
@@ -181,17 +184,21 @@ describe("DiagramJsModelerAdapter", () => {
         );
     });
 
-    describe("destroy", () => {
-        it("removes the style node it injected, leaving the container empty", () => {
+    describe("destroying the sessions the adapter works on", () => {
+        it("removes the style node they injected, leaving the container empty", () => {
             expect(container.querySelector(ICON_STYLE_SELECTOR)).not.toBeNull();
 
             adapter.destroy();
+            owner.destroy();
 
             expect(container.children.length).toBe(0);
         });
 
         it("destroys the diagram", () => {
             adapter.destroy();
+            expect(services.destroy).not.toHaveBeenCalled();
+
+            owner.destroy();
 
             expect(services.destroy).toHaveBeenCalledTimes(1);
         });
@@ -211,12 +218,8 @@ describe("DiagramJsModelerAdapter", () => {
             ).toBe(config.scopeId);
         });
 
-        it("gives two adapters on one container two separate nodes", () => {
-            const second = new DiagramJsModelerAdapter(
-                container,
-                "100%",
-                "100%",
-            );
+        it("gives the sessions of two clients on one container two separate nodes", () => {
+            const second = new EditorSessionOwner(container, "100%", "100%");
 
             const nodes = container.querySelectorAll(ICON_STYLE_SELECTOR);
             expect(nodes.length).toBe(2);
@@ -232,7 +235,7 @@ describe("DiagramJsModelerAdapter", () => {
                 canvasContainers[1]!.getAttribute("data-egon-icon-scope"),
             ).toBe(diagramOptions[1]!["domainStoryIconStyleSheet"].scopeId);
 
-            adapter.destroy();
+            owner.destroy();
 
             expect(container.querySelectorAll(ICON_STYLE_SELECTOR).length).toBe(
                 1,
@@ -250,7 +253,7 @@ describe("DiagramJsModelerAdapter", () => {
             // Pins the DI key; the renderer's `config.textRenderer` is unchecked.
             const textRenderer = { defaultStyle: { fontSize: 18 } };
 
-            const configured = new DiagramJsModelerAdapter(
+            const configured = new EditorSessionOwner(
                 container,
                 "100%",
                 "100%",

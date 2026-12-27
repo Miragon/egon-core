@@ -1,10 +1,7 @@
-import type Diagram from "diagram-js";
-import type { ModuleDeclaration } from "didi";
-
 import { importWarnings } from "../../story/domain/importWarnings";
 import type { PreparedStoryDocument } from "../../story/domain/storyDocumentPreparation";
 import { hostEventDebounceMs } from "../../shared/infrastructure/debounce";
-import { EditorSession, EditorSessionOwner } from "./EditorSessionOwner";
+import type { EditorSession, EditorSessionOwner } from "./EditorSessionOwner";
 import {
     canvasViewportOf,
     DiagramJsEditorSessions,
@@ -25,11 +22,7 @@ import {
     ImportRepairData,
     ModelerPort,
 } from "../domain/ports";
-import {
-    DomainStoryDocument,
-    DomainStoryTextRendererConfig,
-    ViewportData,
-} from "../domain";
+import { DomainStoryDocument, ViewportData } from "../domain";
 import { ColorPickerCoordinator } from "./color-picker/ColorPickerCoordinator";
 import { LabelDictionaryService } from "../../labelDictionary/service";
 import type {
@@ -56,12 +49,11 @@ import { modelerHostEventChannels } from "./events/hostEventChannels";
  * the application services that work on them (the import transaction and the
  * visual exports) and translates the rest of the port to the live session.
  * It is also the color-picker bridge, because the picker's coordinator lives
- * in that session.
+ * in that session. `EditorEngine` hands it the sessions and destroys them.
  */
 export class DiagramJsModelerAdapter
     implements ModelerPort, ColorPickerBridgePort
 {
-    private readonly sessionOwner: EditorSessionOwner;
     private readonly sessions: DiagramJsEditorSessions;
     private destroyed = false;
     private readonly replay: SessionReplay;
@@ -78,23 +70,8 @@ export class DiagramJsModelerAdapter
         PreparedStoryDocument
     >;
 
-    constructor(
-        container: HTMLElement,
-        width: string,
-        height: string,
-        additionalModules: ModuleDeclaration[] = [],
-        textRenderer?: DomainStoryTextRendererConfig,
-        colorPickerEnabled = true,
-    ) {
-        this.sessionOwner = new EditorSessionOwner(
-            container,
-            width,
-            height,
-            additionalModules,
-            textRenderer,
-            colorPickerEnabled,
-        );
-        this.sessions = new DiagramJsEditorSessions(this.sessionOwner);
+    constructor(sessionOwner: EditorSessionOwner) {
+        this.sessions = new DiagramJsEditorSessions(sessionOwner);
         const active = this.sessions.active();
         this.hostEvents = new HostEventHub(
             active.eventBus,
@@ -107,10 +84,10 @@ export class DiagramJsModelerAdapter
         // Also after a redraw in place, whose bus stays: deliveries still
         // pending and the replay's steps describe the document before
         // (ADR ARC-8). The owner forgets both listeners when it is destroyed.
-        this.sessionOwner.onSessionChanged(({ current }) =>
+        sessionOwner.onSessionChanged(({ current }) =>
             this.hostEvents.sessionChanged(current.eventBus),
         );
-        this.sessionOwner.onSessionChanged(({ current }) =>
+        sessionOwner.onSessionChanged(({ current }) =>
             this.replay.sessionChanged(current),
         );
         this.visualExports = new VisualExportService(
@@ -171,16 +148,11 @@ export class DiagramJsModelerAdapter
     }
 
     getLabelDictionary(): LabelDictionary {
-        const dictionary = this.getDiagram()
-            .get<LabelDictionaryService>("domainStoryLabelDictionaryService")
-            .getLabelDictionary();
-        return detachLabels(dictionary);
+        return detachLabels(this.labelDictionary().getLabelDictionary());
     }
 
     renameLabels(changes: LabelRenameBatch): readonly string[] {
-        return this.getDiagram()
-            .get<LabelDictionaryService>("domainStoryLabelDictionaryService")
-            .renameLabels(changes);
+        return this.labelDictionary().renameLabels(changes);
     }
 
     getReplayState(): ReplayState {
@@ -312,32 +284,31 @@ export class DiagramJsModelerAdapter
     }
 
     /**
-     * Unsubscribes before destroying the diagram, so `canvas.destroy` on the
-     * still-live bus cannot reach a host handler. Errors of the session's
-     * own cleanup go to `reportCleanupError`, by default the post-commit
-     * error reporter.
+     * Must run before the live session is destroyed, so `canvas.destroy` on
+     * the still-live bus cannot reach a host handler.
      */
-    destroy(reportCleanupError?: (error: unknown) => void): void {
+    destroy(): void {
         if (this.destroyed) return;
         this.destroyed = true;
         this.visualExports.destroy();
         this.replay.destroy();
         this.hostEvents.destroy();
-        this.sessionOwner.destroy(reportCleanupError);
     }
 
-    getDiagram(): Diagram {
-        return this.sessionOwner.getActiveDiagram();
-    }
-
-    getSessionOwner(): EditorSessionOwner {
-        return this.sessionOwner;
+    private labelDictionary(): LabelDictionaryService {
+        return this.sessions
+            .active()
+            .diagram.get<LabelDictionaryService>(
+                "domainStoryLabelDictionaryService",
+            );
     }
 
     private getColorPickerCoordinator(): ColorPickerCoordinator {
-        return this.getDiagram().get<ColorPickerCoordinator>(
-            "domainStoryColorPickerCoordinator",
-        );
+        return this.sessions
+            .active()
+            .diagram.get<ColorPickerCoordinator>(
+                "domainStoryColorPickerCoordinator",
+            );
     }
 }
 
