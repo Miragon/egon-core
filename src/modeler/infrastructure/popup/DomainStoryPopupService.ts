@@ -13,7 +13,6 @@ import type { Connection } from "diagram-js/lib/model/Types";
 import type {
     ActivityPopupFocus,
     SuspendedActivityPopup,
-    TextSelection,
 } from "../../domain/ports/EditorSessionPort";
 import {
     reopenInput,
@@ -26,6 +25,7 @@ import {
     type Unsubscribe,
 } from "../../../shared/infrastructure/eventBusListeners";
 import { listenOnPage } from "../../../shared/infrastructure/pageListeners";
+import { readPopupFocus, restorePopupFocus } from "./popupFocus";
 
 /** The fields of an activity's element record that the popup reads. */
 interface ActivityRecordFields {
@@ -50,6 +50,11 @@ export class DomainStoryPopupService {
     private outsideClickRegistrationTimer: ReturnType<
         typeof setTimeout
     > | null = null;
+    /**
+     * The confirmed popup closes after its command, so while the command runs
+     * a listener's view change must not reopen it.
+     */
+    private confirming = false;
     private currentUpdateCallback:
         | ((
               label: string,
@@ -73,11 +78,11 @@ export class DomainStoryPopupService {
     suspend(): SuspendedActivityPopup | undefined {
         const activity = this.openActivity;
         const openedWith = this.openedWith;
-        if (!activity || !openedWith || !this.popupElement) {
+        if (this.confirming || !activity || !openedWith || !this.popupElement) {
             return undefined;
         }
         const input = this.readInput(this.popupElement);
-        const focus = this.readFocus(this.popupElement);
+        const focus = readPopupFocus(this.popupElement);
         this.close();
         return {
             interaction: "activityPopup",
@@ -199,7 +204,7 @@ export class DomainStoryPopupService {
         this.popupElement = mount.firstElementChild as HTMLElement | null;
         this.popupElement?.setAttribute("data-numbering-popup", "true");
         if (this.popupElement && focus) {
-            restoreFocus(this.popupElement, focus);
+            restorePopupFocus(this.popupElement, focus);
         }
 
         // Defer registration so the double-click that opened the popup cannot
@@ -240,6 +245,7 @@ export class DomainStoryPopupService {
      * keyboard shortcuts (ADR EDT-8).
      */
     close() {
+        const mount = this.popupMount;
         const heldFocus =
             this.popupElement?.contains(document.activeElement) ?? false;
 
@@ -251,16 +257,18 @@ export class DomainStoryPopupService {
         this.stopListeningToPage?.();
         this.stopListeningToPage = null;
 
-        if (this.popupMount) {
-            render(null, this.popupMount);
-            this.popupMount.remove();
-        }
-
+        // Before the popup leaves the page: a host that changes the view when
+        // the focus leaves a field finds no popup to reopen.
         this.popupMount = null;
         this.popupElement = null;
         this.openActivity = null;
         this.openedWith = null;
         this.currentUpdateCallback = null;
+
+        if (mount) {
+            render(null, mount);
+            mount.remove();
+        }
 
         if (heldFocus) {
             // Debounced, and only while the body has the focus, so a
@@ -303,13 +311,18 @@ export class DomainStoryPopupService {
         };
         if (!changesActivity(current, edit)) return;
 
-        this.commandStack.execute("activity.changed", {
-            businessObject,
-            element,
-            newLabel: label,
-            newNumber: sequenceNumber,
-            newMultipleNumberAllowed: isMultiple,
-        });
+        this.confirming = true;
+        try {
+            this.commandStack.execute("activity.changed", {
+                businessObject,
+                element,
+                newLabel: label,
+                newNumber: sequenceNumber,
+                newMultipleNumberAllowed: isMultiple,
+            });
+        } finally {
+            this.confirming = false;
+        }
     };
 
     private handleOutsideClick = (event: MouseEvent) => {
@@ -333,21 +346,6 @@ export class DomainStoryPopupService {
             this.close();
         }
     };
-
-    private readFocus(
-        popupElement: HTMLElement,
-    ): ActivityPopupFocus | undefined {
-        const focused = Array.from(
-            popupElement.querySelectorAll<HTMLInputElement>("input"),
-        ).find((input) => input === popupElement.ownerDocument.activeElement);
-        if (!focused) {
-            return undefined;
-        }
-        return {
-            field: FIELD_OF_INPUT[focused.name]!,
-            selection: readInputSelection(focused),
-        };
-    }
 
     private currentInput(element: Connection): ActivityPopupInput {
         const { name, number, multipleNumberAllowed } = recordOf(element);
@@ -391,50 +389,5 @@ export class DomainStoryPopupService {
             x: (canvasX - viewbox.x) * viewbox.scale,
             y: (canvasY - viewbox.y) * viewbox.scale,
         };
-    }
-}
-
-const FIELD_OF_INPUT: Readonly<
-    Record<string, ActivityPopupFocus["field"] | undefined>
-> = Object.freeze({
-    label: "label",
-    index: "sequenceNumber",
-    multiple: "allowsParallelActivities",
-});
-
-const INPUT_OF_FIELD: Readonly<Record<ActivityPopupFocus["field"], string>> =
-    Object.freeze({
-        label: "label",
-        sequenceNumber: "index",
-        allowsParallelActivities: "multiple",
-    });
-
-/** `undefined` for an input without selectable text, such as a number input. */
-function readInputSelection(
-    input: HTMLInputElement,
-): TextSelection | undefined {
-    const { selectionStart, selectionEnd, selectionDirection } = input;
-    if (selectionStart === null) {
-        return undefined;
-    }
-    return selectionDirection === "backward"
-        ? { anchor: selectionEnd!, focus: selectionStart }
-        : { anchor: selectionStart, focus: selectionEnd! };
-}
-
-function restoreFocus(popupElement: HTMLElement, focus: ActivityPopupFocus) {
-    const input = popupElement.querySelector<HTMLInputElement>(
-        `input[name="${INPUT_OF_FIELD[focus.field]}"]`,
-    )!;
-    input.focus();
-    if (focus.selection) {
-        const end = input.value.length;
-        const anchor = Math.min(focus.selection.anchor, end);
-        const caret = Math.min(focus.selection.focus, end);
-        input.setSelectionRange(
-            Math.min(anchor, caret),
-            Math.max(anchor, caret),
-            caret < anchor ? "backward" : "forward",
-        );
     }
 }

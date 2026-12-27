@@ -104,7 +104,6 @@ export const STOPPABLE_EVENTS = [
     "element.out",
     "element.mousemove",
     "popupMenu.open",
-    "canvas.viewbox.changing",
     "activityPopup.open.allowed",
     "create.end",
     "drag.init",

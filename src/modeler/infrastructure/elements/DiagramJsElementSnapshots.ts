@@ -110,9 +110,8 @@ export class DiagramJsElementSnapshots implements CanvasElementsPort {
     }
 
     /**
-     * Never through `canvas.scrollToElement`: its scroll fires
-     * `canvas.viewbox.changing`, which commits an open label editor as the
-     * user's own scroll does (ADR EDT-7).
+     * One host's view change (ADR EDT-7), through the session's kept view and
+     * never `canvas.scrollToElement`, which knows no canvas without a size.
      */
     reveal(id: string): void {
         const item = this.elementRegistry.get(id) as CanvasItem | undefined;

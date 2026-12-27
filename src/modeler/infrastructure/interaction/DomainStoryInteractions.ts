@@ -1,3 +1,4 @@
+import type Canvas from "diagram-js/lib/core/Canvas";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { Connection, Element } from "diagram-js/lib/model/Types";
@@ -14,14 +15,24 @@ import { getBusinessObject } from "../../../shared/infrastructure/util";
 import type { DomainStoryLabelEditingProvider } from "../labeling/DomainStoryLabelEditingProvider";
 import type { DomainStoryPopupService } from "../popup/DomainStoryPopupService";
 import { listen } from "../../../shared/infrastructure/eventBusListeners";
+import type { UserViewInput } from "./UserViewInput";
+import { aroundEachViewChange } from "./viewChanges";
 
 /** Below diagram-js's own `create.end`, so the created element exists. */
 const AFTER_THE_CREATE = 500;
 
 /**
+ * A listener that hears a reopening may change the view itself, such as one
+ * that keeps the edited element in the view: the interaction follows that
+ * change too, by a second reopening. A third would let a listener that moves
+ * the view each time go on without end.
+ */
+const MOST_NESTED_REOPENINGS = 2;
+
+/**
  * The interaction the user has open in one editor session, the label editor
- * or the activity popup: which one an element opens (ADR EDT-8), and the
- * host's view changes that must never commit it (ADR EDT-7).
+ * or the activity popup: which one an element opens (ADR EDT-8), and what a
+ * change of the view does to it (ADR EDT-7).
  */
 export class DomainStoryInteractions implements SessionInteraction {
     static $inject: string[] = [
@@ -29,14 +40,31 @@ export class DomainStoryInteractions implements SessionInteraction {
         "elementRegistry",
         "domainStoryLabelEditingProvider",
         "domainStoryNumberingUi",
+        "canvas",
+        "domainStoryUserViewInput",
     ];
+
+    private nestedReopenings = 0;
 
     constructor(
         eventBus: EventBus,
         private readonly elementRegistry: ElementRegistry,
         private readonly labelEditor: DomainStoryLabelEditingProvider,
         private readonly activityPopup: DomainStoryPopupService,
+        canvas: Canvas,
+        userViewInput: UserViewInput,
     ) {
+        aroundEachViewChange(canvas, (viewChange) => {
+            if (userViewInput.isBeingHandled()) {
+                // The user leaves the label they edit; the popup is a form
+                // that waits for its confirmation.
+                this.labelEditor.commit();
+                viewChange();
+            } else {
+                this.keepOpenThrough(viewChange);
+            }
+        });
+
         listen(eventBus, "element.dblclick", (event: { element: Element }) => {
             this.open(event.element);
         });
@@ -112,17 +140,27 @@ export class DomainStoryInteractions implements SessionInteraction {
     /**
      * Runs a view change the user did not make: the host's, or a view the
      * editor kept or waited for while its canvas had no size. The open
-     * interaction is closed around it, so the user's own scroll or zoom,
-     * which commits the label editor, cannot be mistaken for it, and reopened
-     * where its element now lies, with its input.
+     * interaction is closed around it and reopened where its element now
+     * lies, with its input. Every view change without the user's input runs
+     * through here by itself; a caller that names it reopens the interaction
+     * once for several steps.
      */
     keepOpenThrough(viewChange: () => void): void {
+        if (this.nestedReopenings === MOST_NESTED_REOPENINGS) {
+            viewChange();
+            return;
+        }
         const suspended = this.suspend();
         try {
             viewChange();
         } finally {
             if (suspended) {
-                this.resume(suspended);
+                this.nestedReopenings += 1;
+                try {
+                    this.resume(suspended);
+                } finally {
+                    this.nestedReopenings -= 1;
+                }
             }
         }
     }
