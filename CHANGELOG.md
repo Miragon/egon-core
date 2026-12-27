@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.7.0](https://github.com/Miragon/egon-core/compare/v0.6.2...v0.7.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* `EgonClient.alignToOrigin()` and `ViewportPort.alignToOrigin()` are removed, and `fitToScreen()` no longer moves the story to positive coordinates or fires `story.changed`. A host that needs the move registers `@bpmn-io/align-to-origin`, or a module of its own, through `additionalModules` (see "Aligning the story to the origin" in `docs/Client.md`). A test double of `ViewportPort` drops the method.
+
+### 🎉 New Features
+
+* a collaborative host can make the domain story read-only ([#494](https://github.com/Miragon/egon-core/issues/494)) ([ad0b21c](https://github.com/Miragon/egon-core/commit/ad0b21c66d1fdc698f79a8b8af873e76aa818cbf))
+* a palette entry clicked without a pointer places its element in the free area ([#489](https://github.com/Miragon/egon-core/issues/489)) ([f700ee9](https://github.com/Miragon/egon-core/commit/f700ee9bacb9a9fabc29a94e2d5a6b8aeab36fa5))
+* a view change is the user's only by its input, so a host's keeps the open interaction ([#491](https://github.com/Miragon/egon-core/issues/491)) ([7266f4e](https://github.com/Miragon/egon-core/commit/7266f4e383aeef78a614fe144a39a5e7dc325a7f))
+* an extension module can tell the live editor session ([#487](https://github.com/Miragon/egon-core/issues/487)) ([dd7d05d](https://github.com/Miragon/egon-core/commit/dd7d05d19156a5aec27e9a1349ef1dad5cf9b8e7))
+* an import fires import.render.start and import.done ([#488](https://github.com/Miragon/egon-core/issues/488)) ([7dc27fc](https://github.com/Miragon/egon-core/commit/7dc27fc1572f82b3bef5f7c2cdde1a732f108517))
+* hand hosts the text of a new story document ([#485](https://github.com/Miragon/egon-core/issues/485)) ([03c6277](https://github.com/Miragon/egon-core/commit/03c6277be3069d7006a18d88b12acaa0c45ba7d9))
+* tell hosts why an import refuses a story document, as data ([#486](https://github.com/Miragon/egon-core/issues/486)) ([652d391](https://github.com/Miragon/egon-core/commit/652d391731f2600e7f39972be14514b1045acee4))
+* the activity popup asks before it opens ([#490](https://github.com/Miragon/egon-core/issues/490)) ([3f798b1](https://github.com/Miragon/egon-core/commit/3f798b14a1c480b1784c65d32c605517673ff1c9))
+* the collaborative entry exports a read-only viewer ([#495](https://github.com/Miragon/egon-core/issues/495)) ([333d3a1](https://github.com/Miragon/egon-core/commit/333d3a1d03c0cdafc234eb51f5251dcf3a611a95))
+* the text merge on an entry that loads without diagram-js or a DOM ([#484](https://github.com/Miragon/egon-core/issues/484)) ([d2f6914](https://github.com/Miragon/egon-core/commit/d2f6914b2bf38400baaa54f06544400b3d1a0829))
+
+
+### 🐞 Bug Fixes
+
+* a destroyed client is released when it opened the first activity popup or color picker ([#473](https://github.com/Miragon/egon-core/issues/473)) ([76ddfca](https://github.com/Miragon/egon-core/commit/76ddfca8c8cf94df60ce26cb51d04a7e89e18347))
+* a fit leaves the view as it is when the story is too large for it ([#483](https://github.com/Miragon/egon-core/issues/483)) ([5670fba](https://github.com/Miragon/egon-core/commit/5670fba602d87d72e9a37da76a2bbd5cfd3cb9f6))
+* a paste after an import draws what the user copied ([#470](https://github.com/Miragon/egon-core/issues/470)) ([dec0c80](https://github.com/Miragon/egon-core/commit/dec0c8017d0125cb98d767f863f30d8ee33dd22b))
+* an element whose artwork styles a marker as none can be dragged, placed and pasted ([#472](https://github.com/Miragon/egon-core/issues/472)) ([172dd08](https://github.com/Miragon/egon-core/commit/172dd083c287b85767108c6ed5cbf149484798ff))
+* an import names the element whose position lies past the 32-bit floats ([#476](https://github.com/Miragon/egon-core/issues/476)) ([5ad6044](https://github.com/Miragon/egon-core/commit/5ad60445df71413019d4da2da41e2dbe0286a5f0))
+* an import refuses a legacy story document whose export it could not import again ([#475](https://github.com/Miragon/egon-core/issues/475)) ([8d6ef78](https://github.com/Miragon/egon-core/commit/8d6ef788766f0aa739aacf8293525ab9ddcd54ff))
+* deleting many selected elements takes near-linear time ([#474](https://github.com/Miragon/egon-core/issues/474)) ([3a1f04e](https://github.com/Miragon/egon-core/commit/3a1f04e03f16a75f522975cccfff375eca14c374))
+* name every bundled work in the notices, and draw the glyphs with Lucide instead of bpmn-font ([#479](https://github.com/Miragon/egon-core/issues/479)) ([b0ed5a2](https://github.com/Miragon/egon-core/commit/b0ed5a2babc182ffafc39ba3a6373adb137ea626))
+
+
+### 🔨 Refactoring
+
+* align to the origin with the core's own command ([#477](https://github.com/Miragon/egon-core/issues/477)) ([9254863](https://github.com/Miragon/egon-core/commit/925486307bdf3c842c90b03a2c98cb6fe42c9434))
+* drop alignToOrigin, and fitToScreen only fits the view ([#481](https://github.com/Miragon/egon-core/issues/481)) ([366a17f](https://github.com/Miragon/egon-core/commit/366a17f4f5ccf4163275f8dbe13b51d38749c81f))
+* one editor engine under both facades ([#493](https://github.com/Miragon/egon-core/issues/493)) ([9072c9e](https://github.com/Miragon/egon-core/commit/9072c9e885e4083854e70904639a4e17d19aa73d))
+* one rule decides what a host hears during an import ([#492](https://github.com/Miragon/egon-core/issues/492)) ([d83aa7b](https://github.com/Miragon/egon-core/commit/d83aa7b5d663c07dc14c4f228cb27e9ff15d9d54))
+* strings, comments and docs say the glossary's words ([#496](https://github.com/Miragon/egon-core/issues/496)) ([aaa0664](https://github.com/Miragon/egon-core/commit/aaa0664c639e732b33de724a455a4eebdab2ba36))
+
 ## [0.6.2](https://github.com/Miragon/egon-core/compare/v0.6.1...v0.6.2) (2026-12-23)
 
 
