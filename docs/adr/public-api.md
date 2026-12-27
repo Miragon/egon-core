@@ -25,7 +25,9 @@ and how its operations treat the model.
   story ([EDT-1](editor-features.md#edt-1)); 2026-12-27
   `egon-core/document` entry with its own frozen lists, because a host
   without a canvas needs the text merge and every other entry that has it
-  loads the whole editor
+  loads the whole editor; 2026-12-27 that entry exports
+  `newStoryDocumentText` and the type `IconSetData`, because a host that
+  creates a file had to restate the canonical text of an empty story
 - Enforced by: architecture rule G (specifiers, runtime values, type names,
   no star re-exports, for each entry; only the collaborative and the
   document entry reach `@miragon/modeler-api`; what the document entry
@@ -64,8 +66,11 @@ bridge.
 - `egon-core/document` (`src/document.ts`) is a secondary entry for hosts
   without a canvas, such as the extension side of an editor, a server or an
   agent: data and functions over the text of a story document. Its runtime
-  value is `mergeDomainStoryText`, the same function the collaborative
-  entry exports, so a host that already imports it there changes nothing.
+  values are `mergeDomainStoryText`, the same function the collaborative
+  entry exports, so a host that already imports it there changes nothing,
+  and `newStoryDocumentText` ([DOC-5](documents.md#doc-5)). Its type
+  `IconSetData` is what `newStoryDocumentText` takes, the main entry's type
+  of the same name.
   It loads in plain Node without a bundler, so it reaches domain files,
   the merge's adapter and `@miragon/modeler-api` only: no diagram-js, no
   Preact, no name that only a page has, no stylesheet, and like the icons

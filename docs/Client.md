@@ -826,8 +826,10 @@ contract's names and defaults, plus `additionalModules`:
   `onContentChanged` listeners and starts an empty undo history; the icon set
   of the story document becomes the client's. It resolves with `warnings`:
   a migration from an older EGN version, and each connection it dropped
-  because an end is missing. It rejects for a text that does not parse or
-  that the import refuses. When the parser or the rehearsal rejects the
+  because an end is missing. It rejects for a text that does not parse, a
+  blank one included
+  ([Story document texts without a canvas](#story-document-texts-without-a-canvas)),
+  or that the import refuses. When the parser or the rehearsal rejects the
   text, the story, its undo history and the selection stay as they were.
   An import rejected after the canvas was cleared, in the redraw or last
   fallback of [ADR ARC-8](adr/architecture.md#arc-8), shows the previous
@@ -994,7 +996,7 @@ is always `true`) nor its `appearance` surface.
 ## Story document texts without a canvas
 
 ```ts
-import { mergeDomainStoryText } from "egon-core/document";
+import { mergeDomainStoryText, newStoryDocumentText } from "egon-core/document";
 ```
 
 `egon-core/document` holds data and functions over the text of a story
@@ -1009,3 +1011,23 @@ of `@miragon/modeler-api` name DOM types.
 - `mergeDomainStoryText` is the function `egon-core/collaborative` exports,
   described under
   [Merging story document texts](#merging-story-document-texts).
+- `newStoryDocumentText(title?: string, iconSet?: IconSetData): string`
+  returns the text of a new story document: no elements, that title, an
+  empty description, and the starter icons (`egon-core/icons`) unless
+  `iconSet` is given. `exportText()` returns it byte for byte after
+  importing it, so a host that writes it into a new file does not see the
+  file as changed; `EgonClient.export()` returns the same JSON value. The
+  title is written as given: a host that shows a title on one line folds
+  line breaks and white space before the call. Artwork in `iconSet` comes
+  back unchanged only when it is spelled as an export writes it, such as the
+  icon set of an exported story document, because an import sanitizes it.
+
+No import and no merge reads a blank text as an empty story: a file is blank
+for a moment while another program rewrites it, and the import would empty
+the canvas. A host that knows that a blank file was just created maps it
+itself:
+
+```ts
+const text = fileText.trim() === "" ? newStoryDocumentText() : fileText;
+await client.importText(text);
+```

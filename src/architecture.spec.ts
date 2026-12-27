@@ -358,14 +358,17 @@ const FROZEN_COLLABORATIVE_TYPE_EXPORTS: readonly string[] = [
 const DOCUMENT_ENTRY = "src/document.ts";
 
 const FROZEN_DOCUMENT_SPECIFIERS: readonly string[] = [
+    "./iconSet/domain/IconTypes",
     "./modeler/infrastructure/collaborative/mergeDomainStoryText",
+    "./story/domain/newStoryDocumentText",
 ];
 
 const FROZEN_DOCUMENT_RUNTIME_EXPORTS: readonly string[] = [
     "mergeDomainStoryText",
+    "newStoryDocumentText",
 ];
 
-const FROZEN_DOCUMENT_TYPE_EXPORTS: readonly string[] = [];
+const FROZEN_DOCUMENT_TYPE_EXPORTS: readonly string[] = ["IconSetData"];
 
 /**
  * The contract package that only the collaborative and the document entry may

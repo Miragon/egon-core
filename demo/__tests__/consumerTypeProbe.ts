@@ -20,6 +20,7 @@ import type {
     CollaborativeExtensions,
 } from "egon-core/collaborative";
 import * as Document from "egon-core/document";
+import type { IconSetData } from "egon-core/document";
 import * as Icons from "egon-core/icons";
 
 // Type-checked only, never run: the package journey compiles it against the
@@ -57,6 +58,9 @@ export type MainTypes = NoneDegraded<
         ViewportData: ViewportData;
         VisualExportOptions: VisualExportOptions;
     }>
+>;
+export type DocumentTypes = NoneDegraded<
+    Degraded<{ IconSetData: IconSetData }>
 >;
 export type CollaborativeTypes = NoneDegraded<
     Degraded<{

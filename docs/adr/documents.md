@@ -187,7 +187,10 @@ A written file follows these element-level rules:
   because the core had drawn such a story, could not remove its groups,
   which overflows diagram-js from about 2,000 levels, and exported it
   again; 2026-12-26 an import rejects an element position past the largest
-  32-bit float, because drawing threw a DOM error that named no element
+  32-bit float, because drawing threw a DOM error that named no element;
+  2026-12-27 a blank text stays rejected, decided when
+  `newStoryDocumentText` gave hosts the text of an empty story
+  ([DOC-5](#doc-5))
 - Enforced by: rule S in `src/architecture.spec.ts` (only
   `storyDocumentPreparation.ts` imports `egnParser`, `importRepair` and
   `groupNesting`), rule Y (in `story/domain`, only `elementReferences.ts`
@@ -293,6 +296,12 @@ save.
   inherited from `Object.prototype` (`toString`, `constructor`,
   `__proto__`, `hasOwnProperty`, …), with an error that names the id, as
   ids starting with `__implicitroot` are rejected.
+- Reject a blank text, one that is empty or only white space, as text that
+  is not JSON: in the collaborative client's `importText`, and in the text
+  merge as a `MergeConflictError` without ids ([DOC-7](#doc-7)).
+  `EgonClient.import()` rejects a blank string too. A host that wants a
+  blank file to open as an empty story maps it to `newStoryDocumentText()`
+  itself ([DOC-5](#doc-5)); `docs/Client.md` shows it.
 - Report lossy repairs through the public `import.repaired` event, with
   `{ removedConnectionIds }`. The payload holds ids, not internal objects, and
   arrives before `import()` returns ([API-2](public-api.md#api-2)). The
@@ -310,6 +319,15 @@ save.
 
 **Rejected alternatives.**
 
+- **Read a blank text as an empty story:** a file is blank for a moment
+  whenever a writer truncates it before it writes, and a shared text while
+  a peer replaces it. An import that takes the blank text then replaces the
+  story on the canvas with an empty one, and a merge that takes it as the
+  outside text removes every element the draft did not change, both without
+  an error. Only the host knows that a file was just created. The empty
+  story would also need an icon set: the starter icons, which the main
+  entry must not reach ([ICO-5](icons.md#ico-5)), would replace the icon
+  set the host chose.
 - **Drop the repair signal as dead wiring:** this deletes the only evidence
   that an import lost data.
 - **Document `additionalModules` plus the internal event as the way to observe
@@ -652,10 +670,14 @@ ignores the rest.
   of a value, which overflowed from 2,000 levels
   ([ARC-11](architecture.md#arc-11)); the bytes are unchanged, checked
   against digests of every fixture's text recorded from the recursive
-  writer and against every canonical text of the conformance kit
-- Enforced by: `storyDocumentText.spec.ts` and `codePointOrder.spec.ts`
-  (domain), `CanonicalStoryDocumentText.browser.spec.ts`, and law L2 of the
-  conformance kit in `CollaborativeConformance.browser.spec.ts`
+  writer and against every canonical text of the conformance kit;
+  2026-12-27 `newStoryDocumentText` writes the text of a new story
+  document, its title as given, because hosts restated the canonical bytes
+  to create a file that does not show as changed
+- Enforced by: `storyDocumentText.spec.ts`, `codePointOrder.spec.ts` and
+  `newStoryDocumentText.spec.ts` (domain),
+  `CanonicalStoryDocumentText.browser.spec.ts`,
+  `NewStoryDocument.browser.spec.ts`, and law L2 of the conformance kit in `CollaborativeConformance.browser.spec.ts`
 
 **Context.** The collaborative-modeler contract's law L2 requires that an
 exported text imports and exports again to the same bytes. For peers and
@@ -702,6 +724,27 @@ by this decision's own code-point order, not by the element-id order of
 [DOC-1](#doc-1), so a change of the id order does not change the field order
 of the text.
 
+**A new story document.** `newStoryDocumentText(title, iconSet)`, on the
+`egon-core/document` entry ([API-1](public-api.md#api-1)), returns the
+canonical text of a story document whose domain story has no elements, that
+title, an empty description, no scope and version 4.0.0. It goes through
+the same functions as an export, and importing it and exporting again
+returns it byte for byte, so a host that creates a file does not see it as
+changed ([API-6](public-api.md#api-6)):
+
+- The title is written as given, also one with line breaks or white space at
+  its ends. The canonical text depends only on the JSON value of the story
+  document, an import keeps every title, and `exportText()` writes it back,
+  so a title changed here would be the only one the core ever rewrites. A
+  host whose chrome shows a title on one line folds it before the call.
+- Without an icon set it carries the starter icons
+  ([ICO-5](icons.md#ico-5)). A given icon set is written as an export would
+  write it: a missing name is empty, a missing category has no icons, and
+  an icon set without any icon loses its name
+  ([ICO-6](icons.md#ico-6)). Its artwork is written as given, because the
+  sanitizer needs a page ([ICO-2](icons.md#ico-2)), so the bytes come back
+  only for artwork spelled as an export writes it.
+
 `EgonClient.export()` keeps returning an object, and the host keeps choosing
 its bytes. Its elements are already sorted by the same code-point order
 ([DOC-1](#doc-1)), so both facades put the elements of a story in the same
@@ -709,6 +752,9 @@ order. Its fields keep the order [DOC-4](#doc-4) describes.
 
 **Rejected alternatives.**
 
+- **Write the title of a new story document as one line:** what fits a
+  host's chrome is the host's to decide, and an import would still keep any
+  title a file states, so the rule would hold for new files only.
 - **Keep `localeCompare()`:** the bytes would depend on the runtime's locale.
 - **Change the order only in the contract's text:** the two facades would
   order the same story differently, and the object's order would still

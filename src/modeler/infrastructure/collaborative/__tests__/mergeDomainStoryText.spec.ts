@@ -126,6 +126,21 @@ describe("mergeDomainStoryText", () => {
         },
     );
 
+    // Read as a story without elements, a file that a writer truncates before
+    // it writes would remove every element the draft did not change.
+    it.each(["", "\n"])(
+        "throws a conflict without ids for the blank outside text %j",
+        (blank) => {
+            const conflict = conflictOf(() =>
+                mergeDomainStoryText(MERGE_BASE, blank, MERGE_BASE),
+            );
+            expect(conflict.conflictingIds).toEqual([]);
+            expect(conflict.message).toBe(
+                "The text is not a story document: it is not JSON",
+            );
+        },
+    );
+
     it("throws a conflict for a text in an older EGN shape, which a merge would rewrite", () => {
         const bareElementArray = JSON.stringify(
             (

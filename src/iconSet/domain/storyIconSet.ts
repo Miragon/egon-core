@@ -54,8 +54,7 @@ function sameIcons(
 /**
  * The icon set a story export writes: the given icon set, then every used
  * icon it lacks, in the category the icon is used in, with its artwork from
- * the icon catalog. A used icon without artwork there stays out, and without
- * any icon there is no icon set to write (ADR ICO-4).
+ * the icon catalog. A used icon without artwork there stays out (ADR ICO-4).
  */
 export function storyIconSetForExport(
     iconSet: IconSetExportConfiguration,
@@ -68,10 +67,22 @@ export function storyIconSetForExport(
         usedIcons.workObjects,
         artworkFor,
     );
+    return iconSetToWrite({ name: iconSet.name, actors, workObjects });
+}
+
+/**
+ * The icon set as a story document states it, nothing but its three fields.
+ * Without any icon there is none to write (ADR ICO-4).
+ */
+export function iconSetToWrite({
+    name,
+    actors,
+    workObjects,
+}: IconSetExportConfiguration): IconSetExportConfiguration | undefined {
     if (Object.keys(actors).length + Object.keys(workObjects).length === 0) {
         return undefined;
     }
-    return { name: iconSet.name, actors, workObjects };
+    return { name, actors, workObjects };
 }
 
 function withUsedIcons(
