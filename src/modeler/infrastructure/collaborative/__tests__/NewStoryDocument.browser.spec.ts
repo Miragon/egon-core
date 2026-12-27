@@ -2,6 +2,7 @@ import type { CollaborativeModeler } from "@miragon/modeler-api";
 import { attachedHost } from "@miragon/modeler-api/conformance";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { aRefusal } from "../../../../__tests__/helpers/aRefusal";
 import { createCollaborativeModeler } from "../createCollaborativeModeler";
 import { newStoryDocumentText } from "../../../../document";
 import { formatStoryDocumentText } from "../../../../story/domain/storyDocumentText";
@@ -100,7 +101,7 @@ describe("the text of a new story document through both facades", () => {
             await modeler.importText(shown);
 
             await expect(modeler.importText(blank)).rejects.toThrow(
-                new Error("The text is not a story document: it is not JSON"),
+                aRefusal("The text is not a story document: it is not JSON"),
             );
             expect(modeler.exportText()).toBe(shown);
         },

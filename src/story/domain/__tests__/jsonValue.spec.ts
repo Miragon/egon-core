@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { aRefusal } from "../../../__tests__/helpers/aRefusal";
 import { aNestedValue } from "../../../__tests__/builders/largeStories";
 import {
     MAX_JSON_DEPTH,
@@ -7,6 +8,7 @@ import {
     copyJsonValue,
     sameJsonValue,
 } from "../jsonValue";
+import { JSON_TEXT, refusalOf } from "../storyDocumentRefusal";
 
 /**
  * Levels, as these specs count them: the story document object is level 1,
@@ -201,10 +203,10 @@ describe("JSON values of a story document", () => {
 
         it("a value nested 1,001 levels deep is not, and its path is named", () => {
             expect(() => assertNestedWithinBound(aNestedValue(1001))).toThrow(
-                new Error("a.a.a.a: a value nested more than 1000 levels deep"),
+                aRefusal("a.a.a.a: a value nested more than 1000 levels deep"),
             );
             expect(() => assertNestedWithinBound(aNestedList(1001))).toThrow(
-                new Error(
+                aRefusal(
                     "[0][0][0][0]: a value nested more than 1000 levels deep",
                 ),
             );
@@ -219,7 +221,7 @@ describe("JSON values of a story document", () => {
             expect(() =>
                 assertNestedWithinBound(aDocumentWithNotes(aNestedValue(997))),
             ).toThrow(
-                new Error(
+                aRefusal(
                     "domainStory.businessObjects[0].notes: a value nested more than 1000 levels deep",
                 ),
             );
@@ -233,14 +235,17 @@ describe("JSON values of a story document", () => {
             };
 
             expect(() => assertNestedWithinBound(document)).toThrow(
-                new Error(
+                aRefusal(
                     "first[0].a.a: a value nested more than 1000 levels deep",
                 ),
             );
         });
 
         it("counts the levels of a value from where it lies in the story document", () => {
-            const decodedAt = { path: "iconSet", level: 2 };
+            const decodedAt = {
+                field: { name: "iconSet", path: ["domain", JSON_TEXT] },
+                level: 2,
+            };
 
             expect(() =>
                 assertNestedWithinBound(aNestedValue(999), decodedAt),
@@ -248,10 +253,46 @@ describe("JSON values of a story document", () => {
             expect(() =>
                 assertNestedWithinBound(aNestedValue(1000), decodedAt),
             ).toThrow(
-                new Error(
+                aRefusal(
                     "iconSet.a.a.a: a value nested more than 1000 levels deep",
                 ),
             );
+        });
+
+        it("leads the path past the names of the message all the way to the value", () => {
+            const document = { list: [0, aNestedList(998)], late: [[]] };
+
+            const refusal = refusalOf(() =>
+                assertNestedWithinBound({ before: [[1]], document }),
+            );
+
+            expect(refusal).toMatchObject({
+                reason: "nested-too-deep",
+                message:
+                    "document.list[1][0]: a value nested more than 1000 levels deep",
+            });
+            expect(refusal?.path).toEqual([
+                "document",
+                "list",
+                1,
+                ...new Array<number>(997).fill(0),
+            ]);
+        });
+
+        it("starts the path where the value lies", () => {
+            const refusal = refusalOf(() =>
+                assertNestedWithinBound(aNestedValue(1000), {
+                    field: { name: "iconSet", path: ["domain", JSON_TEXT] },
+                    level: 2,
+                }),
+            );
+
+            expect(refusal?.path.slice(0, 3)).toEqual([
+                "domain",
+                { jsonText: true },
+                "a",
+            ]);
+            expect(refusal?.path).toHaveLength(2 + 999);
         });
 
         it.each([["text"], [7], [null], [undefined]])(

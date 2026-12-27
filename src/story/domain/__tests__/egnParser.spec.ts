@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { parseEgn, validateRetainedGeometry } from "../egnParser";
+
+import { aRefusal } from "../../../__tests__/helpers/aRefusal";
+import { parseEgn } from "../egnParser";
+import { validateRetainedGeometry } from "../elementRecordValidation";
 import { importFixture } from "../../../__tests__/helpers/importFixture";
 import { aStory } from "../../../__tests__/builders/aStory";
 import { aNestedValue } from "../../../__tests__/builders/largeStories";
@@ -211,7 +214,7 @@ describe("the shapes of a domain story", () => {
         );
 
         expect(() => parseEgn(legacy)).toThrow(
-            new Error("domainStory.businessObjects[0].id: expected a string"),
+            aRefusal("domainStory.businessObjects[0].id: expected a string"),
         );
     });
 
@@ -281,7 +284,7 @@ describe("the shapes of a domain story", () => {
         ],
         ["a dst that decodes to an object", { dst: '{"not":"an array"}' }],
     ])("rejects %s instead of yielding an empty story", (_shape, parsed) => {
-        expect(() => parseEgn(parsed)).toThrow(new Error(UNRECOGNIZED_FORMAT));
+        expect(() => parseEgn(parsed)).toThrow(aRefusal(UNRECOGNIZED_FORMAT));
     });
 });
 
@@ -445,10 +448,13 @@ describe("untrusted import validation", () => {
     const ACTIVITY = 'domainStory.businessObjects[2] (element "activity_1")';
 
     it("accepts the valid document every row starts from", () => {
-        const { domainStory } = parseEgn(validDocument());
+        const { domainStory, fieldOfElement } = parseEgn(validDocument());
 
         expect(() =>
-            validateRetainedGeometry(domainStory.businessObjects),
+            validateRetainedGeometry(
+                domainStory.businessObjects,
+                fieldOfElement,
+            ),
         ).not.toThrow();
     });
 
@@ -708,7 +714,7 @@ describe("untrusted import validation", () => {
         const document = validDocument();
         corrupt(document);
 
-        expect(() => parseEgn(document)).toThrow(new Error(error));
+        expect(() => parseEgn(document)).toThrow(aRefusal(error));
     });
 
     /**
@@ -726,10 +732,13 @@ describe("untrusted import validation", () => {
         activity.waypoints[0].x = 1e308;
         activity.waypoints[1].y = -1e308;
 
-        const { domainStory } = parseEgn(document);
+        const { domainStory, fieldOfElement } = parseEgn(document);
 
         expect(() =>
-            validateRetainedGeometry(domainStory.businessObjects),
+            validateRetainedGeometry(
+                domainStory.businessObjects,
+                fieldOfElement,
+            ),
         ).not.toThrow();
         expect(domainStory.businessObjects[0]).toMatchObject({
             x: 3.4028234663852886e38,
@@ -788,11 +797,14 @@ describe("untrusted import validation", () => {
     )("rejects a malformed retained $field", ({ corrupt, error }) => {
         const document = validDocument();
         corrupt(document.domainStory.businessObjects[2]);
-        const { domainStory } = parseEgn(document);
+        const { domainStory, fieldOfElement } = parseEgn(document);
 
         expect(() =>
-            validateRetainedGeometry(domainStory.businessObjects),
-        ).toThrow(new Error(error));
+            validateRetainedGeometry(
+                domainStory.businessObjects,
+                fieldOfElement,
+            ),
+        ).toThrow(aRefusal(error));
     });
 
     /**
@@ -822,12 +834,15 @@ describe("untrusted import validation", () => {
             error: 'element "invoice".height: expected a positive number',
         },
     ])("rejects a malformed retained element $field", ({ corrupt, error }) => {
-        const { domainStory } = parseEgn(validDocument());
+        const { domainStory, fieldOfElement } = parseEgn(validDocument());
         corrupt(domainStory.businessObjects[1]);
 
         expect(() =>
-            validateRetainedGeometry(domainStory.businessObjects),
-        ).toThrow(new Error(error));
+            validateRetainedGeometry(
+                domainStory.businessObjects,
+                fieldOfElement,
+            ),
+        ).toThrow(aRefusal(error));
     });
 
     it("permits malformed geometry on a dangling connection that repair drops", () => {
@@ -913,7 +928,7 @@ describe("values nested in a level written as JSON text", () => {
                 legacyDocument({ domain: iconSetText(aNestedValue(999)) }),
             ),
         ).toThrow(
-            new Error(
+            aRefusal(
                 "iconSet.extra.a.a: a value nested more than 1000 levels deep",
             ),
         );
@@ -923,7 +938,7 @@ describe("values nested in a level written as JSON text", () => {
         expect(() =>
             parseEgn(legacyDocument({ dst: storyText(aNestedValue(998)) })),
         ).toThrow(
-            new Error(
+            aRefusal(
                 "domainStory[0].notes.a: a value nested more than 1000 levels deep",
             ),
         );
@@ -958,7 +973,7 @@ describe("element ids that name a property of every object", () => {
         );
 
         expect(() => parseEgn(document)).toThrow(
-            new Error(
+            aRefusal(
                 `domainStory.businessObjects[1] (element ${JSON.stringify(id)}).id: reserved element id ${JSON.stringify(id)}, a name every JavaScript object already has`,
             ),
         );
@@ -1012,6 +1027,18 @@ describe("story metadata that import repair reads", () => {
         expect(unknownFields.scope).toEqual({});
     });
 
+    // JSON holds no undefined, but a document a host built may.
+    it("takes a scope of undefined as no scope", () => {
+        const document = aStory().toDocument({
+            name: "",
+            actors: {},
+            workObjects: {},
+        }) as any;
+        document.domainStory.scope = undefined;
+
+        expect(parseEgn(document).domainStory.scope).toBeUndefined();
+    });
+
     it("accepts null scope values and hands them on", () => {
         const document = v4Document();
         document.domainStory.scope = {
@@ -1047,7 +1074,7 @@ describe("story metadata that import repair reads", () => {
         document.domainStory.version = null;
 
         expect(() => parseEgn(document)).toThrow(
-            new Error("domainStory.version: expected a string"),
+            aRefusal("domainStory.version: expected a string"),
         );
     });
 });
@@ -1129,9 +1156,9 @@ describe("unknown fields", () => {
             { x: 1, y: 2, curve: "smooth" },
             { x: 3, y: 4, original: { x: 5, y: 6, snapped: true } },
         ];
-        const { domainStory } = parseEgn(document);
+        const { domainStory, fieldOfElement } = parseEgn(document);
 
-        validateRetainedGeometry(domainStory.businessObjects);
+        validateRetainedGeometry(domainStory.businessObjects, fieldOfElement);
 
         expect((domainStory.businessObjects[2] as any).waypoints).toEqual([
             { x: 1, y: 2, curve: "smooth" },
@@ -1144,7 +1171,7 @@ describe("unknown fields", () => {
         document.domainStory.scope.pointInTime = 1;
 
         expect(() => parseEgn(document)).toThrow(
-            new Error("domainStory.scope.pointInTime: expected a string"),
+            aRefusal("domainStory.scope.pointInTime: expected a string"),
         );
     });
 

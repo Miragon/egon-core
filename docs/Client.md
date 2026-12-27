@@ -232,6 +232,10 @@ waypoint loses its unknown fields when a layout replaces its route. BPMN
 leftovers (`$type`, `$descriptor`, `di`) and `children` are dropped on import
 and never written.
 
+A document the import refuses makes `import` throw a `StoryDocumentRefusal`
+with a reason code and the path to the refused value
+([Why an import refuses a text](#why-an-import-refuses-a-text)).
+
 The replacement is atomic: parsing, icon preparation, module construction, and
 rendering are first rehearsed in an isolated editor session. If any of them
 throws, the current story, icons, metadata, viewport, undo/redo history,
@@ -829,7 +833,8 @@ contract's names and defaults, plus `additionalModules`:
   because an end is missing. It rejects for a text that does not parse, a
   blank one included
   ([Story document texts without a canvas](#story-document-texts-without-a-canvas)),
-  or that the import refuses. When the parser or the rehearsal rejects the
+  or that the import refuses, in both cases with a `StoryDocumentRefusal`
+  ([Why an import refuses a text](#why-an-import-refuses-a-text)). When the parser or the rehearsal rejects the
   text, the story, its undo history and the selection stay as they were.
   An import rejected after the canvas was cleared, in the redraw or last
   fallback of [ADR ARC-8](adr/architecture.md#arc-8), shows the previous
@@ -996,7 +1001,12 @@ is always `true`) nor its `appearance` surface.
 ## Story document texts without a canvas
 
 ```ts
-import { mergeDomainStoryText, newStoryDocumentText } from "egon-core/document";
+import {
+    checkStoryDocumentText,
+    mergeDomainStoryText,
+    newStoryDocumentText,
+    StoryDocumentRefusal,
+} from "egon-core/document";
 ```
 
 `egon-core/document` holds data and functions over the text of a story
@@ -1021,6 +1031,9 @@ of `@miragon/modeler-api` name DOM types.
   line breaks and white space before the call. Artwork in `iconSet` comes
   back unchanged only when it is spelled as an export writes it, such as the
   icon set of an exported story document, because an import sanitizes it.
+- `checkStoryDocumentText(text: string): StoryDocumentRefusal | undefined`
+  tells why an import would refuse the text, or `undefined` when it would
+  take it. See [below](#why-an-import-refuses-a-text).
 
 No import and no merge reads a blank text as an empty story: a file is blank
 for a moment while another program rewrites it, and the import would empty
@@ -1031,3 +1044,61 @@ itself:
 const text = fileText.trim() === "" ? newStoryDocumentText() : fileText;
 await client.importText(text);
 ```
+
+### Why an import refuses a text
+
+`importText` rejects with a `StoryDocumentRefusal`, `EgonClient.import()`
+throws one, and `checkStoryDocumentText` returns the same one without a
+canvas. It is an `Error` with these fields:
+
+| Field     | Content                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------- |
+| `name`    | `"StoryDocumentRefusal"`                                                                    |
+| `reason`  | a stable code, one of the table below                                                       |
+| `path`    | the names and indexes from the story document down to the refused value, as the file has it |
+| `message` | the reason and the place, for a person to read; it may change                               |
+
+```ts
+const refusal = checkStoryDocumentText(text);
+if (refusal) showProblem(locate(text, refusal.path), refusal.message);
+```
+
+The path of an actor without `x` is
+`["domainStory", "businessObjects", 0, "x"]`: the last step may name a field
+that is missing, and an empty path is the whole text. Older egon.io versions
+wrote some levels as JSON text inside a string. There the path has the step
+`{ jsonText: true }`: `["dst", { jsonText: true }, 3, "x"]` leads into the
+JSON that the string `dst` holds. In those files the message calls a field by
+its EGN 4.0.0 name, and the path by the name the file has.
+
+| `reason`                   | The value at `path`                                                                     |
+| -------------------------- | --------------------------------------------------------------------------------------- |
+| `invalid-json`             | is a text that is not JSON: the whole text, or a level written as JSON text             |
+| `unrecognized-format`      | is not a domain story in any EGN version                                                |
+| `nested-too-deep`          | is an object or a list more than 1,000 levels deep                                      |
+| `groups-nested-too-deep`   | is the `parent` of a group that lies more than 1,000 groups deep                        |
+| `not-an-object`            | has to be an object                                                                     |
+| `not-a-string`             | has to be a text; an icon's artwork is one too                                          |
+| `empty-string`             | is an empty text where an id, a type, a source or a target has to stand                 |
+| `not-a-boolean`            | has to be `true` or `false`                                                             |
+| `not-an-array-of-strings`  | has to be a list of texts                                                               |
+| `not-a-finite-number`      | has to be a finite number                                                               |
+| `not-positive`             | is a width or a height of 0 or less                                                     |
+| `position-out-of-range`    | is an `x` or a `y` past the largest 32-bit float                                        |
+| `duplicate-element-id`     | is the id of an earlier element                                                         |
+| `reserved-element-id`      | is an id the canvas cannot hold, such as `toString` or one that begins `__implicitroot` |
+| `unsupported-element-type` | names no element type                                                                   |
+| `too-few-waypoints`        | has to be a list of at least two waypoints                                              |
+
+- An import stops at the first refusal, so there is one refusal, not a list.
+- A later version may add a code. A host shows a refusal with a code it does
+  not know by its message.
+- What an import repairs is no refusal: a text with an activity whose target
+  is missing passes the check, and `importText` reports the repair in its
+  `warnings`.
+- An import can also fail for a reason that is not in the text, such as a
+  destroyed client. Its error is then no `StoryDocumentRefusal`.
+- A `MergeConflictError` without ids carries the message of the refusal.
+- An `EgonClient` host that does not want `@miragon/modeler-api` in its
+  bundle compares `error.name` and imports `StoryDocumentRefusal` with
+  `import type`.

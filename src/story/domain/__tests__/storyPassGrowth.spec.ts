@@ -28,6 +28,7 @@ import { repairSequenceNumbers } from "../importRepair";
 import { placedStoryOf } from "../placedStory";
 import { createReplayStory } from "../replay";
 import { assertNestedWithinBound } from "../jsonValue";
+import { WHOLE_DOCUMENT } from "../storyDocumentField";
 import { mergeStoryDocuments } from "../storyDocumentMerge";
 import { formatStoryDocumentText } from "../storyDocumentText";
 
@@ -88,7 +89,8 @@ const CASES: readonly GrowthCase<never>[] = [
     growthCase({
         name: "checking how deep the nested groups of an import lie",
         build: (size) => nestInGroups(chainsOfGroups(size)),
-        pass: (nested) => assertGroupsNestWithinLimit(nested),
+        pass: (nested) =>
+            assertGroupsNestWithinLimit(nested, () => WHOLE_DOCUMENT),
         // The check builds three maps over the groups. Timed once, it
         // reaches 10 ms only past a hundred thousand groups, where cache
         // misses in those maps, not the pass, decide the exponent.

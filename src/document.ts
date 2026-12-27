@@ -4,5 +4,12 @@
 // frozen (rule G, ADRs API-1, API-4 and REL-1).
 
 export { mergeDomainStoryText } from "./modeler/infrastructure/collaborative/mergeDomainStoryText";
+export { checkStoryDocumentText } from "./story/domain/storyDocumentCheck";
 export { newStoryDocumentText } from "./story/domain/newStoryDocumentText";
 export type { IconSetData } from "./iconSet/domain/IconTypes";
+export { StoryDocumentRefusal } from "./story/domain/storyDocumentRefusal";
+export type {
+    StoryDocumentPath,
+    StoryDocumentPathStep,
+    StoryDocumentRefusalReason,
+} from "./story/domain/storyDocumentRefusal";

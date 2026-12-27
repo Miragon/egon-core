@@ -1,18 +1,25 @@
 import type { DomainStoryDocument } from "./DomainStoryDocument";
 import { compareByCodePoint } from "./codePointOrder";
 import { compareElementIds } from "./elementId";
+import { StoryDocumentRefusal } from "./storyDocumentRefusal";
 import { KNOWN_FIELD_ORDER, type FieldOrderLevel } from "./unknownFields";
 
 /**
  * The text of a story document, as the collaborative-modeler contract passes
  * it. Which JSON shapes are importable is the import's decision, so any JSON
  * value is read here and only text that is not JSON is rejected.
+ *
+ * @throws StoryDocumentRefusal for text that is not JSON.
  */
 export function parseStoryDocumentText(text: string): unknown {
     try {
         return JSON.parse(text);
     } catch {
-        throw new Error("The text is not a story document: it is not JSON");
+        throw new StoryDocumentRefusal(
+            "invalid-json",
+            [],
+            "The text is not a story document: it is not JSON",
+        );
     }
 }
 

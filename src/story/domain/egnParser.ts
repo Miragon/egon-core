@@ -1,52 +1,34 @@
-import { DomainStory, ImportedScope, UNKNOWN_EGN_VERSION } from "./domainStory";
-import { ElementRecord } from "./elementRecord";
+import {
+    DomainStory,
+    ImportedScope,
+    ImportedStoryMetadata,
+    UNKNOWN_EGN_VERSION,
+} from "./domainStory";
+import {
+    validateElements,
+    type ElementRecordFields,
+    type ValueAsRead,
+} from "./elementRecordValidation";
 import { IconSetExportConfiguration } from "./iconSet";
-import { assertDrawablePosition, finiteNumber } from "./elementPosition";
-import { isConnectionElement } from "./elementPredicates";
-import { elementTypeOf } from "./elementTypes";
-import { assertNestedWithinBound } from "./jsonValue";
+import { assertNestedWithinBound, defineField } from "./jsonValue";
+import {
+    asOptionalRecord,
+    assertString,
+    fieldAt,
+    nameOfFieldAt,
+    optionalString,
+    refuse,
+    requireRecord,
+    WHOLE_DOCUMENT,
+    type FieldRecord,
+    type StoryDocumentField,
+} from "./storyDocumentField";
+import { JSON_TEXT, StoryDocumentRefusal } from "./storyDocumentRefusal";
 import {
     copyImportedElementRecord,
-    copyWaypointRecord,
     readUnknownFields,
     StoryDocumentUnknownFields,
 } from "./unknownFields";
-
-interface ImportRecord extends Record<string, unknown> {
-    iconSet?: unknown;
-    domain?: unknown;
-    config?: unknown;
-    actors?: unknown;
-    workObjects?: unknown;
-    dst?: unknown;
-    domainStory?: unknown;
-    businessObjects?: unknown;
-    version?: unknown;
-    description?: unknown;
-    title?: unknown;
-    scope?: unknown;
-    info?: unknown;
-    id?: unknown;
-    type?: unknown;
-    name?: unknown;
-    text?: unknown;
-    pickedColor?: unknown;
-    parent?: unknown;
-    children?: unknown;
-    number?: unknown;
-    multipleNumberAllowed?: unknown;
-    x?: unknown;
-    y?: unknown;
-    width?: unknown;
-    height?: unknown;
-    source?: unknown;
-    target?: unknown;
-    waypoints?: unknown;
-    original?: unknown;
-    granularity?: unknown;
-    pointInTime?: unknown;
-    domainPurity?: unknown;
-}
 
 /**
  * Normalizes every on-disk EGN shape into one `{ iconSet, domainStory }`
@@ -61,6 +43,20 @@ interface ImportRecord extends Record<string, unknown> {
  * file that is not a domain story leaves the active diagram intact.
  */
 
+/** The content of a domain story as read, before any field is checked. */
+interface StoryAsRead {
+    readonly elements: readonly ValueAsRead[];
+    readonly title: ValueAsRead;
+    readonly description: ValueAsRead;
+    readonly version: ValueAsRead;
+    /** Undefined where the story document has no such field. */
+    readonly scope: ValueAsRead | undefined;
+}
+
+/** What messages call a domain story, wherever an older format has it. */
+const STORY_NAME = "domainStory";
+const ELEMENTS_NAME = "domainStory.businessObjects";
+
 /** Treats only `null`/`undefined` as absent — "", 0 and [] are present. */
 function isPresent(value: unknown): boolean {
     return value !== undefined && value !== null;
@@ -70,24 +66,36 @@ function isPresent(value: unknown): boolean {
  * The icon set is the string-decoded `{ name?, actors,
  * workObjects }` object, or `undefined` for the oldest files, which carry none.
  * The unknown fields are those of every level the file has (ADR DOC-4).
+ *
+ * @param root where `parsed` stands: a story document handed over as JSON
+ * text lies inside that text.
  */
-export function parseEgn(parsed: unknown): {
+export function parseEgn(
+    parsed: unknown,
+    root: StoryDocumentField = WHOLE_DOCUMENT,
+): {
     iconSet: IconSetExportConfiguration | undefined;
     domainStory: DomainStory;
     unknownFields: StoryDocumentUnknownFields;
+    fieldOfElement: ElementRecordFields;
 } {
-    const iconSetRecord = readIconSetRecord(parsed);
+    const iconSetAsRead = readIconSetRecord(parsed, root);
     const iconSet =
-        iconSetRecord && validateIconSetConfiguration(iconSetRecord);
-    const domainStory = extractDomainStory(parsed);
+        iconSetAsRead &&
+        validateIconSetConfiguration(iconSetAsRead.record, iconSetAsRead.field);
+    const story = readStory(parsed, root);
 
-    validateMetadata(domainStory);
-    domainStory.businessObjects = validateElements(domainStory.businessObjects);
+    const metadata = validatedMetadata(story);
+    const { records, fieldOf } = validateElements(story.elements);
 
     return {
         iconSet,
-        domainStory,
-        unknownFields: readStoryDocumentUnknownFields(parsed, iconSetRecord),
+        domainStory: { businessObjects: records, ...metadata },
+        unknownFields: readStoryDocumentUnknownFields(
+            parsed,
+            iconSetAsRead?.record,
+        ),
+        fieldOfElement: fieldOf,
     };
 }
 
@@ -96,32 +104,62 @@ export function parseEgn(parsed: unknown): {
  * Without `config`, the oldest files would import, and re-export, an empty icon
  * set. Older keys were written as JSON text, so strings are decoded here.
  */
-function readIconSetRecord(parsed: unknown): ImportRecord | undefined {
+function readIconSetRecord(
+    parsed: unknown,
+    root: StoryDocumentField,
+):
+    | { readonly record: FieldRecord; readonly field: StoryDocumentField }
+    | undefined {
     const envelope = asOptionalRecord(parsed);
-    const raw = envelope
-        ? [envelope.iconSet, envelope.domain, envelope.config].find(isPresent)
-        : undefined;
-    if (!isPresent(raw)) {
-        return undefined;
-    }
-    const decoded = typeof raw === "string" ? parseJson(raw, "iconSet") : raw;
-    return requireRecord(decoded, "iconSet");
+    const key = ["iconSet", "domain", "config"].find((name) =>
+        isPresent(envelope?.[name]),
+    );
+    if (envelope === undefined || key === undefined) return undefined;
+    const { value, field } = decodedLevel(envelope[key], {
+        name: "iconSet",
+        path: fieldAt(root, key).path,
+    });
+    return { record: requireRecord(value, field), field };
 }
 
 function validateIconSetConfiguration(
-    configuration: ImportRecord,
+    configuration: FieldRecord,
+    field: StoryDocumentField,
 ): IconSetExportConfiguration {
-    const name = optionalString(configuration, "name", "iconSet.name") ?? "";
+    const name = optionalString(configuration, "name", field) ?? "";
     const actors = validateIconDictionary(
-        configuration.actors,
-        "iconSet.actors",
+        configuration["actors"],
+        fieldAt(field, "actors"),
     );
     const workObjects = validateIconDictionary(
-        configuration.workObjects,
-        "iconSet.workObjects",
+        configuration["workObjects"],
+        fieldAt(field, "workObjects"),
     );
 
     return { name, actors, workObjects };
+}
+
+function validateIconDictionary(
+    value: unknown,
+    field: StoryDocumentField,
+): Record<string, string> {
+    const source = requireRecord(value, field);
+    const result: Record<string, string> = {};
+    for (const name of Object.keys(source)) {
+        const artwork = source[name];
+        if (typeof artwork !== "string") {
+            refuse(
+                "not-a-string",
+                {
+                    name: `${field.name}[${JSON.stringify(name)}]`,
+                    path: fieldAt(field, name).path,
+                },
+                "expected an icon source string",
+            );
+        }
+        defineField(result, name, artwork);
+    }
+    return result;
 }
 
 /**
@@ -129,58 +167,50 @@ function validateIconSetConfiguration(
  * defaults to "": upstream derives it from the filename, which this layer
  * lacks.
  *
- * @throws Error on an unknown shape: a silent empty story would let import wipe
- * the current diagram.
+ * @throws StoryDocumentRefusal on an unknown shape: a silent empty story
+ * would let import wipe the current diagram.
  */
-function extractDomainStory(parsed: unknown): DomainStory {
-    const domainStory: DomainStory = {
-        businessObjects: [],
-        version: UNKNOWN_EGN_VERSION,
-        description: "",
-        title: "",
-    };
-
+function readStory(parsed: unknown, root: StoryDocumentField): StoryAsRead {
     // Neither key: the only remaining known shape is the bare element array.
     const envelope = asOptionalRecord(parsed);
-    if (!isPresent(envelope?.dst) && !isPresent(envelope?.domainStory)) {
-        if (!Array.isArray(parsed)) {
-            throw unrecognizedFormatError();
-        }
-        return extractFromBareArray(parsed, domainStory);
+    const key = storyContentKey(envelope);
+    if (envelope === undefined || key === undefined) {
+        if (!Array.isArray(parsed)) return refuseFormat(root);
+        return readBareArray(parsed, root);
     }
 
-    let content = readStoryContent(envelope);
+    const content = envelope[key];
+    const field = { name: STORY_NAME, path: fieldAt(root, key).path };
+    const record = asDomainStoryRecord(content);
+    if (record) return readStoryRecord(record, field);
 
-    const contentRecord = readDomainStoryRecord(content);
-    if (contentRecord) {
-        domainStory.businessObjects =
-            contentRecord.businessObjects as ElementRecord[];
-        if (hasOwn(contentRecord, "version")) {
-            domainStory.version = contentRecord.version as string;
-        }
-        if (hasOwn(contentRecord, "description")) {
-            domainStory.description = contentRecord.description as string;
-        }
-        if (hasOwn(contentRecord, "title")) {
-            domainStory.title = contentRecord.title as string;
-        }
-        if (hasOwn(contentRecord, "scope")) {
-            domainStory.scope = contentRecord.scope as ImportedScope;
-        }
-        return domainStory;
-    }
+    // v1.x stored `dst` as a JSON string — decode before iterating.
+    const decoded = decodedLevel(content, field);
+    if (!Array.isArray(decoded.value)) return refuseFormat(decoded.field);
+    return readElementArray(decoded.value, decoded.field);
+}
 
-    if (typeof content === "string") {
-        // v1.x stored `dst` as a JSON string — decode before iterating.
-        content = parseJson(content, "domainStory");
-    }
-
-    if (!Array.isArray(content)) {
-        throw unrecognizedFormatError();
-    }
-
-    extractFromElementArray(content, domainStory);
-    return domainStory;
+function readStoryRecord(
+    record: DomainStoryRecord,
+    field: StoryDocumentField,
+): StoryAsRead {
+    const elementsField = fieldAt(field, "businessObjects");
+    const stated = (key: string, whenMissing: string): ValueAsRead => ({
+        value: hasOwn(record, key) ? record[key] : whenMissing,
+        field: fieldAt(field, key),
+    });
+    return {
+        // Not `map`, which keeps a hole a host left in its list.
+        elements: record.businessObjects.flatMap((value, index) => [
+            { value, field: fieldAt(elementsField, index) },
+        ]),
+        title: stated("title", ""),
+        description: stated("description", ""),
+        version: stated("version", UNKNOWN_EGN_VERSION),
+        scope: hasOwn(record, "scope")
+            ? { value: record["scope"], field: fieldAt(field, "scope") }
+            : undefined,
+    };
 }
 
 /**
@@ -190,86 +220,154 @@ function extractDomainStory(parsed: unknown): DomainStory {
  */
 function readStoryDocumentUnknownFields(
     parsed: unknown,
-    iconSetRecord: ImportRecord | undefined,
+    iconSetRecord: FieldRecord | undefined,
 ): StoryDocumentUnknownFields {
     const envelope = asOptionalRecord(parsed);
-    const domainStory = readDomainStoryRecord(readStoryContent(envelope));
+    const key = storyContentKey(envelope);
+    const domainStory = key && asDomainStoryRecord(envelope?.[key]);
     return {
         envelope: readUnknownFields("envelope", envelope),
-        domainStory: readUnknownFields("domainStory", domainStory),
-        scope: readUnknownFields("scope", asOptionalRecord(domainStory?.scope)),
+        domainStory: readUnknownFields("domainStory", domainStory || undefined),
+        scope: readUnknownFields(
+            "scope",
+            asOptionalRecord(domainStory ? domainStory["scope"] : undefined),
+        ),
         iconSet: readUnknownFields("iconSet", iconSetRecord),
     };
 }
 
-/** The v4 `domainStory` value, else the legacy `dst` value, as the file has it. */
-function readStoryContent(envelope: ImportRecord | undefined): unknown {
-    return isPresent(envelope?.domainStory)
-        ? envelope?.domainStory
-        : envelope?.dst;
+/** The v4 `domainStory` where the file has one, else the legacy `dst`. */
+function storyContentKey(
+    envelope: FieldRecord | undefined,
+): string | undefined {
+    return ["domainStory", "dst"].find((key) => isPresent(envelope?.[key]));
+}
+
+interface DomainStoryRecord extends FieldRecord {
+    readonly businessObjects: readonly unknown[];
 }
 
 /**
  * The `domainStory` level exists only as an object with an element array; a
  * legacy `dst` array, as an array or as JSON text, has no such level.
  */
-function readDomainStoryRecord(content: unknown): ImportRecord | undefined {
+function asDomainStoryRecord(content: unknown): DomainStoryRecord | undefined {
     const record = asOptionalRecord(content);
-    return Array.isArray(record?.businessObjects) ? record : undefined;
+    return Array.isArray(record?.["businessObjects"])
+        ? (record as DomainStoryRecord)
+        : undefined;
+}
+
+/** What the entries of a legacy element array state, the last one winning. */
+interface LegacyEntries {
+    readonly elements: ValueAsRead[];
+    description: ValueAsRead;
+    version: ValueAsRead;
+}
+
+function noLegacyEntries(array: StoryDocumentField): LegacyEntries {
+    return {
+        elements: [],
+        description: { value: "", field: array },
+        version: { value: UNKNOWN_EGN_VERSION, field: array },
+    };
+}
+
+/**
+ * An older format states these under other names and between other entries,
+ * so the EGN 4 name counts only the elements read so far, and the path keeps
+ * the place in the array.
+ */
+function addElement(
+    entries: LegacyEntries,
+    value: unknown,
+    { path }: StoryDocumentField,
+): void {
+    const name = nameOfFieldAt(ELEMENTS_NAME, entries.elements.length);
+    entries.elements.push({ value, field: { name, path } });
+}
+
+function trailer(
+    entry: FieldRecord,
+    key: "info" | "version",
+    entryField: StoryDocumentField,
+): ValueAsRead {
+    const known = key === "info" ? "description" : "version";
+    return {
+        value: entry[key],
+        field: {
+            name: nameOfFieldAt(STORY_NAME, known),
+            path: fieldAt(entryField, key).path,
+        },
+    };
 }
 
 /**
  * Legacy `dst` array walk: elements carry a `type`; the web export appends two
  * trailer objects, `{info}` (→ description) and `{version}` (→ version).
  */
-function extractFromElementArray(
-    content: unknown[],
-    domainStory: DomainStory,
-): void {
-    content.forEach((element: unknown) => {
-        if (hasOwn(element, "type")) {
+function readElementArray(
+    content: readonly unknown[],
+    array: StoryDocumentField,
+): StoryAsRead {
+    const entries = noLegacyEntries(array);
+    content.forEach((entry, index) => {
+        const field = fieldAt(array, index);
+        const record = entry as FieldRecord;
+        if (hasOwn(entry, "type")) {
             // Not `Object.assign`: it would turn a `__proto__` field into
             // the record's prototype, and the parser read its fields.
-            domainStory.businessObjects.push(
-                copyImportedElementRecord(
-                    element as ImportRecord,
-                ) as unknown as ElementRecord,
-            );
+            addElement(entries, copyImportedElementRecord(record), field);
         }
-        if (hasOwn(element, "info")) {
-            domainStory.description = (element as ImportRecord).info as string;
+        if (hasOwn(entry, "info")) {
+            entries.description = trailer(record, "info", field);
         }
-        if (hasOwn(element, "version")) {
-            domainStory.version = (element as ImportRecord).version as string;
+        if (hasOwn(entry, "version")) {
+            entries.version = trailer(record, "version", field);
         }
     });
+    return legacyStory(entries, array);
 }
 
 /**
  * Oldest format: the file *is* the element array, with the version/info folded
  * in as sibling entries rather than trailer objects.
  */
-function extractFromBareArray(
-    parsed: unknown[],
-    domainStory: DomainStory,
-): DomainStory {
-    parsed.forEach((entry: unknown) => {
+function readBareArray(
+    parsed: readonly unknown[],
+    array: StoryDocumentField,
+): StoryAsRead {
+    const entries = noLegacyEntries(array);
+    parsed.forEach((entry, index) => {
+        const field = fieldAt(array, index);
         const record = asOptionalRecord(entry);
-        if (record?.type) {
-            domainStory.businessObjects.push(
-                record as unknown as ElementRecord,
-            );
-        } else if (record?.version) {
-            domainStory.version = record.version as string;
-        } else if (record?.info) {
-            domainStory.description = record.info as string;
+        if (record?.["type"]) {
+            addElement(entries, record, field);
+        } else if (record?.["version"]) {
+            entries.version = trailer(record, "version", field);
+        } else if (record?.["info"]) {
+            entries.description = trailer(record, "info", field);
         }
     });
-    return domainStory;
+    return legacyStory(entries, array);
 }
 
-function unrecognizedFormatError(): Error {
-    return new Error(
+/** A legacy array holds no title, so the field of the empty one never shows. */
+function legacyStory(
+    entries: LegacyEntries,
+    array: StoryDocumentField,
+): StoryAsRead {
+    return {
+        ...entries,
+        title: { value: "", field: array },
+        scope: undefined,
+    };
+}
+
+function refuseFormat(field: StoryDocumentField): never {
+    throw new StoryDocumentRefusal(
+        "unrecognized-format",
+        field.path,
         "Unrecognized domain story file: expected an EGN v4 { iconSet, domainStory } object, a legacy { domain, dst } object, or a bare element array",
     );
 }
@@ -278,7 +376,6 @@ function hasOwn(value: unknown, key: string): boolean {
     return value != null && Object.prototype.hasOwnProperty.call(value, key);
 }
 
-const RESERVED_ID_PREFIX = "__implicitroot";
 const SCOPE_FIELDS = ["granularity", "pointInTime", "domainPurity"] as const;
 
 /**
@@ -286,250 +383,52 @@ const SCOPE_FIELDS = ["granularity", "pointInTime", "domainPurity"] as const;
  * scope value no `Scope` member names, are left for import repair, which
  * the text merge does not run (ADR DOC-2, DOC-7).
  */
-function validateMetadata(domainStory: DomainStory): void {
-    assertNullableString(domainStory.title, "domainStory.title");
-    assertNullableString(domainStory.description, "domainStory.description");
-    assertString(domainStory.version, "domainStory.version");
-
-    if (domainStory.scope == null) return;
-
-    const scope = requireRecord(domainStory.scope, "domainStory.scope");
-    const knownFields: Record<string, string | null> = {};
-    for (const field of SCOPE_FIELDS) {
-        const value = scope[field];
-        if (value === undefined) continue;
-        assertNullableString(value, `domainStory.scope.${field}`);
-        knownFields[field] = value;
-    }
-    domainStory.scope = knownFields;
+function validatedMetadata(story: StoryAsRead): ImportedStoryMetadata {
+    const title = nullableString(story.title);
+    const description = nullableString(story.description);
+    const { value: version, field } = story.version;
+    assertString(version, field);
+    const metadata = { title, description, version };
+    return story.scope === undefined
+        ? metadata
+        : { ...metadata, scope: validatedScope(story.scope) };
 }
 
-function assertNullableString(
-    value: unknown,
-    path: string,
-): asserts value is string | null {
-    if (value !== null) assertString(value, path);
+function validatedScope({
+    value,
+    field,
+}: ValueAsRead): ImportedScope | null | undefined {
+    if (value === undefined || value === null) return value;
+    const scope = requireRecord(value, field);
+    const knownFields: Record<string, string | null> = {};
+    for (const key of SCOPE_FIELDS) {
+        if (scope[key] === undefined) continue;
+        knownFields[key] = nullableString({
+            value: scope[key],
+            field: fieldAt(field, key),
+        });
+    }
+    return knownFields;
+}
+
+function nullableString({ value, field }: ValueAsRead): string | null {
+    if (value !== null) assertString(value, field);
+    return value;
 }
 
 /**
- * diagram-js keeps its elements in a plain object and finds any name such an
- * object inherits already taken, so its own error would name no cause.
+ * Older files wrote a level of the envelope, at level 2, as JSON text, which
+ * is decoded here; a level written as an object is handed back as it is.
  */
-function isInheritedPropertyName(id: string): boolean {
-    return id in Object.prototype;
-}
-
-function validateElements(elements: readonly unknown[]): ElementRecord[] {
-    const result: ElementRecord[] = [];
-    const ids = new Set<string>();
-
-    elements.forEach((value, index) => {
-        const path = `domainStory.businessObjects[${index}]`;
-        const record = requireRecord(value, path);
-        const id = requiredString(record, "id", `${path}.id`);
-        const type = requiredString(record, "type", `${path}.type`);
-        const elementPath = `${path} (element ${JSON.stringify(id)})`;
-
-        if (ids.has(id)) {
-            throw new Error(
-                `${elementPath}.id: duplicate element id ${JSON.stringify(id)}`,
-            );
-        }
-        if (id.startsWith(RESERVED_ID_PREFIX)) {
-            throw new Error(
-                `${elementPath}.id: reserved element id ${JSON.stringify(id)}`,
-            );
-        }
-        if (isInheritedPropertyName(id)) {
-            throw new Error(
-                `${elementPath}.id: reserved element id ${JSON.stringify(id)}, a name every JavaScript object already has`,
-            );
-        }
-        const connection = isConnectionElement({ type });
-        if (elementTypeOf(type) === undefined) {
-            throw new Error(
-                `${elementPath}.type: unsupported element type ${JSON.stringify(type)}`,
-            );
-        }
-
-        ids.add(id);
-        validateOptionalRenderingFields(record, elementPath);
-        if (connection) {
-            requiredString(record, "source", `${elementPath}.source`);
-            requiredString(record, "target", `${elementPath}.target`);
-        } else {
-            assertDrawablePosition(record, elementPath);
-            positiveOptionalNumber(record, "width", elementPath);
-            positiveOptionalNumber(record, "height", elementPath);
-        }
-
-        result.push(copyElementRecord(record, id, type));
-    });
-
-    return result;
-}
-
-/** Validate geometry only after dangling connections have been repaired away. */
-export function validateRetainedGeometry(
-    elements: readonly ElementRecord[],
-): void {
-    for (const element of elements) {
-        const record = element as unknown as ImportRecord;
-        const path = `element ${JSON.stringify(element.id)}`;
-        if (isConnectionElement(element)) {
-            if (
-                !Array.isArray(record.waypoints) ||
-                record.waypoints.length < 2
-            ) {
-                throw new Error(
-                    `${path}.waypoints: retained connections require at least two waypoints`,
-                );
-            }
-            record.waypoints = record.waypoints.map((value, index) => {
-                const waypointPath = `${path}.waypoints[${index}]`;
-                const waypoint = requireRecord(value, waypointPath);
-                finiteNumber(waypoint.x, `${waypointPath}.x`);
-                finiteNumber(waypoint.y, `${waypointPath}.y`);
-                if (waypoint.original !== undefined) {
-                    const original = requireRecord(
-                        waypoint.original,
-                        `${waypointPath}.original`,
-                    );
-                    finiteNumber(original.x, `${waypointPath}.original.x`);
-                    finiteNumber(original.y, `${waypointPath}.original.y`);
-                }
-
-                return copyWaypointRecord(waypoint);
-            });
-        } else {
-            assertDrawablePosition(record, path);
-            positiveOptionalNumber(record, "width", path);
-            positiveOptionalNumber(record, "height", path);
-        }
-    }
-}
-
-function validateOptionalRenderingFields(
-    record: ImportRecord,
-    path: string,
-): void {
-    optionalString(record, "name", `${path}.name`);
-    optionalString(record, "text", `${path}.text`);
-    optionalString(record, "pickedColor", `${path}.pickedColor`);
-    optionalString(record, "parent", `${path}.parent`);
-    if (record.children !== undefined) {
-        if (
-            !Array.isArray(record.children) ||
-            !record.children.every((child) => typeof child === "string")
-        ) {
-            throw new Error(`${path}.children: expected an array of strings`);
-        }
-    }
-    if (record.number !== undefined && record.number !== null) {
-        finiteNumber(record.number, `${path}.number`);
-    }
-    if (
-        record.multipleNumberAllowed !== undefined &&
-        typeof record.multipleNumberAllowed !== "boolean"
-    ) {
-        throw new Error(`${path}.multipleNumberAllowed: expected a boolean`);
-    }
-}
-
-function copyElementRecord(
-    source: ImportRecord,
-    id: string,
-    type: string,
-): ElementRecord {
-    const copy = copyImportedElementRecord(source) as ImportRecord;
-    copy.id = id;
-    copy.type = type;
-    copy.name ??= "";
-    return copy as unknown as ElementRecord;
-}
-
-function validateIconDictionary(
-    value: unknown,
-    path: string,
-): Record<string, string> {
-    const source = requireRecord(value, path);
-    const result: Record<string, string> = {};
-    for (const name of Object.keys(source)) {
-        const icon = source[name];
-        if (typeof icon !== "string") {
-            throw new Error(
-                `${path}[${JSON.stringify(name)}]: expected an icon source string`,
-            );
-        }
-        Object.defineProperty(result, name, {
-            value: icon,
-            enumerable: true,
-            writable: true,
-            configurable: true,
-        });
-    }
-    return result;
-}
-
-function positiveOptionalNumber(
-    record: ImportRecord,
-    key: string,
-    path: string,
-): void {
-    if (record[key] === undefined) return;
-    const value = finiteNumber(record[key], `${path}.${key}`);
-    if (value <= 0)
-        throw new Error(`${path}.${key}: expected a positive number`);
-}
-
-function requiredString(
-    record: ImportRecord,
-    key: string,
-    path: string,
-): string {
-    const value = record[key];
-    assertString(value, path);
-    if (value.length === 0)
-        throw new Error(`${path}: expected a non-empty string`);
-    return value;
-}
-
-function optionalString(
-    record: ImportRecord,
-    key: string,
-    path: string,
-): string | undefined {
-    const value = record[key];
-    if (value === undefined) return undefined;
-    assertString(value, path);
-    return value;
-}
-
-function assertString(value: unknown, path: string): asserts value is string {
-    if (typeof value !== "string")
-        throw new Error(`${path}: expected a string`);
-}
-
-function requireRecord(value: unknown, path: string): ImportRecord {
-    const record = asOptionalRecord(value);
-    if (!record) throw new Error(`${path}: expected an object`);
-    return record;
-}
-
-/** `typeof null` is "object" too; a null value is absent. */
-function asOptionalRecord(value: unknown): ImportRecord | undefined {
-    if (typeof value !== "object" || Array.isArray(value)) return undefined;
-    return (value ?? undefined) as ImportRecord | undefined;
-}
-
-/** Older files wrote a level of the envelope, at level 2, as JSON text. */
-function parseJson(value: string, path: string): unknown {
+function decodedLevel(value: unknown, field: StoryDocumentField): ValueAsRead {
+    if (typeof value !== "string") return { value, field };
     let decoded: unknown;
     try {
         decoded = JSON.parse(value);
     } catch {
-        throw new Error(`${path}: invalid JSON`);
+        refuse("invalid-json", field, "invalid JSON");
     }
-    assertNestedWithinBound(decoded, { path, level: 2 });
-    return decoded;
+    const inText = { name: field.name, path: [...field.path, JSON_TEXT] };
+    assertNestedWithinBound(decoded, { field: inText, level: 2 });
+    return { value: decoded, field: inText };
 }

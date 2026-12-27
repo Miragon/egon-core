@@ -66,14 +66,16 @@ export class Dictionary<T> {
 
     /**
      * Throws on a missing key so an absent icon surfaces here instead of
-     * silently rendering nothing. Use {@link find} when absence is expected.
+     * silently rendering nothing. An empty value is there: a story document
+     * may hold an icon with empty artwork. Use {@link find} when absence is
+     * expected.
      */
     get(key: string): T {
-        const found = this.find(key);
-        if (!found) {
+        const entry = this.entries.get(key);
+        if (!entry) {
             throw new Error(`Key ${key} not found in dictionary`);
         }
-        return found;
+        return entry.value;
     }
 
     find(key: string): T | undefined {

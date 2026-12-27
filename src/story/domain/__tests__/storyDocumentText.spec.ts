@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { aRefusal } from "../../../__tests__/helpers/aRefusal";
 import {
     formatStoryDocumentText,
     parseStoryDocumentText,
@@ -128,7 +129,7 @@ describe("story document text", () => {
             ["text in another notation", "<?xml version='1.0'?><definitions/>"],
         ])("rejects %s as no story document", (_label, input) => {
             expect(() => parseStoryDocumentText(input)).toThrow(
-                new Error("The text is not a story document: it is not JSON"),
+                aRefusal("The text is not a story document: it is not JSON"),
             );
         });
     });

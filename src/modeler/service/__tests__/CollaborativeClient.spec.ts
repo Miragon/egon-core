@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { aRefusal } from "../../../__tests__/helpers/aRefusal";
 import { CollaborativeClient } from "../CollaborativeClient";
 import type { CollaborativeEnginePort } from "../../domain/ports/CollaborativeEnginePort";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
@@ -386,7 +387,7 @@ describe("CollaborativeClient", () => {
             await client.importText(storyText("Kept"));
 
             await expect(client.importText('{"domainStory":')).rejects.toThrow(
-                new Error("The text is not a story document: it is not JSON"),
+                aRefusal("The text is not a story document: it is not JSON"),
             );
             expect(JSON.parse(client.exportText()).domainStory.title).toBe(
                 "Kept",

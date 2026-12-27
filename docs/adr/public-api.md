@@ -27,7 +27,10 @@ and how its operations treat the model.
   without a canvas needs the text merge and every other entry that has it
   loads the whole editor; 2026-12-27 that entry exports
   `newStoryDocumentText` and the type `IconSetData`, because a host that
-  creates a file had to restate the canonical text of an empty story
+  creates a file had to restate the canonical text of an empty story;
+  2026-12-27 that entry exports `checkStoryDocumentText`, the class
+  `StoryDocumentRefusal` and its types, because a host that explains why a
+  file does not open had to mirror the import's validation
 - Enforced by: architecture rule G (specifiers, runtime values, type names,
   no star re-exports, for each entry; only the collaborative and the
   document entry reach `@miragon/modeler-api`; what the document entry
@@ -68,14 +71,28 @@ bridge.
   agent: data and functions over the text of a story document. Its runtime
   values are `mergeDomainStoryText`, the same function the collaborative
   entry exports, so a host that already imports it there changes nothing,
-  and `newStoryDocumentText` ([DOC-5](documents.md#doc-5)). Its type
-  `IconSetData` is what `newStoryDocumentText` takes, the main entry's type
-  of the same name.
+  `newStoryDocumentText` ([DOC-5](documents.md#doc-5)),
+  `checkStoryDocumentText` and the class `StoryDocumentRefusal`
+  ([DOC-2](documents.md#doc-2)). Its types are `IconSetData`, which
+  `newStoryDocumentText` takes, the main entry's type of the same name, and
+  `StoryDocumentRefusalReason`, `StoryDocumentPath` and
+  `StoryDocumentPathStep`, which a refusal carries.
   It loads in plain Node without a bundler, so it reaches domain files,
   the merge's adapter and `@miragon/modeler-api` only: no diagram-js, no
   Preact, no name that only a page has, no stylesheet, and like the icons
   entry no side effect at import time. Its lists are frozen like the main
   entry's.
+- The reason codes of a refusal and the shape of its path are public
+  surface: renaming a code, giving it another meaning or removing it is
+  breaking. A new code is not, so a host treats a code it does not know as
+  a refusal it shows by its message. The codes are `invalid-json`,
+  `unrecognized-format`, `nested-too-deep`, `groups-nested-too-deep`,
+  `not-an-object`, `not-a-string`, `empty-string`, `not-a-boolean`,
+  `not-an-array-of-strings`, `not-a-finite-number`, `not-positive`,
+  `position-out-of-range`, `duplicate-element-id`, `reserved-element-id`,
+  `unsupported-element-type` and `too-few-waypoints`;
+  `docs/Client.md` says what each means. The message is for a person to
+  read and may change.
 - Only the collaborative and the document entry may reach
   `@miragon/modeler-api`; neither the main entry nor the icons entry may,
   also not through a dynamic `import()`.
