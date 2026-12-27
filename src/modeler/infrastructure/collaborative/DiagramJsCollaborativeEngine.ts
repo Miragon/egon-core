@@ -153,8 +153,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
     }
 
     /**
-     * Unlike `fitToScreen()`, aligns nothing, so the story stays unchanged. A
-     * hidden host fits once it is shown, unless the host sets a view first,
+     * A hidden host fits once it is shown, unless the host sets a view first,
      * and the insets are read then.
      */
     fitViewport(readInsets?: () => FreeAreaInsets | undefined): void {

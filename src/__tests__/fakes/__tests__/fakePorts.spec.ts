@@ -89,28 +89,6 @@ describe("FakeModelerPort", () => {
         ).toThrow("rejected");
         expect(port.export()).toEqual(kept);
     });
-
-    it("moves the story to the origin when aligning", () => {
-        const port = new FakeModelerPort();
-        port.import(
-            aStory()
-                .actor("alice", { at: { x: -50, y: 20 } })
-                .workObject("invoice", { at: { x: 150, y: 20 } })
-                .activity("alice", "invoice")
-                .toDocument({}),
-        );
-
-        port.alignToOrigin();
-
-        const [alice, invoice, activity] = port.export().domainStory
-            .businessObjects as any[];
-        expect([alice.x, alice.y, invoice.x]).toEqual([0, 0, 200]);
-        expect(activity.waypoints[0]).toEqual({
-            x: 75,
-            y: 37.5,
-            original: { x: 75, y: 37.5 },
-        });
-    });
 });
 
 describe("FakeColorPickerBridge", () => {

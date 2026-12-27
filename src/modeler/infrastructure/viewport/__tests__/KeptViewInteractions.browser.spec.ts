@@ -29,10 +29,9 @@ import { importFixture } from "../../../../__tests__/helpers/importFixture";
 const TYPED = "Moviegoer at noon";
 const HOST_VIEW = { x: 120, y: 80, width: 640, height: 480 };
 /**
- * Zoomed in on the moviegoer of the story aligned to the origin, so the
- * cashier lies outside the view.
+ * Zoomed in on the moviegoer, so the cashier lies outside the view.
  */
-const ON_THE_ALIGNED_MOVIEGOER = { x: 100, y: 25, width: 400, height: 300 };
+const ON_THE_MOVIEGOER = { x: 50, y: 150, width: 400, height: 300 };
 
 interface Outcome {
     /** The text in the open label editor, `null` when none is open. */
@@ -162,19 +161,12 @@ describe("an interaction the user has open while the host's container has no siz
 
     /**
      * The cinema story in an 800 × 600 container that has reported its size,
-     * aligned to the origin when `aligned` is set, and showing `view` when
-     * one is given.
+     * showing `view` when one is given.
      */
-    async function cinemaStory({
-        aligned = false,
-        view,
-    }: { aligned?: boolean; view?: Rect } = {}): Promise<Story> {
+    async function cinemaStory({ view }: { view?: Rect } = {}): Promise<Story> {
         const created = await createTestDiagram();
         diagram = created;
         created.client.import(importFixture("egn_cinema_story.egn.json"));
-        if (aligned) {
-            created.client.alignToOrigin();
-        }
         if (view) {
             created.client.setViewport(view);
         }
@@ -265,12 +257,7 @@ describe("an interaction the user has open while the host's container has no siz
         });
 
         it("stays open when the fit a host asked for while the container had no size runs", async () => {
-            // Aligned already, so the align that comes with the fit leaves
-            // the story as it is and changes nothing but the view.
-            const story = await cinemaStory({
-                aligned: true,
-                view: ON_THE_ALIGNED_MOVIEGOER,
-            });
+            const story = await cinemaStory({ view: ON_THE_MOVIEGOER });
             const wholeStory = storyBounds(story.diagram);
             expect(shows(story.diagram.client.getViewport(), wholeStory)).toBe(
                 false,

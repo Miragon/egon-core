@@ -304,19 +304,8 @@ export class EgonClient {
     }
 
     /**
-     * Shift all contents to positive coordinates, which external tools need.
-     * Undoable and may fire `story.changed`, so a host that marks its story
-     * document unsaved on that event should call it before a save or export,
-     * not on every edit.
-     */
-    alignToOrigin(): void {
-        this.assertAlive();
-        this.modelerPort.alignToOrigin();
-    }
-
-    /**
-     * Align to origin, then fit the whole story into the visible canvas.
-     * May fire `story.changed` because it aligns.
+     * Fit the whole story into the visible canvas. Only the view changes: no
+     * element moves and no `story.changed` fires.
      */
     fitToScreen(): void {
         this.assertAlive();

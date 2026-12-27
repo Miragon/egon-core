@@ -38,7 +38,6 @@ const visualExport: VisualExportPort = {
 const viewport: ViewportPort = {
     getViewport: () => ({ x: 0, y: 0, width: 1, height: 1 }),
     setViewport: () => {},
-    alignToOrigin: () => {},
     fitToScreen: () => {},
     onViewportChanged: () => {},
     offViewportChanged: () => {},

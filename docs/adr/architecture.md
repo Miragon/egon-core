@@ -699,8 +699,8 @@ session's view is owned by a `ViewportKeeper` (modeler domain), whose
 decisions `CanvasViewport` applies to the canvas. A canvas without a size,
 because its container is hidden or not in the document, never gets a
 viewport without an area: it keeps the last good view and shows it once it
-has a size again, and a fit waits the same way, also the fit of
-`fitToScreen()`. The last good view is the last view the canvas showed, also
+has a size again, and a fit, `fitToScreen()` included, waits the same
+way. The last good view is the last view the canvas showed, also
 when nobody navigated. A session that keeps no view, because its canvas never
 had a size and none was set, hands none on; a host that reads its view gets a
 placeholder the keeper decides. The swap calls `canvas.resized()` once the
