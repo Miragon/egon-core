@@ -95,7 +95,9 @@ with negative coordinates ([DOC-3](documents.md#doc-3)).
   so does an import that fails after it cleared the live canvas
   ([ARC-8](architecture.md#arc-8)); 2026-12-10 the context and a rejected
   alternative no longer name a dirty mark of the core, because the core
-  keeps none ([API-6](public-api.md#api-6))
+  keeps none ([API-6](public-api.md#api-6)); 2026-12-27 the editor engine
+  puts the controller on the bridge for both facades, because each facade
+  did so itself
 
 **Context.** Color picking first used document-level `openColorPicker`,
 `defaultColor`, and `pickedColor` events with no client identity. Two modelers
@@ -123,7 +125,8 @@ Previews must not be persisted. Writing them into the model would fire
   aborting, disposes each handle exactly once, contains provider errors, and
   rejects late results.
 - The controller reaches the coordinator through an internal
-  `ColorPickerBridgePort`, which the diagram-js modeler adapter implements.
+  `ColorPickerBridgePort`, which the diagram-js modeler adapter implements;
+  `EditorEngine` puts the two together ([ARC-6](architecture.md#arc-6)).
   It is not part of `ModelerPort` and no public type names it. When a host
   passes its own ports to `EgonClient.create`, no controller is created:
   `colorPicker` has no effect and no provider is called.

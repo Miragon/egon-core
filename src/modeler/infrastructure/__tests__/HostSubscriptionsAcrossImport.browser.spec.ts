@@ -9,15 +9,16 @@ import { swapOnNextImport } from "../../../__tests__/helpers/swapOnNextImport";
 import { HOST_EVENT_DEBOUNCE_CONFIG } from "../../../shared/infrastructure/debounce";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type { ColorPickerCoordinator } from "../color-picker/ColorPickerCoordinator";
-import { DiagramJsModelerAdapter } from "../DiagramJsModelerAdapter";
+import type { ColorPickerProvider } from "../../service/ColorPickerProvider";
+import { EditorEngine } from "../EditorEngine";
 
 /**
  * A host subscribes once, and its callbacks follow the story it sees across
  * every import (ADR API-2): they hear the live session after the import,
  * once per event, whether the import was applied in place (ADR ARC-8) or
- * took the swap (ADR ARC-6). The adapter is the subject, because a
- * duplicated or lost subscription shows in its callbacks before any host
- * service could hide it.
+ * took the swap (ADR ARC-6). The engine's modeler port is the subject,
+ * because a duplicated or lost subscription shows in its callbacks before
+ * any host service could hide it.
  *
  * Browser tier (ADR TST-2): every case imports into a real canvas.
  */
@@ -47,17 +48,23 @@ function canvasElement(container: HTMLElement): SVGSVGElement {
     return container.querySelector<SVGSVGElement>(".djs-container > svg")!;
 }
 
+/** Keeps a request open, so each case decides how it closes. */
+const pickingNothing: ColorPickerProvider = () => ({
+    result: new Promise(() => {}),
+    dispose: () => {},
+});
+
 const COMMITS: readonly [
     string,
-    (adapter: DiagramJsModelerAdapter) => void,
+    (engine: EditorEngine) => void,
     "same" | "replaced",
 ][] = [
     ["applied in place", () => {}, "same"],
     [
         "that takes the swap",
-        (adapter) =>
+        (engine) =>
             swapOnNextImport(
-                adapter.getDiagram().get<CommandStack>("commandStack"),
+                engine.liveSession().diagram.get<CommandStack>("commandStack"),
             ),
         "replaced",
     ],
@@ -67,25 +74,33 @@ describe.each(COMMITS)(
     "host subscriptions across an import %s",
     (_commit, prepareCommit, canvasAfter) => {
         let container: HTMLElement | undefined;
-        let adapter: DiagramJsModelerAdapter | undefined;
+        let engine: EditorEngine | undefined;
 
         afterEach(() => {
-            adapter?.destroy();
+            engine?.destroy();
             container?.remove();
-            adapter = undefined;
+            engine = undefined;
             container = undefined;
         });
 
-        function mount(): DiagramJsModelerAdapter {
+        function mount(): EditorEngine {
             container = document.createElement("div");
             container.style.width = "800px";
             container.style.height = "600px";
             document.body.appendChild(container);
-            adapter = new DiagramJsModelerAdapter(container, "800px", "600px", [
-                { [HOST_EVENT_DEBOUNCE_CONFIG]: ["value", { debounceMs: 0 }] },
-            ]);
-            adapter.import(story("before", "first"));
-            return adapter;
+            engine = new EditorEngine(container, {
+                additionalModules: [
+                    {
+                        [HOST_EVENT_DEBOUNCE_CONFIG]: [
+                            "value",
+                            { debounceMs: 0 },
+                        ],
+                    },
+                ],
+                colorPicker: pickingNothing,
+            });
+            engine.modeler.import(story("before", "first"));
+            return engine;
         }
 
         /**
@@ -94,24 +109,21 @@ describe.each(COMMITS)(
          * would close a color-picker request opened before it.
          */
         async function importAfter(
-            subject: DiagramJsModelerAdapter,
+            subject: EditorEngine,
             beforeImport: () => void = () => {},
         ) {
             const svg = canvasElement(container!);
             prepareCommit(subject);
             beforeImport();
-            subject.import(story("after", "second"));
+            subject.modeler.import(story("after", "second"));
             await flush();
             expect(canvasElement(container!) === svg).toBe(
                 canvasAfter === "same",
             );
         }
 
-        function requestColorFor(
-            subject: DiagramJsModelerAdapter,
-            id: string,
-        ): void {
-            const diagram = subject.getDiagram();
+        function requestColorFor(subject: EditorEngine, id: string): void {
+            const diagram = subject.liveSession().diagram;
             const element = diagram
                 .get<ElementRegistry>("elementRegistry")
                 .get(id) as Shape;
@@ -127,13 +139,23 @@ describe.each(COMMITS)(
         it("delivers viewport.changed from the live session, once per change", async () => {
             const subject = mount();
             const viewportChanged = vi.fn();
-            subject.onViewportChanged(viewportChanged);
+            subject.modeler.onViewportChanged(viewportChanged);
             await importAfter(subject);
             viewportChanged.mockClear();
 
-            subject.setViewport({ x: 10, y: 20, width: 400, height: 300 });
+            subject.modeler.setViewport({
+                x: 10,
+                y: 20,
+                width: 400,
+                height: 300,
+            });
             await flush();
-            subject.setViewport({ x: 30, y: 40, width: 400, height: 300 });
+            subject.modeler.setViewport({
+                x: 30,
+                y: 40,
+                width: 400,
+                height: 300,
+            });
             await flush();
 
             expect(viewportChanged.mock.calls).toEqual([
@@ -145,7 +167,7 @@ describe.each(COMMITS)(
         it("delivers colorPicker.requested for an element of the imported story, once", async () => {
             const subject = mount();
             const requested = vi.fn();
-            subject.onColorPickerRequested(requested);
+            subject.modeler.onColorPickerRequested(requested);
             await importAfter(subject);
 
             requestColorFor(subject, "second_actor");
@@ -160,15 +182,15 @@ describe.each(COMMITS)(
             const subject = mount();
             const requested = vi.fn();
             const closed = vi.fn();
-            subject.onColorPickerRequested(requested);
-            subject.onColorPickerClosed(closed);
+            subject.modeler.onColorPickerRequested(requested);
+            subject.modeler.onColorPickerClosed(closed);
             await importAfter(subject);
             requestColorFor(subject, "second_actor");
             const { requestId } = requested.mock.calls[0]![0] as {
                 requestId: string;
             };
 
-            expect(subject.cancelColorPicker(requestId)).toBe(true);
+            expect(subject.modeler.cancelColorPicker(requestId)).toBe(true);
 
             expect(closed.mock.calls).toEqual([[{ requestId }]]);
         });
@@ -179,8 +201,8 @@ describe.each(COMMITS)(
             const subject = mount();
             const requested = vi.fn();
             const closed = vi.fn();
-            subject.onColorPickerRequested(requested);
-            subject.onColorPickerClosed(closed);
+            subject.modeler.onColorPickerRequested(requested);
+            subject.modeler.onColorPickerClosed(closed);
 
             await importAfter(subject, () =>
                 requestColorFor(subject, "first_actor"),
@@ -197,20 +219,25 @@ describe.each(COMMITS)(
             const viewportChanged = vi.fn();
             const requested = vi.fn();
             const closed = vi.fn();
-            subject.onViewportChanged(viewportChanged);
-            subject.onColorPickerRequested(requested);
-            subject.onColorPickerClosed(closed);
+            subject.modeler.onViewportChanged(viewportChanged);
+            subject.modeler.onColorPickerRequested(requested);
+            subject.modeler.onColorPickerClosed(closed);
             await importAfter(subject);
             viewportChanged.mockClear();
-            subject.offViewportChanged(viewportChanged);
-            subject.offColorPickerRequested(requested);
-            subject.offColorPickerClosed(closed);
+            subject.modeler.offViewportChanged(viewportChanged);
+            subject.modeler.offColorPickerRequested(requested);
+            subject.modeler.offColorPickerClosed(closed);
 
-            subject.setViewport({ x: 10, y: 20, width: 400, height: 300 });
+            subject.modeler.setViewport({
+                x: 10,
+                y: 20,
+                width: 400,
+                height: 300,
+            });
             requestColorFor(subject, "second_actor");
             subject
-                .getDiagram()
-                .get<ColorPickerCoordinator>(
+                .liveSession()
+                .diagram.get<ColorPickerCoordinator>(
                     "domainStoryColorPickerCoordinator",
                 )
                 .cancelActive();

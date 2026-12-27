@@ -7,8 +7,8 @@ import type EventBus from "diagram-js/lib/core/EventBus";
 import type Rules from "diagram-js/lib/features/rules/Rules";
 import type { Root } from "diagram-js/lib/model/Types";
 
-import { DiagramJsModelerAdapter } from "../../modeler/infrastructure/DiagramJsModelerAdapter";
-import { DiagramJsIconAdapter } from "../../modeler/infrastructure/DiagramJsIconAdapter";
+import { createDefaultColorPickerProvider } from "../../modeler/infrastructure/color-picker/DefaultColorPickerProvider";
+import { EditorEngine } from "../../modeler/infrastructure/EditorEngine";
 import type { DomainStoryElementFactory } from "../../modeler/infrastructure/element-factory/DomainStoryElementFactory";
 import type { DomainStoryModeling } from "../../modeler/infrastructure/modeling/DomainStoryModeling";
 import type { IconSetData } from "../../iconSet/domain/IconTypes";
@@ -45,10 +45,10 @@ export interface TestModeler {
  * `createTestDiagram`. Browser-tier only (ADR TST-2): jsdom lacks
  * `createSVGTransform` and a non-zero `getBBox`.
  *
- * Boots through the production adapters, which own the canvas nesting, the
- * icon stylesheet node and the implicit root; any other boot would test a
- * fiction. Create one per `it` and `cleanup()` in `afterEach`: leaked canvases
- * are what make the browser tier slow.
+ * Boots the assembly both facades run on, the built-in color picker
+ * included; any other boot would test a fiction. Create one per `it` and
+ * `cleanup()` in `afterEach`: leaked canvases are what make the browser tier
+ * slow.
  */
 export function createTestModeler(
     options: TestModelerOptions = {},
@@ -61,19 +61,14 @@ export function createTestModeler(
         document.body.appendChild(container);
     }
 
-    const adapter = new DiagramJsModelerAdapter(
-        container,
-        "100%",
-        "100%",
-        options.additionalModules ?? [],
-        options.textRenderer,
-    );
-    const diagram = adapter.getDiagram();
-
+    const engine = new EditorEngine(container, {
+        additionalModules: options.additionalModules,
+        textRenderer: options.textRenderer,
+        colorPicker: createDefaultColorPickerProvider(container),
+    });
     // Before any shape exists: tiny-svg throws on the "" a missed icon returns.
-    // Kept so cleanup() can disarm the adapter's subscriptions and timers.
-    const iconAdapter = new DiagramJsIconAdapter(diagram);
-    iconAdapter.setUpIcons(options.icons ?? TEST_ICON_SET);
+    engine.setUpIcons(options.icons ?? TEST_ICON_SET);
+    const { diagram } = engine.liveSession();
 
     const get = <T>(token: string): T => diagram.get<T>(token);
     const canvas = get<Canvas>("canvas");
@@ -92,9 +87,7 @@ export function createTestModeler(
         rules: get<Rules>("rules"),
         get,
         cleanup: () => {
-            // Icon port before modeler port, mirroring EgonClient.destroy().
-            iconAdapter.destroy();
-            adapter.destroy();
+            engine.destroy();
             if (ownsContainer) container.remove();
         },
     };

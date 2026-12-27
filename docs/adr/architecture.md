@@ -575,7 +575,10 @@ instance anyway, so clients contaminated each other.
   start and end on the live session ([ARC-10](#arc-10)) and refuses an
   import inside another one from the start on, because the events have to
   include the parse of a text and the fit, which the transaction does not
-  know
+  know; 2026-12-27 `EditorEngine` assembles the session owner, the modeler
+  port, the icon port and the color picker and tears them down, for both
+  facades and the test harness, because each of the three wrote that
+  assembly down itself and reached past the adapters to do it
 - Enforced by: architecture rules T, AE and AJ ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `editorSessionPortContract.ts` (against both session
@@ -585,7 +588,8 @@ instance anyway, so clients contaminated each other.
   (every stop of `diagram.destroy` against everything the user can have
   open: a gesture, an interaction, the popup menu or the color picker, and
   the first client on the page with each of them),
-  `EditorSessionPurpose.browser.spec.ts`, `ImportLifecycle.spec.ts`
+  `EditorSessionPurpose.browser.spec.ts`, `ImportLifecycle.spec.ts`,
+  `EditorEngine.browser.spec.ts` (the assembly and its teardown)
 
 **Context.** A diagram-js injector owns its stateful modules, DOM, listeners,
 command stack, icon registries, and renderers as one unit. The importer used
@@ -747,6 +751,20 @@ either event is an import inside another one and is refused, as one from any
 other callback of an import is. A listener that destroys the client in between
 leaves no session to tell the end to, and one that does so at the start keeps
 the import from drawing: it throws before the rehearsal.
+
+`EditorEngine` in `modeler/infrastructure` is the one place that knows how the
+editor of a client is put together. It creates the `EditorSessionOwner`, puts
+the modeler port, the icon port and the color picker on it, and lets go of
+them in one order: the picker, which answers through the modeler port, then
+the icon port and the modeler port, which read the live session, then that
+session. A step that fails stops none after it. An assembly that fails
+destroys the session it created, so the container is left empty. `EgonClient`,
+the collaborative engine and the test harness each put their interface on an
+`EditorEngine` and wire nothing themselves; they read the live session and
+follow its announcements through it, never through an adapter. What holds for
+the client in every editor session, such as its extension modules, its text
+renderer and whether it has a color picker, is given to the engine, which
+hands it to each session through the owner.
 
 `DiagramJsModelerAdapter` composes these services and calls them from
 `ModelerPort.import` and the visual exports, because their role ports

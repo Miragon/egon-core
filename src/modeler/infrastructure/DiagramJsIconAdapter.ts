@@ -27,20 +27,19 @@ import {
     IconSetData,
 } from "../../iconSet/domain/IconTypes";
 
+/** The icon port over the live editor session, also after it was replaced. */
 export class DiagramJsIconAdapter implements IconPort {
-    private readonly sessionOwner?: EditorSessionOwner;
-    private readonly fixedDiagram?: Diagram;
-    private readonly stopFollowingSession?: () => void;
+    private readonly stopFollowingSession: () => void;
     private readonly hostEvents: HostEventHub<
         ReturnType<typeof iconHostEventChannels>
     >;
 
-    constructor(diagramOrOwner: Diagram | EditorSessionOwner) {
-        if ("getActiveDiagram" in diagramOrOwner) {
-            this.sessionOwner = diagramOrOwner;
-        } else {
-            this.fixedDiagram = diagramOrOwner;
-        }
+    constructor(
+        private readonly sessions: Pick<
+            EditorSessionOwner,
+            "getActiveDiagram" | "onSessionChanged"
+        >,
+    ) {
         const diagram = this.diagram();
         this.hostEvents = new HostEventHub(
             this.eventBus(diagram),
@@ -50,8 +49,8 @@ export class DiagramJsIconAdapter implements IconPort {
         // Also after a redraw in place, whose bus stays: an icons.changed
         // still pending describes the document before, which the host must
         // not hear of after a rejected import (ADR ARC-8, ADR API-2).
-        this.stopFollowingSession = this.sessionOwner?.onSessionChanged(
-            ({ current }) => this.hostEvents.sessionChanged(current.eventBus),
+        this.stopFollowingSession = sessions.onSessionChanged(({ current }) =>
+            this.hostEvents.sessionChanged(current.eventBus),
         );
     }
 
@@ -190,7 +189,7 @@ export class DiagramJsIconAdapter implements IconPort {
     /** Must run before the injector is destroyed: callbacks read its services. */
     destroy(): void {
         this.hostEvents.destroy();
-        this.stopFollowingSession?.();
+        this.stopFollowingSession();
     }
 
     /**
@@ -263,7 +262,7 @@ export class DiagramJsIconAdapter implements IconPort {
     }
 
     private diagram(): Diagram {
-        return this.sessionOwner?.getActiveDiagram() ?? this.fixedDiagram!;
+        return this.sessions.getActiveDiagram();
     }
 
     private eventBus(diagram: Diagram = this.diagram()): EventBus {

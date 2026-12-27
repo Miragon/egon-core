@@ -41,7 +41,7 @@ export interface SessionChange {
     readonly current: EditorSession;
 }
 
-type SessionChangeListener = (change: SessionChange) => void;
+export type SessionChangeListener = (change: SessionChange) => void;
 
 /** A failed creation rethrows its own error; its cleanup's errors add nothing. */
 function ignoreCleanupError(): void {}

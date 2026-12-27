@@ -122,7 +122,9 @@ empty, so test helpers and fixtures counted as production code.
 - History: 2026-07-26 decided (ADR 0014); 2026-10-26 adapter specs may move
   to the browser tier without losing coverage; 2026-12-02 `createTestDiagram()`
   exposes services and host events, the harness sets the host-event window to
-  zero, fixed sleeps are out, and a leaked canvas fails its spec
+  zero, fixed sleeps are out, and a leaked canvas fails its spec;
+  2026-12-27 `createTestModeler()` boots `EditorEngine`, the assembly both
+  facades run on, because it wired the adapters itself
 - Enforced by: `src/__tests__/setup/browserLeakGuard.ts` (leaked canvases and
   icon stylesheets)
 
@@ -154,9 +156,9 @@ There are two harness entry points:
   the client currently shows, never in an import candidate or a visual-export
   render. `events.next(name)`, `events.flush()` and
   `events.none(name, action)` observe host events.
-- `createTestModeler()` boots the same graph through the production
-  `DiagramJsModelerAdapter`, without `EgonClient`, and exposes the injector,
-  for command-level specs that build content with the story builder.
+- `createTestModeler()` boots the same assembly, `EditorEngine`
+  ([ARC-6](architecture.md#arc-6)), without `EgonClient`, and exposes the
+  injector, for command-level specs that build content with the story builder.
 
 Never hand-roll a `new Diagram(...)`. A harness that boots differently from
 the app tests something that does not exist. A spec that must see exactly
