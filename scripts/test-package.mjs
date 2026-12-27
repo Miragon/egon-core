@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import {
     extractCssAssetReferences,
     inspectContractPackageReach,
+    inspectDocumentEntryReach,
     inspectPackageContract,
 } from "./package-contract.mjs";
 
@@ -27,6 +28,9 @@ const STARTER_ICON_MARKERS = ["M12 4a4 4 0 1 1 0 8", "M6 2h8l6 6v16"];
 const CONTRACT_PACKAGE_MARKER = "MergeConflictError";
 // Consumer files that are only type-checked, never bundled or run.
 const CONSUMER_TYPE_CHECKS = ["hostTestDouble.ts", "consumerTypeProbe.ts"];
+// Runs in plain Node against the installed package (ADR TST-3).
+const DOCUMENT_JOURNEY = "documentJourney.mjs";
+const CINEMA_STORY = "buying-a-cinema-ticket.egn";
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 const activeChildren = new Set();
 let interrupted = false;
@@ -95,8 +99,12 @@ try {
     );
     await inspectContractPackageReach(join(installedPackageRoot, "dist"));
     console.log(
-        "Validated that only egon-core/collaborative imports @miragon/modeler-api.",
+        "Validated that only egon-core/collaborative and egon-core/document import @miragon/modeler-api.",
     );
+    await inspectDocumentEntryReach(join(installedPackageRoot, "dist"));
+    // No bundler, no jsdom: the host is the extension side of an editor, a
+    // server or an agent.
+    await run(process.execPath, [DOCUMENT_JOURNEY], consumerRoot);
     await inspectPackagedStyles(installedPackageRoot);
     await inspectPreactIntegration(
         consumerRoot,
@@ -244,6 +252,19 @@ async function stageConsumer(root, archivePath, repositoryPackage) {
             join(root, file),
         );
     }
+
+    await cp(
+        join(repositoryRoot, "demo", "__tests__", DOCUMENT_JOURNEY),
+        join(root, DOCUMENT_JOURNEY),
+    );
+    await cp(
+        join(
+            repositoryRoot,
+            "src/modeler/infrastructure/collaborative/__tests__/fixtures",
+            CINEMA_STORY,
+        ),
+        join(root, CINEMA_STORY),
+    );
 
     const packageManifest = {
         name: "egon-core-package-consumer",

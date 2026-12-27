@@ -49,6 +49,10 @@ export const EXPECTED_PACKAGE_CONTRACT = Object.freeze({
             types: "./dist/collaborative.d.ts",
             import: "./dist/collaborative.js",
         },
+        "./document": {
+            types: "./dist/document.d.ts",
+            import: "./dist/document.js",
+        },
         "./style.css": "./dist/style.css",
         "./package.json": "./package.json",
     },
@@ -157,44 +161,51 @@ export async function inspectPackageContract({
 
 const CONTRACT_PACKAGE = "@miragon/modeler-api";
 
+/** The specifiers an emitted file imports, statically and dynamically. */
+async function importsOf(distRoot, file) {
+    return Array.from(
+        (await readFile(join(distRoot, file), "utf8")).matchAll(
+            /\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g,
+        ),
+        (match) => match[1],
+    );
+}
+
+/** The emitted files an entry loads, dynamically imported ones included. */
+async function reachedFiles(distRoot, entry) {
+    const files = [];
+    const pending = [entry];
+    while (pending.length > 0) {
+        const file = pending.pop();
+        if (files.includes(file)) continue;
+        files.push(file);
+        for (const specifier of await importsOf(distRoot, file)) {
+            if (isEmittedModule(specifier)) pending.push(specifier.slice(2));
+        }
+    }
+    return files;
+}
+
+function isEmittedModule(specifier) {
+    return specifier.startsWith("./") && specifier.endsWith(".js");
+}
+
 /**
- * Only the collaborative entry may import the contract package, and it
- * imports it rather than bundling it (ADRs API-4, REL-1). Follows static and
- * dynamic imports between the emitted chunks, so a lazily loaded chunk of
- * the main entry counts too.
+ * Only the collaborative and the document entry may import the contract
+ * package, and they import it rather than bundling it (ADRs API-4, REL-1).
+ * Follows static and dynamic imports between the emitted chunks, so a lazily
+ * loaded chunk of the main entry counts too.
  */
 export async function inspectContractPackageReach(distRoot) {
-    const importsOf = async (file) =>
-        Array.from(
-            (await readFile(join(distRoot, file), "utf8")).matchAll(
-                /\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g,
-            ),
-            (match) => match[1],
-        );
-    const reach = async (entry) => {
-        const files = [];
-        const pending = [entry];
-        while (pending.length > 0) {
-            const file = pending.pop();
-            if (files.includes(file)) continue;
-            files.push(file);
-            for (const specifier of await importsOf(file)) {
-                if (specifier.startsWith("./")) {
-                    pending.push(specifier.slice(2));
-                }
-            }
-        }
-        return files;
-    };
     const importsContractPackage = async (file) =>
-        (await importsOf(file)).some(
+        (await importsOf(distRoot, file)).some(
             (specifier) =>
                 specifier === CONTRACT_PACKAGE ||
                 specifier.startsWith(`${CONTRACT_PACKAGE}/`),
         );
 
     for (const entry of ["index.js", "icons.js"]) {
-        for (const file of await reach(entry)) {
+        for (const file of await reachedFiles(distRoot, entry)) {
             if (await importsContractPackage(file)) {
                 throw new Error(
                     `${entry} reaches ${CONTRACT_PACKAGE} through ${file}.`,
@@ -202,14 +213,34 @@ export async function inspectContractPackageReach(distRoot) {
             }
         }
     }
-    let collaborativeImportsIt = false;
-    for (const file of await reach("collaborative.js")) {
-        collaborativeImportsIt ||= await importsContractPackage(file);
+    for (const entry of ["collaborative.js", "document.js"]) {
+        let importsIt = false;
+        for (const file of await reachedFiles(distRoot, entry)) {
+            importsIt ||= await importsContractPackage(file);
+        }
+        if (!importsIt) {
+            throw new Error(
+                `${entry} does not import ${CONTRACT_PACKAGE}; it must stay an external dependency.`,
+            );
+        }
     }
-    if (!collaborativeImportsIt) {
-        throw new Error(
-            `collaborative.js does not import ${CONTRACT_PACKAGE}; it must stay an external dependency.`,
-        );
+}
+
+/**
+ * The document entry loads in plain Node, so its chunks import nothing but
+ * each other and the contract package (ADRs API-1, REL-1): the bundler may
+ * share a chunk between entries, and one that also holds editor code would
+ * bring diagram-js along.
+ */
+export async function inspectDocumentEntryReach(distRoot) {
+    const entry = "document.js";
+    for (const file of await reachedFiles(distRoot, entry)) {
+        for (const specifier of await importsOf(distRoot, file)) {
+            if (isEmittedModule(specifier) || specifier === CONTRACT_PACKAGE) {
+                continue;
+            }
+            throw new Error(`${entry} reaches ${specifier} through ${file}.`);
+        }
     }
 }
 
@@ -225,6 +256,8 @@ function exportTargets(manifest) {
         manifest.exports["./icons"].import,
         manifest.exports["./collaborative"].types,
         manifest.exports["./collaborative"].import,
+        manifest.exports["./document"].types,
+        manifest.exports["./document"].import,
         manifest.exports["./style.css"],
         manifest.exports["./package.json"],
     ];

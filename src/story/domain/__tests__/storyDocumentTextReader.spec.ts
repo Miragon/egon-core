@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { readStoryDocumentText } from "../storyDocumentTextReader";
 import { aStory } from "../../../__tests__/builders/aStory";
 import { aNestedValue } from "../../../__tests__/builders/largeStories";
-import { formatStoryDocumentText } from "../../domain/storyDocumentText";
-import type { DomainStoryDocument } from "../../domain/DomainStoryDocument";
+import { formatStoryDocumentText } from "../storyDocumentText";
+import type { DomainStoryDocument } from "../DomainStoryDocument";
 
 /**
  * The text merge reads its three texts as the collaborative client's import
@@ -80,6 +80,7 @@ describe("reading a story document text for a merge", () => {
             { ...STORY, domainStory: JSON.stringify(STORY.domainStory) },
         ],
         ["a JSON value that is no object", "story"],
+        ["a domain story stated as null", { ...STORY, domainStory: null }],
     ])("rejects %s as no EGN 4.0.0 story document", (_label, value) => {
         expect(() => readStoryDocumentText(textOf(value))).toThrow(
             "The text is not an EGN 4.0.0 story document",

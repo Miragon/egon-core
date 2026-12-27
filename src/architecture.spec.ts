@@ -354,7 +354,23 @@ const FROZEN_COLLABORATIVE_TYPE_EXPORTS: readonly string[] = [
     "CollaborativeExtensions",
 ];
 
-/** The contract package that only the collaborative entry may reach (ADR API-4). */
+/** The entry for hosts without a canvas (ADRs API-1, REL-1). */
+const DOCUMENT_ENTRY = "src/document.ts";
+
+const FROZEN_DOCUMENT_SPECIFIERS: readonly string[] = [
+    "./modeler/infrastructure/collaborative/mergeDomainStoryText",
+];
+
+const FROZEN_DOCUMENT_RUNTIME_EXPORTS: readonly string[] = [
+    "mergeDomainStoryText",
+];
+
+const FROZEN_DOCUMENT_TYPE_EXPORTS: readonly string[] = [];
+
+/**
+ * The contract package that only the collaborative and the document entry may
+ * reach (ADR API-4).
+ */
 const CONTRACT_PACKAGE = "@miragon/modeler-api";
 
 /**
@@ -395,6 +411,66 @@ function importsContractPackage(file: string): boolean {
             specifier === CONTRACT_PACKAGE ||
             specifier.startsWith(`${CONTRACT_PACKAGE}/`),
     );
+}
+
+/**
+ * The only file outside the domain layers that the document entry reaches:
+ * it throws the contract package's error, which no domain file may import.
+ */
+const DOCUMENT_ENTRY_ADAPTER =
+    "src/modeler/infrastructure/collaborative/mergeDomainStoryText.ts";
+
+/**
+ * Rule G. The imports of `file` that would load more into a host without a
+ * canvas than domain files and the contract package: another package, a
+ * stylesheet or another asset, or a file of an outer layer.
+ */
+function importsBeyondTheDocumentEntry(file: string, source: string): string[] {
+    return importedModules(source)
+        .filter((specifier) => {
+            const target = resolveSpecifier(file, specifier);
+            if (target === null) return specifier !== CONTRACT_PACKAGE;
+            if (/\.(?:css|scss|svg|json|egn)$|\?/.test(target)) return true;
+            return (
+                !isDomainFile(target) &&
+                `${target}.ts` !== DOCUMENT_ENTRY_ADAPTER
+            );
+        })
+        .map((specifier) => `${file} → ${specifier}`);
+}
+
+/**
+ * Rule G. The compiler's options for a host with nothing but the language: no
+ * DOM library and no ambient types, so every name of the page is unknown.
+ */
+const WITHOUT_A_PAGE: ts.CompilerOptions = {
+    lib: ["lib.es2021.d.ts"],
+    types: [],
+};
+
+/**
+ * Rule G. What the scanned files name that the language alone does not have,
+ * such as `document`, `HTMLElement` or a timer.
+ */
+function namesOfAPage(
+    program: ts.Program,
+    isScanned: (fileName: string) => boolean,
+): string[] {
+    return program
+        .getSourceFiles()
+        .filter((sourceFile) => isScanned(sourceFile.fileName))
+        .flatMap((sourceFile) =>
+            program.getSemanticDiagnostics(sourceFile).map((diagnostic) => {
+                const { line } = sourceFile.getLineAndCharacterOfPosition(
+                    diagnostic.start ?? 0,
+                );
+                const name = sourceFile.text.slice(
+                    diagnostic.start ?? 0,
+                    (diagnostic.start ?? 0) + (diagnostic.length ?? 0),
+                );
+                return `${line + 1} → ${name}`;
+            }),
+        );
 }
 
 /**
@@ -2600,8 +2676,8 @@ describe("architecture", () => {
     });
 
     // ─── G. Public surface freeze (ADRs API-1, API-4, ICO-5) ────────────────
-    // Widening `src/index.ts`, `src/icons.ts` or `src/collaborative.ts` must be
-    // a deliberate edit to the frozen lists.
+    // Widening `src/index.ts`, `src/icons.ts`, `src/collaborative.ts` or
+    // `src/document.ts` must be a deliberate edit to the frozen lists.
     describe("public surface freeze", () => {
         // G1: an infrastructure path would pull a didi module into the package
         // entry and defeat EgonClient's lazy adapter loading.
@@ -2733,9 +2809,138 @@ describe("architecture", () => {
             expect(starExports("src/collaborative.ts")).toEqual([]);
         }, 60_000);
 
+        // G1–G3 for the document entry, and the one merge both entries hand out.
+        it("keeps the document entry exactly frozen", async () => {
+            const specifiers = [
+                ...new Set(importedModules(readSource(DOCUMENT_ENTRY))),
+            ].sort();
+            expect(specifiers).toEqual([...FROZEN_DOCUMENT_SPECIFIERS]);
+
+            const module = await import("./document");
+            const runtimeExports = Object.keys(module)
+                .filter((name) => name !== "__esModule")
+                .sort();
+            expect(runtimeExports).toEqual([
+                ...FROZEN_DOCUMENT_RUNTIME_EXPORTS,
+            ]);
+            expect(typeOnlyExports(DOCUMENT_ENTRY).sort()).toEqual([
+                ...FROZEN_DOCUMENT_TYPE_EXPORTS,
+            ]);
+            expect(starExports(DOCUMENT_ENTRY)).toEqual([]);
+
+            const collaborative = await import("./collaborative");
+            expect(collaborative.mergeDomainStoryText).toBe(
+                module.mergeDomainStoryText,
+            );
+        }, 60_000);
+
+        // A host without a canvas, such as an extension or a server, loads
+        // the document entry in plain Node, where diagram-js, Preact and a
+        // stylesheet do not even resolve and the page does not exist
+        // (ADRs API-1, REL-1).
+        describe("the document entry loads without diagram-js, Preact, a page or a stylesheet", () => {
+            it.each([
+                'import { html } from "diagram-js/lib/ui";',
+                'import type { Shape } from "diagram-js/lib/model/Types";',
+                'import { h } from "preact";',
+                'const load = () => import("didi");',
+                'import { x } from "@miragon/modeler-api/conformance";',
+                'import "./styles.scss";',
+                'import text from "./story/domain/story.egn?raw";',
+                'import { y } from "./story/service";',
+                'import { z } from "./shared/infrastructure/reportError";',
+                'import { c } from "./modeler/infrastructure/collaborative/createCollaborativeModeler";',
+            ])("finds %s", (source) => {
+                expect(
+                    importsBeyondTheDocumentEntry(DOCUMENT_ENTRY, source),
+                ).toHaveLength(1);
+            });
+
+            it("lets domain files, the merge's adapter and the contract package pass", () => {
+                expect(
+                    importsBeyondTheDocumentEntry(
+                        DOCUMENT_ENTRY,
+                        [
+                            'import { a } from "./story/domain/storyDocumentText";',
+                            'import { b } from "./modeler/infrastructure/collaborative/mergeDomainStoryText";',
+                            'import { c } from "@miragon/modeler-api";',
+                        ].join("\n"),
+                    ),
+                ).toEqual([]);
+            });
+
+            it("finds a name only a page has, and nothing in the language itself", () => {
+                const program = canaryProgram(
+                    {
+                        "page.ts": [
+                            "export const kept = new Map([[1, structuredClone]]);",
+                            "export const root = document.body;",
+                            "export function isShown(node: HTMLElement) {",
+                            "    return node === globalThis.window;",
+                            "}",
+                        ].join("\n"),
+                        "plain.ts":
+                            "export const keys = Object.keys({}).map((key) => JSON.stringify(key));",
+                    },
+                    { ...WITHOUT_A_PAGE, strict: true },
+                );
+                const namesIn = (file: string) =>
+                    namesOfAPage(program, (name) => name.endsWith(file));
+
+                expect(namesIn("/page.ts")).toEqual([
+                    "1 → structuredClone",
+                    "2 → document",
+                    "3 → HTMLElement",
+                    "4 → window",
+                ]);
+                expect(namesIn("/plain.ts")).toEqual([]);
+            });
+
+            it("imports only domain files, the merge's adapter and the contract package", () => {
+                const closure = [...reachableSourceFiles(DOCUMENT_ENTRY)];
+                // Guards against a vacuous pass: the walk reaches the domain
+                // through the adapter.
+                expect(closure).toContain(DOCUMENT_ENTRY_ADAPTER);
+                expect(closure).toContain(
+                    "src/story/domain/storyDocumentMerge.ts",
+                );
+                expect(
+                    closure.flatMap((file) =>
+                        importsBeyondTheDocumentEntry(file, readSource(file)),
+                    ),
+                    `the document entry loads in plain Node: import domain ` +
+                        `files only (ADRs API-1, REL-1)`,
+                ).toEqual([]);
+            });
+
+            it("names nothing that only a page has", () => {
+                const { config } = ts.readConfigFile(TSCONFIG, ts.sys.readFile);
+                const { options } = ts.parseJsonConfigFileContent(
+                    config,
+                    ts.sys,
+                    REPO_ROOT,
+                );
+                const program = ts.createProgram(
+                    [resolve(REPO_ROOT, DOCUMENT_ENTRY)],
+                    { ...options, ...WITHOUT_A_PAGE },
+                );
+                const closure = [...reachableSourceFiles(DOCUMENT_ENTRY)];
+                expect(
+                    closure.flatMap((file) =>
+                        namesOfAPage(
+                            program,
+                            (name) => name === resolve(REPO_ROOT, file),
+                        ).map((name) => `${file}:${name}`),
+                    ),
+                    `the document entry runs without a page (ADRs API-1, ` +
+                        `REL-1)`,
+                ).toEqual([]);
+            }, 60_000);
+        });
+
         // Every EgonClient host would otherwise pull in the contract
         // package (ADR API-4); the icons entry is data only anyway.
-        it("only the collaborative entry reaches the contract package", () => {
+        it("only the collaborative and the document entry reach the contract package", () => {
             const fromMainEntry = reachableSourceFiles("src/index.ts");
             // Guards against a vacuous pass: the walk must follow the
             // dynamic import() of EgonClient's adapters.
@@ -2748,11 +2953,14 @@ describe("architecture", () => {
             ].filter(importsContractPackage);
             expect(offenders).toEqual([]);
 
-            expect(
-                [...reachableSourceFiles("src/collaborative.ts")].some(
-                    importsContractPackage,
-                ),
-            ).toBe(true);
+            for (const entry of ["src/collaborative.ts", DOCUMENT_ENTRY]) {
+                expect(
+                    [...reachableSourceFiles(entry)].some(
+                        importsContractPackage,
+                    ),
+                    entry,
+                ).toBe(true);
+            }
         });
 
         it("package.json exports and files stay locked to public entries", () => {
@@ -2760,6 +2968,7 @@ describe("architecture", () => {
             expect(Object.keys(packageJson.exports).sort()).toEqual([
                 ".",
                 "./collaborative",
+                "./document",
                 "./icons",
                 "./package.json",
                 "./style.css",
@@ -2768,7 +2977,8 @@ describe("architecture", () => {
         });
 
         // The contract package is a runtime dependency of the collaborative
-        // entry only, pinned exactly like every dependency (ADRs API-4, ENG-1).
+        // and the document entry only, pinned exactly like every dependency
+        // (ADRs API-4, ENG-1).
         it("declares the contract package as an exact runtime dependency", () => {
             const packageJson = JSON.parse(readSource("package.json"));
             expect(packageJson.dependencies[CONTRACT_PACKAGE]).toMatch(

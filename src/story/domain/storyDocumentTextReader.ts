@@ -1,6 +1,6 @@
-import type { DomainStoryDocument } from "../domain/DomainStoryDocument";
-import { assertImportable } from "../domain/storyDocumentPreparation";
-import { parseStoryDocumentText } from "../domain/storyDocumentText";
+import type { DomainStoryDocument } from "./DomainStoryDocument";
+import { assertImportable } from "./storyDocumentPreparation";
+import { parseStoryDocumentText } from "./storyDocumentText";
 
 /**
  * The JSON value of a story document text that the import accepts, in the

@@ -4,7 +4,7 @@ import type {
     MergeFixtures,
 } from "@miragon/modeler-api/conformance";
 
-import { readStoryDocumentText } from "../../../../../story/service";
+import { readStoryDocumentText } from "../../../../../story/domain/storyDocumentTextReader";
 import base from "./merge/base.egn?raw";
 import relabeledActorExternal from "./merge/relabeled-actor-and-new-activity.external.egn?raw";
 import relabeledActorDraft from "./merge/relabeled-actor-and-new-activity.draft.egn?raw";

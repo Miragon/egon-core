@@ -2,7 +2,7 @@
 
 What the package ships and how a version is released.
 
-## <a id="rel-1"></a>REL-1 — Ship ESM, three entries and one stylesheet
+## <a id="rel-1"></a>REL-1 — Ship ESM, four entries and one stylesheet
 
 - Status: accepted
 - History: 2026-07-20 ESM-only build (ADR 0004); 2026-09-11 single public
@@ -18,10 +18,12 @@ What the package ships and how a version is released.
   ([ARC-13](architecture.md#arc-13)); 2026-12-26 the built-in glyphs are
   Lucide icons instead of `bpmn-font` and three Material icons that the
   notices did not name, and the build derives what the notices must name, because the notices left out two
-  bundled packages and named an old version of a third
+  bundled packages and named an old version of a third; 2026-12-27
+  `./document` entry, which loads in plain Node, because a host without a
+  canvas merges story document texts ([API-1](public-api.md#api-1))
 - Enforced by: architecture rule G; `yarn test:package`, which type-checks
-  the installed declarations under Bundler and NodeNext
-  ([TST-3](testing.md#tst-3)); the build, which fails on a declaration
+  the installed declarations under Bundler and NodeNext and runs the
+  document entry in plain Node ([TST-3](testing.md#tst-3)); the build, which fails on a declaration
   specifier it cannot resolve and on third-party notices that do not match
   what it bundles; architecture rule AH
 
@@ -32,13 +34,20 @@ is usable depends on what a host has to import and configure.
 
 **Decision.**
 
-- **Format:** ESM only. The package has three entries, `dist/index.js`
-  (main), `dist/icons.js` (data only, [ICO-5](icons.md#ico-5)) and
+- **Format:** ESM only. The package has four entries, `dist/index.js`
+  (main), `dist/icons.js` (data only, [ICO-5](icons.md#ico-5)),
   `dist/collaborative.js` (the collaborative-modeler facade,
-  [API-4](public-api.md#api-4)), each with type declarations. The entries
-  share chunks, so a host that imports two of them loads the shared code
-  once. `exports` and `files` are locked
+  [API-4](public-api.md#api-4)) and `dist/document.js` (the text of a story
+  document, [API-1](public-api.md#api-1)), each with type declarations. The
+  entries share chunks, so a host that imports two of them loads the shared
+  code once. `exports` and `files` are locked
   ([API-1](public-api.md#api-1)).
+- **Plain Node:** the main and the collaborative entry need a bundler,
+  because diagram-js's deep subpaths do not resolve without one. The icons
+  and the document entry load in plain Node: they reach no diagram-js, no
+  Preact, no page and no stylesheet. A chunk that the bundler shares
+  between entries must not bring any of them along, so the package test
+  walks the emitted chunks of the document entry and imports it in Node.
 - **Type declarations:** each entry's declarations resolve under
   `moduleResolution` `Bundler`, `Node16` and `NodeNext`, whether or not the
   host skips library checks. The package is `"type": "module"`, so every
@@ -70,8 +79,8 @@ is usable depends on what a host has to import and configure.
   which is bundled and mapped onto diagram-js's Preact
   ([EDT-2](editor-features.md#edt-2)). Consumers never need React.
   `@miragon/modeler-api` is a runtime dependency that only the collaborative
-  entry imports: neither the main entry nor any chunk it loads imports it, so
-  an `EgonClient` host's bundle does not contain it.
+  and the document entry import: neither the main entry nor any chunk it
+  loads imports it, so an `EgonClient` host's bundle does not contain it.
 - **Third-party notices:** the package ships `dist/THIRD_PARTY_NOTICES.txt`.
   It names every work of which the package contains code, styles or icon
   geometry, with its version, license and license text: bundled packages,
