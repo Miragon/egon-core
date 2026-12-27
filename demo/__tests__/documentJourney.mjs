@@ -10,7 +10,7 @@ import { URL } from "node:url";
  * diagram-js, and diagram-js a bundler.
  */
 const entry = process.argv[2] ?? "egon-core/document";
-const { mergeDomainStoryText } = await import(entry);
+const { mergeDomainStoryText, newStoryDocumentText } = await import(entry);
 
 assert.equal(typeof document, "undefined", "the journey runs without a page");
 
@@ -47,4 +47,13 @@ assert.throws(
     { name: "MergeConflictError", conflictingIds: ["shape_1001"] },
 );
 
-console.log(`Validated a text merge through ${entry} in plain Node.`);
+const created = newStoryDocumentText("Buying a cinema ticket");
+assert.equal(
+    mergeDomainStoryText(created, created, edited(created, ...RETITLED)),
+    edited(created, ...RETITLED),
+    "a new story document is a text the merge reads",
+);
+
+console.log(
+    `Validated a text merge and a new story document through ${entry} in plain Node.`,
+);

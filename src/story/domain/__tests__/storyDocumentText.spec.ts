@@ -122,6 +122,7 @@ describe("story document text", () => {
 
         it.each([
             ["an empty text", ""],
+            ["a text of white space", " \n\t"],
             ["a cut-off object", '{"domainStory":'],
             ["a text followed by a NUL character", "{}\u0000"],
             ["text in another notation", "<?xml version='1.0'?><definitions/>"],

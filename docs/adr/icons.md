@@ -337,7 +337,10 @@ refer to it. This caused two problems:
   host chose last ([ICO-7](#ico-7)); 2026-12-21 the export is renamed
   `starterIcons` and the option `initialIconSet`, because the glossary calls
   the set starter icons and the option takes any icon set
-  ([FND-4](foundations.md#fnd-4), [API-1](public-api.md#api-1))
+  ([FND-4](foundations.md#fnd-4), [API-1](public-api.md#api-1)); 2026-12-27
+  the artwork is spelled as the sanitizer writes it, and
+  `newStoryDocumentText` uses it, because a new story document with the
+  former spelling exported other bytes ([DOC-5](documents.md#doc-5))
 
 **Context.** The core starts with an empty palette unless a host loads icons.
 The demo carried its own `Person` and `Document` SVGs, so a host that wanted
@@ -348,7 +351,11 @@ make every consumer ship that artwork, including hosts with their own catalog.
 
 - `egon-core/icons` exports one frozen value, `starterIcons`: a `Person`
   actor and a `Document` work object, under the set name `egon-default`. The
-  set name stays, because exported story documents carry it.
+  set name stays, because exported story documents carry it. The artwork is
+  spelled as the sanitizer writes it ([ICO-2](#ico-2)), so an import and an
+  export leave its bytes alone.
+- `newStoryDocumentText` of `egon-core/document` writes the starter icons
+  unless the host gives another icon set ([DOC-5](documents.md#doc-5)).
 - Hosts import it and pass it as `EgonClientConfig.initialIconSet`. The same
   option also accepts a custom `IconSetData`. If the option is omitted or
   `false`, the palette stays empty.
