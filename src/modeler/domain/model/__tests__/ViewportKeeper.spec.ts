@@ -8,10 +8,16 @@ const HOST_VIEW = { x: 50, y: 40, width: 400, height: 300 };
 const NAVIGATED = { x: -120, y: 75.5, width: 1600, height: 1200 };
 
 const NOTHING = { kind: "none" };
-const FIT = { kind: "fit" };
+/** A fit the canvas leaves out when the story is too large for one. */
+const FIT = { kind: "fit", otherwise: NOTHING };
 
 function show(viewport: typeof HOST_VIEW) {
     return { kind: "show", viewport };
+}
+
+/** A fit that waited for a size, and the view to show without one. */
+function fitOr(viewport: typeof HOST_VIEW) {
+    return { kind: "fit", otherwise: show(viewport) };
 }
 
 function sizedKeeper(): ViewportKeeper {
@@ -145,7 +151,18 @@ describe("ViewportKeeper on a canvas without a size", () => {
         keeper.requestFit();
 
         expect(keeper.current(undefined)).toEqual(HOST_VIEW);
-        expect(keeper.canvasResized(SHOWN)).toEqual(FIT);
+        expect(keeper.canvasResized(SHOWN)).toEqual(fitOr(HOST_VIEW));
+    });
+
+    it("keeps the view the canvas has when a fit that waited finds a story too large", () => {
+        const keeper = unsizedKeeper();
+        keeper.requestFit();
+        keeper.canvasResized(SHOWN);
+
+        keeper.canvasResized(undefined);
+
+        expect(keeper.current(undefined)).toEqual(SHOWN);
+        expect(keeper.canvasResized(RESIZED)).toEqual(show(SHOWN));
     });
 
     it("ignores navigation it cannot measure", () => {
@@ -185,7 +202,7 @@ describe("ViewportKeeper when the canvas loses its size", () => {
         keeper.requestFit();
         keeper.canvasResized(undefined);
 
-        expect(keeper.canvasResized(SHOWN)).toEqual(FIT);
+        expect(keeper.canvasResized(SHOWN)).toEqual(fitOr(HOST_VIEW));
     });
 
     it("ignores a navigated box without an area", () => {

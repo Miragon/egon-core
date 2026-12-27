@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { FreeAreaInsets, canFitInto, fitIntoFreeArea } from "../FreeArea";
+import { FreeAreaInsets, fitIntoFreeArea } from "../FreeArea";
 
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -184,6 +184,43 @@ describe("fitting the content into the free area", () => {
         });
     });
 
+    it("fits content 2,000 times as wide as the container", () => {
+        const viewbox = fitIntoFreeArea(
+            { width: 800, height: 600 },
+            insets({}),
+            { x: 0, y: 0, width: 1_600_000, height: 1_200_000 },
+        );
+
+        expect(viewbox).toEqual({
+            x: 0,
+            y: 0,
+            width: 1_600_000,
+            height: 1_200_000,
+        });
+    });
+
+    it.each([
+        ["wider", { x: 0, y: 0, width: 1_600_001, height: 75 }],
+        ["higher", { x: 0, y: 0, width: 75, height: 1_200_001 }],
+        [
+            // Its two ends are 32-bit floats, but no such float holds their
+            // distance: a browser measures Infinity.
+            "immeasurably wider",
+            { x: -3.4e38, y: 0, width: Infinity, height: 75 },
+        ],
+    ])(
+        "has no fit for content %s than 2,000 times the container",
+        (_case, content) => {
+            expect(
+                fitIntoFreeArea(
+                    { width: 800, height: 600 },
+                    insets({}),
+                    content,
+                ),
+            ).toBeUndefined();
+        },
+    );
+
     it.each([
         ["no width", { width: 0, height: 600 }],
         ["no height", { width: 800, height: 0 }],
@@ -197,18 +234,15 @@ describe("fitting the content into the free area", () => {
             }),
         ).toBeUndefined();
     });
-});
 
-describe("whether a container has room for a fit", () => {
-    it.each([
-        ["no width", { width: 0, height: 600 }],
-        ["no height", { width: 800, height: 0 }],
-        ["no size at all", { width: 0, height: 0 }],
-    ])("a container with %s has none", (_case, container) => {
-        expect(canFitInto(container)).toBe(false);
-    });
-
-    it("a container one px square has room", () => {
-        expect(canFitInto({ width: 1, height: 1 })).toBe(true);
+    it("has no fit for an empty story in a container without a size", () => {
+        expect(
+            fitIntoFreeArea({ width: 0, height: 0 }, insets({}), {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+            }),
+        ).toBeUndefined();
     });
 });

@@ -323,7 +323,9 @@ inside the core would collide with the host's.
   appearance surface; [API-1](#api-1), [ARC-2](architecture.md#arc-2) and
   [REL-1](release-and-distribution.md#rel-1) name three entries;
   2026-12-09 `EgonClient` after `destroy()` refers to [API-5](#api-5),
-  because it now refuses every call as the facade does
+  because it now refuses every call as the facade does; 2026-12-27 a story
+  too large for a fit keeps the view, because the fit made a committed
+  import reject
 - Enforced by: the conformance kit in
   `CollaborativeConformance.browser.spec.ts`; architecture rule G (the
   entry's frozen lists, and only this entry reaches `@miragon/modeler-api`);
@@ -513,7 +515,8 @@ label dictionary, replay or visual export.
       import. In a container without width or height, such as a hidden
       one, the fit waits until the container has a size, unless the host
       sets a view first ([ARC-6](architecture.md#arc-6)), so the committed
-      import does not reject (L7).
+      import does not reject (L7). For the same reason a story too large for
+      a fit keeps the view ([EDT-1](editor-features.md#edt-1)).
     - `freeArea`: given `insets`, that fit shows the story centred in the
       free rectangle the insets leave, scaled down but never zoomed in. The
       facade reads the insets and the container's size each time the fit

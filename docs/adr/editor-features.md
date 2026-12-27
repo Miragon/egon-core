@@ -18,8 +18,12 @@ open, and how deep groups nest.
   notice in the package for one move and one scroll; 2026-12-27 the core
   aligns nothing any more: `alignToOrigin()` and its command are gone, and
   `fitToScreen()` only fits the view, because no known host called either
-  and a host that needs the move can register a module for it
-- Enforced by: the `fitToScreen` cases in `EgonClient.browser.spec.ts`
+  and a host that needs the move can register a module for it; 2026-12-27 a
+  story too large for a fit leaves the view as it is, because the fit threw a
+  DOM error after an import that had succeeded, or left the canvas at a scale
+  it reads as zero
+- Enforced by: the `fitToScreen` cases in `EgonClient.browser.spec.ts`,
+  `FitOfALargeStory.browser.spec.ts`, `FreeArea.spec.ts`
 
 **Context.** Stories can contain elements at negative coordinates, and
 external tools may break when they re-export such stories. Upstream aligns
@@ -32,12 +36,18 @@ with negative coordinates ([DOC-3](documents.md#doc-3)).
 
 - The core has no command and no API that moves the whole story to the
   origin. An element stays where the user or the story document put it.
-- `fitToScreen()` calls `canvas.zoom("fit-viewport", { x: 0, y: 0 })`. That
-  public call behaves the same as upstream's private `_fitViewport`. It is
-  only a view change: no element moves, no undo step is added and no
-  `story.changed` fires. While the canvas has no size, because the container
-  is hidden or not in the document, the zoom waits until it has one
-  ([ARC-6](architecture.md#arc-6)).
+- `fitToScreen()` centres the story and scales it down until the canvas shows
+  it whole, but never zooms in. The domain computes that view
+  (`modeler/domain/model/FreeArea.ts`), for `fitToScreen()` and for the
+  collaborative client's fit after an import alike. It is only a view change:
+  no element moves, no undo step is added and no `story.changed` fires. While
+  the canvas has no size, because the container is hidden or not in the
+  document, the fit waits until it has one ([ARC-6](architecture.md#arc-6)).
+- A story more than 2,000 times as wide or as high as the canvas, or as the
+  free rectangle a collaborative host's insets leave in it, has no fit, and
+  the view stays as it is. It would need a scale below 0.0005. diagram-js
+  reads the canvas's scale back rounded to a thousandth and takes such a
+  scale for zero.
 - A host that needs positive coordinates registers its own diagram-js module
   through `additionalModules` ([API-1](public-api.md#api-1)), for example
   `@bpmn-io/align-to-origin` (`docs/Client.md`, Advanced integration).
@@ -51,11 +61,20 @@ with negative coordinates ([DOC-3](documents.md#doc-3)).
   changing the story and marking the host's document unsaved.
 - **Align automatically inside `export()`:** this would retrigger the host's
   save loop.
-- **Call the private `canvas._fitViewport`:** the public `zoom` call behaves
-  the same and is typed.
+- **Leave the fit to diagram-js's `canvas.zoom("fit-viewport")`:** it knows no
+  smallest scale, and throws when the bounds of the story are not finite.
+- **Show as much of a large story as the smallest scale allows:** the middle
+  of a story with one element far off is empty, so the user would lose the
+  elements they see now.
+- **Reject such a story document on import:** every position in it is valid,
+  and its import and export work; only
+  the fit does not.
 
 **Consequences.**
 
+- A host cannot tell from `fitToScreen()` that a story was too large. Unless
+  a host's insets leave only a sliver free, such a story comes from a damaged
+  or generated story document.
 - Stories may keep negative coordinates in the file. A host that hands files
   to a tool that rejects them has to align them itself.
 - Removing `alignToOrigin()` from `EgonClient` and `ViewportPort` is a

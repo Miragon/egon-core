@@ -2,12 +2,19 @@ import { Viewport, type ViewportData } from "./Viewport";
 
 /** What the canvas must do now, so it shows the view the keeper holds. */
 export type ViewportDecision =
-    | { readonly kind: "none" }
-    | { readonly kind: "show"; readonly viewport: ViewportData }
-    | { readonly kind: "fit" };
+    | ShownView
+    | {
+          readonly kind: "fit";
+          /** What to do instead when the story is too large for a fit. */
+          readonly otherwise: ShownView;
+      };
 
-const NOTHING: ViewportDecision = Object.freeze({ kind: "none" });
-const FIT: ViewportDecision = Object.freeze({ kind: "fit" });
+/** Which view the canvas must show, if it must show another one at all. */
+type ShownView =
+    | { readonly kind: "none" }
+    | { readonly kind: "show"; readonly viewport: ViewportData };
+
+const NOTHING: ShownView = Object.freeze({ kind: "none" });
 
 /**
  * The size a canvas is laid out at while its container has none. A host that
@@ -48,7 +55,11 @@ export class ViewportKeeper {
         this.sized = true;
         const waiting = this.waiting;
         this.waiting = "nothing";
-        if (waiting === "fit") return FIT;
+        if (waiting === "fit") {
+            const otherwise = this.kept ? show(this.kept) : NOTHING;
+            this.kept ??= Viewport.fromPlainObject(measured);
+            return { kind: "fit", otherwise };
+        }
         if (waiting === "view" && this.kept) return show(this.kept);
         // The canvas keeps its zoom and position on a resize, so the box it
         // shows now is the view.
@@ -79,14 +90,18 @@ export class ViewportKeeper {
         return show(this.kept);
     }
 
-    /** Fits the whole story into the canvas, now or once it has a size. */
+    /**
+     * Fits the whole story into the canvas, now or once it has a size. A
+     * story too large for a fit leaves the canvas at the view it shows, or
+     * was to show while it had no size.
+     */
     requestFit(): ViewportDecision {
         if (!this.sized) {
             this.waiting = "fit";
             return NOTHING;
         }
         this.waiting = "nothing";
-        return FIT;
+        return { kind: "fit", otherwise: NOTHING };
     }
 
     /**
@@ -119,6 +134,6 @@ function isShowable(
     return measured !== undefined && Viewport.isShowable(measured);
 }
 
-function show(viewport: Viewport): ViewportDecision {
+function show(viewport: Viewport): ShownView {
     return { kind: "show", viewport: viewport.toPlainObject() };
 }
