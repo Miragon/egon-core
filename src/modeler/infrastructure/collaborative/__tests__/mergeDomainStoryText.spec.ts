@@ -3,8 +3,8 @@ import { registerMergeConformance } from "@miragon/modeler-api/conformance";
 import { describe, expect, it } from "vitest";
 
 import { aNestedValue } from "../../../../__tests__/builders/largeStories";
-import { mergeDomainStoryText } from "../mergeDomainStoryText";
-import { readStoryDocumentText } from "../../../../story/service";
+import { mergeDomainStoryText } from "../../../../document";
+import { readStoryDocumentText } from "../../../../story/domain/storyDocumentTextReader";
 import {
     CONFLICTING_MERGES,
     DISJOINT_MERGES,
@@ -16,7 +16,8 @@ import {
 /**
  * Unit tier: the text merge reads and writes text and never draws a story
  * (ADR TST-2). The contract's merge cases (laws M1–M5) are its acceptance
- * test (ADR API-4); the notation's rules are specified on the domain merge
+ * test (ADR API-4), run against the export of the entry a host without a
+ * canvas imports; the notation's rules are specified on the domain merge
  * (ADR DOC-7).
  */
 

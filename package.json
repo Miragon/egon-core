@@ -21,6 +21,10 @@
             "types": "./dist/collaborative.d.ts",
             "import": "./dist/collaborative.js"
         },
+        "./document": {
+            "types": "./dist/document.d.ts",
+            "import": "./dist/document.js"
+        },
         "./style.css": "./dist/style.css",
         "./package.json": "./package.json"
     },

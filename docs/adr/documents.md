@@ -845,7 +845,11 @@ new id must not start with an existing short id.
   ([ARC-12](architecture.md#arc-12)), because the merge joined keys with
   `.`, so an unknown field whose key holds a dot, or an element id spelled
   like a path, shared one name with another conflict and the host got one
-  entry for two conflicts or put a conflict on the wrong field
+  entry for two conflicts or put a conflict on the wrong field; 2026-12-27
+  exported on the `egon-core/document` entry too, which loads without the
+  editor ([API-1](public-api.md#api-1)), and the reader of the three texts,
+  `storyDocumentTextReader.ts`, moved from the story service to the domain,
+  because the service barrel brought diagram-js along
 - Enforced by: rule Y in `src/architecture.spec.ts`
   ([ARC-2](architecture.md#arc-2)), `storyDocumentMerge.spec.ts` and
   `elementReferences.spec.ts` (domain),
@@ -1032,6 +1036,7 @@ dropping the connection or moving the member to the background
 - A merge can leave two activities with the same sequence number that
   neither side meant as parallel activities; the user sees them and can
   renumber.
-- The `egon-core/collaborative` entry exports the merge together with the
-  facade ([API-4](public-api.md#api-4)), and `docs/Client.md` describes it
+- The `egon-core/document` entry exports the merge for hosts without a
+  canvas, and the `egon-core/collaborative` entry the same function together
+  with the facade ([API-4](public-api.md#api-4)), and `docs/Client.md` describes it
   for hosts.

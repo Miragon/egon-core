@@ -5,7 +5,10 @@ diagram in an application. It acts as an application-service facade over the
 diagram-js modeler, exposing a small, domain-focused API and hiding the
 infrastructure (adapters, ports) behind it. Hosts of the collaborative-modeler
 contract use `egon-core/collaborative` instead (see
-[Collaborative-modeler hosts](#collaborative-modeler-hosts)).
+[Collaborative-modeler hosts](#collaborative-modeler-hosts)), and a host
+without a canvas, such as the extension side of an editor or a server, uses
+`egon-core/document` (see
+[Story document texts without a canvas](#story-document-texts-without-a-canvas)).
 
 ```ts
 import { EgonClient } from "egon-core";
@@ -775,8 +778,8 @@ const stopListening = client.onContentChanged(() => {
 ```
 
 `@miragon/modeler-api` is an exact runtime dependency of egon-core, and only
-this entry imports it: the bundle of an `EgonClient` host does not contain
-it. A host that imports the contract's types or helpers itself declares the
+this entry and `egon-core/document` import it: the bundle of an `EgonClient`
+host does not contain it. A host that imports the contract's types or helpers itself declares the
 same version in its own `package.json`. The entry exports
 `createCollaborativeModeler`, `mergeDomainStoryText`, `DOMAIN_STORY_NOTATION`
 and the types `CollaborativeClientOptions`,
@@ -926,6 +929,9 @@ sections above describe, with these differences:
 mergeDomainStoryText(lastSyncedText, externalText, draftText): string
 ```
 
+`egon-core/document` exports the same function for a host without a canvas
+(see [below](#story-document-texts-without-a-canvas)).
+
 A host whose shared text changes under the user's unsaved edits passes the
 text both sides started from, the outside text and the client's
 `exportText()`, and imports the merged text it gets back
@@ -984,3 +990,22 @@ JSON, that the import refuses, or that is not in the EGN 4.0.0 shape that
 
 The client offers neither the contract's read-only viewer (`meta.editable`
 is always `true`) nor its `appearance` surface.
+
+## Story document texts without a canvas
+
+```ts
+import { mergeDomainStoryText } from "egon-core/document";
+```
+
+`egon-core/document` holds data and functions over the text of a story
+document, for a host without a canvas: the extension side of an editor, a
+server, a command-line tool or an agent
+([ADR API-1](adr/public-api.md#api-1)). It loads in plain Node without a
+bundler and needs no DOM, no stylesheet and no editor: apart from its own
+code it imports `@miragon/modeler-api`, whose `MergeConflictError` the merge
+throws. Its type declarations need the `DOM` lib all the same, because those
+of `@miragon/modeler-api` name DOM types.
+
+- `mergeDomainStoryText` is the function `egon-core/collaborative` exports,
+  described under
+  [Merging story document texts](#merging-story-document-texts).

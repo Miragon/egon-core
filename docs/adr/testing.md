@@ -225,7 +225,10 @@ creates.
   skipping library checks, and a probe catches exports that degrade to
   TypeScript's error type, because declarations that NodeNext hosts could
   not resolve passed the Bundler-only check
-  ([REL-1](release-and-distribution.md#rel-1))
+  ([REL-1](release-and-distribution.md#rel-1)); 2026-12-27 a journey in
+  plain Node for `egon-core/document`, because every other journey runs in a
+  browser behind a bundler and could not tell that the entry loads without
+  either
 
 **Context.** Browser-tier fixtures may use infrastructure classes and the
 injector. That is right for focused tests, but it does not prove that a host
@@ -259,22 +262,27 @@ also pass while the package itself is broken, for example through:
   bounds, and exported JSON. They never reach into modeler internals or seed a
   story programmatically.
 - The demo in `demo/` acts as a consumer. It imports only `egon-core`,
-  `egon-core/icons`, `egon-core/collaborative`, and `egon-core/style.css`,
-  and ESLint enforces this. For
+  `egon-core/icons`, `egon-core/collaborative`, `egon-core/document`, and
+  `egon-core/style.css`, and ESLint enforces this. For
   local development, exact Vite aliases and TypeScript paths map those
   specifiers to the source.
 - `yarn test:package` runs the same suite against the installed package:
     1. It packs the checkout, or takes an existing `.tgz`.
     2. It copies only the demo into a temporary project outside the repository.
     3. It installs the archive with exactly pinned Vite and TypeScript 7.
-    4. It validates the asset URLs in the installed stylesheet.
-    5. It type-checks the consumer, a host test double written only against
+    4. It runs `demo/__tests__/documentJourney.mjs` in plain Node, without a
+       bundler and without jsdom: the journey imports `egon-core/document`
+       from the installed package, merges two edits of the cinema story and
+       meets a conflict. Against `egon-core/collaborative` the same journey
+       fails at the import, because diagram-js does not resolve in Node.
+    5. It validates the asset URLs in the installed stylesheet.
+    6. It type-checks the consumer, a host test double written only against
        the exported port types, and a probe that fails when an entry export
        degrades to TypeScript's error type. It does so once under Bundler and
        once under NodeNext resolution, neither skipping library checks
        ([REL-1](release-and-distribution.md#rel-1)). Then it
        production-builds the consumer.
-    6. It runs the same Playwright suite against that build on its own portless
+    7. It runs the same Playwright suite against that build on its own portless
        route.
 
     No workspace link, source alias, or repository `node_modules` takes part in
@@ -282,8 +290,10 @@ also pass while the package itself is broken, for example through:
     that imports the icons entry, to prove that unused starter artwork is
     tree-shaken out ([ICO-5](icons.md#ico-5)) and that neither bundle
     contains `@miragon/modeler-api`. It checks in the installed package that
-    only the collaborative entry imports the contract package, and that it
-    imports it rather than bundling it ([API-4](public-api.md#api-4)).
+    only the collaborative and the document entry import the contract
+    package, and that they import it rather than bundling it
+    ([API-4](public-api.md#api-4)), and that the document entry's chunks
+    import nothing else ([REL-1](release-and-distribution.md#rel-1)).
 
 - Release archives go through the same runner
   ([REL-2](release-and-distribution.md#rel-2)).

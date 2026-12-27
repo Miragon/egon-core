@@ -6,6 +6,9 @@ const publicIcons = fileURLToPath(new URL("../src/icons.ts", import.meta.url));
 const publicCollaborative = fileURLToPath(
     new URL("../src/collaborative.ts", import.meta.url),
 );
+const publicDocument = fileURLToPath(
+    new URL("../src/document.ts", import.meta.url),
+);
 const publicStyles = fileURLToPath(
     new URL("../src/styles.scss", import.meta.url),
 );
@@ -48,6 +51,7 @@ export default defineConfig({
                 find: /^egon-core\/collaborative$/,
                 replacement: publicCollaborative,
             },
+            { find: /^egon-core\/document$/, replacement: publicDocument },
             { find: /^egon-core$/, replacement: publicEntry },
             {
                 find: "react-dom/test-utils",

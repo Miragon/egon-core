@@ -22,10 +22,14 @@ and how its operations treat the model.
   `EgonClientConfig.initialIconSet`, and `label` and `originalLabel` on
   `LabelEntry` and `LabelRename`; 2026-12-27 `alignToOrigin` left
   `EgonClient` and `ViewportPort`, because the core no longer aligns the
-  story ([EDT-1](editor-features.md#edt-1))
+  story ([EDT-1](editor-features.md#edt-1)); 2026-12-27
+  `egon-core/document` entry with its own frozen lists, because a host
+  without a canvas needs the text merge and every other entry that has it
+  loads the whole editor
 - Enforced by: architecture rule G (specifiers, runtime values, type names,
-  no star re-exports, for each entry; only the collaborative entry reaches
-  `@miragon/modeler-api`); the demo's ESLint import restrictions and the package
+  no star re-exports, for each entry; only the collaborative and the
+  document entry reach `@miragon/modeler-api`; what the document entry
+  loads); the plain-Node journey of `yarn test:package`; the demo's ESLint import restrictions and the package
   journey's host-double type check ([TST-3](testing.md#tst-3))
 
 **Context.** After the extraction the package also exported `EgonPlugin` (the
@@ -56,11 +60,22 @@ bridge.
   `DOMAIN_STORY_NOTATION`) and type names are frozen like the main entry's,
   with no star re-exports. Unlike the main entry, it may name the
   infrastructure module of its factory, because the facade constructs its
-  engine at once. Only this entry may reach `@miragon/modeler-api`; neither
-  the main entry nor the icons entry may, also not through a dynamic
-  `import()`.
+  engine at once.
+- `egon-core/document` (`src/document.ts`) is a secondary entry for hosts
+  without a canvas, such as the extension side of an editor, a server or an
+  agent: data and functions over the text of a story document. Its runtime
+  value is `mergeDomainStoryText`, the same function the collaborative
+  entry exports, so a host that already imports it there changes nothing.
+  It loads in plain Node without a bundler, so it reaches domain files,
+  the merge's adapter and `@miragon/modeler-api` only: no diagram-js, no
+  Preact, no name that only a page has, no stylesheet, and like the icons
+  entry no side effect at import time. Its lists are frozen like the main
+  entry's.
+- Only the collaborative and the document entry may reach
+  `@miragon/modeler-api`; neither the main entry nor the icons entry may,
+  also not through a dynamic `import()`.
 - The `exports` and `files` fields in `package.json` are locked to these
-  three entries plus `style.css`
+  four entries plus `style.css`
   ([REL-1](release-and-distribution.md#rel-1)).
 - `EgonClient.create(config, additionalModules)` is the escape hatch for
   custom diagram-js modules. It does not make internal event names or model
@@ -108,6 +123,15 @@ bridge.
   the `EgonClient` methods it backs.
 - **Export `ColorPickerBridgePort`:** it would freeze the internal protocol
   that EDT-2 replaced with the provider contract.
+- **Make `egon-core/collaborative` load in plain Node instead of adding an
+  entry:** its factory constructs the editor at once, so the entry needs
+  diagram-js at its top. Loading the engine lazily would make `attachTo`
+  asynchronous, which the contract does not allow.
+- **Export the text merge from the main entry:** every `EgonClient` host
+  would get the contract package ([API-4](#api-4)).
+- **A package of its own for the document text:** the merge and the import
+  share the domain layer, so two packages would have to be released and
+  pinned together.
 - **An optional `colorPickerBridge` on the public `EgonClientPorts`:** the
   emitted declarations would carry the bridge type, so a host could name it as
   `NonNullable<EgonClientPorts["colorPickerBridge"]>`, implement it, and turn
@@ -323,12 +347,15 @@ inside the core would collide with the host's.
   appearance surface; [API-1](#api-1), [ARC-2](architecture.md#arc-2) and
   [REL-1](release-and-distribution.md#rel-1) name three entries;
   2026-12-09 `EgonClient` after `destroy()` refers to [API-5](#api-5),
-  because it now refuses every call as the facade does; 2026-12-27 a story
-  too large for a fit keeps the view, because the fit made a committed
-  import reject
+  because it now refuses every call as the facade does; 2026-12-27 a story too
+  large for a fit keeps the view, because the fit made a committed import
+  reject; 2026-12-27 the text merge is exported by `egon-core/document` too,
+  which therefore reaches `@miragon/modeler-api`, because a host without a
+  canvas merges texts and this entry needs the editor to load
 - Enforced by: the conformance kit in
   `CollaborativeConformance.browser.spec.ts`; architecture rule G (the
-  entry's frozen lists, and only this entry reaches `@miragon/modeler-api`);
+  entry's frozen lists, and only this entry and the document entry reach
+  `@miragon/modeler-api`);
   the collaborative journey of `yarn test:package`
   ([TST-3](testing.md#tst-3))
 
@@ -349,9 +376,14 @@ label dictionary, replay or visual export.
   `CollaborativeClientOptions`, `CollaborativeClientWithExtensions` and
   `CollaborativeExtensions`. The contract's own types stay in
   `@miragon/modeler-api`, which a host imports them from. `@miragon/modeler-api` is an exact,
-  external dependency of this entry only, pinned like every dependency
-  ([ENG-1](engineering-practices.md#eng-1)). The main entry must not reach
-  it.
+  external dependency of this entry and of `egon-core/document` only, pinned
+  like every dependency ([ENG-1](engineering-practices.md#eng-1)). The main
+  entry must not reach it.
+- `egon-core/document` ([API-1](#api-1)) exports the same
+  `mergeDomainStoryText` for a host without a canvas. It needs the contract
+  package for `MergeConflictError`, which is MIT-licensed, has no runtime
+  dependencies and needs no page. The merge cases of the conformance kit
+  run against that entry's export.
 - The facade runs on the same engine as `EgonClient`. `EgonClient` keeps its
   behaviour unless a decision changes it.
 - What the contract does not cover is reached through an `extensions` object

@@ -73,6 +73,10 @@ Hosts of the `@miragon/modeler-api` collaborative-modeler contract import
 `createCollaborativeModeler` from `egon-core/collaborative` instead; see
 [docs/Client.md](docs/Client.md#collaborative-modeler-hosts).
 
+A host without a canvas, such as the extension side of an editor or a server,
+imports `egon-core/document`, which loads in plain Node; see
+[docs/Client.md](docs/Client.md#story-document-texts-without-a-canvas).
+
 ## Color picker
 
 Plain clients include an anchored, keyboard-accessible color picker. A host can

@@ -19,6 +19,7 @@ import type {
     CollaborativeClientOptions,
     CollaborativeExtensions,
 } from "egon-core/collaborative";
+import * as Document from "egon-core/document";
 import * as Icons from "egon-core/icons";
 
 // Type-checked only, never run: the package journey compiles it against the
@@ -35,6 +36,7 @@ type NoneDegraded<T extends never> = T;
 
 export type MainValues = NoneDegraded<Degraded<typeof Main>>;
 export type IconsValues = NoneDegraded<Degraded<typeof Icons>>;
+export type DocumentValues = NoneDegraded<Degraded<typeof Document>>;
 export type CollaborativeValues = NoneDegraded<Degraded<typeof Collaborative>>;
 
 // A namespace import lists values only, so one type per module that an entry

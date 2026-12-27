@@ -6,6 +6,7 @@ import {
     EXPECTED_PACKAGE_CONTRACT,
     extractCssAssetReferences,
     inspectContractPackageReach,
+    inspectDocumentEntryReach,
     inspectPackageContract,
 } from "../package-contract.mjs";
 
@@ -61,6 +62,8 @@ describe("installed package contract", () => {
             "chunk.js",
             "collaborative.d.ts",
             "collaborative.js",
+            "document.d.ts",
+            "document.js",
             "icons.d.ts",
             "icons.js",
             "index.d.ts",
@@ -88,7 +91,7 @@ describe("installed package contract", () => {
 });
 
 describe("contract package reach", () => {
-    it("accepts a contract package that only the collaborative entry imports", async () => {
+    it("accepts a contract package that only the collaborative and the document entry import", async () => {
         const distRoot = await distFixture({
             "index.js":
                 'export * from "./shared.js";\nconst load = () => import("./lazy.js");',
@@ -97,6 +100,7 @@ describe("contract package reach", () => {
             "icons.js": "export const starterIcons = {};",
             "collaborative.js":
                 'import { MergeConflictError } from "@miragon/modeler-api";\nimport "./shared.js";',
+            "document.js": 'import "@miragon/modeler-api";',
         });
 
         await expect(
@@ -110,6 +114,7 @@ describe("contract package reach", () => {
             "lazy-a1.js": 'export { x } from "@miragon/modeler-api";',
             "icons.js": "export const starterIcons = {};",
             "collaborative.js": 'import "@miragon/modeler-api";',
+            "document.js": 'import "@miragon/modeler-api";',
         });
 
         await expect(inspectContractPackageReach(distRoot)).rejects.toThrow(
@@ -123,10 +128,55 @@ describe("contract package reach", () => {
             "icons.js": "export const starterIcons = {};",
             "collaborative.js":
                 "class MergeConflictError extends Error {}\nexport { MergeConflictError };",
+            "document.js": 'import "@miragon/modeler-api";',
         });
 
         await expect(inspectContractPackageReach(distRoot)).rejects.toThrow(
             "collaborative.js does not import @miragon/modeler-api",
+        );
+    });
+
+    it("rejects a document entry that bundles the contract package instead of importing it", async () => {
+        const distRoot = await distFixture({
+            "index.js": "export {};",
+            "icons.js": "export const starterIcons = {};",
+            "collaborative.js": 'import "@miragon/modeler-api";',
+            "document.js": "export class MergeConflictError extends Error {}",
+        });
+
+        await expect(inspectContractPackageReach(distRoot)).rejects.toThrow(
+            "document.js does not import @miragon/modeler-api",
+        );
+    });
+});
+
+describe("document entry reach", () => {
+    it("accepts an entry whose chunks import nothing but the contract package", async () => {
+        const distRoot = await distFixture({
+            "document.js":
+                'import { MergeConflictError } from "@miragon/modeler-api";\nimport { a } from "./shared.js";',
+            "shared.js": "export const a = 1;",
+        });
+
+        await expect(
+            inspectDocumentEntryReach(distRoot),
+        ).resolves.toBeUndefined();
+    });
+
+    it.each([
+        ["diagram-js/lib/command/CommandInterceptor"],
+        ["preact"],
+        ["@miragon/modeler-api/conformance"],
+        ["./style.css"],
+    ])("rejects an entry with a chunk that imports %s", async (specifier) => {
+        const distRoot = await distFixture({
+            "document.js": 'import { a } from "./shared.js";',
+            "shared.js": `import ${JSON.stringify(specifier)};\nexport const a = 1;`,
+            "style.css": "",
+        });
+
+        await expect(inspectDocumentEntryReach(distRoot)).rejects.toThrow(
+            `document.js reaches ${specifier} through shared.js`,
         );
     });
 });
@@ -159,6 +209,9 @@ async function packageFixture(overrides = {}) {
             "export const createCollaborativeModeler = () => {};",
         "collaborative.d.ts":
             "export declare const createCollaborativeModeler: () => void;",
+        "document.js": "export const mergeDomainStoryText = () => {};",
+        "document.d.ts":
+            "export declare const mergeDomainStoryText: () => void;",
         "style.css": ".editor {}",
         "chunk.js": "export const chunk = true;",
     })) {

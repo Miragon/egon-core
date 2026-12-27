@@ -10,7 +10,7 @@ notifications, and file downloads belong to hosts (VS Code webview today, the
 WPS web app as the end goal). `EgonClient` is the public API, and
 `egon-core/collaborative` its facade for collaborative-modeler hosts
 (ADR API-4); hosts import only from the package entries `src/index.ts`,
-`src/icons.ts` and `src/collaborative.ts` (ADR API-1).
+`src/icons.ts`, `src/collaborative.ts` and `src/document.ts` (ADR API-1).
 
 ## Commands
 
