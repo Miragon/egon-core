@@ -403,6 +403,27 @@ describe("freeArea", () => {
         expect(box.right).toBeCloseTo(free.right, 0);
     });
 
+    it("fits into the size the container has once the host has read its insets", async () => {
+        const client: Mounted = mountClient(
+            {
+                freeArea: insetsArea(() => {
+                    client.host.style.width = "400px";
+                    return { top: 0, right: 0, bottom: 0, left: 0 };
+                }),
+            },
+            { width: 1000, height: 800 },
+        );
+
+        await client.modeler.importText(buyingACinemaTicket);
+
+        expectCentredInside(storyOnScreen(client), {
+            left: 0,
+            top: 0,
+            right: 400,
+            bottom: 800,
+        });
+    });
+
     it("reads the insets each time the fit runs", async () => {
         let insets = { top: 0, right: 0, bottom: 0, left: 0 };
         const client = mountClient(

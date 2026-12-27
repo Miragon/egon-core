@@ -26,9 +26,13 @@ type InsetSide = keyof FreeAreaInsetsData;
 
 /**
  * The insets a host's chrome covers, each a finite, non-negative number of
- * px. Only `read` makes one, so the fit never sees an inset that breaks this.
+ * px. Only `read` makes one from a host's values, so the fit never sees an
+ * inset that breaks this.
  */
 export class FreeAreaInsets implements FreeAreaInsetsData {
+    /** No chrome covers the container. */
+    static readonly NONE = new FreeAreaInsets(0, 0, 0, 0);
+
     private constructor(
         readonly top: number,
         readonly right: number,
@@ -60,34 +64,37 @@ function insetOrZero(value: unknown): number {
 }
 
 /**
- * A container without width or height, such as a hidden one, has nothing to
- * fit into: any fit would divide by its zero size.
+ * diagram-js reads its scale back rounded to a thousandth. Any smaller scale
+ * reads as zero, and the canvas would report a view that is infinitely wide.
  */
-export function canFitInto(container: AreaSize): boolean {
-    return container.width > 0 && container.height > 0;
-}
+const SMALLEST_SCALE = 0.0005;
 
 /**
  * The viewbox that shows the content centred in the free rectangle the
  * insets leave in the container, scaled down to fit but never zoomed in, as
  * diagram-js's own `fit-viewport` does for the whole container. Insets that
  * leave no free width or height count as none: the content still fits into
- * the whole container. A container without width or height has no fit.
+ * the whole container. A container without width or height has no fit, and
+ * neither has content that only a scale below `SMALLEST_SCALE` would show
+ * whole. That includes content whose bounds the browser measures as
+ * infinitely wide, because its ends lie further apart than its floats reach.
  */
 export function fitIntoFreeArea(
     container: AreaSize,
     insets: FreeAreaInsets,
     content: ContentBoundsData,
 ): ViewportData | undefined {
-    if (!canFitInto(container)) {
-        return undefined;
-    }
     const free = freeRectangle(container, insets);
     const scale = Math.min(
         1,
         free.width / content.width,
         free.height / content.height,
     );
+    // Written so that no fit follows from a scale that is not a number either:
+    // empty content in a container without a size.
+    if (!(scale >= SMALLEST_SCALE)) {
+        return undefined;
+    }
     const freeCenterX = free.x + free.width / 2;
     const freeCenterY = free.y + free.height / 2;
     return {

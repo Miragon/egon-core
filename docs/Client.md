@@ -503,7 +503,8 @@ host should not read the event as navigation by the user.
 wire to a "fit to screen" UI button. It only changes the view: no element
 moves, nothing lands on the undo history and no `story.changed` fires. While
 the container has no size, the fit waits and is shown once the container has a
-size again.
+size again. A story more than 2,000 times as wide or as high as the canvas
+cannot be fitted: the view stays as it is.
 
 `setViewport` and `fitToScreen` never commit a label the user is typing or the
 activity popup they have open: it stays open with its input, its focus and its
@@ -796,7 +797,9 @@ contract's names and defaults, plus `additionalModules`:
 
 - `fitOnImport` (default `true`): every import fits the story into the view.
   In a container without width or height, such as a hidden one, the fit
-  waits until the container has a size, unless the host sets a view first.
+  waits until the container has a size, unless the host sets a view first. A
+  story more than 2,000 times as wide or as high as the container, or as the
+  rectangle `freeArea` leaves free, keeps the view, and the import resolves.
 - `freeArea`: given `insets`, that fit centres the story in the rectangle
   the insets leave free, scaled down but never zoomed in. The insets and the
   container's size are read each time the fit runs. A side that is negative

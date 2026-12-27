@@ -2,10 +2,7 @@ import type Canvas from "diagram-js/lib/core/Canvas";
 import type EventBus from "diagram-js/lib/core/EventBus";
 
 import type { ViewportData } from "../../domain";
-import {
-    fitIntoFreeArea,
-    type FreeAreaInsets,
-} from "../../domain/model/FreeArea";
+import { fitIntoFreeArea, FreeAreaInsets } from "../../domain/model/FreeArea";
 import {
     ViewportKeeper,
     type ViewportDecision,
@@ -94,7 +91,8 @@ export class CanvasViewport {
     /**
      * Fits the whole story into the canvas, now or once it has a size: into
      * the free rectangle of the insets `readInsets` gives when the fit runs,
-     * into the whole canvas without them.
+     * into the whole canvas without them. A story too large for a fit leaves
+     * the view as it is.
      */
     fit(readInsets?: () => FreeAreaInsets | undefined): void {
         this.readFitInsets = readInsets;
@@ -157,11 +155,18 @@ export class CanvasViewport {
      * would rebuild the label editor's box for no change of the view.
      */
     private apply(decision: ViewportDecision): void {
-        if (decision.kind === "show") {
-            const { viewport } = decision;
+        const isFit = decision.kind === "fit";
+        const fitted = isFit ? this.fittedView() : undefined;
+        if (fitted) {
+            this.interactions.keepOpenThrough(() =>
+                this.canvas.viewbox(fitted),
+            );
+            return;
+        }
+        const shown = isFit ? decision.otherwise : decision;
+        if (shown.kind === "show") {
+            const { viewport } = shown;
             this.interactions.keepOpenThrough(() => this.showKept(viewport));
-        } else if (decision.kind === "fit") {
-            this.interactions.keepOpenThrough(() => this.applyFit());
         }
     }
 
@@ -174,20 +179,14 @@ export class CanvasViewport {
         }
     }
 
-    private applyFit(): void {
-        const insets = this.readFitInsets?.();
-        const fitted =
-            insets &&
-            fitIntoFreeArea(
-                this.canvas.getSize(),
-                insets,
-                this.canvas.viewbox().inner,
-            );
-        if (fitted) {
-            this.canvas.viewbox(fitted);
-            return;
-        }
-        // Any center object makes diagram-js centre the story.
-        this.canvas.zoom("fit-viewport", { x: 0, y: 0 });
+    /** `undefined` when no scale the canvas can show holds the story. */
+    private fittedView(): ViewportData | undefined {
+        // First, because the host may lay out its chrome when asked for them.
+        const insets = this.readFitInsets?.() ?? FreeAreaInsets.NONE;
+        return fitIntoFreeArea(
+            this.canvas.getSize(),
+            insets,
+            this.canvas.viewbox().inner,
+        );
     }
 }
