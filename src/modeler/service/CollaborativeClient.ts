@@ -1,7 +1,4 @@
-import type {
-    CollaborativeEnginePort,
-    CollaborativeImportData,
-} from "../domain/ports/CollaborativeEnginePort";
+import type { CollaborativeEnginePort } from "../domain/ports/CollaborativeEnginePort";
 import { Viewport } from "../domain/model/Viewport";
 import {
     FreeAreaInsets,
@@ -145,7 +142,6 @@ export class CollaborativeClient {
     private readonly contentListeners: HostListeners<[]>;
     private engine?: CollaborativeEnginePort;
     private stopFollowingStoryChanges?: () => void;
-    private importing = false;
 
     constructor(setup: CollaborativeClientSetup) {
         this.meta = setup.meta;
@@ -180,7 +176,7 @@ export class CollaborativeClient {
         const engine = this.mountEngine(host, () => this.readFreeArea());
         this.engine = engine;
         this.stopFollowingStoryChanges = engine.onStoryChanged(() =>
-            this.deliverContentChanged(),
+            this.contentListeners.deliver(),
         );
         this.canvasElements.connect(engine);
         this.gestures.connect(engine);
@@ -320,13 +316,7 @@ export class CollaborativeClient {
         // By an extension module that heard the import start.
         this.assertNotDestroyedDuringTheImport();
         const parsedDocument = parseStoryDocumentText(text);
-        this.importing = true;
-        let imported: CollaborativeImportData;
-        try {
-            imported = engine.import(parsedDocument);
-        } finally {
-            this.importing = false;
-        }
+        const imported = engine.import(parsedDocument);
         // The client is gone, so the import rejects although it has drawn
         // (outside contract law L7), and nothing fits a canvas about to go.
         this.assertNotDestroyedDuringTheImport();
@@ -347,14 +337,6 @@ export class CollaborativeClient {
         if (this.lifecycle.closed) {
             throw new Error("The client was destroyed during the import");
         }
-    }
-
-    private deliverContentChanged(): void {
-        // An import is never a content change (contract law L1).
-        if (this.importing) {
-            return;
-        }
-        this.contentListeners.deliver();
     }
 
     private readFreeArea(): HostFreeArea {

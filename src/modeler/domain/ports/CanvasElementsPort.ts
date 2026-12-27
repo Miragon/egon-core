@@ -18,9 +18,9 @@ export interface CanvasElementsPort {
 
     /**
      * Calls `listener` synchronously each time the selection may have
-     * changed: where the canvas changes it, also inside a command, a drag's
-     * start and an import, and after an import that replaced the session.
-     * Returns the unsubscribe.
+     * changed: where the canvas changes it, also inside a command and a
+     * drag's start, and for an import that emptied it once the import has
+     * drawn the story. Returns the unsubscribe.
      */
     onSelectionChanged(listener: () => void): () => void;
 

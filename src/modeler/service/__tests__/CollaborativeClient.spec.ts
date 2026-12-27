@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { aRefusal } from "../../../__tests__/helpers/aRefusal";
 import { CollaborativeClient } from "../CollaborativeClient";
+import { ImportReports } from "../ImportReports";
 import type { CollaborativeEnginePort } from "../../domain/ports/CollaborativeEnginePort";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
 import type { ViewportData } from "../../domain/model/Viewport";
@@ -44,7 +45,10 @@ function storyText(title: string): string {
     return JSON.stringify(storyDocument(title));
 }
 
-/** Holds one story; an import replaces it whole, as the real engine does. */
+/**
+ * Holds one story; an import replaces it whole, and what is reported while
+ * it runs is decided by the rule the real engine reports through.
+ */
 class InMemoryEngine implements CollaborativeEnginePort {
     readonly host: Element;
     story: DomainStoryDocument = storyDocument("");
@@ -77,6 +81,7 @@ class InMemoryEngine implements CollaborativeEnginePort {
     fitsWait = false;
     private waitingFit?: () => void;
     private readonly storyListeners = new Set<() => void>();
+    private readonly reports = new ImportReports();
     items: CanvasItemSnapshot[] = [];
     drawnBox: ContentBoundsData | undefined;
     /** Host code that runs while a reveal scrolls, after it has selected. */
@@ -99,6 +104,9 @@ class InMemoryEngine implements CollaborativeEnginePort {
         readonly readFreeArea: () => HostFreeArea,
     ) {
         this.host = host;
+        this.reports.onStoryChanged(() =>
+            [...this.storyListeners].forEach((listener) => listener()),
+        );
     }
 
     runImport<Result>(importStory: () => Result): Result {
@@ -108,6 +116,10 @@ class InMemoryEngine implements CollaborativeEnginePort {
     }
 
     import(document: unknown) {
+        return this.reports.during(() => this.replaceStory(document));
+    }
+
+    private replaceStory(document: unknown) {
         if (this.rejectNextImport) {
             throw new Error("rejected by the engine");
         }
@@ -228,7 +240,7 @@ class InMemoryEngine implements CollaborativeEnginePort {
     }
 
     private emitStoryChanged(): void {
-        [...this.storyListeners].forEach((listener) => listener());
+        this.reports.storyChanged();
     }
 }
 

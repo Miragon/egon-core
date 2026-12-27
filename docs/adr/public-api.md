@@ -378,13 +378,17 @@ inside the core would collide with the host's.
   its fit, because only the facade knows both moments; 2026-12-27 `freeArea`
   also says where an element goes that the user places without a pointer, and
   that such a placement is no gesture, because the contract gives the option
-  that meaning and the palette now does it
+  that meaning and the palette now does it; 2026-12-27 one rule in the
+  service layer, `ImportReports`, decides what a host hears during an import,
+  because the client dropped the content changes while the engine adapter
+  held back the selection, and only browser specs reached the second half
 - Enforced by: the conformance kit in
   `CollaborativeConformance.browser.spec.ts`; architecture rule G (the
   entry's frozen lists, and only this entry and the document entry reach
   `@miragon/modeler-api`);
   the collaborative journey of `yarn test:package`
-  ([TST-3](testing.md#tst-3))
+  ([TST-3](testing.md#tst-3)); `ImportReports.spec.ts` (what a host hears
+  during an import)
 
 **Context.** The other Miragon modelers implement `@miragon/modeler-api`, a
 contract for collaborative editing. It passes the document as text, states
@@ -570,6 +574,17 @@ label dictionary, replay or visual export.
       row, and `active()` already returns the new value inside it. Its
       deliveries are deliveries of the client's listeners, so an import from
       one waits and a destroy from one is held.
+- `ImportReports` in `modeler/service` decides what of an import a host
+  hears and when. The engine adapter says what happened on the canvas and
+  decides nothing about it ([ARC-3](architecture.md#arc-3)):
+    - A content change is never reported while the import runs (L1).
+    - The emptied selection is reported once, when the import has drawn,
+      also by an import that throws after the clear.
+    - The end of a gesture comes before it: the one the import cancels at
+      the cancel, before the clear; the one still held on a session the
+      import replaced when the import has drawn.
+    - What waited is reported last, so a listener may import again or
+      destroy the client.
 - `createCollaborativeModeler` takes the contract's options under the
   contract's names and defaults, plus `additionalModules`:
     - `fitOnImport` (default true) fits the story into the view after every
