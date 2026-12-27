@@ -531,9 +531,12 @@ input.
   once, in the domain, because six sites restated the choice, the domain's
   label policy let an activity open the label editor, and a double-click on
   an activity opened a label editor and completed it again before the popup
-  opened
+  opened; 2026-12-27 the popup asks before it opens, because an extension
+  module that locks the canvas could keep the label editor shut but had to
+  replace a method of an internal service for the popup
 - Enforced by: `ActivityPopupConfirm.browser.spec.ts`,
-  `ActivityPopupFocus.browser.spec.ts`, `ElementInteraction.browser.spec.ts`,
+  `ActivityPopupFocus.browser.spec.ts`,
+  `ActivityPopupQuestion.browser.spec.ts`, `ElementInteraction.browser.spec.ts`,
   `interactionPolicy.spec.ts`, `activityEdit.spec.ts`,
   `activitySequence.spec.ts`
 
@@ -561,6 +564,16 @@ activity could change the sequence numbers of others.
   that, the focus stays where the user puts it. When it closes while it
   holds the focus, it hands the focus back to the canvas, as the label
   editor does, so the keyboard shortcuts work again at once.
+- Before the popup opens, on every path and also when it reopens
+  ([EDT-7](#edt-7)), the core asks `activityPopup.open.allowed` with
+  `{ element }`, as diagram-js asks `directEditing.activate.allowed` before
+  the label editor opens. Unless a listener refuses, it opens, except on an
+  activity that a listener's import replaced meanwhile. A refused
+  opening changes nothing, and a popup already open on another activity
+  stays. A refused reopening leaves the popup closed and drops its input,
+  as with the label editor. The two questions together are the one place
+  where an extension module, or a lock of the core's own, keeps both
+  interactions shut.
 - Update, Enter in one of its fields, and a click outside confirm it.
   Cancel and Escape discard it, and so does a replay start
   ([EDT-4](#edt-4)). A host's view change or an import suspends it
@@ -576,6 +589,12 @@ activity could change the sequence numbers of others.
 - **Close gaps on every confirmation:** the user would see sequence numbers
   they never touched change after editing a label, and a gap the user left
   on purpose would vanish.
+- **Ask in `DomainStoryInteractions`:** the popup service would still open
+  for a caller that reaches it directly, and opening and reopening would
+  need a check each.
+- **A rule instead of a question:** `canExecute` decides about a command.
+  The popup is no command, and diagram-js asks for its own editors in the
+  same way.
 
 **Consequences.**
 

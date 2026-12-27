@@ -17,8 +17,8 @@ describe("DomainStoryPopupService", () => {
 
     /**
      * An activity as the popup reads it: a type, the element it starts at,
-     * waypoints, its element record. It starts at an actor unless told
-     * otherwise, so it is numbered.
+     * its parent on the canvas, waypoints, its element record. It starts at
+     * an actor unless told otherwise, so it is numbered.
      */
     function makeActivity(
         businessObject: Record<string, unknown>,
@@ -28,6 +28,7 @@ describe("DomainStoryPopupService", () => {
             id: businessObject["id"],
             type: ElementType.ACTIVITY,
             source: { id: "source", type: sourceType },
+            parent: { id: "root" },
             waypoints: [
                 { x: 0, y: 0 },
                 { x: 100, y: 100 },

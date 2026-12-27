@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
     QuietCommandInterceptor,
+    askBusEvent,
     fireBusEvent,
     listen,
     listenOnce,
@@ -268,6 +269,43 @@ function commandStackWith(eventBus: EventBus): CommandStack {
     });
     return commandStack;
 }
+
+describe("askBusEvent", () => {
+    const QUESTION = "activityPopup.open.allowed";
+
+    it("hands the payload to each listener and allows without an answer", () => {
+        const eventBus = new EventBus();
+        const element = { id: "activity_1" };
+        const heard: unknown[] = [];
+        eventBus.on(QUESTION, (event: { element: unknown }) => {
+            heard.push(event.element);
+        });
+
+        expect(askBusEvent(eventBus, QUESTION, { element })).toBe(true);
+        expect(heard).toEqual([element]);
+    });
+
+    it("allows when nobody listens", () => {
+        expect(askBusEvent(new EventBus(), QUESTION, {})).toBe(true);
+    });
+
+    it.each([
+        ["returns false", () => false, false],
+        [
+            "prevents the default",
+            (event: { preventDefault(): void }) => {
+                event.preventDefault();
+            },
+            false,
+        ],
+        ["returns true", () => true, true],
+    ])("answers for a listener that %s", (_, answer, allowed) => {
+        const eventBus = new EventBus();
+        eventBus.on(QUESTION, answer);
+
+        expect(askBusEvent(eventBus, QUESTION, {})).toBe(allowed);
+    });
+});
 
 describe("QuietCommandInterceptor", () => {
     it("runs every hook of a command after one that returns a value", () => {

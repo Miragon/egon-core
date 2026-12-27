@@ -36,8 +36,8 @@ shared harness and the code it exercises (ADR ARC-2).
   listen to a completing event, such as a cleanup, for what must run however
   a gesture ends.
 - Fire through `fireBusEvent()` from `shared/infrastructure/eventBusListeners`
-  or through `fireEditorEvent()`, never with a raw `eventBus.fire` or
-  `createEvent`. A new event name goes into `shared/infrastructure/busEvents.ts`
+  or through `fireEditorEvent()`, and ask a question through `askBusEvent()`,
+  never with a raw `eventBus.fire` or `createEvent`. A new event name goes into `shared/infrastructure/busEvents.ts`
   by ADR ARC-10's criterion, completing or stoppable, before it compiles.
   Create, clear and destroy a diagram only in `EditorSessionOwner`
   (ADR ARC-10, rule AB).

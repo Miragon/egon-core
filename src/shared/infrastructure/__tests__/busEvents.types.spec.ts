@@ -6,7 +6,12 @@ import type {
     CompletingEventName,
     StoppableEventName,
 } from "../busEvents";
-import { fireBusEvent, listen, listenOnce } from "../eventBusListeners";
+import {
+    askBusEvent,
+    fireBusEvent,
+    listen,
+    listenOnce,
+} from "../eventBusListeners";
 
 // The checks run in `yarn typecheck`; at runtime expectTypeOf is a no-op.
 // `element.hover` is a real diagram-js event the core neither listens to
@@ -57,6 +62,20 @@ describe("the bus event names", () => {
         );
         // @ts-expect-error the catalogue classifies no such name
         expectTypeOf(fireBusEvent).toBeCallableWith(eventBus, "element.click");
+    });
+
+    it("askBusEvent refuses a completing name, whose answers the bus ignores", () => {
+        expectTypeOf(askBusEvent).toBeCallableWith(
+            eventBus,
+            "activityPopup.open.allowed",
+            { element: {} },
+        );
+        expectTypeOf(askBusEvent).toBeCallableWith(
+            eventBus,
+            // @ts-expect-error a completing event asks nothing
+            "elements.changed",
+            {},
+        );
     });
 
     it("a per-command canExecute is stoppable", () => {
