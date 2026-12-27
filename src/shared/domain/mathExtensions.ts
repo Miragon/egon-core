@@ -30,7 +30,7 @@ export function positionsMatch(
     return false;
 }
 
-export class Point {
-    y = 0;
-    x = 0;
+export interface Point {
+    x: number;
+    y: number;
 }
