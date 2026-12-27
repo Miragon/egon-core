@@ -190,17 +190,22 @@ A written file follows these element-level rules:
   32-bit float, because drawing threw a DOM error that named no element;
   2026-12-27 a blank text stays rejected, decided when
   `newStoryDocumentText` gave hosts the text of an empty story
-  ([DOC-5](#doc-5))
+  ([DOC-5](#doc-5)); 2026-12-27 every rejection of a story document is a
+  `StoryDocumentRefusal` with a reason code and the path as data, JSON text
+  that does not parse included, and `checkStoryDocumentText` returns it
+  without a canvas, because a host that explains why a file does not open
+  had to mirror the validation; the messages are unchanged
 - Enforced by: rule S in `src/architecture.spec.ts` (only
   `storyDocumentPreparation.ts` imports `egnParser`, `importRepair` and
   `groupNesting`), rule Y (in `story/domain`, only `elementReferences.ts`
   decides whether a `parent` resolves, and the nesting, the prune and the
   text merge import it), `storyDocumentPreparation.spec.ts`,
-  `importRepair.spec.ts`, `elementReferences.spec.ts`,
-  `groupNesting.spec.ts` and `egnParser.spec.ts` (domain),
+  `storyDocumentCheck.spec.ts`, `importRepair.spec.ts`,
+  `elementReferences.spec.ts`, `groupNesting.spec.ts` and `egnParser.spec.ts` (domain),
   `DomainStoryImportService.browser.spec.ts`,
   `ImportAcceptance.browser.spec.ts`,
-  `RenderFreeRoundTrip.browser.spec.ts`
+  `RenderFreeRoundTrip.browser.spec.ts`,
+  `StoryDocumentRefusal.browser.spec.ts`
 
 **Context.** Imported files are untrusted and sometimes damaged. Activity
 edges can point at missing elements, which would hand diagram-js connections
@@ -265,9 +270,10 @@ save.
       same parser and never repairs ([DOC-7](#doc-7))
 - Reject a story document with an object or a list nested more than
   `MAX_JSON_DEPTH` (1,000) levels deep ([DOC-4](#doc-4)), with the error
-  `<path>: a value nested more than 1000 levels deep`. The path names the
+  `<name>: a value nested more than 1000 levels deep`. The message names the
   first such value in document order down to the element record field that
-  holds it, such as `domainStory.businessObjects[3].notes`. The preparation
+  holds it, such as `domainStory.businessObjects[3].notes`; the path leads
+  all the way to the value. The preparation
   checks the story document as read, before the parser copies anything;
   the parser checks a level written as JSON text when it decodes it. Last,
   the preparation checks the repaired element records at the level an EGN 4
@@ -296,6 +302,24 @@ save.
   inherited from `Object.prototype` (`toString`, `constructor`,
   `__proto__`, `hasOwnProperty`, …), with an error that names the id, as
   ids starting with `__implicitroot` are rejected.
+- Reject with a `StoryDocumentRefusal`, an `Error` that the domain
+  validation itself throws, so the check without a canvas and the import can
+  never disagree. `importText()` and `EgonClient.import()` pass it on as it
+  is, `checkStoryDocumentText` in `story/domain/storyDocumentCheck.ts`
+  returns it, and a text merge puts its message into the
+  `MergeConflictError` ([DOC-7](#doc-7)). It carries, besides its message:
+    - `reason`, one of the codes [API-1](public-api.md#api-1) lists;
+    - `path`, the names and indexes from the story document down to the
+      refused value, as the story document has them. In an older format
+      they differ from the message, which calls every field by its EGN 4
+      name: a description that `dst[7].info` holds is
+      `domainStory.description` there. The step `{ jsonText: true }` stands
+      where a level is written as JSON text, so a host that maps a path to a
+      line decodes that text and goes on in it. The last step may name a
+      field that is missing.
+- Stop at the first refusal, so there is one. An import repair is none, and
+  an import can still fail for another reason than the story document, such
+  as a second import that runs, with an error that is no refusal.
 - Reject a blank text, one that is empty or only white space, as text that
   is not JSON: in the collaborative client's `importText`, and in the text
   merge as a `MergeConflictError` without ids ([DOC-7](#doc-7)).
@@ -319,6 +343,13 @@ save.
 
 **Rejected alternatives.**
 
+- **Collect every refusal instead of the first:** a host that lists problems
+  would show them all at once, but the validation would have to go on after
+  a value it cannot read, and the import needs only the first.
+- **A separate validator for the check:** it would have to restate the
+  parser and the repairs before the geometry check, and drift.
+- **A path that uses the EGN 4 names of the message:** it would not lead to
+  the value in an older file, which is what a host needs it for.
 - **Read a blank text as an empty story:** a file is blank for a moment
   whenever a writer truncates it before it writes, and a shared text while
   a peer replaces it. An import that takes the blank text then replaces the

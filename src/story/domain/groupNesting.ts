@@ -1,7 +1,9 @@
 import type { ElementRecord } from "./elementRecord";
 import { isGroup } from "./elementPredicates";
 import { resolveElementReferences } from "./elementReferences";
+import type { ElementRecordFields } from "./elementRecordValidation";
 import { GROUP_NESTING_LIMIT, groupLevelsOf } from "./groupDepth";
+import { fieldAt, refuse } from "./storyDocumentField";
 
 /** An element that is not a connection, ready to draw. */
 export interface PreparedElement {
@@ -58,11 +60,12 @@ export function nestInGroups(
  * recursing once per level of nesting, so the editor could draw a deeper
  * story but not delete its groups, and editing never nests them deeper.
  *
- * @throws Error naming the first group in draw order that lies deeper, and
- * the group it lies in.
+ * @throws StoryDocumentRefusal naming the first group in draw order that
+ * lies deeper, and the group it lies in.
  */
 export function assertGroupsNestWithinLimit(
     nested: readonly PreparedElement[],
+    fieldOf: ElementRecordFields,
 ): void {
     const groupIds = new Map(
         nested.map((element) => [element.id, element.groupId]),
@@ -72,8 +75,10 @@ export function assertGroupsNestWithinLimit(
         (element) => levels.depthOf(element.id) > GROUP_NESTING_LIMIT,
     );
     if (tooDeep === undefined) return;
-    throw new Error(
-        `element ${JSON.stringify(tooDeep.id)}.parent: the group lies in ` +
+    refuse(
+        "groups-nested-too-deep",
+        fieldAt(fieldOf(tooDeep.id), "parent"),
+        `the group lies in ` +
             `${JSON.stringify(tooDeep.groupId)} at nesting depth ` +
             `${levels.depthOf(tooDeep.id)}, deeper than ${GROUP_NESTING_LIMIT}`,
     );

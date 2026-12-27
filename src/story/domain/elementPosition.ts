@@ -1,3 +1,10 @@
+import {
+    fieldAt,
+    finiteNumber,
+    refuse,
+    type StoryDocumentField,
+} from "./storyDocumentField";
+
 /**
  * The largest 32-bit float. Drawing an element hands its position to SVG as
  * such floats, and the browser throws an error that names no element for a
@@ -15,27 +22,25 @@ interface PositionedRecord {
  * Checks where an element lies (ADR DOC-2). A size and a waypoint have no
  * such bound, because drawing hands them to SVG as text, which does not throw.
  *
- * @throws Error naming the field under `path`.
+ * @throws StoryDocumentRefusal naming the coordinate of `element`.
  */
 export function assertDrawablePosition(
     record: PositionedRecord,
-    path: string,
+    element: StoryDocumentField,
 ): void {
-    assertDrawableCoordinate(record.x, `${path}.x`);
-    assertDrawableCoordinate(record.y, `${path}.y`);
+    assertDrawableCoordinate(record.x, fieldAt(element, "x"));
+    assertDrawableCoordinate(record.y, fieldAt(element, "y"));
 }
 
-function assertDrawableCoordinate(value: unknown, path: string): void {
-    if (Math.abs(finiteNumber(value, path)) > LARGEST_COORDINATE) {
-        throw new Error(
-            `${path}: expected a number from -${LARGEST_COORDINATE} to ${LARGEST_COORDINATE}`,
+function assertDrawableCoordinate(
+    value: unknown,
+    field: StoryDocumentField,
+): void {
+    if (Math.abs(finiteNumber(value, field)) > LARGEST_COORDINATE) {
+        refuse(
+            "position-out-of-range",
+            field,
+            `expected a number from -${LARGEST_COORDINATE} to ${LARGEST_COORDINATE}`,
         );
     }
-}
-
-export function finiteNumber(value: unknown, path: string): number {
-    if (typeof value !== "number" || !Number.isFinite(value)) {
-        throw new Error(`${path}: expected a finite number`);
-    }
-    return value;
 }

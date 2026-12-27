@@ -10,7 +10,12 @@ import { URL } from "node:url";
  * diagram-js, and diagram-js a bundler.
  */
 const entry = process.argv[2] ?? "egon-core/document";
-const { mergeDomainStoryText, newStoryDocumentText } = await import(entry);
+const {
+    checkStoryDocumentText,
+    mergeDomainStoryText,
+    newStoryDocumentText,
+    StoryDocumentRefusal,
+} = await import(entry);
 
 assert.equal(typeof document, "undefined", "the journey runs without a page");
 
@@ -54,6 +59,14 @@ assert.equal(
     "a new story document is a text the merge reads",
 );
 
+assert.equal(checkStoryDocumentText(created), undefined);
+const refusal = checkStoryDocumentText(
+    created.replace('"title": "Buying a cinema ticket"', '"title": 7'),
+);
+assert.ok(refusal instanceof StoryDocumentRefusal);
+assert.equal(refusal.reason, "not-a-string");
+assert.deepEqual(refusal.path, ["domainStory", "title"]);
+
 console.log(
-    `Validated a text merge and a new story document through ${entry} in plain Node.`,
+    `Validated a text merge, a new story document and a refusal through ${entry} in plain Node.`,
 );

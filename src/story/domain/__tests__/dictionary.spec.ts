@@ -176,6 +176,13 @@ describe("Dictionary", () => {
         );
     });
 
+    it("returns an empty value on get(), because the key is there", () => {
+        const dictionary = new Dictionary<string>();
+        dictionary.set("Person", "");
+
+        expect(dictionary.get("Person")).toBe("");
+    });
+
     it("returns undefined on find() for a missing key", () => {
         const dictionary = new Dictionary<string>();
 

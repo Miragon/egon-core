@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { aRefusal } from "../../../__tests__/helpers/aRefusal";
 import {
     createTestDiagram,
     type TestDiagram,
@@ -155,7 +156,7 @@ describe("import acceptance (browser)", () => {
                     expect(() =>
                         diagram!.client.import(placed(type, { [axis]: value })),
                     ).toThrow(
-                        new Error(
+                        aRefusal(
                             `domainStory.businessObjects[0] (element "far").${axis}: expected a number from -3.4028234663852886e+38 to 3.4028234663852886e+38`,
                         ),
                     );

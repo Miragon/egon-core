@@ -1,6 +1,9 @@
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+
+import { aRefusal } from "../../../__tests__/helpers/aRefusal";
+import { refusalOf } from "../storyDocumentRefusal";
 import {
     assertImportable,
     prepareStoryDocument,
@@ -358,6 +361,16 @@ describe("prepareStoryDocument input", () => {
         expect(idsOf(prepared.elements)).toEqual(["alice"]);
     });
 
+    it("passes over a hole a host left in its list of elements", () => {
+        const elements = [actor("first"), actor("removed"), actor("last")];
+        delete elements[1];
+
+        expect(idsOf(prepare(storyDocument(elements)).elements)).toEqual([
+            "first",
+            "last",
+        ]);
+    });
+
     it("never changes a deep-frozen story document", () => {
         const document = deepFreeze(
             storyDocument([
@@ -476,8 +489,20 @@ const REJECTED_DOCUMENTS: readonly {
 ];
 
 describe("prepareStoryDocument rejections", () => {
-    it("rejects JSON text that does not parse", () => {
-        expect(() => prepare("{ not json")).toThrow(SyntaxError);
+    it("refuses JSON text that does not parse, with the message of the engine", () => {
+        const text = "{ not json";
+        let engineMessage = "";
+        try {
+            JSON.parse(text);
+        } catch (error) {
+            engineMessage = (error as SyntaxError).message;
+        }
+
+        const refusal = refusalOf(() => prepare(text));
+
+        expect(refusal).toMatchObject({ reason: "invalid-json", path: [] });
+        expect(refusal?.message).toBe(engineMessage);
+        expect(engineMessage).not.toBe("");
     });
 
     it("prepares a story document with a value nested 1,000 levels deep", () => {
@@ -492,7 +517,7 @@ describe("prepareStoryDocument rejections", () => {
         expect(() =>
             prepare(JSON.stringify({ stories: [aNestedValue(999)] })),
         ).toThrow(
-            new Error(
+            aRefusal(
                 "stories[0].a.a: a value nested more than 1000 levels deep",
             ),
         );
@@ -538,14 +563,14 @@ describe("prepareStoryDocument rejections", () => {
         expect(() =>
             prepare(storyDocument(groupChain(1001, { parent: "ghost" }))),
         ).toThrow(
-            new Error(
+            aRefusal(
                 'element "g1000".parent: the group lies in "g999" at nesting depth 1001, deeper than 1000',
             ),
         );
     });
 
     it.each(REJECTED_DOCUMENTS)("rejects $what", ({ document, message }) => {
-        expect(() => prepare(document)).toThrow(new Error(message));
+        expect(() => prepare(document)).toThrow(aRefusal(message));
     });
 });
 
@@ -568,7 +593,7 @@ describe("the nesting bound counts the levels of the EGN 4 text an export writes
         ["a domainStory array", (records) => ({ domainStory: records })],
     ];
     const tooDeep = (field: string) =>
-        new Error(
+        aRefusal(
             `element ${field}: a value nested more than 1000 levels deep once written as EGN 4`,
         );
 
@@ -646,14 +671,12 @@ describe("the nesting bound counts the levels of the EGN 4 text an export writes
         const { unknownFields } = prepare(withOrigin(999)).metadata;
         expect(Object.keys(unknownFields.envelope)).toEqual(["origin"]);
         expect(() => prepare(withOrigin(1000))).toThrow(
-            new Error(
-                "origin.a.a.a: a value nested more than 1000 levels deep",
-            ),
+            aRefusal("origin.a.a.a: a value nested more than 1000 levels deep"),
         );
         const { unknownFields: kept } = prepare(withIconSetField(998)).metadata;
         expect(Object.keys(kept.iconSet)).toEqual(["extra"]);
         expect(() => prepare(withIconSetField(999))).toThrow(
-            new Error(
+            aRefusal(
                 "domain.extra.a.a: a value nested more than 1000 levels deep",
             ),
         );
@@ -664,9 +687,7 @@ describe("assertImportable", () => {
     it.each(REJECTED_DOCUMENTS)(
         "throws for $what, as prepareStoryDocument does",
         ({ document, message }) => {
-            expect(() => assertImportable(document)).toThrow(
-                new Error(message),
-            );
+            expect(() => assertImportable(document)).toThrow(aRefusal(message));
         },
     );
 
@@ -755,7 +776,7 @@ describe("prepareStoryDocument repair order", () => {
         expect(() =>
             prepare(storyDocument([annotation("note", { number: -1 })])),
         ).toThrow(
-            new Error('element "note".height: expected a positive number'),
+            aRefusal('element "note".height: expected a positive number'),
         );
     });
 

@@ -4,7 +4,8 @@ import {
     type ElementRecord,
 } from "./elementRecord";
 import type { StoryMetadata } from "./domainStory";
-import { parseEgn, validateRetainedGeometry } from "./egnParser";
+import { parseEgn } from "./egnParser";
+import { validateRetainedGeometry } from "./elementRecordValidation";
 import { defaultSizeOf } from "./elementSize";
 import {
     assertGroupsNestWithinLimit,
@@ -26,6 +27,8 @@ import {
     stripBpmnProperties,
     useLegacyAnnotationNumberAsHeight,
 } from "./importRepair";
+import { WHOLE_DOCUMENT } from "./storyDocumentField";
+import { JSON_TEXT, StoryDocumentRefusal } from "./storyDocumentRefusal";
 import type { StoryDocumentUnknownFields } from "./unknownFields";
 import type { LiveWaypoint } from "./waypoint";
 
@@ -92,23 +95,25 @@ export interface PreparedStoryDocument {
  * level, JSON text. It never changes its input, and every record it returns
  * is a fresh copy.
  *
- * @throws Error naming the field path, for a story document the import
- * rejects, one nested deeper than `MAX_JSON_DEPTH`, as read or as an export
- * writes it, or whose groups nest deeper than `GROUP_NESTING_LIMIT`
- * included; a SyntaxError for JSON text that does not parse.
+ * @throws StoryDocumentRefusal for a story document the import refuses:
+ * JSON text that does not parse, one nested deeper than `MAX_JSON_DEPTH`,
+ * as read or as an export writes it, and one whose groups nest deeper than
+ * `GROUP_NESTING_LIMIT` included.
  */
 export function prepareStoryDocument(
     documentAsRead: unknown,
     resolvableIconNames: ResolvableIconNames,
 ): PreparedStoryDocument {
-    const value =
-        typeof documentAsRead === "string"
-            ? JSON.parse(documentAsRead)
-            : documentAsRead;
+    const isText = typeof documentAsRead === "string";
+    const value = isText ? parsedDocument(documentAsRead) : documentAsRead;
+    const root = isText ? DOCUMENT_IN_TEXT : WHOLE_DOCUMENT;
     // Before the parse, whose copies would carry a value too deep on to
     // the clone of the story drawn (ADR DOC-4).
-    assertNestedWithinBound(value);
-    const { iconSet, domainStory, unknownFields } = parseEgn(value);
+    assertNestedWithinBound(value, { field: root, level: 1 });
+    const { iconSet, domainStory, unknownFields, fieldOfElement } = parseEgn(
+        value,
+        root,
+    );
     // The repairs change records in place, but only the copies the parse
     // made, so the story document as read stays as it is.
     const records = domainStory.businessObjects;
@@ -129,13 +134,13 @@ export function prepareStoryDocument(
     repairSequenceNumbers(retained);
     // After the prune, so a removed connection is not checked, and after the
     // height repair, so a legacy annotation height is.
-    validateRetainedGeometry(retained);
+    validateRetainedGeometry(retained, fieldOfElement);
     // An export writes these records deeper than a legacy format holds them.
     // After the strip and the prune, because it writes nothing they drop.
     for (const record of retained) {
         assertNestedWithinBound(
             record,
-            writtenElementRecordLocation(record.id),
+            writtenElementRecordLocation(fieldOfElement(record.id)),
         );
     }
 
@@ -150,7 +155,7 @@ export function prepareStoryDocument(
     }
 
     const nested = nestInGroups(elements);
-    assertGroupsNestWithinLimit(nested);
+    assertGroupsNestWithinLimit(nested, fieldOfElement);
 
     return {
         iconSet,
@@ -168,11 +173,29 @@ export function prepareStoryDocument(
  * whitespace normalized, so no icon set needs to be known. It never changes
  * its input.
  *
- * @throws Error naming the field path, for a story document the import
- * rejects; a SyntaxError for JSON text that does not parse.
+ * @throws StoryDocumentRefusal for a story document the import refuses.
  */
 export function assertImportable(documentAsRead: unknown): void {
     prepareStoryDocument(documentAsRead, () => new Set());
+}
+
+/** Where the levels of a story document given as JSON text lie. */
+const DOCUMENT_IN_TEXT = Object.freeze({
+    name: "",
+    path: Object.freeze([JSON_TEXT]),
+});
+
+/** The message stays the engine's, which names the position in the text. */
+function parsedDocument(text: string): unknown {
+    try {
+        return JSON.parse(text);
+    } catch (error) {
+        throw new StoryDocumentRefusal(
+            "invalid-json",
+            [],
+            (error as SyntaxError).message,
+        );
+    }
 }
 
 function preparedElement(

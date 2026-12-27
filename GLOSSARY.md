@@ -209,6 +209,9 @@ _Avoid_: save
 **Import repair**:
 A change an **import** makes to a damaged or older **story document** so that it can be shown. Only a repair that loses data is reported to the **host**.
 
+**Refusal**:
+Why an **import** does not take a **story document**, with the place in it that is the cause. An **import repair** is no refusal.
+
 **Visual export**:
 An image of the **domain story**.
 _Avoid_: static image export

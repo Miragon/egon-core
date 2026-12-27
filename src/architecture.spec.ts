@@ -361,14 +361,23 @@ const FROZEN_DOCUMENT_SPECIFIERS: readonly string[] = [
     "./iconSet/domain/IconTypes",
     "./modeler/infrastructure/collaborative/mergeDomainStoryText",
     "./story/domain/newStoryDocumentText",
+    "./story/domain/storyDocumentCheck",
+    "./story/domain/storyDocumentRefusal",
 ];
 
 const FROZEN_DOCUMENT_RUNTIME_EXPORTS: readonly string[] = [
+    "StoryDocumentRefusal",
+    "checkStoryDocumentText",
     "mergeDomainStoryText",
     "newStoryDocumentText",
 ];
 
-const FROZEN_DOCUMENT_TYPE_EXPORTS: readonly string[] = ["IconSetData"];
+const FROZEN_DOCUMENT_TYPE_EXPORTS: readonly string[] = [
+    "IconSetData",
+    "StoryDocumentPath",
+    "StoryDocumentPathStep",
+    "StoryDocumentRefusalReason",
+];
 
 /**
  * The contract package that only the collaborative and the document entry may
@@ -975,7 +984,6 @@ const LONG_FILE_RATCHET: FrozenSites = {
     "src/iconSet/infrastructure/DomPurifyIconSanitizer.ts": 665,
     "src/modeler/infrastructure/renderer/DomainStoryRenderer.ts": 789,
     "src/modeler/service/EgonClient.ts": 469,
-    "src/story/domain/egnParser.ts": 546,
     "src/story/domain/storyDocumentMerge.ts": 473,
 };
 
@@ -1106,7 +1114,7 @@ const ELEMENT_REFERENCES = "src/story/domain/elementReferences";
  */
 const PARENT_FIELD_ALLOWLIST: readonly string[] = [
     `${ELEMENT_REFERENCES}.ts`, // resolves it
-    "src/story/domain/egnParser.ts", // validates it as a string
+    "src/story/domain/elementRecordValidation.ts", // validates it as a string
     "src/story/domain/groupNesting.ts", // writes the resolved group onto copies
     "src/story/domain/savedElementRecord.ts", // writes the group from the canvas
     "src/story/domain/unknownFields.ts", // keeps its place in canonical order
@@ -1808,8 +1816,8 @@ const FOLDS_THAT_DERIVE_NO_IDENTIFIER: Readonly<
         why: "the literals of the default color compare without case",
     },
     "src/story/domain/egnParser.ts": {
-        sites: 3,
-        why: "an import error names the rejected field by a path for a person to read",
+        sites: 1,
+        why: "the refusal of an icon names it by its icon name in quotes, for a person to read",
     },
     "src/story/domain/elementId.ts": {
         sites: 1,
@@ -1819,9 +1827,9 @@ const FOLDS_THAT_DERIVE_NO_IDENTIFIER: Readonly<
         sites: 1,
         why: "an older story document's spaced icon reference finds the hyphenated icon only when its exact name is missing (ADR ICO-1)",
     },
-    "src/story/domain/jsonValue.ts": {
-        sites: 2,
-        why: "the error for a value nested too deep names it by a path for a person to read",
+    "src/story/domain/storyDocumentField.ts": {
+        sites: 3,
+        why: "a refusal names the refused field by a path for a person to read, and hands hosts the path as data beside it",
     },
     "src/story/domain/storyDocumentText.ts": {
         sites: 1,

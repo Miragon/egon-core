@@ -4,6 +4,7 @@ import type Canvas from "diagram-js/lib/core/Canvas";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import type { Shape } from "diagram-js/lib/model/Types";
 
+import { aRefusal } from "../../../__tests__/helpers/aRefusal";
 import {
     createTestDiagram,
     type TestDiagram,
@@ -515,7 +516,7 @@ describe("EgonClient on real adapters (browser)", () => {
             const before = diagram.client.export();
 
             expect(() => diagram?.client.import(storyWithNotes(997))).toThrow(
-                new Error(
+                aRefusal(
                     "domainStory.businessObjects[0].notes: a value nested more than 1000 levels deep",
                 ),
             );
@@ -537,7 +538,7 @@ describe("EgonClient on real adapters (browser)", () => {
                     aStoryDocument(aGroupChain(1001, "outermost-first")),
                 ),
             ).toThrow(
-                new Error(
+                aRefusal(
                     'element "g1000".parent: the group lies in "g999" at nesting depth 1001, deeper than 1000',
                 ),
             );

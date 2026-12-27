@@ -11,8 +11,8 @@ import { parseStoryDocumentText } from "./storyDocumentText";
  * the connections the import would drop, so a text merge sees every field
  * as written.
  *
- * @throws Error for a text that is not JSON, not in that shape, or that the
- * import rejects.
+ * @throws StoryDocumentRefusal for a text that is not JSON or that the import
+ * refuses; an Error for one not in that shape, which the import may take.
  */
 export function readStoryDocumentText(text: string): DomainStoryDocument {
     const parsed = parseStoryDocumentText(text);
