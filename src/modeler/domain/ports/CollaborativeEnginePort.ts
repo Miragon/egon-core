@@ -97,6 +97,14 @@ export interface CollaborativeEnginePort
     fitViewport(readInsets?: () => FreeAreaInsets | undefined): void;
 
     /**
+     * Whether the user may not change the story, in every editor session of
+     * the engine from here on (ADR EDT-11). Locking ends a held gesture as
+     * Escape does and closes an open interaction without committing it. The
+     * value the engine has already changes nothing.
+     */
+    setReadOnly(readOnly: boolean): void;
+
+    /**
      * Removes the canvas. An error that its own cleanup catches, such as a
      * failing `diagram.destroy` listener, goes to `reportCleanupError` when
      * given, otherwise to the engine's post-commit error reporter.

@@ -1,5 +1,6 @@
 import BendpointsModule from "diagram-js/lib/features/bendpoints";
 
+import EditorReadOnlyModule from "../read-only/editorReadOnlyModule";
 import { BendpointHandles } from "./BendpointHandles";
 
 /**
@@ -8,6 +9,6 @@ import { BendpointHandles } from "./BendpointHandles";
  * it, so this registration wins over diagram-js's own.
  */
 export default {
-    __depends__: [BendpointsModule],
+    __depends__: [BendpointsModule, EditorReadOnlyModule],
     bendpoints: ["type", BendpointHandles],
 };

@@ -44,6 +44,8 @@ export interface CollaborativeEngineOptions {
      * the whole canvas counts as free.
      */
     readonly readFreeArea?: () => HostFreeArea;
+    /** Whether the story is read-only from the start; not by default. */
+    readonly readOnly?: boolean;
 }
 
 /**
@@ -73,6 +75,7 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
                     : []),
             ],
             colorPicker: createDefaultColorPickerProvider(container),
+            readOnly: options.readOnly,
         });
         const { icons, modeler } = this.editor;
         this.extensionPorts = Object.freeze({
@@ -172,6 +175,10 @@ export class DiagramJsCollaborativeEngine implements CollaborativeEnginePort {
 
     onGestureChanged(listener: (running: boolean) => void): () => void {
         return this.reports.onGestureChanged(listener);
+    }
+
+    setReadOnly(readOnly: boolean): void {
+        this.editor.setReadOnly(readOnly);
     }
 
     destroy(reportCleanupError?: (error: unknown) => void): void {

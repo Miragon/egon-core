@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { aRefusal } from "../../../__tests__/helpers/aRefusal";
-import { CollaborativeClient } from "../CollaborativeClient";
+import {
+    CollaborativeClient,
+    type EngineMountOptions,
+} from "../CollaborativeClient";
 import { ImportReports } from "../ImportReports";
 import type { CollaborativeEnginePort } from "../../domain/ports/CollaborativeEnginePort";
 import type { DomainStoryDocument } from "../../../story/domain/DomainStoryDocument";
@@ -51,6 +54,11 @@ function storyText(title: string): string {
  */
 class InMemoryEngine implements CollaborativeEnginePort {
     readonly host: Element;
+    readonly readFreeArea: () => HostFreeArea;
+    /** Whether the user may not change the story, in every session. */
+    readOnly: boolean;
+    /** Ends what the user holds or has open, where host code may run. */
+    duringLock?: () => void;
     story: DomainStoryDocument = storyDocument("");
     viewport: ViewportData = { ...INITIAL_VIEWPORT };
     destroyCount = 0;
@@ -99,11 +107,10 @@ class InMemoryEngine implements CollaborativeEnginePort {
         visualExport: this.modelerPort,
     };
 
-    constructor(
-        host: Element,
-        readonly readFreeArea: () => HostFreeArea,
-    ) {
+    constructor(host: Element, { readFreeArea, readOnly }: EngineMountOptions) {
         this.host = host;
+        this.readFreeArea = readFreeArea;
+        this.readOnly = readOnly;
         this.reports.onStoryChanged(() =>
             [...this.storyListeners].forEach((listener) => listener()),
         );
@@ -223,6 +230,11 @@ class InMemoryEngine implements CollaborativeEnginePort {
         return () => this.gestureListeners.delete(listener);
     }
 
+    setReadOnly(readOnly: boolean): void {
+        this.readOnly = readOnly;
+        this.duringLock?.();
+    }
+
     /** A gesture starts or ends on the canvas, telling every listener. */
     reportGesture(running: boolean): void {
         this.gestureRunning = running;
@@ -307,8 +319,8 @@ function setup(options: SetupOptions = {}): Setup {
         fitOnImport: options.fitOnImport ?? true,
         freeAreaInsets: options.freeAreaInsets,
         freeAreaCenter: options.freeAreaCenter,
-        mountEngine: (host, readFreeArea) => {
-            const engine = new InMemoryEngine(host, readFreeArea);
+        mountEngine: (host, mountOptions) => {
+            const engine = new InMemoryEngine(host, mountOptions);
             engines.push(engine);
             return engine;
         },
@@ -1604,6 +1616,42 @@ describe("CollaborativeClient", () => {
 
     describe("extensions", () => {
         const ROBOT = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+        const METHODS_THAT_CHANGE_THE_STORY: readonly [
+            string,
+            (extensions: CollaborativeExtensions) => void,
+        ][] = [
+            [
+                "loadIcons",
+                (extensions: CollaborativeExtensions) =>
+                    extensions.loadIcons({}),
+            ],
+            [
+                "addIcon",
+                (extensions: CollaborativeExtensions) =>
+                    extensions.addIcon("actor", "Robot", ROBOT),
+            ],
+            [
+                "removeIcon",
+                (extensions: CollaborativeExtensions) =>
+                    extensions.removeIcon("actor", "Robot"),
+            ],
+            [
+                "setIconOrder",
+                (extensions: CollaborativeExtensions) =>
+                    extensions.setIconOrder("actor", ["Robot"]),
+            ],
+            [
+                "renameLabels",
+                (extensions: CollaborativeExtensions) =>
+                    extensions.renameLabels([
+                        {
+                            category: "workObject",
+                            originalLabel: "Ticket",
+                            label: "Voucher",
+                        },
+                    ]),
+            ],
+        ];
 
         it("reach the icon set, the label dictionary and the replay of the engine's editor", () => {
             const { client, engine } = attachedSetup();
@@ -1658,39 +1706,7 @@ describe("CollaborativeClient", () => {
             expect(engine().story.domainStory.title).toBe("B");
         });
 
-        it.each([
-            [
-                "loadIcons",
-                (extensions: CollaborativeExtensions) =>
-                    extensions.loadIcons({}),
-            ],
-            [
-                "addIcon",
-                (extensions: CollaborativeExtensions) =>
-                    extensions.addIcon("actor", "Robot", ROBOT),
-            ],
-            [
-                "removeIcon",
-                (extensions: CollaborativeExtensions) =>
-                    extensions.removeIcon("actor", "Robot"),
-            ],
-            [
-                "setIconOrder",
-                (extensions: CollaborativeExtensions) =>
-                    extensions.setIconOrder("actor", ["Robot"]),
-            ],
-            [
-                "renameLabels",
-                (extensions: CollaborativeExtensions) =>
-                    extensions.renameLabels([
-                        {
-                            category: "workObject",
-                            originalLabel: "Ticket",
-                            label: "Voucher",
-                        },
-                    ]),
-            ],
-        ])(
+        it.each(METHODS_THAT_CHANGE_THE_STORY)(
             "refuse %s while an import runs, as the import's content change would swallow its own",
             async (_name, changeTheStory) => {
                 const { client, engine } = attachedSetup();
@@ -1797,6 +1813,108 @@ describe("CollaborativeClient", () => {
                 new Error("The client has been destroyed"),
             ]);
             expect(engine().destroyCount).toBe(0);
+        });
+
+        it.each(METHODS_THAT_CHANGE_THE_STORY)(
+            "refuse %s while the story is read-only",
+            (_name, changeTheStory) => {
+                const { client, engine } = attachedSetup();
+                const icons = engine().iconPort.getIcons();
+                client.setReadOnly(true);
+
+                expect(() => changeTheStory(client.extensions)).toThrow(
+                    new Error(
+                        "The story cannot change through the extensions while it is read-only",
+                    ),
+                );
+                expect(engine().iconPort.getIcons()).toEqual(icons);
+            },
+        );
+
+        it("change the story again once it is unlocked", () => {
+            const { client, engine } = attachedSetup();
+            client.setReadOnly(true);
+            client.setReadOnly(false);
+
+            client.extensions.addIcon("actor", "Robot", ROBOT);
+
+            expect(engine().iconPort.hasIcon("actor", "Robot")).toBe(true);
+        });
+
+        it("let a host read, replay and export a read-only story", async () => {
+            const { client } = attachedSetup();
+            client.setReadOnly(true);
+
+            expect(client.extensions.hasIcon("actor", "Robot")).toBe(false);
+            expect(client.extensions.getLabelDictionary()).toEqual({
+                activities: [],
+                workObjects: [],
+            });
+            expect(client.extensions.startReplay().active).toBe(false);
+            await expect(client.extensions.exportSVG()).resolves.toBeDefined();
+        });
+    });
+
+    describe("the read-only story", () => {
+        it("is editable until the host locks it, which the engine follows", () => {
+            const { client, engine } = attachedSetup();
+            expect(client.isReadOnly()).toBe(false);
+            expect(engine().readOnly).toBe(false);
+
+            client.setReadOnly(true);
+            expect(client.isReadOnly()).toBe(true);
+            expect(engine().readOnly).toBe(true);
+
+            client.setReadOnly(false);
+            expect(client.isReadOnly()).toBe(false);
+            expect(engine().readOnly).toBe(false);
+        });
+
+        it("may be locked before the client is attached, and is mounted locked", () => {
+            const { client, engines } = setup();
+            client.setReadOnly(true);
+            expect(engines).toEqual([]);
+
+            client.attachTo(document.createElement("div"));
+
+            expect(engines[0]!.readOnly).toBe(true);
+        });
+
+        it("is still replaced by an import", async () => {
+            const { client } = attachedSetup();
+            client.setReadOnly(true);
+
+            await client.importText(storyText("B"));
+
+            expect(titleOf(client)).toBe("B");
+            expect(client.isReadOnly()).toBe(true);
+        });
+
+        it("cannot be locked or unlocked once the client is destroyed, but its last state read", () => {
+            const { client } = attachedSetup();
+            client.setReadOnly(true);
+            client.destroy();
+
+            expect(() => client.setReadOnly(false)).toThrow(
+                new Error("The client has been destroyed"),
+            );
+            expect(client.isReadOnly()).toBe(true);
+        });
+
+        it("leaves the canvas standing when a listener destroys the client during the lock, until the lock has returned", async () => {
+            const { client, engine, tasks } = attachedSetup();
+            const destroyCounts: number[] = [];
+            engine().duringLock = () => {
+                client.destroy();
+                destroyCounts.push(engine().destroyCount);
+            };
+
+            client.setReadOnly(true);
+            destroyCounts.push(engine().destroyCount);
+            await tasks.endUserAction();
+            destroyCounts.push(engine().destroyCount);
+
+            expect(destroyCounts).toEqual([0, 0, 1]);
         });
     });
 });

@@ -60,13 +60,9 @@ export interface CollaborativeClientSetup {
      * fit does not use it, because it names no rectangle.
      */
     readonly freeAreaCenter?: () => unknown;
-    /**
-     * `readFreeArea` asks the host where an element placed without a pointer
-     * goes; it never throws.
-     */
     readonly mountEngine: (
         host: Element,
-        readFreeArea: () => HostFreeArea,
+        options: EngineMountOptions,
     ) => CollaborativeEnginePort;
     /**
      * Where an error goes that no host call on the stack can take: a failing
@@ -88,6 +84,16 @@ export interface CollaborativeClientSetup {
     readonly afterUserAction: (run: () => void) => void;
 }
 
+export interface EngineMountOptions {
+    /**
+     * Asks the host where an element placed without a pointer goes; it never
+     * throws.
+     */
+    readonly readFreeArea: () => HostFreeArea;
+    /** Whether the story is read-only when the canvas is mounted. */
+    readonly readOnly: boolean;
+}
+
 interface ImportRequest {
     readonly text: string;
     readonly resolve: (result: CollaborativeImportResult) => void;
@@ -104,8 +110,9 @@ export class CollaborativeClient {
     /**
      * Reach the engine at each call: they throw before the client is
      * attached and once it is destroyed, and act at once on the story the
-     * client shows, also while an import waits. While an import runs, one
-     * that changes the story document throws (ADR API-4).
+     * client shows, also while an import waits. While an import runs, and
+     * while the story is read-only, one that changes the story document
+     * throws (ADR API-4).
      */
     readonly extensions: CollaborativeExtensions = collaborativeExtensions({
         ports: () => this.requireEngine("using its extensions").extensionPorts,
@@ -141,6 +148,7 @@ export class CollaborativeClient {
     private readonly imports = new ImportQueue<ImportRequest>();
     private readonly contentListeners: HostListeners<[]>;
     private engine?: CollaborativeEnginePort;
+    private readOnly = false;
     private stopFollowingStoryChanges?: () => void;
 
     constructor(setup: CollaborativeClientSetup) {
@@ -173,8 +181,13 @@ export class CollaborativeClient {
         if (this.engine) {
             throw new Error("The client is already attached to a host");
         }
-        const engine = this.mountEngine(host, () => this.readFreeArea());
+        const engine = this.mountEngine(host, {
+            readFreeArea: () => this.readFreeArea(),
+            readOnly: this.readOnly,
+        });
         this.engine = engine;
+        // An extension module may have locked the client while it mounted.
+        engine.setReadOnly(this.readOnly);
         this.stopFollowingStoryChanges = engine.onStoryChanged(() =>
             this.contentListeners.deliver(),
         );
@@ -240,6 +253,28 @@ export class CollaborativeClient {
         this.requireEngine("setting the view state").setViewport(
             viewport.toPlainObject(),
         );
+    }
+
+    /** Never throws; once the client is destroyed it keeps its last value. */
+    isReadOnly(): boolean {
+        return this.readOnly;
+    }
+
+    /**
+     * Holds at once and across every import, also before the client is
+     * attached (ADR EDT-11). A method of the client: the end of a gesture it
+     * cancels reaches the host's listeners, and a destroy from one of them
+     * leaves the canvas until it has returned (ADR API-4).
+     */
+    setReadOnly(readOnly: boolean): void {
+        this.assertNotDestroyed();
+        this.readOnly = readOnly;
+        this.lifecycle.startMethod();
+        try {
+            this.engine?.setReadOnly(readOnly);
+        } finally {
+            this.lifecycle.endMethod();
+        }
     }
 
     /**
@@ -389,13 +424,18 @@ export class CollaborativeClient {
     /**
      * The import's own changes are no content change (contract law L1), so
      * one made beside it, from host code the import calls, would never reach
-     * the host.
+     * the host. While the story is read-only, only an import changes it.
      */
     private requireEngineToChangeTheStory(): CollaborativeEnginePort {
         const engine = this.requireEngine("using its extensions");
         if (this.imports.running) {
             throw new Error(
                 "The story cannot change through the extensions while an import runs",
+            );
+        }
+        if (this.readOnly) {
+            throw new Error(
+                "The story cannot change through the extensions while it is read-only",
             );
         }
         return engine;

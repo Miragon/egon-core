@@ -36,7 +36,8 @@ export interface CollaborativeExtensionAccess {
     readonly ports: () => CollaborativeExtensionPorts;
     /**
      * For a method that changes the story document: throws also while an
-     * import runs, because the client delivers no content change then.
+     * import runs, because the client delivers no content change then, and
+     * while the story is read-only.
      */
     readonly portsToChangeTheStory: () => CollaborativeExtensionPorts;
 }

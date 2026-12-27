@@ -72,10 +72,27 @@ export interface CollaborativeClientWithExtensions extends CollaborativeModeler 
     /** The contract's optional content bounds, always present here (ADR API-4). */
     contentBounds(): ElementBounds | undefined;
     /**
+     * Whether the user may not change the domain story (ADR EDT-11). Never
+     * throws; once the client is destroyed it keeps its last value.
+     */
+    isReadOnly(): boolean;
+    /**
+     * Locks or unlocks the domain story for the user, at once and across
+     * every import, also before the client is attached (ADR EDT-11). What
+     * the user can still do is to select, use the lasso and the hand tool,
+     * pan, zoom and copy; `importText`, replay and visual export go on.
+     * Locking ends a held gesture as Escape does and closes an open label
+     * editor or activity popup without committing it. Extension modules hear
+     * each real change as `dst.readOnly.changed` with `{ readOnly }`. Throws
+     * once the client is destroyed.
+     */
+    setReadOnly(readOnly: boolean): void;
+    /**
      * `EgonClient`'s methods for icons, the label dictionary, replay and
      * visual export, on the same editor. They throw before the client is
      * attached and once it is destroyed, the visual exports reject instead;
-     * while an import runs, those that change the story document throw.
+     * while an import runs or the story is read-only, those that change the
+     * story document throw.
      */
     readonly extensions: CollaborativeExtensions;
 }
@@ -97,7 +114,7 @@ export function createCollaborativeModeler(
         fitOnImport: options.fitOnImport ?? true,
         freeAreaInsets: freeAreaInsets(options.freeArea),
         freeAreaCenter: freeAreaCenter(options.freeArea),
-        mountEngine: (host, readFreeArea) => {
+        mountEngine: (host, { readFreeArea, readOnly }) => {
             if (!isHtmlElement(host)) {
                 throw new TypeError(
                     "The collaborative client mounts into an HTML element",
@@ -107,6 +124,7 @@ export function createCollaborativeModeler(
                 additionalModules: options.additionalModules,
                 undoRedoKeys: options.undoRedoKeys ?? true,
                 readFreeArea,
+                readOnly,
             });
         },
         reportError: reportPostCommitError,

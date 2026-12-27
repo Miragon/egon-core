@@ -143,11 +143,15 @@ _Avoid_: interaction
 A tool, such as the lasso, the space tool or the hand tool, that the user has picked from the palette or by a key and that waits for the press that starts its drag. It is no **gesture**; the drag it starts is one, or a **pan** for the hand tool.
 
 **Pan**:
-A drag that only moves the view of the canvas, on its empty background or with the hand tool. A pan is never a **gesture**.
+A drag that only moves the view of the canvas, on its empty background or with the hand tool, and anywhere on a **read-only** **domain story**. A pan is never a **gesture**.
 
 **User action**:
 What the editor does in response to one input of the user, such as a **gesture**'s drop, the start of a drag, a delete, the commit of a **label**, an undo or a redo. It ends when the editor has handled that input; a step the editor leaves for later, such as moving the focus into a **label editor** it opened, comes after it.
 _Avoid_: command
+
+**Read-only**:
+Said of a **domain story** that the user can look at, select in and copy from, but not change. The **host** decides it; an **import** still replaces a read-only **domain story**.
+_Avoid_: locked, frozen, disabled
 
 ### Icons
 

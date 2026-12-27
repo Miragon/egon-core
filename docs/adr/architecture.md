@@ -578,7 +578,10 @@ instance anyway, so clients contaminated each other.
   know; 2026-12-27 `EditorEngine` assembles the session owner, the modeler
   port, the icon port and the color picker and tears them down, for both
   facades and the test harness, because each of the three wrote that
-  assembly down itself and reached past the adapters to do it
+  assembly down itself and reached past the adapters to do it;
+  2026-12-27 `EditorEngine` holds the client's read-only lock and every
+  session reads it, because a candidate that starts unlocked would become an
+  editable story when it is promoted
 - Enforced by: architecture rules T, AE and AJ ([ARC-2](#arc-2)),
   `ImportTransaction.spec.ts` (the failure matrix, against the in-memory
   session port), `editorSessionPortContract.ts` (against both session
@@ -681,6 +684,16 @@ reported and keeps no other module from hearing it. An import applied in place
 and a session that is live from the start fire none: the session's modules
 read `"live"` in their constructor. A replaced session keeps `"live"` until
 the import destroys it, in the same call.
+
+The injector of every session holds the service `editorReadOnly` the same way.
+Its `current` says whether the user may not change the story. The value is the
+client's, not the session's: `EditorEngine` owns the one lock, and a live
+session, a rehearsal, the candidate of [ARC-8](#arc-8)'s last fallback and a
+visual export all read it, so it holds before the first module of a session is
+constructed and needs no step of the import. A change of the lock fires
+`dst.readOnly.changed` on the live session only, and on a candidate that was
+built before the change once it is live
+([EDT-11](editor-features.md#edt-11)).
 
 A failure in the rehearsal destroys only the candidate and touches neither
 the gesture nor the interaction. A swap that throws before it changed
@@ -1461,7 +1474,11 @@ any rule kept by discipline.
   fired them itself knew neither when a queued import runs nor its warnings
   nor the session live afterwards; 2026-12-27 `askBusEvent()` asks a question
   whose answer the core reads, because the activity popup asks before it opens
-  ([EDT-8](editor-features.md#edt-8)) and `fireBusEvent()` returns nothing
+  ([EDT-8](editor-features.md#edt-8)) and `fireBusEvent()` returns nothing;
+  2026-12-27 the questions diagram-js asks before it runs an editor action,
+  opens the context pad, the label editor or the popup menu, a key press and
+  the steps of a drag are listed as stoppable, because a read-only story
+  refuses them ([EDT-11](editor-features.md#edt-11))
 - Enforced by: architecture rules X and AB ([ARC-2](#arc-2)), the types of
   `listen()`, `listenOnce()`, `fireBusEvent()`, `askBusEvent()` and
   `fireEditorEvent()`, `busEvents.types.spec.ts`, `editorEvents.types.spec.ts`,
@@ -1582,7 +1599,7 @@ because a value can stop the generic end event.
   that diagram-js, the core or a host stop on purpose, such as every
   `canExecute`, `error`, `drag.init` to `drag.end`, `create.*`,
   `copyPaste.*`, `element.mousedown`, `directEditing.resize`,
-  `activityPopup.open.allowed`,
+  `keyboard.keydown`, every `*.allowed` question,
   `canvas.viewbox.changing`, the `bendpoint.move.*` and `hand.move.*` steps
   before their cleanup, and `render.*`. A core listener that must run
   however its event ends listens to a completing event, such as a
@@ -2013,7 +2030,8 @@ parts)` in `shared/domain/derivedIdentifier.ts`. In each part a letter or
   the handles of a connection with a query over the handles of all
   connections on every marker change, so selecting every element of a
   long domain story, and clearing that selection, took time quadratic in
-  its connections
+  its connections; 2026-12-27 a read-only story shows no handles, because
+  there is nothing to pull
 - Enforced by: architecture rule AH ([ARC-2](#arc-2)), which also holds
   diagram-js's license notice in the package; the growth spec
   `selectionGrowth.browser.spec.ts` ([ARC-11](#arc-11)); the behaviour
@@ -2048,7 +2066,8 @@ GPL-3.0-or-later code may include ([FND-2](foundations.md#fnd-2)).
   press, and the pointer events it forwards to `InteractionEvents`.
 - It holds each connection's container in a map by element id, which
   `element.updateId` re-keys and `connection.remove` empties.
-- It draws a connection's handles only where the user can reach them: on
+- It draws none on a read-only story ([EDT-11](editor-features.md#edt-11)).
+  Otherwise it draws a connection's handles only where the user can reach them: on
   hover, on a pointer move over the connection, and when the connection
   becomes the first element of the selection. Until then it keeps the
   connection's markers, and the container starts with them. diagram-js

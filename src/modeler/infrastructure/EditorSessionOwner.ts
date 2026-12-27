@@ -17,6 +17,10 @@ import {
     type OwnedSessionPurpose,
 } from "./EditorSessionPurpose";
 import { fireEditorEvent } from "./events/editorEvents";
+import {
+    NEVER_READ_ONLY,
+    type EditorReadOnly,
+} from "./read-only/EditorReadOnly";
 import { installCompletingEvents } from "../../shared/infrastructure/completingEvents";
 import { reportPostCommitError } from "../../shared/infrastructure/reportError";
 import { fireBusEvent } from "../../shared/infrastructure/eventBusListeners";
@@ -73,6 +77,8 @@ export class EditorSessionOwner {
         private readonly additionalModules: ModuleDeclaration[] = [],
         private readonly textRenderer?: DomainStoryTextRendererConfig,
         private readonly colorPickerEnabled = true,
+        /** The client's lock, which every session reads. */
+        private readonly readOnly: EditorReadOnly = NEVER_READ_ONLY,
     ) {
         this.active = this.createSession("live");
         this.announced = this.active;
@@ -390,6 +396,7 @@ export class EditorSessionOwner {
                     {
                         clipboard: ["value", this.clipboard],
                         editorSessionPurpose: ["value", purpose.service],
+                        editorReadOnly: ["value", this.readOnly],
                     },
                     ...this.additionalModules,
                 ],
