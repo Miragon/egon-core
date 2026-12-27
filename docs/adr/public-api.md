@@ -375,7 +375,10 @@ inside the core would collide with the host's.
   which therefore reaches `@miragon/modeler-api`, because a host without a
   canvas merges texts and this entry needs the editor to load; 2026-12-27 an
   import tells its extension modules its start when it runs and its end after
-  its fit, because only the facade knows both moments
+  its fit, because only the facade knows both moments; 2026-12-27 `freeArea`
+  also says where an element goes that the user places without a pointer, and
+  that such a placement is no gesture, because the contract gives the option
+  that meaning and the palette now does it
 - Enforced by: the conformance kit in
   `CollaborativeConformance.browser.spec.ts`; architecture rule G (the
   entry's frozen lists, and only this entry and the document entry reach
@@ -545,7 +548,9 @@ label dictionary, replay or visual export.
       press, and a drag that a host's diagram-js module runs on the same
       dragging service. A create from the palette, clicked or dragged,
       counts from the moment its preview follows the pointer, also while
-      the preview is still over the palette.
+      the preview is still over the palette. A palette entry clicked without
+      a pointer places its element at once and is no gesture
+      ([EDT-10](editor-features.md#edt-10)).
     - Never counted: a press that has not reached the threshold, a pan on
       the empty canvas or with the hand tool, a tool that is only armed and
       waits for its press, an open label editor or activity popup, and keys.
@@ -582,6 +587,18 @@ label dictionary, replay or visual export.
       error goes to the post-commit error reporter, because the import has
       committed and must not reject (L7). Given only `center`, the fit is
       the one without the option. The fit geometry is a domain rule.
+    - `freeArea` also says where an element goes that the user places from
+      the palette without a pointer: to the point `center` gives, or to the
+      centre of the rectangle `insets` leave, read as the fit reads them
+      ([EDT-10](editor-features.md#edt-10)). The facade asks the host at each
+      such placement, in every editor session of that client, also one an
+      import promoted. A `center` that gives `undefined`, no point with two
+      finite coordinates or a point the view does not show counts as none,
+      and so does a function that throws, whose error goes to the post-commit
+      error reporter; the element then goes to the centre of the view, so a
+      host's mistake never keeps the user from placing it. A host without
+      types that gives both forms gets its `center`, and its insets when
+      that counts as none.
     - `undoRedoKeys` (default true): `false` leaves the keys the canvas
       binds to undo and redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Cmd/Ctrl+Y and
       Cmd/Ctrl+Shift+Y, also matched by physical key on other layouts) to
@@ -591,8 +608,9 @@ label dictionary, replay or visual export.
       edited keeps its own undo either way.
 - The facade's import queue decides when an `importText` runs:
     - An import at rest runs within the call, as today.
-    - An import called during a delivery of the client's listeners, or
-      while an earlier import waits or runs, waits. It runs in a later task,
+    - An import called during a delivery of the client's listeners, which
+      asking the host for its `freeArea` counts as, or while an earlier
+      import waits or runs, waits. It runs in a later task,
       once the user action that the delivery belongs to has finished. Every
       diagram-js input handler is synchronous, so a later task comes after
       the whole action, including the steps it runs within the same
@@ -637,9 +655,11 @@ label dictionary, replay or visual export.
       reads the drag again after the listeners of its start and goes on
       with a drop after its change listeners, so a canvas removed inside
       the listener throws from the user's input. `importText` counts as
-      such a method, and so does reading the `freeArea` insets, because a
-      fit that waited for a size runs outside `importText` and goes on
-      after the insets return.
+      such a method. Asking the host for its `freeArea` counts as a
+      delivery, because a fit that waited for a size and a placement without
+      a pointer run outside every method and go on after the host has
+      answered: an import requested there waits, and a destroyed client is
+      not asked again.
     - An `importText` that called the listener which destroyed the client,
       while it drew the story, rejects, also once it has drawn, and skips
       the fit. The contract puts that rejection outside L7, because the

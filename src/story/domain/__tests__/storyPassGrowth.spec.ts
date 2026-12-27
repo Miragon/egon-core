@@ -15,6 +15,7 @@ import {
 } from "../../../__tests__/growth/expectNearLinearGrowth";
 import { ActivitySequence, type SequencedActivity } from "../activitySequence";
 import { Dictionary } from "../dictionary";
+import { containerAt } from "../dropTarget";
 import { resolveElementReferences } from "../elementReferences";
 import type { ElementRecord } from "../elementRecord";
 import { ElementType } from "../elementTypes";
@@ -188,6 +189,15 @@ const CASES: readonly GrowthCase<never>[] = [
         // takes long enough to time, the CPU caches and the garbage
         // collector decide the exponent, not the pass; many placings of a small
         // chain keep them out.
+        from: 250,
+        repeat: 200,
+        pure: true,
+    }),
+    growthCase({
+        name: "finding the group at a point in a chain of nested groups",
+        build: (size) => aPlacedChainWithMembers(size).background,
+        pass: (background) => containerAt(background, { x: 50, y: 50 }),
+        // As for placing.
         from: 250,
         repeat: 200,
         pure: true,

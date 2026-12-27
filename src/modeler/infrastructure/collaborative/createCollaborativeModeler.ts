@@ -3,6 +3,7 @@ import {
     MODELER_API_VERSION,
     type CollaborativeModeler,
     type CollaborativeModelerOptions,
+    type DiagramPoint,
     type ElementBounds,
     type ElementsSurface,
     type FreeArea,
@@ -35,6 +36,11 @@ export const DOMAIN_STORY_NOTATION = "domain-story";
  *   number counts as no inset; insets that leave no free width or height,
  *   and insets that throw, give the fit into the whole container. Given only
  *   `center`, the fit is the one without the option.
+ *   Either form also says where an element goes that the user places without
+ *   a pointer: to the centre, or to the centre of the rectangle the insets
+ *   leave. A centre that is no point, that the view does not show or that
+ *   throws counts as none; without one, the element goes to the centre of
+ *   the canvas (ADR EDT-10).
  * - `undoRedoKeys` (default true): `false` leaves the keys the canvas binds
  *   to undo and redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Cmd/Ctrl+Y and
  *   Cmd/Ctrl+Shift+Y) to the host, neither prevented nor stopped; every
@@ -90,7 +96,8 @@ export function createCollaborativeModeler(
         },
         fitOnImport: options.fitOnImport ?? true,
         freeAreaInsets: freeAreaInsets(options.freeArea),
-        mountEngine: (host) => {
+        freeAreaCenter: freeAreaCenter(options.freeArea),
+        mountEngine: (host, readFreeArea) => {
             if (!isHtmlElement(host)) {
                 throw new TypeError(
                     "The collaborative client mounts into an HTML element",
@@ -99,6 +106,7 @@ export function createCollaborativeModeler(
             return new DiagramJsCollaborativeEngine(host, {
                 additionalModules: options.additionalModules,
                 undoRedoKeys: options.undoRedoKeys ?? true,
+                readFreeArea,
             });
         },
         reportError: reportPostCommitError,
@@ -122,6 +130,17 @@ function freeAreaInsets(
     // Called on the host's object, so an `insets` method keeps its `this`.
     const area = freeArea as { insets: () => FreeAreaInsets };
     return () => area.insets();
+}
+
+/** The `center` form, or an untyped host's `center` beside its insets. */
+function freeAreaCenter(
+    freeArea: FreeArea | undefined,
+): (() => DiagramPoint | undefined) | undefined {
+    if (typeof freeArea?.center !== "function") {
+        return undefined;
+    }
+    const area = freeArea as { center: () => DiagramPoint | undefined };
+    return () => area.center();
 }
 
 const XHTML_NAMESPACE = "http://www.w3.org/1999/xhtml";

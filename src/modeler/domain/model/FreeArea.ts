@@ -22,6 +22,12 @@ export interface ContentBoundsData {
     height: number;
 }
 
+/** A point in diagram coordinates. */
+export interface DiagramPoint {
+    readonly x: number;
+    readonly y: number;
+}
+
 type InsetSide = keyof FreeAreaInsetsData;
 
 /**
@@ -64,6 +70,78 @@ function insetOrZero(value: unknown): number {
 }
 
 /**
+ * What a host says about the area its chrome leaves free: the centre itself,
+ * the insets that leave it, or nothing while the host names neither.
+ */
+export interface HostFreeArea {
+    readonly center?: DiagramPoint;
+    readonly insets?: FreeAreaInsets;
+}
+
+/**
+ * Reads the centre an untyped host hands over. Anything that is not a point
+ * with two finite coordinates counts as no centre.
+ */
+export function readFreeAreaCenter(value: unknown): DiagramPoint | undefined {
+    const { x, y } = (value ?? {}) as Partial<
+        Record<keyof DiagramPoint, unknown>
+    >;
+    return Number.isFinite(x) && Number.isFinite(y)
+        ? { x: x as number, y: y as number }
+        : undefined;
+}
+
+/**
+ * The centre of the free area in diagram coordinates, while the canvas shows
+ * `view` in the container: the host's own centre, otherwise the centre of
+ * the rectangle its insets leave free, otherwise the centre of the view. A
+ * centre the view does not show counts as none, because an element placed
+ * there would appear to be missing, and so do insets in a container without
+ * a size, where px have no meaning.
+ */
+export function freeAreaCenter(
+    view: ViewportData,
+    container: AreaSize,
+    { center, insets }: HostFreeArea,
+): DiagramPoint {
+    if (center && isShownIn(view, center)) {
+        return center;
+    }
+    if (!insets || !hasSize(container)) {
+        return centerOf(view);
+    }
+    const free = centerOf(freeRectangle(container, insets));
+    return {
+        x: view.x + (free.x / container.width) * view.width,
+        y: view.y + (free.y / container.height) * view.height,
+    };
+}
+
+/** The view's edges belong to it. */
+function isShownIn(view: ViewportData, { x, y }: DiagramPoint): boolean {
+    return (
+        x >= view.x &&
+        x <= view.x + view.width &&
+        y >= view.y &&
+        y <= view.y + view.height
+    );
+}
+
+export function centerOf({
+    x,
+    y,
+    width,
+    height,
+}: ContentBoundsData): DiagramPoint {
+    return { x: x + width / 2, y: y + height / 2 };
+}
+
+/** In a container without one, such as a hidden one, px have no meaning. */
+function hasSize({ width, height }: AreaSize): boolean {
+    return width > 0 && height > 0;
+}
+
+/**
  * diagram-js reads its scale back rounded to a thousandth. Any smaller scale
  * reads as zero, and the canvas would report a view that is infinitely wide.
  */
@@ -95,11 +173,11 @@ export function fitIntoFreeArea(
     if (!(scale >= SMALLEST_SCALE)) {
         return undefined;
     }
-    const freeCenterX = free.x + free.width / 2;
-    const freeCenterY = free.y + free.height / 2;
+    const freeCenter = centerOf(free);
+    const contentCenter = centerOf(content);
     return {
-        x: content.x + content.width / 2 - freeCenterX / scale,
-        y: content.y + content.height / 2 - freeCenterY / scale,
+        x: contentCenter.x - freeCenter.x / scale,
+        y: contentCenter.y - freeCenter.y / scale,
         width: container.width / scale,
         height: container.height / scale,
     };

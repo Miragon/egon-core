@@ -68,6 +68,21 @@ export function clickOn(
     return heldAt(at, {}, false);
 }
 
+/**
+ * A click no pointer made: Enter or Space on a focused control, or the
+ * activation of a screen reader or a switch device.
+ */
+export function clickWithoutPointer(target: Element): void {
+    target.dispatchEvent(
+        new MouseEvent("click", {
+            detail: 0,
+            bubbles: true,
+            cancelable: true,
+            view: window,
+        }),
+    );
+}
+
 /** Escape, released on the page, the way diagram-js cancels a drag. */
 export function pressEscape(): void {
     document.dispatchEvent(
@@ -129,6 +144,8 @@ function mouseEvent(
     return new MouseEvent(type, {
         ...at,
         ...modifiers,
+        // How often a pointer clicked; a click without one carries 0.
+        detail: 1,
         button: 0,
         buttons: buttonDown ? 1 : 0,
         bubbles: true,

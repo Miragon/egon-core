@@ -848,6 +848,22 @@ reaction to that event. A host that calls the module from outside must reach the
 instance of the [live session](#telling-the-live-editor-session), not one of a
 rehearsal or a visual export.
 
+### The palette without a pointer
+
+A click on a palette entry that creates an element, made by a pointer, starts
+a placement that follows the pointer. A click without one places the element
+at once ([ADR EDT-10](adr/editor-features.md#edt-10)): a `click` event whose
+`detail` is 0, as Enter or Space on a focused button, a screen reader or
+`entry.click()` makes it. The element goes to the centre of the visible
+canvas, or of the [`freeArea`](#creating-and-attaching) a
+collaborative-modeler host names, and as far down and right of it as other
+elements lie there. It is selected, its label editor opens, and one undo
+removes it.
+
+The core draws the entries as diagram-js does: they are not focusable. A host
+that wants a palette for the keyboard gives them a tab stop and turns Enter
+and Space into clicks.
+
 ## Collaborative-modeler hosts
 
 A host that embeds every notation through the collaborative-modeler contract
@@ -912,7 +928,15 @@ contract's names and defaults, plus `additionalModules`:
   or height, and an `insets` function that throws, give the fit into the
   whole container; the error is reported through the window's
   `reportError`, because the import has committed and still resolves. Given
-  only `center`, the fit is the one without the option.
+  only `center`, the fit is the one without the option. Both forms also say
+  where an element goes that the user places from the palette without a
+  pointer (see [The palette without a pointer](#the-palette-without-a-pointer)):
+  to the point `center()` gives, in diagram coordinates, or to the centre of
+  the rectangle the insets leave. The function is called at each such
+  placement. When `center()` gives `undefined`, no point with finite
+  coordinates or a point outside the visible canvas, or when either function
+  throws, the element goes to the centre of the visible canvas; what was
+  thrown is reported as for the fit.
 - `undoRedoKeys` (default `true`): `false` leaves Cmd/Ctrl+Z,
   Cmd/Ctrl+Shift+Z, Cmd/Ctrl+Y and Cmd/Ctrl+Shift+Y to the host, neither
   prevented nor stopped. Every other key binding stays, and a label being
@@ -984,7 +1008,8 @@ contract's names and defaults, plus `additionalModules`:
   `active()` reads it, and `onChange(listener)` reports each change. A drag
   counts once its press has moved past diagram-js's drag threshold; a pan of
   the view, a tool that is only armed, an open label editor or activity
-  popup, and keys never count. A drop reports `false` after its change has
+  popup, and keys never count, and neither does an element placed from the
+  palette without a pointer. A drop reports `false` after its change has
   reached `onContentChanged`, so a host that reads the story when it hears
   `false` reads the drop. A host with a live sync defers a remote import
   while a gesture runs; an import that runs anyway cancels the gesture
@@ -1016,11 +1041,11 @@ sections above describe, with these differences:
 ### The import queue and `destroy()`
 
 - An `importText` at rest runs before the call returns.
-- An `importText` called from a listener the client calls, or while an
-  earlier import waits or runs, waits for a later task, once the user action
-  that the delivery belongs to has finished. Waiting imports run one per
-  task, in call order, and their Promises settle in call order; a rejected
-  import does not stop the queue.
+- An `importText` called from a listener the client calls or from the
+  host's `freeArea` function, or while an earlier import waits or runs,
+  waits for a later task, once the user action that the call belongs to has
+  finished. Waiting imports run one per task, in call order, and their
+  Promises settle in call order; a rejected import does not stop the queue.
 - Extension modules hear each import start and end as
   [`import.render.start` and `import.done`](#telling-an-import-from-the-user).
   The start fires when the import runs, not when `importText` is called, and

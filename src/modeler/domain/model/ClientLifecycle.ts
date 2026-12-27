@@ -28,7 +28,10 @@ export class ClientLifecycle {
         return this.deliveryDepth > 0;
     }
 
-    /** `false` once closed: then nothing is delivered. */
+    /**
+     * A delivery, or a question to the host's `freeArea`, starts; `false`
+     * once closed: then nothing is delivered or asked.
+     */
     startDelivery(): boolean {
         if (this.isClosed) {
             return false;

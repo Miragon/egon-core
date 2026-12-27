@@ -8,6 +8,7 @@ import EventBus from "diagram-js/lib/core/EventBus";
 import { PaletteEntry } from "diagram-js/lib/features/palette/PaletteProvider";
 
 import { DomainStoryPaletteProvider } from "../DomainStoryPalette";
+import type { PointerlessPlacement } from "../PointerlessPlacement";
 import { IconDictionaryService } from "../../../../iconSet/service";
 import { Dictionary } from "../../../../story/domain/dictionary";
 import { passThroughIconSanitizer } from "../../../../__tests__/helpers/passThroughIconSanitizer";
@@ -65,6 +66,7 @@ function setup(
     const create = { start: vi.fn() };
     const spaceTool = { activateSelection: vi.fn() };
     const lassoTool = { activateSelection: vi.fn() };
+    const pointerlessPlacement = { place: vi.fn() };
 
     const provider = new DomainStoryPaletteProvider(
         palette as unknown as Palette,
@@ -74,6 +76,7 @@ function setup(
         spaceTool as unknown as SpaceTool,
         lassoTool as unknown as LassoTool,
         iconDictionaryService(iconsByType),
+        pointerlessPlacement as unknown as PointerlessPlacement,
     );
 
     return {
