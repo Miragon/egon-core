@@ -298,10 +298,10 @@ describe("ActivityChangedHandler", () => {
             });
             const { handler } = makeEditSut([first, edited]);
 
-            run(handler, editContext(edited, { newLabel: "response" }));
+            run(handler, editContext(edited, { newLabel: "replies" }));
 
             expect(sequenceNumbersOf([first, edited])).toEqual([1, null]);
-            expect(edited.businessObject.name).toBe("response");
+            expect(edited.businessObject.name).toBe("replies");
         });
 
         it("writes no typed sequence number onto an unnumbered activity", () => {

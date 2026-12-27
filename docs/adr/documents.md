@@ -83,7 +83,7 @@ A written file follows these element-level rules:
 - **Write back the format that was read:** this keeps every legacy format
   alive on the write path. Current Egon.io also converts files on save.
 - **A public document model decoupled from the file format:** this adds a
-  mapping layer with no benefit to consumers. Revisit it before 1.0 if the API
+  mapping layer with no benefit to hosts. Revisit it before 1.0 if the API
   must outlive the file format.
 - **Sort with `localeCompare()`:** the order then follows the runtime's
   locale. Two hosts in different locales would reorder the same story on
@@ -110,7 +110,7 @@ A written file follows these element-level rules:
   title from the file name is a host concern.
 - New editor guarantees are expressed inside v4 rather than with fields that
   existing v4 readers would not understand. Icon order ([ICO-3](icons.md#ico-3))
-  and retained assets ([ICO-4](icons.md#ico-4)) work this way.
+  and retained artwork ([ICO-4](icons.md#ico-4)) work this way.
 
 ## <a id="doc-2"></a>DOC-2 — Imports are validated, repaired, reported and atomic
 
@@ -207,8 +207,8 @@ A written file follows these element-level rules:
   `RenderFreeRoundTrip.browser.spec.ts`,
   `StoryDocumentRefusal.browser.spec.ts`
 
-**Context.** Imported files are untrusted and sometimes damaged. Activity
-edges can point at missing elements, which would hand diagram-js connections
+**Context.** Imported files are untrusted and sometimes damaged. An
+activity can point at missing elements, which would hand diagram-js connections
 with `undefined` ends. Icon SVG can contain scripts. Rejecting a damaged file
 loses usable work. Repairing it silently makes the loss permanent on the next
 save.
@@ -246,7 +246,7 @@ save.
       the story is exported as it was read, and undo puts it back missing
       too. The parser still rejects a `number` that is not a finite number
     - in a file of version 0.5 or older, or without a version, rename the
-      work-object types `workObject` to `workObjectDocument` and
+      work object types `workObject` to `workObjectDocument` and
       `workObjectBubble` to `workObjectConversation`
     - use the hyphenated icon name for a space-separated reference when the
       exact name is not an available icon and the hyphenated one is
@@ -435,12 +435,12 @@ save.
   older editor wrote into the file, such as an activity start point that
   earlier renders moved.
 - Import does not apply the notation's connection rules
-  ([ARC-3](architecture.md#arc-3)). An edge that an older or hand-edited file
+  ([ARC-3](architecture.md#arc-3)). A connection that an older or hand-edited file
   contains and the rules forbid, such as an activity that starts or ends at
   an annotation, is kept, because dropping it would lose the user's data. The
   editor refuses to reconnect such an activity, so its two ends cannot be
-  dragged. It can still be selected and deleted. No fixture contains such an
-  edge, so no spec covers the import side.
+  dragged. It can still be selected and deleted. No fixture contains such a
+  connection, so no spec covers the import side.
 
 ## <a id="doc-3"></a>DOC-3 — Exports are read-only projections; visual exports render a captured session
 
@@ -474,7 +474,7 @@ must work with negative coordinates.
   each element lies, its size, its group and a connection's ends and
   waypoints from the canvas into a copy of the element record, and never
   writes them back. It includes the
-  icon assets used by live elements, even after they left the selection
+  artwork of the icons live elements use, even after they left the icon set
   ([ICO-4](icons.md#ico-4)). It creates no history, CSS, or events.
 - `exportSVG()` captures the current EGN document, rebuilds it in an isolated
   hidden session ([ARC-6](architecture.md#arc-6)), and clones that session's
@@ -738,8 +738,7 @@ reads surrounding whitespace without complaint.
   code-point order. `scope` writes `granularity`, `pointInTime`,
   `domainPurity`; `iconSet` writes `name`, `actors`, `workObjects`; a
   waypoint writes `x`, `y`, `original`, and `original` writes `x`, `y`. The
-  actor and work-object dictionaries of the icon set keep their palette
-  order ([ICO-3](icons.md#ico-3));
+  icon set keeps the palette order of its actors and its work objects ([ICO-3](icons.md#ico-3));
 - inside the value of an unknown field, the keys of every object sorted by
   code-point order at every depth. Lists keep their order.
 

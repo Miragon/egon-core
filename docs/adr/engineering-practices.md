@@ -264,7 +264,7 @@ Please and is exempt.
 
 - Reading a fix's history means `git log -L` or `git blame`, not the comment.
 - The rule matches `#` plus up to five digits, so a comment or doc that
-  needs a short hex colour has to spell it with six digits.
+  needs a short hex color has to spell it with six digits.
 
 ## <a id="eng-6"></a>ENG-6 — Agent guidance is layered: ADRs decide, path rules constrain, skills hold procedures, permissions and hooks lock
 

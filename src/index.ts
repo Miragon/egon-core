@@ -31,7 +31,7 @@ export type {
     DomainStoryContent,
     DomainStoryElement,
 } from "./story/domain/DomainStoryDocument";
-// v4.0.0 wire-format types, re-exported so consumers can build/read documents.
+// v4.0.0 wire-format types, re-exported so hosts can build/read documents.
 export type { IconSetExportConfiguration } from "./story/domain/iconSet";
 export type { Scope } from "./story/domain/scope";
 export {

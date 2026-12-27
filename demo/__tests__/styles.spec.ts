@@ -136,7 +136,7 @@ test("draws the built-in glyphs and the supplied icons", async ({ page }) => {
     for (const action of [
         "Remove",
         "Change color",
-        "Change type",
+        "Change icon",
         "Connect with activity",
         "Append annotation",
     ]) {

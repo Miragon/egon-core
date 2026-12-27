@@ -8,14 +8,14 @@ const FIELD_OF_INPUT: Readonly<
 > = Object.freeze({
     label: "label",
     index: "sequenceNumber",
-    multiple: "allowsParallelActivities",
+    parallelActivities: "allowsParallelActivities",
 });
 
 const INPUT_OF_FIELD: Readonly<Record<ActivityPopupFocus["field"], string>> =
     Object.freeze({
         label: "label",
         sequenceNumber: "index",
-        allowsParallelActivities: "multiple",
+        allowsParallelActivities: "parallelActivities",
     });
 
 /** Which field of an activity popup has the focus, `undefined` for none. */

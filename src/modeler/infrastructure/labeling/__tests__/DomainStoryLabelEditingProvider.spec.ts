@@ -54,7 +54,7 @@ function setup() {
     return { provider, updateLabel, canvas };
 }
 
-/** A non-text-annotation shape, which keeps its own external-label layout. */
+/** A shape that is no annotation, which keeps its own external-label layout. */
 function makeElement(): Shape {
     return {
         type: "domainStory:workObjectDocument",
@@ -66,7 +66,7 @@ function makeElement(): Shape {
     } as unknown as Shape;
 }
 
-/** A text annotation — the only element type `update()` re-bounds. */
+/** An annotation — the only element type `update()` re-bounds. */
 function makeAnnotation(): Shape {
     return {
         type: ElementType.ANNOTATION,
@@ -96,7 +96,7 @@ describe("DomainStoryLabelEditingProvider.update", () => {
         expect(updateLabel.mock.calls[0][1]).toBe("a--b <c> d");
     });
 
-    it("scales the edit-box bounds onto a resized text annotation", () => {
+    it("scales the edit-box bounds onto a resized annotation", () => {
         const { provider, updateLabel } = setup();
         const annotation = makeAnnotation();
 

@@ -437,7 +437,7 @@ describe("EgonClient on real adapters (browser)", () => {
     });
 
     describe("import.repaired", () => {
-        it("delivers the dropped edge ids, synchronously during import()", async () => {
+        it("delivers the dropped connection ids, synchronously during import()", async () => {
             diagram = await createTestDiagram();
             const importRepaired = vi.fn();
             diagram.client.on("import.repaired", importRepaired);
@@ -928,7 +928,7 @@ describe("EgonClient on real adapters (browser)", () => {
                 expect(exported.iconSet.actors["Shared"]).toBe(latest);
                 expect(exported.iconSet.workObjects["Shared"]).toBe(latest);
 
-                // The second client's pool, selected maps, CSS, and existing
+                // The second client's icon catalog, selected maps, CSS, and existing
                 // geometry stay on the source it imported.
                 expect(
                     iconDictionaryOf(isolated).getIconSource("Shared"),
@@ -977,7 +977,7 @@ describe("EgonClient on real adapters (browser)", () => {
             ).toBe(true);
         });
 
-        it("re-imports changed SVGs under the same actor and work-object names", async () => {
+        it("re-imports changed SVGs under the same actor and work object names", async () => {
             diagram = await createTestDiagram();
             diagram.client.import(storyWithIconVersion("A"));
 

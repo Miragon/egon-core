@@ -163,17 +163,17 @@ function expectCanonical(exported: any, container: HTMLElement) {
     );
     expect(typeById).toEqual(CANONICAL_TYPES);
 
-    // No dangling edge survived.
+    // No dangling connection survived.
     const shapeIds = new Set(
         businessObjects
             .filter((bo: any) => !bo.type.startsWith("domainStory:activity"))
             .map((bo: any) => bo.id),
     );
-    for (const edge of businessObjects.filter((bo: any) =>
+    for (const connection of businessObjects.filter((bo: any) =>
         bo.type.startsWith("domainStory:activity"),
     )) {
-        expect(shapeIds.has(edge.source)).toBe(true);
-        expect(shapeIds.has(edge.target)).toBe(true);
+        expect(shapeIds.has(connection.source)).toBe(true);
+        expect(shapeIds.has(connection.target)).toBe(true);
     }
 
     // Group membership persists through `parent`; the inverse `children` is

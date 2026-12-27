@@ -1,9 +1,9 @@
 # egon-core
 
-A [diagram-js](https://github.com/bpmn-io/diagram-js)-based rendering and
-modeling plugin for [Domain Storytelling](https://domainstorytelling.org/)
-diagrams. It is the standalone core extracted from
-[egon.io](https://github.com/WPS/egon.io) — the domain-story editor — and
+The standalone core for drawing and editing domain stories
+([Domain Storytelling](https://domainstorytelling.org/)), built on
+[diagram-js](https://github.com/bpmn-io/diagram-js) and extracted from
+[egon.io](https://github.com/WPS/egon.io), the domain story editor. It
 provides an embeddable client (`EgonClient`). The underlying diagram-js module
 is internal and is not exported.
 
@@ -33,7 +33,7 @@ installable after its **Release archive** workflow validates and attaches the
 
 The package ships as ESM. `diagram-js`, Preact, and the companion packages
 (`diagram-js-direct-editing`, `didi`, `ids`, `min-dash`, `min-dom`, `tiny-svg`)
-are regular dependencies today; a consuming app should have a bundler that can
+are regular dependencies today; a host should have a bundler that can
 resolve ESM. The type declarations resolve under `moduleResolution` `Bundler`,
 `Node16` and `NodeNext`, and need TypeScript 5.0 or newer with the `DOM` lib.
 
@@ -100,7 +100,7 @@ const readOnly = await EgonClient.create({ container, colorPicker: false });
 ```
 
 Providers receive copied IDs, the initial color, an opaque request ID, viewport
-anchor coordinates, and an `AbortSignal`; they receive no diagram services or
+anchor coordinates, and an `AbortSignal`; they receive no diagram-js services or
 mutable elements. Resolve with short/full hex (optional alpha) or RGB/RGBA to
 apply, and `null` to cancel. See [docs/Client.md](docs/Client.md) for lifecycle,
 validation, and migration details.
@@ -122,14 +122,14 @@ validation, and migration details.
 | `yarn test:all`              | Run unit and browser specs, without coverage            |
 | `yarn test:e2e`              | Run public Playwright journeys and stylesheet checks    |
 | `yarn test:e2e:headed`       | Run the Playwright journeys in a visible browser        |
-| `yarn test:package`          | Pack and test an isolated installed-package consumer    |
+| `yarn test:package`          | Pack and test the installed package in an isolated host |
 | `yarn typecheck`             | Type-check library, tests, demo, and e2e code           |
 | `yarn lint`                  | Lint with ESLint                                        |
 
 Typechecking uses TypeScript 7 (`yarn tsc`, supplied by `@typescript/native`).
 The `typescript` dependency aliases the TypeScript 6 compatibility API needed
 by ESLint, declaration generation, and source-analysis tests. The isolated
-package consumer also typechecks with TypeScript 7; see
+package test host also typechecks with TypeScript 7; see
 [ADR ENG-1](docs/adr/engineering-practices.md#eng-1).
 
 ## Demo and end-to-end journeys
@@ -149,9 +149,9 @@ with `PORTLESS_STATE_DIR` when needed.
 
 The demo opts into the packaged `Person` and `Document` starter icons. Its
 canvas palette creates actors and work objects. Select an element to use its
-context pad, double-click shapes or activities to edit them, and use Ctrl/Cmd+Z
-and Ctrl/Cmd+Shift+Z for undo/redo. Export and import use the in-page JSON panel
-only; **New story** resets the canvas while retaining that text.
+context pad, double-click any element but an annotation link to edit it, and use
+Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z for undo/redo. Export and import use the in-page JSON panel
+only; **New story** resets the client while retaining that text.
 
 Install the pinned Chromium build once, then run the journeys:
 
@@ -172,7 +172,7 @@ yarn test:package --archive /path/to/egon-core.tgz
 Without `--archive`, the runner calls `yarn pack` (and therefore the package's
 `prepack` build). It stages the demo in a temporary project outside this
 repository, installs only the archive plus pinned Vite/TypeScript tooling,
-type-checks that consumer under Bundler and NodeNext resolution, builds it,
+type-checks that host under Bundler and NodeNext resolution, builds it,
 validates packaged CSS asset references, and serves the production build for
 Playwright. GitHub's **Release archive** workflow performs the same check
 against a selected commit's downloaded source archive. Published releases

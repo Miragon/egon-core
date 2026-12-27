@@ -231,9 +231,9 @@ export const BATIK_ICON: EditorIcon = {
 };
 
 /**
- * Illustrator's "Internal CSS" styling option: colours live in a `<style>`
+ * Illustrator's "Internal CSS" styling option: colors live in a `<style>`
  * element and reach the shapes through classes. The sanitizer removes the
- * stylesheet, so the shapes keep their geometry but lose these colours.
+ * stylesheet, so the shapes keep their geometry but lose these colors.
  */
 export const ILLUSTRATOR_INTERNAL_CSS_ICON: EditorIcon = {
     editor: "Illustrator with internal CSS",

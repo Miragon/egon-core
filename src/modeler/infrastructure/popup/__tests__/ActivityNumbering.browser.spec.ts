@@ -69,16 +69,20 @@ describe("activity numbering (browser)", () => {
     function editActivityThroughPopupFlow(
         modeler: TestModeler,
         activity: Connection,
-        options: { label: string; number?: number; isMultiple?: boolean },
+        options: {
+            label: string;
+            number?: number;
+            allowsParallelActivities?: boolean;
+        },
     ): void {
-        const { label, number, isMultiple = false } = options;
+        const { label, number, allowsParallelActivities = false } = options;
 
         modeler.commandStack.execute("activity.changed", {
             businessObject: activity.businessObject,
             element: activity,
             newLabel: label,
             newNumber: number,
-            newMultipleNumberAllowed: isMultiple,
+            newMultipleNumberAllowed: allowsParallelActivities,
         });
     }
 
@@ -173,10 +177,14 @@ describe("activity numbering (browser)", () => {
             const { actor, workObjects } = addStoryCast(modeler, 2);
             const numbered = connect(modeler, actor, workObjects[0])!;
 
-            const response = connect(modeler, workObjects[0], workObjects[1])!;
+            const unnumberedActivity = connect(
+                modeler,
+                workObjects[0],
+                workObjects[1],
+            )!;
 
-            // Only an activity whose source is an actor is a story step.
-            expect(numberOf(response)).toBeNull();
+            // Only an activity whose source is an actor is numbered.
+            expect(numberOf(unnumberedActivity)).toBeNull();
             expect(numberOf(numbered)).toBe(1);
             const nextStep = connect(modeler, actor, workObjects[1])!;
             expect(numberOf(nextStep)).toBe(2);
@@ -213,19 +221,23 @@ describe("activity numbering (browser)", () => {
             const { actor, workObjects } = addStoryCast(modeler, 2);
             // Occupy 1 so a mint is visibly different from "the first number".
             connect(modeler, actor, workObjects[0]);
-            const response = connect(modeler, workObjects[0], workObjects[1])!;
-            expect(numberOf(response)).toBeNull();
+            const unnumberedActivity = connect(
+                modeler,
+                workObjects[0],
+                workObjects[1],
+            )!;
+            expect(numberOf(unnumberedActivity)).toBeNull();
 
-            modeler.modeling.reconnectStart(response, actor, {
+            modeler.modeling.reconnectStart(unnumberedActivity, actor, {
                 x: actor.x + 37,
                 y: actor.y + 37,
             });
 
-            expect(numberOf(response)).toBe(2);
+            expect(numberOf(unnumberedActivity)).toBe(2);
 
             modeler.commandStack.undo();
 
-            expect(numberOf(response)).toBeNull();
+            expect(numberOf(unnumberedActivity)).toBeNull();
         });
 
         it("leaves the number alone when only the target moves", () => {
@@ -333,7 +345,7 @@ describe("activity numbering (browser)", () => {
             ]).toEqual([1, 2, 3]);
         });
 
-        it("suppresses the cascade when the number may occur multiple times", () => {
+        it("suppresses the cascade when parallel activities may share the number", () => {
             const modeler = boot();
             const { actor, workObjects } = addStoryCast(modeler, 3);
             const [first, second, third] = workObjects.map((workObject) =>
@@ -343,11 +355,11 @@ describe("activity numbering (browser)", () => {
             editActivityThroughPopupFlow(modeler, third, {
                 label: "third",
                 number: 1,
-                isMultiple: true,
+                allowsParallelActivities: true,
             });
 
-            // Two activities sharing number 1 is the *point* of the multiple-number
-            // allowance (one actor doing the same step to several work objects).
+            // Two activities sharing number 1 is the *point* of parallel activities
+            // (one actor doing the same to several work objects).
             expect([
                 numberOf(third),
                 numberOf(first),
@@ -365,28 +377,32 @@ describe("activity numbering (browser)", () => {
             expect(third.businessObject.multipleNumberAllowed).toBe(true);
         });
 
-        it("leaves the actor sequence alone when a response arrow is edited", () => {
+        it("leaves the actor sequence alone when an unnumbered activity is edited", () => {
             const modeler = boot();
             const { actor, workObjects } = addStoryCast(modeler, 2);
             const [first, second] = workObjects.map((workObject) =>
                 connect(modeler, actor, workObject)!,
             );
-            const response = connect(modeler, workObjects[0], workObjects[1])!;
+            const unnumberedActivity = connect(
+                modeler,
+                workObjects[0],
+                workObjects[1],
+            )!;
 
             // Covers the non-actor / `oldNumber == null` path end to end; the
             // domain spec "excludes the edited activity from its own cascade" locks the rest.
-            editActivityThroughPopupFlow(modeler, response, {
-                label: "response",
+            editActivityThroughPopupFlow(modeler, unnumberedActivity, {
+                label: "replies",
             });
 
             expect([numberOf(first), numberOf(second)]).toEqual([1, 2]);
-            expect(numberOf(response)).toBeNull();
-            expect(response.businessObject.name).toBe("response");
+            expect(numberOf(unnumberedActivity)).toBeNull();
+            expect(unnumberedActivity.businessObject.name).toBe("replies");
 
             modeler.commandStack.undo();
 
             expect([numberOf(first), numberOf(second)]).toEqual([1, 2]);
-            expect(response.businessObject.name).toBe("");
+            expect(unnumberedActivity.businessObject.name).toBe("");
         });
 
         it("re-mints a number when the field is cleared, and undo restores the old one", () => {

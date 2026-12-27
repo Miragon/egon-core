@@ -13,7 +13,7 @@ import { ElementType } from "../../../story/domain/elementTypes";
 
 /**
  * Two injectors must not share mutable state (ADR ARC-5): the id factory's ids
- * and the custom-icon pool.
+ * and the icon catalog.
  *
  * Unit tier, stopping at the injector: no diagram-js primitives are needed. Live
  * stylesheet behaviour is in `IconCssIsolation.browser.spec.ts`.

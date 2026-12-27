@@ -48,7 +48,7 @@ function makeCanvas(defaultLayer: SVGElement, bbox: Rect): Canvas {
     } as unknown as Canvas;
 }
 
-/** A text-annotation shape at height 30; `is()` only reads businessObject.type. */
+/** An annotation shape at height 30; `is()` only reads businessObject.type. */
 function makeAnnotation(): Shape {
     return {
         type: ElementType.ANNOTATION,

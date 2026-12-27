@@ -161,10 +161,10 @@ describe("rendered domain-story SVG", () => {
             newNumber: numbered.businessObject.number,
             newMultipleNumberAllowed: false,
         });
-        const response = connect(modeler, order, receipt)!;
+        const unnumberedActivity = connect(modeler, order, receipt)!;
         modeler.commandStack.execute("activity.changed", {
-            businessObject: response.businessObject,
-            element: response,
+            businessObject: unnumberedActivity.businessObject,
+            element: unnumberedActivity,
             newLabel: "creates",
             newNumber: undefined,
             newMultipleNumberAllowed: false,
@@ -183,8 +183,8 @@ describe("rendered domain-story SVG", () => {
             ["receipt", receipt],
             ["annotation", annotation],
             ["numberedActivity", numbered],
-            ["response", response],
-            ["annotationConnection", noteConnection],
+            ["unnumbered activity", unnumberedActivity],
+            ["annotation link", noteConnection],
         ].map(([role, element]) => ({
             role,
             svg: normalizeSvgNode(visual(modeler!, element as DiagramElement)),
@@ -199,7 +199,7 @@ describe("rendered domain-story SVG", () => {
 
         expect({ markerDefinitions, renderedElements }).toMatchSnapshot();
         expect(visibleTexts(modeler, numbered)).toEqual(["places", "1"]);
-        expect(visibleTexts(modeler, response)).toEqual(["creates"]);
+        expect(visibleTexts(modeler, unnumberedActivity)).toEqual(["creates"]);
 
         // Computed paint is asserted outside the structural snapshot because
         // CSS normalizes colors independently of serialized SVG attributes.

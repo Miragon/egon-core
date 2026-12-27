@@ -1,7 +1,7 @@
 import { Dictionary } from "./dictionary";
 
 /**
- * The actor/work-object icons a story is drawn with. `name` lets a named icon
+ * The icons of the actors and work objects a story is drawn with. `name` lets a named icon
  * set survive open→save; it defaults to "" when a file omits it.
  */
 export interface IconSet {

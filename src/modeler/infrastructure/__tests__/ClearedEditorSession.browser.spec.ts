@@ -108,7 +108,7 @@ describe("an editor session cleared for the next story document (browser)", () =
     function editActivity(
         booted: TestModeler,
         id: string,
-        edit: { number: number; isMultiple: boolean },
+        edit: { number: number; allowsParallelActivities: boolean },
     ): void {
         const element = activity(booted, id);
         booted.commandStack.execute("activity.changed", {
@@ -116,7 +116,7 @@ describe("an editor session cleared for the next story document (browser)", () =
             element,
             newLabel: element.businessObject.name,
             newNumber: edit.number,
-            newMultipleNumberAllowed: edit.isMultiple,
+            newMultipleNumberAllowed: edit.allowsParallelActivities,
         });
     }
 
@@ -178,13 +178,13 @@ describe("an editor session cleared for the next story document (browser)", () =
             draw(booted, threeSentences("a"));
             editActivity(booted, "a_activity_2", {
                 number: 1,
-                isMultiple: true,
+                allowsParallelActivities: true,
             });
 
             importInPlace(booted, threeSentences("b"));
             editActivity(booted, "b_activity_3", {
                 number: 1,
-                isMultiple: false,
+                allowsParallelActivities: false,
             });
             return booted;
         }

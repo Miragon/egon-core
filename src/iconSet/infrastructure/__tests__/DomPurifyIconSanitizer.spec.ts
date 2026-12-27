@@ -416,7 +416,7 @@ describe("DomPurifyIconSanitizer", () => {
             expect(image?.hasAttributeNS(null, "href")).toBe(false);
         });
 
-        it("drops Illustrator's internal CSS, so its shapes keep their geometry but not its colours", () => {
+        it("drops Illustrator's internal CSS, so its shapes keep their geometry but not its colors", () => {
             const safe = sanitizer.sanitize(ILLUSTRATOR_INTERNAL_CSS_ICON.svg);
             const root = parse(safe);
 

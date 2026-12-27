@@ -9,7 +9,7 @@ import type { StoryGraphPort } from "../../../story/domain/ports/StoryGraphPort"
 import { SequenceNumberWriter } from "./SequenceNumberWriter";
 
 /**
- * `connection.reconnect` also covers "change type", whose replace re-points
+ * `connection.reconnect` also covers "change icon", whose replace re-points
  * attached connections through nested reconnects, and `connection.create`
  * covers paste. `activity.directionChange` is absent because its handler asks
  * the sequence itself.

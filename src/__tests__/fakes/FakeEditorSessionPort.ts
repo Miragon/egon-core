@@ -147,7 +147,7 @@ export class FakeSession {
  *   reports only the connections it dropped (ADR DOC-2); an icon name
  *   resolves to the host's registrations and the icon set the document
  *   gets (ADR ICO-7);
- * - drawing a story adds the document's actor and work-object artwork to the
+ * - drawing a story adds the document's actor and work object artwork to the
  *   session's icon catalog, over artwork of the same name; an actor wins
  *   over a work object of the same name;
  * - drawing a story leaves the prepared story as it was, so it can be drawn

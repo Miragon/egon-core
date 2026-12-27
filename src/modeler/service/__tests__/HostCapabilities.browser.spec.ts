@@ -256,7 +256,7 @@ describe("remaining host capabilities", () => {
         ).toEqual(["deliver", "receive", "send"]);
     });
 
-    it("hands out a work-object icon whose color with a # still loads as an image in that color", async () => {
+    it("hands out a work object icon whose color with a # still loads as an image in that color", async () => {
         diagram = await createTestDiagram({ initialIconSet: TEST_ICON_SET });
         diagram.client.addIcon(
             "workObject",

@@ -1187,6 +1187,35 @@ const RETIRED_NAMES: readonly { pattern: RegExp; instead: string }[] = [
     { pattern: /\bactivityNumber\b/, instead: "sequenceNumber" },
     { pattern: /\bdefaultIcons\b/, instead: "starterIcons or initialIconSet" },
     { pattern: /\boriginalName\b/, instead: "originalLabel" },
+    {
+        pattern: /\b(?:is|setIs)Multiple\b/,
+        instead: "allowsParallelActivities",
+    },
+    { pattern: /"Multiple:"/, instead: "'Parallel activities:'" },
+    { pattern: /Change type/, instead: "'Change icon'" },
+    { pattern: /[Cc]hange ?[Oo]f ?[Tt]ype/, instead: "change of icon" },
+    { pattern: /Child-Elements/, instead: "members" },
+    {
+        pattern: /ForbiddenAnnotationEdge/,
+        instead: "ForbiddenConnectionAtAnnotation",
+    },
+    {
+        pattern: /[Aa]nnotation[ -]?[Cc]onnection/,
+        instead: "annotationLink or 'annotation link'",
+    },
+    { pattern: /\b[Ss]tory[ -]step/, instead: "'numbered activity'" },
+    {
+        // Ids and artwork of fixtures stay: quoted, tagged or after a hyphen.
+        pattern: /(?<!-)\b[Ww]ork-object(?!["<])/,
+        instead: "'work object'",
+    },
+    {
+        // The ids of the context pad entry and of bpmn-font's glyph stay.
+        pattern: /(?<![.-])\b[Tt]ext[ -]annotation/,
+        instead: "annotation",
+    },
+    { pattern: /[Ss]tatic[ -]image[ -]export/, instead: "'visual export'" },
+    { pattern: /[Cc]olour/, instead: "color" },
 ];
 
 /**
@@ -4878,6 +4907,23 @@ describe("architecture", () => {
             "state.activityNumber",
             'import { defaultIcons } from "egon-core/icons";',
             '{ name: "send", originalName: "send" }',
+            "isMultiple=${input.checked}",
+            '${"Multiple:"}',
+            'this.translate("Change type")',
+            "a change of type keeps the label",
+            "fieldsAChangeOfTypeKeeps(type, record)",
+            '"Remove Group without Child-Elements"',
+            "isForbiddenAnnotationEdge(source, target, connection)",
+            "Only an activity whose source is an actor is a story step.",
+            "the actor and work-object icons",
+            "a work-object-sourced activity",
+            "neither an actor nor a work-object.",
+            "types it as an annotation connection",
+            "isForbiddenAnnotationConnection(source, target, connection)",
+            "a resized text annotation",
+            "a text-annotation shape",
+            "[visual export](#static-image-export)",
+            "recolours the icon",
         ])("rejects %j", (code) => {
             expect(retiredNameSites(code)).not.toEqual([]);
         });
@@ -4892,6 +4938,10 @@ describe("architecture", () => {
             "state.sequenceNumber",
             "initialIconSet: starterIcons",
             '{ label: "send", originalLabel: "send" }',
+            "businessObject.multipleNumberAllowed",
+            '"./merge/removed-work-object-and-new-activity-to-it.draft.egn?raw"',
+            'data-artwork="work-object"',
+            "this.story.steps.length",
         ])("allows %j", (code) => {
             expect(retiredNameSites(code)).toEqual([]);
         });

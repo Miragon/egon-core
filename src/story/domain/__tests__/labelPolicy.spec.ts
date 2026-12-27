@@ -40,7 +40,7 @@ describe("semanticLabelField", () => {
 });
 
 describe("canAutocompleteLabel", () => {
-    it("accepts work-object types, including icon suffixes", () => {
+    it("accepts work object types, including icon suffixes", () => {
         expect(
             canAutocompleteLabel({
                 type: ElementType.WORK_OBJECT + "Document",
@@ -55,7 +55,7 @@ describe("canAutocompleteLabel", () => {
         ElementType.ANNOTATION,
         ElementType.ANNOTATION_LINK,
         undefined,
-    ])("rejects non-work-object or missing type %s", (type) => {
+    ])("rejects %s, which is no work object type", (type) => {
         expect(canAutocompleteLabel({ type })).toBe(false);
     });
 

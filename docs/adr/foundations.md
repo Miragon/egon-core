@@ -48,7 +48,7 @@ code we did not write.
 **Consequences.**
 
 - This is legally sound with respect to the upstream project.
-- Copyleft applies to consumers: applications that embed egon-core and are
+- Copyleft applies to hosts: applications that embed egon-core and are
   distributed must be GPL-compatible. This limits adoption in proprietary
   products. It is a known and accepted trade-off, not an oversight.
 - Code merged or ported into egon-core, and dependencies it ships, must be
@@ -162,7 +162,10 @@ the public API. Neither depends on matching source.
   `ANNOTATION`; rule AA locks the spellings a rename retires, because review
   alone let renamed spellings come back through copied code; 2026-12-21 the
   public identifiers that waited for a breaking release follow the glossary
-  ([API-1](public-api.md#api-1)), and rule AA retires their old spellings
+  ([API-1](public-api.md#api-1)), and rule AA retires their old spellings;
+  2026-12-27 the user-visible strings, the documentation and the remaining
+  comments and spec titles follow the glossary, and the `dst.` event prefix
+  stays, because extension modules listen for these names
 - Enforced by: rule AA in `src/architecture.spec.ts` (retired names stay
   retired) holds every spelling a rename retired out of `src` (specs
   included), `demo`, `scripts`, `README.md` and `docs/Client.md`, and names
@@ -253,8 +256,24 @@ These rules govern the glossary:
 - Each concept has one name, and a contributor, a reviewer or an agent looks
   it up in one file.
 - For a while the code and the glossary disagree. An identifier changes only
-  when a refactor reaches it, and until then a reader has to translate. The
-  examples in the context are still in the code.
+  when a refactor reaches it, and until then a reader has to translate. Of
+  the examples in the context, "pool" is still in some specs, and `Dictionary`
+  and the names built on it still stand for icon maps and the icon catalog;
+  they wait for the refactor of the icon set's service.
+- The three user-visible strings that departed from the glossary read "Change
+  icon", "Remove group, keep members" and "Parallel activities:". The two
+  entry titles are also the keys diagram-js's `translate` service gets, so a
+  host module that replaces that service renames its keys with them.
+- **The `dst.` prefix stays** on the event names of the core
+  ([ARC-10](architecture.md#arc-10)), although the glossary calls the format
+  EGN. The prefix is a namespace that keeps these names apart from
+  diagram-js's and names no format. `docs/Client.md` documents
+  `dst.session.live` and the whole `dst.*` family for extension modules. They
+  listen by string, so after a rename their listener would silently never run
+  again, and firing both names would keep the old one public
+  ([API-1](public-api.md#api-1)). The gain would be a spelling. The file key
+  `dst` and the `<DST>` marker of an SVG export stay with the file format
+  ([DOC-1](documents.md#doc-1), [DOC-3](documents.md#doc-3)).
 - A public identifier that differs from the glossary waits for a breaking
   release ([API-1](public-api.md#api-1)). The release after 0.5.0 renamed
   the ones known then: `ReplayState.sequenceNumber`, `label` and
@@ -269,9 +288,10 @@ These rules govern the glossary:
   ([DOC-1](documents.md#doc-1)). `businessObjects` therefore stays, although
   the glossary says element record, and there the code and the glossary
   disagree for good.
-- Prose written before the glossary, in this log and elsewhere, still uses
-  avoided words such as "consumer", "plugin" and "work-object". This decision
-  schedules no correction for it.
+- `README.md`, `docs/Client.md` and this log follow the glossary. A `History`
+  entry, a quoted old name, the list of the former ADR titles and a dated
+  review keep the words of their time, and so do the build scripts and CI,
+  where "consumer" names the project that installs the packed package.
 - The glossary is loaded into every agent session, so each entry costs
   context on every task ([ENG-6](engineering-practices.md#eng-6)). The scope
   rule limits that cost.

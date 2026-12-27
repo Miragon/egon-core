@@ -73,9 +73,9 @@ export function judgeConnection(
         return DENIED;
     }
 
-    // An annotation is only ever an edge *target*: its context pad cannot start
-    // a connection and `elementUpdateHandler` reads its edge as `incoming[0]`,
-    // so an activity out of an annotation is a shape the model cannot express.
+    // An annotation is only ever the *target* of a connection: its context pad
+    // cannot start one and `elementUpdateHandler` reads its annotation link as
+    // `incoming[0]`, so the model cannot express an activity out of it.
     // A group only frames its members: an activity out of one would never be
     // numbered or replayed, and would vanish with the frame.
     if ((isAnnotation(source) || isGroup(source)) && !isAnnotation(target)) {
@@ -91,11 +91,11 @@ export function judgeConnection(
 
 /**
  * Both ends are checked because `BendpointMove` retries a denied reconnect
- * with the endpoints swapped, which would re-create the edge reversed. An
+ * with the endpoints swapped, which would re-create the connection reversed. An
  * activity never touches an annotation; an annotation link runs from the
  * annotated element to its annotation, never out of one, whatever the source.
  */
-export function isForbiddenAnnotationEdge(
+export function isForbiddenConnectionAtAnnotation(
     source: GrammarElement,
     target: GrammarElement,
     connection: GrammarElement,
@@ -116,7 +116,7 @@ export function judgeReconnect(
     target: GrammarElement,
     connection: GrammarElement,
 ): RuleVerdict {
-    if (isForbiddenAnnotationEdge(source, target, connection)) {
+    if (isForbiddenConnectionAtAnnotation(source, target, connection)) {
         return DENIED;
     }
 

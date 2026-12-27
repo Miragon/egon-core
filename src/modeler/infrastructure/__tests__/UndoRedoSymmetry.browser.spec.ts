@@ -29,7 +29,7 @@ import type { DomainStoryModeling } from "../modeling/DomainStoryModeling";
 /**
  * Undo and redo replay a user action exactly as the exported story document
  * shows it, for the user actions whose handlers write element records
- * themselves: paste, change of type, change of direction, the activity
+ * themselves: paste, change of icon, change of direction, the activity
  * popup, recoloring, removing a group, removing several elements at once and
  * the label editor. A record written outside the command would survive its
  * undo, be missing after its redo, or be missing from the story document a
@@ -256,7 +256,7 @@ describe("undo and redo replay a user action on the exported story", () => {
             .toBe(popupInput("label"));
     }
 
-    describe("change of type", () => {
+    describe("change of icon", () => {
         it.each([
             {
                 what: "an actor with an outgoing activity",
@@ -324,7 +324,7 @@ describe("undo and redo replay a user action on the exported story", () => {
 
         it.each([
             {
-                what: "a change of type of the work object it starts at",
+                what: "a change of icon of the work object it starts at",
                 userAction: () =>
                     changeType("invoice", "replace-with-workObject-Folder"),
             },

@@ -18,7 +18,7 @@ import {
     connect,
 } from "../../../__tests__/helpers/storyBuilder";
 import { ElementType } from "../../../story/domain/elementTypes";
-import { isForbiddenAnnotationEdge } from "../../../story/domain/modelingRules";
+import { isForbiddenConnectionAtAnnotation } from "../../../story/domain/modelingRules";
 
 /**
  * Activities and annotation links through a real commandStack.
@@ -49,11 +49,11 @@ describe("activity connections (browser)", () => {
     }
 
     describe("connection.create", () => {
-        it("types an actor→work object edge as an activity and saves the ids of its ends", () => {
+        it("types an actor→work object connection as an activity and saves the ids of its ends", () => {
             modeler = createTestModeler();
             const { actor, workObject } = addHorizontalPair(modeler);
 
-            // Connect reads the edge type off the rule, so don't hard-code it.
+            // Connect reads the connection type off the rule, so don't hard-code it.
             const verdict = typedVerdict(
                 modeler.rules.allowed("connection.create", {
                     source: actor,
@@ -77,7 +77,7 @@ describe("activity connections (browser)", () => {
             expect(activity.id).toMatch(/^connection_[a-z][a-z0-9]{11}$/);
         });
 
-        it("types an edge onto an annotation as a plain connection", () => {
+        it("types a connection onto an annotation as an annotation link", () => {
             modeler = createTestModeler();
             const workObject = addWorkObject(modeler, {
                 point: { x: 200, y: 200 },
@@ -108,7 +108,7 @@ describe("activity connections (browser)", () => {
             });
         });
 
-        it("refuses an actor→actor edge at the rule layer", () => {
+        it("refuses an actor→actor connection at the rule layer", () => {
             modeler = createTestModeler();
             const alice = addActor(modeler, { point: { x: 150, y: 200 } });
             const bob = addActor(modeler, { point: { x: 450, y: 200 } });
@@ -148,9 +148,9 @@ describe("activity connections (browser)", () => {
             });
             const activity = connect(modeler, actor, workObject)!;
 
-            expect(isForbiddenAnnotationEdge(actor, annotation, activity)).toBe(
-                true,
-            );
+            expect(
+                isForbiddenConnectionAtAnnotation(actor, annotation, activity),
+            ).toBe(true);
 
             expect(
                 modeler.rules.allowed("connection.reconnect", {

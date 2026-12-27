@@ -35,7 +35,7 @@ export type EgonEventMap = {
     "labels.changed": (labels: LabelDictionary) => void;
     "replay.changed": (state: ReplayState) => void;
     /**
-     * The imported story was repaired by dropping dangling activity edges.
+     * The imported story was repaired by dropping dangling connections.
      * Fires before `import()` returns, so a host can warn that saving would
      * make the loss permanent.
      */
@@ -102,7 +102,7 @@ function eventRoutes(
     };
 }
 
-/** Public entry point of the plugin: a facade over the modeler and icon ports. */
+/** Public entry point of the core: a facade over the modeler and icon ports. */
 export class EgonClient {
     private destroyed = false;
     private readonly modelerPort: ModelerPort;
@@ -152,7 +152,7 @@ export class EgonClient {
     // --- Document Operations ---
 
     /**
-     * Import a domain story document, loading the icons of its domain section.
+     * Replaces the domain story, and its icon set, with the ones in `document`.
      * Repairable damage is fixed and reported via `import.repaired`;
      * structurally invalid input is rejected atomically.
      */

@@ -55,7 +55,7 @@ describe("DomainStoryRules", () => {
             ).toEqual({ type: ElementType.ACTIVITY });
         });
 
-        it("types a connection onto an annotation as an annotation connection", () => {
+        it("types a connection onto an annotation as an annotation link", () => {
             expect(
                 fireRule("connection.create", {
                     source: ACTOR,
@@ -221,7 +221,7 @@ describe("DomainStoryRules", () => {
     });
 
     describe("connection.reconnect", () => {
-        it("denies an annotation connection that does not land on an annotation", () => {
+        it("denies an annotation link that does not land on an annotation", () => {
             expect(
                 fireRule("connection.reconnect", {
                     connection: { type: ElementType.ANNOTATION_LINK },
@@ -251,7 +251,7 @@ describe("DomainStoryRules", () => {
             ).toBe(false);
         });
 
-        it("denies reconnecting an annotation connection out of an annotation", () => {
+        it("denies reconnecting an annotation link out of an annotation", () => {
             expect(
                 fireRule("connection.reconnect", {
                     connection: {

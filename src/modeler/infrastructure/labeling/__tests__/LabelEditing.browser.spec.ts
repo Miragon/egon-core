@@ -89,7 +89,7 @@ describe("canvas label editing", () => {
             .__egonLabelProbe;
     });
 
-    it("commits actor and annotation labels and cancels a work-object edit", async () => {
+    it("commits actor and annotation labels and cancels a work object edit", async () => {
         modeler = createTestModeler();
         const actor = addActor(modeler, { point: { x: 120, y: 120 } });
         const workObject = addWorkObject(modeler, {
@@ -179,7 +179,7 @@ describe("canvas label editing", () => {
         });
     });
 
-    it("edits numbered and response activities through their popup", async () => {
+    it("edits numbered and unnumbered activities through their popup", async () => {
         modeler = createTestModeler();
         const actor = addActor(modeler, { point: { x: 100, y: 120 } });
         const first = addWorkObject(modeler, {
@@ -189,7 +189,7 @@ describe("canvas label editing", () => {
             point: { x: 600, y: 120 },
         });
         const numbered = connect(modeler, actor, first)!;
-        const response = connect(modeler, first, second)!;
+        const unnumberedActivity = connect(modeler, first, second)!;
         const originalNumber = numbered.businessObject.number;
 
         let popup = await openActivityPopup(modeler, numbered);
@@ -222,16 +222,16 @@ describe("canvas label editing", () => {
         await userEvent.click(popupButton(popup, "Cancel"));
         expect(numbered.businessObject.name).toBe("orders");
 
-        popup = await openActivityPopup(modeler, response);
+        popup = await openActivityPopup(modeler, unnumberedActivity);
         expect(popup.querySelector('input[name="index"]')).toBeNull();
         await userEvent.type(
             popup.querySelector<HTMLInputElement>('input[name="label"]')!,
             "confirms",
         );
         await userEvent.click(popupButton(popup, "Update"));
-        expect(response.businessObject.name).toBe("confirms");
-        expect(response.businessObject.number).toBeNull();
-        expect(labelText(modeler, response)).toContain("confirms");
+        expect(unnumberedActivity.businessObject.name).toBe("confirms");
+        expect(unnumberedActivity.businessObject.number).toBeNull();
+        expect(labelText(modeler, unnumberedActivity)).toContain("confirms");
     });
 
     it("selects autocomplete suggestions through the undoable editor command", async () => {

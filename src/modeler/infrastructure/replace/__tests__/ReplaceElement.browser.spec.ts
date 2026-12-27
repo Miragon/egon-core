@@ -17,7 +17,7 @@ import { TEST_ICON_NAMES } from "../../../../__tests__/helpers/testIconSet";
 import { ElementType } from "../../../../story/domain/elementTypes";
 
 /**
- * "Change type" end to end: popup menu, `DomainStoryReplace` and `shape.replace`
+ * "Change icon" end to end: popup menu, `DomainStoryReplace` and `shape.replace`
  * on a real graph, because the seams between them fail silently.
  *
  * Browser tier (ADR TST-2): `shape.replace` reaches

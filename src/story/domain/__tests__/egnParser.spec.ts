@@ -492,7 +492,7 @@ describe("untrusted import validation", () => {
                 error: 'iconSet.actors["Person"]: expected an icon source string',
             },
             {
-                field: "a work-object icon source",
+                field: "a work object icon source",
                 corrupt: (document) =>
                     (document.iconSet.workObjects.Document = {}),
                 error: 'iconSet.workObjects["Document"]: expected an icon source string',
@@ -642,7 +642,7 @@ describe("untrusted import validation", () => {
                 error: `${ACTIVITY}.number: expected a finite number`,
             },
             {
-                field: "the multiple-number allowance",
+                field: "the parallel-activities allowance",
                 corrupt: (document) =>
                     (document.domainStory.businessObjects[2].multipleNumberAllowed =
                         "yes"),
@@ -854,7 +854,7 @@ describe("untrusted import validation", () => {
     });
 
     it.each([true, false])(
-        "accepts the multiple-number allowance %s and hands it on",
+        "accepts the parallel-activities allowance %s and hands it on",
         (allowed) => {
             const document = validDocument();
             document.domainStory.businessObjects[2].multipleNumberAllowed =

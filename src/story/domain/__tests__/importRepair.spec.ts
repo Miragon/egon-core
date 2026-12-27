@@ -273,7 +273,7 @@ describe("normalizeIconNameWhitespace", () => {
             to: `${ElementType.ACTOR}My-Icon`,
         },
         {
-            label: "a legacy work-object reference with a matching fallback",
+            label: "a legacy work object reference with a matching fallback",
             from: `${ElementType.WORK_OBJECT}My Icon`,
             available: ["My-Icon"],
             to: `${ElementType.WORK_OBJECT}My-Icon`,

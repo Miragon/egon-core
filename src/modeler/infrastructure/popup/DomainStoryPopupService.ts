@@ -59,7 +59,7 @@ export class DomainStoryPopupService {
         | ((
               label: string,
               index: number | undefined,
-              isMultiple: boolean,
+              allowsParallelActivities: boolean,
           ) => void)
         | null = null;
 
@@ -159,9 +159,9 @@ export class DomainStoryPopupService {
         const onUpdate = (
             label: string,
             index: number | undefined,
-            isMultiple: boolean,
+            allowsParallelActivities: boolean,
         ) => {
-            this.handleUpdate(element, label, index, isMultiple);
+            this.handleUpdate(element, label, index, allowsParallelActivities);
             this.currentUpdateCallback = null;
             this.close();
         };
@@ -169,9 +169,9 @@ export class DomainStoryPopupService {
         this.currentUpdateCallback = (
             label: string,
             index: number | undefined,
-            isMultiple: boolean,
+            allowsParallelActivities: boolean,
         ) => {
-            this.handleUpdate(element, label, index, isMultiple);
+            this.handleUpdate(element, label, index, allowsParallelActivities);
         };
 
         const onCancel = () => {
@@ -192,7 +192,7 @@ export class DomainStoryPopupService {
                 y=${position.y}
                 label=${input.label}
                 index=${input.sequenceNumber}
-                isMultiple=${input.allowsParallelActivities}
+                allowsParallelActivities=${input.allowsParallelActivities}
                 displayNumber=${input.sequenceNumber !== undefined}
                 focusLabelOnMount=${focusLabelOnMount}
                 onUpdate=${onUpdate}
@@ -290,7 +290,7 @@ export class DomainStoryPopupService {
         element: Connection,
         label: string,
         sequenceNumberField: number | undefined,
-        isMultiple: boolean,
+        allowsParallelActivities: boolean,
     ) => {
         // The one place the field's value becomes a sequence number: an empty
         // field (0) or a popup without the field reaches the handler as null,
@@ -302,7 +302,7 @@ export class DomainStoryPopupService {
         const edit = {
             label,
             sequenceNumber,
-            allowsParallelActivities: isMultiple,
+            allowsParallelActivities,
         };
         const current = {
             label: record.name,
@@ -318,7 +318,7 @@ export class DomainStoryPopupService {
                 element,
                 newLabel: label,
                 newNumber: sequenceNumber,
-                newMultipleNumberAllowed: isMultiple,
+                newMultipleNumberAllowed: allowsParallelActivities,
             });
         } finally {
             this.confirming = false;
@@ -368,13 +368,14 @@ export class DomainStoryPopupService {
         const indexInput = popupElement.querySelector<HTMLInputElement>(
             'input[name="index"]',
         );
-        const multipleInput = popupElement.querySelector<HTMLInputElement>(
-            'input[name="multiple"]',
-        );
+        const parallelActivitiesInput =
+            popupElement.querySelector<HTMLInputElement>(
+                'input[name="parallelActivities"]',
+            );
         return {
             label: labelInput?.value || "",
             sequenceNumber: indexInput ? Number(indexInput.value) : undefined,
-            allowsParallelActivities: multipleInput?.checked || false,
+            allowsParallelActivities: parallelActivitiesInput?.checked || false,
         };
     }
 

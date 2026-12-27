@@ -77,7 +77,7 @@ is usable depends on what a host has to import and configure.
 - **Dependencies:** JavaScript dependencies are left out of the bundle and
   declared as runtime dependencies. The one exception is `react-colorful`,
   which is bundled and mapped onto diagram-js's Preact
-  ([EDT-2](editor-features.md#edt-2)). Consumers never need React.
+  ([EDT-2](editor-features.md#edt-2)). Hosts never need React.
   `@miragon/modeler-api` is a runtime dependency that only the collaborative
   and the document entry import: neither the main entry nor any chunk it
   loads imports it, so an `EgonClient` host's bundle does not contain it.
@@ -123,7 +123,7 @@ is usable depends on what a host has to import and configure.
 
 **Consequences.**
 
-- Consumers on legacy CJS setups need a bundler.
+- Hosts on legacy CJS setups need a bundler.
 - Declarations outside the entries' type closure keep Bundler-only imports,
   such as deep diagram-js subpaths and a repository-only ambient module. No
   host reaches them, because `exports` blocks deep imports and diagram-js
@@ -141,9 +141,9 @@ is usable depends on what a host has to import and configure.
   tested against the action's bundled version (ADR 0037)
 
 **Context.** There was no semantic-version release process and no
-distribution channel. Installing from Git tags would make consumers run our
+distribution channel. Installing from Git tags would make hosts run our
 build, and a package registry would add credentials and a channel we do not
-need. A versioned archive URL must never change once consumers use it, but
+need. A versioned archive URL must never change once hosts use it, but
 several things can publish the wrong commit or overwrite a version:
 
 - release events and manual recovery
@@ -157,13 +157,13 @@ several things can publish the wrong commit or overwrite a version:
   conventional commits on `main`, and CI checks PR titles. Below 1.0.0, fixes
   bump the patch version, and features and breaking changes bump the minor
   version.
-- **Distribution:** GitHub Releases are the only channel, and consumers
+- **Distribution:** GitHub Releases are the only channel, and hosts
   install the release asset URL. When a release is published, a workflow:
     1. resolves the exact tag
     2. downloads that commit's source archive
     3. checks that tag, package, and manifest agree
     4. installs dependencies immutably and packs `egon-core-<version>.tgz`
-    5. validates the archive with the isolated consumer
+    5. validates the archive with the isolated test host
        ([TST-3](testing.md#tst-3))
     6. uploads only that archive
 - **Immutability:**
@@ -182,8 +182,8 @@ several things can publish the wrong commit or overwrite a version:
 **Rejected alternatives.**
 
 - **Publish to npm or GitHub Packages:** this adds a registry and its
-  credentials without a consumer who needs them.
-- **Install from Git tags:** consumers would get repository source and need
+  credentials without a host that needs them.
+- **Install from Git tags:** hosts would get repository source and need
   our build toolchain.
 - **Build from `main` or the release's `target_commitish`:** either can move
   independently of the version tag.

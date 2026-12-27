@@ -33,14 +33,14 @@ describe("isDefaultColor", () => {
         expect(isDefaultColor("  #000  ")).toBe(true);
     });
 
-    it("treats a missing colour as default", () => {
+    it("treats a missing color as default", () => {
         // Absent means "the renderer decides"; "" is no choice either.
         expect(isDefaultColor(undefined)).toBe(true);
         expect(isDefaultColor(null)).toBe(true);
         expect(isDefaultColor("")).toBe(true);
     });
 
-    it("reports a colour the user actually picked", () => {
+    it("reports a color the user actually picked", () => {
         expect(isDefaultColor("#ff0000")).toBe(false);
         expect(isDefaultColor("white")).toBe(false);
         // Near-misses stay custom: only the exact literals count, so a dark grey

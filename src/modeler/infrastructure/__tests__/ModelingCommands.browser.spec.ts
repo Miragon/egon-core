@@ -286,13 +286,13 @@ describe("modeling commands (browser)", () => {
             expect({ x: actor.x, y: actor.y }).toEqual(actorPosition);
         });
 
-        it("moves existing children once and adopts stationary siblings after a bulk move", () => {
+        it("moves existing members once and adopts stationary siblings after a bulk move", () => {
             modeler = createTestModeler();
-            const existingChild = addActor(modeler, {
+            const existingMember = addActor(modeler, {
                 point: { x: 200, y: 200 },
             });
             const group = addGroup(modeler, { point: { x: 200, y: 200 } });
-            const newChild = addWorkObject(modeler, {
+            const newMember = addWorkObject(modeler, {
                 point: { x: 500, y: 200 },
             });
             const nestedActor = addActor(modeler, {
@@ -308,15 +308,15 @@ describe("modeling commands (browser)", () => {
             );
             const groupPosition = { x: group.x, y: group.y };
             const existingPosition = {
-                x: existingChild.x,
-                y: existingChild.y,
+                x: existingMember.x,
+                y: existingMember.y,
             };
-            const newPosition = { x: newChild.x, y: newChild.y };
+            const newPosition = { x: newMember.x, y: newMember.y };
             const nestedPosition = { x: nestedGroup.x, y: nestedGroup.y };
             const nestedActorPosition = { x: nestedActor.x, y: nestedActor.y };
 
             modeler.modeling.moveElements(
-                [group, existingChild],
+                [group, existingMember],
                 { x: 300, y: 0 },
                 modeler.root,
                 { primaryShape: group },
@@ -326,11 +326,11 @@ describe("modeling commands (browser)", () => {
                 x: groupPosition.x + 300,
                 y: groupPosition.y,
             });
-            expect({ x: existingChild.x, y: existingChild.y }).toEqual({
+            expect({ x: existingMember.x, y: existingMember.y }).toEqual({
                 x: existingPosition.x + 300,
                 y: existingPosition.y,
             });
-            expect({ x: newChild.x, y: newChild.y }).toEqual(newPosition);
+            expect({ x: newMember.x, y: newMember.y }).toEqual(newPosition);
             expect({ x: nestedGroup.x, y: nestedGroup.y }).toEqual(
                 nestedPosition,
             );
@@ -338,22 +338,22 @@ describe("modeling commands (browser)", () => {
                 nestedActorPosition,
             );
             expect(group.children).toEqual([
-                existingChild,
-                newChild,
+                existingMember,
+                newMember,
                 nestedGroup,
             ]);
             expect(nestedActor.parent).toBe(nestedGroup);
-            expect(exportedParent(modeler, newChild)).toBe(group.id);
+            expect(exportedParent(modeler, newMember)).toBe(group.id);
             expect(exportedParent(modeler, nestedGroup)).toBe(group.id);
 
             modeler.commandStack.undo();
 
             expect({ x: group.x, y: group.y }).toEqual(groupPosition);
-            expect({ x: existingChild.x, y: existingChild.y }).toEqual(
+            expect({ x: existingMember.x, y: existingMember.y }).toEqual(
                 existingPosition,
             );
-            expect({ x: newChild.x, y: newChild.y }).toEqual(newPosition);
-            expect(newChild.parent).toBe(modeler.root);
+            expect({ x: newMember.x, y: newMember.y }).toEqual(newPosition);
+            expect(newMember.parent).toBe(modeler.root);
             expect(nestedGroup.parent).toBe(modeler.root);
             expect(nestedActor.parent).toBe(nestedGroup);
             expect(
@@ -362,16 +362,16 @@ describe("modeling commands (browser)", () => {
 
             modeler.commandStack.redo();
             expect(group.children).toEqual([
-                existingChild,
-                newChild,
+                existingMember,
+                newMember,
                 nestedGroup,
             ]);
-            expect({ x: newChild.x, y: newChild.y }).toEqual(newPosition);
-            expectGraphicsOwnedBy(modeler, newChild, group);
+            expect({ x: newMember.x, y: newMember.y }).toEqual(newPosition);
+            expectGraphicsOwnedBy(modeler, newMember, group);
             expectGraphicsOwnedBy(modeler, nestedGroup, group);
         });
 
-        it("adopts on growth but retains children when the group shrinks", () => {
+        it("adopts on growth but retains members when the group shrinks", () => {
             modeler = createTestModeler();
             const group = addGroup(modeler, {
                 point: { x: 200, y: 200 },
@@ -403,7 +403,7 @@ describe("modeling commands (browser)", () => {
             expect({ x: actor.x, y: actor.y }).toEqual(actorPosition);
         });
 
-        it("normalizes group drops and never parents a group beneath its descendant", () => {
+        it("normalizes group drops and never puts a group into a group inside it", () => {
             modeler = createTestModeler();
             const actor = addActor(modeler, { point: { x: 400, y: 300 } });
             const groupShape = modeler.elementFactory.create("shape", {
@@ -440,7 +440,7 @@ describe("modeling commands (browser)", () => {
             expect(selfTargeted.parent).toBe(modeler.root);
         });
 
-        it("uses a connection's enclosing parent and never adopts the connection", () => {
+        it("puts a group dropped on a connection where the connection lies and never adopts the connection", () => {
             modeler = createTestModeler();
             const actor = addActor(modeler, { point: { x: 150, y: 150 } });
             const workObject = addWorkObject(modeler, {
@@ -493,7 +493,7 @@ describe("modeling commands (browser)", () => {
         it("adopts group-into-group and removes the whole stack at once, keeping its members", () => {
             modeler = createTestModeler();
             const actor = addActor(modeler, { point: { x: 400, y: 300 } });
-            const childGroup = addGroup(modeler, {
+            const innerGroup = addGroup(modeler, {
                 point: { x: 400, y: 300 },
                 width: 120,
                 height: 100,
@@ -501,16 +501,16 @@ describe("modeling commands (browser)", () => {
             const group = addGroup(modeler, { point: { x: 400, y: 300 } });
 
             // A group adopts only siblings that exist when drawn, so the actor
-            // stays the inner group's child.
-            expect(actor.parent).toBe(childGroup);
-            expect(childGroup.parent).toBe(group);
+            // stays the inner group's member.
+            expect(actor.parent).toBe(innerGroup);
+            expect(innerGroup.parent).toBe(group);
             expect(modeler.root["children"]).not.toContain(actor);
 
-            modeler.modeling.removeElements([group, childGroup]);
+            modeler.modeling.removeElements([group, innerGroup]);
 
             // Removing a group keeps its members (ADR EDT-6).
             expect(modeler.elementRegistry.get(group.id)).toBeUndefined();
-            expect(modeler.elementRegistry.get(childGroup.id)).toBeUndefined();
+            expect(modeler.elementRegistry.get(innerGroup.id)).toBeUndefined();
             expect(modeler.elementRegistry.get(actor.id)).toBe(actor);
             expect(actor.parent).toBe(modeler.root);
         });

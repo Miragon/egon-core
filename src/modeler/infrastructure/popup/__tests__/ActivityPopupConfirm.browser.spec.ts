@@ -191,7 +191,7 @@ describe("activity popup (browser)", () => {
             await showStory(storyWithParallelActivities());
             await openPopup("activity_writes");
 
-            await userEvent.click(popupInput("multiple"));
+            await userEvent.click(popupInput("parallelActivities"));
             await userEvent.keyboard("{Enter}");
 
             expect(activity("activity_writes").number).toBe(2);

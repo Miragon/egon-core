@@ -2,7 +2,7 @@ import { elementTypeOf, ElementType } from "./elementTypes";
 
 /**
  * Element-type predicates. They match the type prefix because actor and
- * work-object types carry the icon name as a suffix
+ * work object types carry the icon name as a suffix
  * (`domainStory:actorPerson`), and the import accepts a suffix on the other
  * element types as well.
  */

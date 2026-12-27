@@ -1,4 +1,4 @@
-/** Options shared by static SVG and PNG exports. */
+/** Options shared by the SVG and the PNG visual export. */
 export interface VisualExportOptions {
     /** Extra space around rendered content. Defaults to 20 CSS pixels. */
     readonly padding?: number;
@@ -11,7 +11,7 @@ export interface VisualExportOptions {
 }
 
 export interface SvgExportOptions extends VisualExportOptions {
-    /** Embed the EGN v4 document using the WPS-compatible DST envelope. */
+    /** Embed the EGN v4 document in the `<DST>` envelope egon.io reads. */
     readonly embedDocument?: boolean;
 }
 

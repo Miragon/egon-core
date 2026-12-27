@@ -6,14 +6,14 @@ interface PopupProps {
     y: number;
     label?: string;
     index?: number;
-    isMultiple?: boolean;
+    allowsParallelActivities?: boolean;
     displayNumber?: boolean;
     /** `false` when the caller puts the focus into a field itself. */
     focusLabelOnMount?: boolean;
     onUpdate: (
         label: string,
         index: number | undefined,
-        isMultiple: boolean,
+        allowsParallelActivities: boolean,
     ) => void;
     onCancel: () => void;
 }
@@ -24,19 +24,18 @@ export default function PopupMenu(props: PopupProps) {
     const onUpdate: (
         label: string,
         index: number | undefined,
-        isMultiple: boolean,
+        allowsParallelActivities: boolean,
     ) => void = props.onUpdate;
     const onCancel: () => void = props.onCancel;
 
-    const [isMultiple, setIsMultiple] = useState<boolean>(
-        props.isMultiple || false,
-    );
+    const [allowsParallelActivities, setAllowsParallelActivities] =
+        useState<boolean>(props.allowsParallelActivities || false);
     const [label, setLabel] = useState<string>(props.label || "");
     // Undefined only when the popup shows no sequence number field.
     const [index, setIndex] = useState<number | undefined>(props.index);
 
     const handleUpdate = () => {
-        onUpdate(label, index, isMultiple);
+        onUpdate(label, index, allowsParallelActivities);
     };
 
     // A focused button acts on Enter itself, so Cancel never confirms.
@@ -53,8 +52,8 @@ export default function PopupMenu(props: PopupProps) {
         }
     };
 
-    const handleMultipleChange = (event: any) => {
-        setIsMultiple(event.target.checked);
+    const handleParallelActivitiesChange = (event: any) => {
+        setAllowsParallelActivities(event.target.checked);
     };
 
     const handleNumberChange = (event: any) => {
@@ -108,20 +107,22 @@ export default function PopupMenu(props: PopupProps) {
                               <div
                                   style="display: flex; align-items: center; gap: 8px;"
                               >
-                                  <label for="multiple" style="min-width: 80px;"
-                                      >${"Multiple:"}</label
+                                  <label
+                                      for="parallelActivities"
+                                      style="min-width: 130px;"
+                                      >${"Parallel activities:"}</label
                                   >
                                   <input
-                                      name="multiple"
+                                      name="parallelActivities"
                                       type="checkbox"
-                                      checked=${isMultiple}
-                                      onInput=${handleMultipleChange}
+                                      checked=${allowsParallelActivities}
+                                      onInput=${handleParallelActivitiesChange}
                                   />
                               </div>
                               <div
                                   style="display: flex; align-items: center; gap: 8px;"
                               >
-                                  <label for="index" style="min-width: 80px;"
+                                  <label for="index" style="min-width: 130px;"
                                       >${"Number:"}</label
                                   >
                                   <input
@@ -152,7 +153,7 @@ export default function PopupMenu(props: PopupProps) {
                         : ""
                 }
                 <div style="display: flex; align-items: center; gap: 8px;">
-                    <label for="label" style="min-width: 80px;"
+                    <label for="label" style="min-width: 130px;"
                         >${"Label:"}</label
                     >
                     <input
