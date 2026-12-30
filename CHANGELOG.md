@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/Miragon/egon-core/compare/v0.7.0...v0.7.1) (2026-12-30)
+
+
+### 🛠️ Misc
+
+* **deps:** bump Miragon/actions/pin-npm-dependencies from 1.1.0 to 1.2.0 in the github-actions-all group ([#499](https://github.com/Miragon/egon-core/issues/499)) ([2f18ad5](https://github.com/Miragon/egon-core/commit/2f18ad5a9d9639ee60d759a26064c3c5e714e053))
+
 ## [0.7.0](https://github.com/Miragon/egon-core/compare/v0.6.2...v0.7.0) (2026-12-27)
 
 
