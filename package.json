@@ -109,5 +109,13 @@
     },
     "resolutions": {
         "typed-rest-client/qs": "6.16.2"
+    },
+    "dependenciesMeta": {
+        "@parcel/watcher": {
+            "built": false
+        },
+        "fsevents": {
+            "built": false
+        }
     }
 }
